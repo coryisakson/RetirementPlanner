@@ -1,0 +1,28 @@
+name: Single, physical presence test at the boundary - 331 full days (qualifies)
+source:
+  kind: hand_calculation
+  citations:
+    - "Physical presence test, at least 330 full days in 12 consecutive months (IRC 911(d)(1)(B)), Instructions for Form 2555 (2026): https://www.irs.gov/instructions/i2555"
+    - "Foreign Earned Income Tax Worksheet, 2025 Form 1040 instructions line 16: https://www.irs.gov/pub/irs-pdf/i1040gi.pdf"
+hand_calculation: |
+  Same household as g21b with 331 full days abroad: qualifies, same result.
+  Part VII: 40 = 132,900; 41 = 100,000; 42 = 100,000. AGI 30,000; taxable income 13,900.
+  FEITW: 3 = 113,900; 4 = 19,934; 5 = 16,712; 6 = 3,222. Total 3,222.
+input:
+  filing_status: single
+  taxpayer: {age: 40}
+  wages: 100000
+  taxable_interest: 30000
+  foreign_earned_income:
+    - test: physical_presence
+      physical_presence_full_days: 331
+      qualifying_days: 365
+      elect_housing: false
+      foreign_wages: 100000
+expected:
+  form_2555.taxpayer.eligible: true
+  form_2555.taxpayer.lines.42: 100000
+  agi: 30000
+  taxable_income: 13900
+  income_tax: 3222
+  total_tax: 3222

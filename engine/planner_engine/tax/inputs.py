@@ -9,6 +9,7 @@ from pydantic import Field, model_validator
 
 from planner_engine.rules.models import FilingStatus
 from planner_engine.tax.common import Frozen
+from planner_engine.tax.feie.form2555 import Form2555Input
 
 Amount = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 SignedAmount = Annotated[Decimal, Field(allow_inf_nan=False)]
@@ -39,7 +40,10 @@ class TaxInput(Frozen):
     # Married filing separately: lived with the spouse at any time in the year (Pub. 915).
     mfs_lived_with_spouse: bool = False
 
-    wages: Amount = Decimal(0)  # line 1z
+    wages: Amount = Decimal(0)  # line 1z, including foreign wages
+    # Schedule 1 line 3 net business income, including foreign self-employment income. Income
+    # tax only: self-employment tax and its deduction are not modelled.
+    self_employment_income: Amount = Decimal(0)
     taxable_interest: Amount = Decimal(0)  # line 2b
     tax_exempt_interest: Amount = Decimal(0)  # line 2a
     ordinary_dividends: Amount = Decimal(0)  # line 3b, includes qualified dividends
@@ -54,9 +58,13 @@ class TaxInput(Frozen):
     # Schedule 1 lines 11-20, 23 and 25 (Pub. 915 Worksheet 1 line 7 subtracts these).
     adjustments: Amount = Decimal(0)
     itemized_deductions: Amount | None = None  # Schedule A total, if itemizing is possible
-    # Form 2555 lines 45 and 50 (foreign earned income + housing exclusion), net of the
-    # deductions disallowed because they relate to excluded income (FEITW line 2b).
+    # Either the facts for each person's Form 2555 (computed by `form_2555`) ...
+    foreign_earned_income: tuple[Form2555Input, ...] = ()
+    # ... or a precomputed exclusion (treated as Form 2555 line 42 = line 45, no housing).
     foreign_earned_income_exclusion: Amount = Decimal(0)
+    # Foreign Earned Income Tax Worksheet line 2b: itemized deductions or exclusions that could not
+    # be claimed because they relate to excluded income. Give `itemized_deductions` without them.
+    feie_disallowed_itemized_deductions: Amount = Decimal(0)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -73,6 +81,24 @@ class TaxInput(Frozen):
             )
         if self.foreign_earned_income_exclusion > self.wages:
             raise ValueError("foreign earned income exclusion cannot exceed wages")
+        if self.foreign_earned_income:
+            if self.foreign_earned_income_exclusion:
+                raise ValueError(
+                    "give foreign_earned_income facts or a precomputed exclusion, not both"
+                )
+            owners = [f.owner for f in self.foreign_earned_income]
+            if len(set(owners)) != len(owners):
+                raise ValueError("one Form 2555 per person")
+            if "spouse" in owners and not joint:
+                raise ValueError("a spouse's Form 2555 belongs on a joint return")
+            if sum(f.foreign_wages for f in self.foreign_earned_income) > self.wages:
+                raise ValueError("foreign wages are part of, so cannot exceed, wages")
+            foreign_se = sum(f.foreign_self_employment_income for f in self.foreign_earned_income)
+            if foreign_se > self.self_employment_income:
+                raise ValueError(
+                    "foreign self-employment income is part of, so cannot exceed, "
+                    "self_employment_income"
+                )
         return self
 
     @property

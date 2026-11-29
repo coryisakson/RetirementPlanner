@@ -1,0 +1,41 @@
+name: Single abroad all year earning less than the maximum - exclusion capped at foreign earned income
+source:
+  kind: hand_calculation
+  citations:
+    - "Form 2555 (2026) lines 40-42 (smaller of the prorated maximum and line 27 less line 36): https://www.irs.gov/pub/irs-pdf/f2555.pdf"
+    - "2025 Tax Table (rows 83,900-83,950 and 60,000-60,050): https://www.irs.gov/pub/irs-pdf/i1040tt.pdf"
+    - "Foreign Earned Income Tax Worksheet, 2025 Form 1040 instructions line 16: https://www.irs.gov/pub/irs-pdf/i1040gi.pdf"
+hand_calculation: |
+  Age 30, bona fide resident all of 2026; foreign wages 60,000; no housing claimed. Also a pension
+  distribution of 40,000.
+  Part VII: 40 = 132,900; 41 = 60,000 - 0 = 60,000; 42 = 60,000 (capped at earned income).
+  AGI = 60,000 + 40,000 - 60,000 = 40,000. Standard deduction 16,100. Taxable income 23,900.
+  FEITW: 2c = 60,000; 3 = 83,900.
+    4 = Tax Table, row 83,900-83,950, midpoint 83,925: 5,800 + 22% x 33,525 (7,375.50) = 13,175.50
+        -> 13,176
+    5 = Tax Table, row 60,000-60,050, midpoint 60,025: 5,800 + 22% x 9,625 (2,117.50) = 7,917.50
+        -> 7,918
+    6 = 5,258.
+  NIIT 0. Total 5,258.
+input:
+  filing_status: single
+  taxpayer: {age: 30}
+  wages: 60000
+  retirement_distributions: 40000
+  foreign_earned_income:
+    - test: bona_fide_residence
+      bona_fide_resident_full_tax_year: true
+      qualifying_days: 365
+      elect_housing: false
+      foreign_wages: 60000
+expected:
+  form_2555.taxpayer.lines.40: 132900
+  form_2555.taxpayer.lines.41: 60000
+  form_2555.taxpayer.lines.42: 60000
+  foreign_exclusion: 60000
+  agi: 40000
+  taxable_income: 23900
+  feie.lines.4: 13176
+  feie.lines.5: 7918
+  income_tax: 5258
+  total_tax: 5258

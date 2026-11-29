@@ -1,0 +1,52 @@
+name: Single self-employed abroad - housing deduction (Part IX) stacked with the exclusion
+source:
+  kind: hand_calculation
+  citations:
+    - "Form 2555 (2026) lines 28-50 and the line 34-36 self-employment note: https://www.irs.gov/pub/irs-pdf/f2555.pdf"
+    - "Instructions for Form 2555 (2026): https://www.irs.gov/instructions/i2555"
+    - "Foreign Earned Income Tax Worksheet line 2a (Form 2555 lines 45 and 50): https://www.irs.gov/pub/irs-pdf/i1040gi.pdf"
+    - "Schedule 1-A (2025) Part I lines 2b, 2c (MAGI adds Form 2555 lines 45 and 50): https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf"
+hand_calculation: |
+  Age 38, physical presence test (350 full days), qualifying period all of 2026 (365 days).
+  Foreign self-employment income 200,000 (Schedule 1 line 3; SE tax not modelled), no wages.
+  Housing expenses 40,000, location not listed.
+  Part VI: 27 = 200,000; 28 = 40,000; 29b = 39,870; 30 = 39,870; 32 = 21,264; 33 = 18,606.
+    All foreign earned income is self-employment income: skip 34 and 35, line 36 = 0.
+  Part VII: 40 = 132,900; 41 = 200,000; 42 = 132,900. Part VIII: 43 = 45 = 132,900.
+  Part IX (33 > 36 and 27 > 43): 46 = 18,606; 47 = 200,000 - 132,900 = 67,100; 48 = 18,606;
+    49 = 0; 50 = 18,606 -> Schedule 1 line 24j.
+  Total income = 200,000 - 132,900 = 67,100. Adjustments 18,606. AGI = 48,494.
+  Standard deduction 16,100. Taxable income 32,394.
+  FEITW: 2a = 132,900 + 18,606 = 151,506 = 2c; 3 = 183,900.
+    4 = 17,966 + 24% x 78,200 (18,768) = 36,734
+    5 = 17,966 + 24% x 45,806 (10,993.44) = 28,959.44
+    6 = 7,774.56 -> 7,775.
+  Schedule 1-A MAGI = 48,494 + 132,900 + 18,606 = 200,000. NIIT MAGI = 48,494 + 132,900 = 181,394;
+  no investment income -> 0. Total 7,775.
+input:
+  filing_status: single
+  taxpayer: {age: 38}
+  self_employment_income: 200000
+  foreign_earned_income:
+    - test: physical_presence
+      physical_presence_full_days: 350
+      qualifying_days: 365
+      foreign_self_employment_income: 200000
+      housing_expenses: 40000
+expected:
+  form_2555.taxpayer.lines.33: 18606
+  form_2555.taxpayer.lines.36: 0
+  form_2555.taxpayer.lines.42: 132900
+  form_2555.taxpayer.lines.47: 67100
+  form_2555.taxpayer.lines.50: 18606
+  housing_deduction: 18606
+  adjustments: 18606
+  agi: 48494
+  magi: 200000
+  niit.magi: 181394
+  taxable_income: 32394
+  feie.lines.2a: 151506
+  feie.lines.3: 183900
+  feie.lines.5: 28959.44
+  income_tax: 7775
+  total_tax: 7775

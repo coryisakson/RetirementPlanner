@@ -1,16 +1,17 @@
 """Top-level federal income tax for one household-year: `compute_federal_tax`.
 
-Order (Form 1040): income lines -> taxable Social Security (Pub. 915) -> AGI -> deductions
+Order (Form 1040): Form 2555 (each person) -> income lines -> taxable Social Security (Pub. 915)
+-> AGI -> deductions
 (standard or itemized, then the Schedule 1-A senior deduction) -> taxable income -> line 16 tax
 (Tax Table / Tax Computation Worksheet, QDCG worksheet, Foreign Earned Income Tax Worksheet)
 -> NIIT (Form 8960) -> total.
 
 Rounding: each input amount is rounded half up to whole dollars as it enters its form line; taxable
 Social Security, the senior deduction and NIIT are rounded where their forms enter them; the line
-16 tax keeps cents through its worksheets and is rounded once. Not modelled here: AMT, credits,
-additional Medicare tax, self-employment tax, the dependent standard deduction, the OBBBA itemized
-deduction limit for the 37% bracket (flagged in the trace), capital loss carryovers, lump-sum SS
-elections and state tax.
+16 tax keeps cents through its worksheets and is rounded once. Not modelled here: AMT, credits
+(including the foreign tax credit), additional Medicare tax, self-employment tax, the dependent
+standard deduction, the OBBBA itemized deduction limit for the 37% bracket (flagged in the trace),
+capital loss carryovers, lump-sum SS elections and state tax.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ from planner_engine.tax.deductions import (
     senior_deduction,
     standard_deduction,
 )
-from planner_engine.tax.feie import FeieStacking, feie_stacked_tax
+from planner_engine.tax.feie import FeieStacking, Form2555Result, feie_stacked_tax, form_2555
 from planner_engine.tax.inputs import TaxInput
 from planner_engine.tax.niit import NiitResult, net_investment_income_tax
 from planner_engine.tax.ordinary import bracket_rate, ordinary_brackets, regular_tax
@@ -62,9 +63,13 @@ class TaxResult(Frozen):
     social_security: SsTaxabilityResult | None  # None when there are no benefits
     taxable_social_security: Decimal  # line 6b
     total_income: Decimal  # line 9
-    adjustments: Decimal  # line 10
+    adjustments: Decimal  # line 10, including the foreign housing deduction
     agi: Decimal  # line 11
-    magi: Decimal  # AGI + foreign earned income/housing exclusion (Schedule 1-A, Form 8960)
+    magi: Decimal  # Schedule 1-A line 3: AGI + Form 2555 lines 45 and 50
+
+    form_2555: dict[str, Form2555Result]  # by owner ("taxpayer", "spouse"), when facts are given
+    foreign_exclusion: Decimal  # Schedule 1 line 8d (Form 2555 line 45, both spouses)
+    housing_deduction: Decimal  # Schedule 1 line 24j (Form 2555 line 50, both spouses)
 
     standard_deduction: StandardDeductionResult
     itemized_deductions: Decimal | None
@@ -92,6 +97,8 @@ def _features(tax: TaxInput) -> list[Feature]:
     features = [Feature.FEDERAL_INCOME_TAX, Feature.NIIT]
     if tax.social_security_benefits > 0:
         features.append(Feature.SS_TAXABILITY)
+    if tax.foreign_earned_income:
+        features.append(Feature.FEIE)
     return features
 
 
@@ -110,16 +117,44 @@ def compute_federal_tax(
         if abs(amount - threshold) <= near_margin:
             near.append(NearThreshold(rule=rule, label=label, threshold=threshold, amount=amount))
 
+    # --- Form 2555 --------------------------------------------------------------------------------
+    forms: dict[str, Form2555Result] = {
+        f.owner: form_2555(f, rules) for f in tax.foreign_earned_income
+    }
+    if forms:
+        excluded = sum((w(f.total_exclusion) for f in forms.values()), ZERO)
+        housing_deduction = sum((w(f.housing_deduction) for f in forms.values()), ZERO)
+        niit_addback = sum((w(f.niit_magi_addback) for f in forms.values()), ZERO)
+        for f in forms.values():
+            trace.extend(f.trace)
+    else:  # a precomputed exclusion is taken as Form 2555 line 42 = line 45
+        excluded = niit_addback = w(tax.foreign_earned_income_exclusion)
+        housing_deduction = ZERO
+    if excluded or housing_deduction:
+        trace.append(
+            TraceEntry(
+                step="feie_limits",
+                description=(
+                    "Excluded income: no deduction, exclusion or credit definitely related to it "
+                    "(Form 2555 line 44, FEITW line 2b), no foreign tax credit on it and no "
+                    "additional child tax credit or earned income credit with an exclusion; the "
+                    "standard deduction is not reduced (Pub. 54 ch. 5). Excluded income is not "
+                    "compensation for IRA or Roth IRA contributions."
+                ),
+                lines={"s1_8d": excluded, "s1_24j": housing_deduction},
+            )
+        )
+
     # --- income lines ----------------------------------------------------------------------------
     wages = w(tax.wages)
+    business = w(tax.self_employment_income)
     interest = w(tax.taxable_interest)
     exempt_interest = w(tax.tax_exempt_interest)
     dividends = w(tax.ordinary_dividends)
     qualified = w(tax.qualified_dividends)
     distributions = w(tax.retirement_distributions) + w(tax.roth_conversions)
     benefits = w(tax.social_security_benefits)
-    adjustments = w(tax.adjustments)
-    excluded = w(tax.foreign_earned_income_exclusion)
+    adjustments = w(tax.adjustments) + housing_deduction  # Schedule 1 line 26
     gains = net_capital_gains(
         w(tax.short_term_capital_gain), w(tax.long_term_capital_gain), status, rules
     )
@@ -135,7 +170,8 @@ def compute_federal_tax(
             },
         )
     )
-    other_income = -excluded  # Schedule 1 line 8d: the exclusion is negative other income
+    # Schedule 1 line 10: business income (line 3) less the exclusion (line 8d, negative income)
+    other_income = business - excluded
     before_ss = wages + interest + dividends + distributions + gains.included + other_income
 
     # --- Social Security -------------------------------------------------------------------------
@@ -145,7 +181,7 @@ def compute_federal_tax(
             benefits=benefits,
             other_income=before_ss,
             tax_exempt_interest=exempt_interest,
-            exclusions=excluded,
+            exclusions=excluded + housing_deduction,  # Pub. 915 Worksheet 1 line 5
             adjustments=adjustments,
             status=status,
             mfs_lived_with_spouse=tax.mfs_lived_with_spouse,
@@ -172,7 +208,8 @@ def compute_federal_tax(
     taxable_ss = ss.taxable if ss is not None else ZERO
     total_income = before_ss + taxable_ss
     agi = total_income - adjustments
-    magi = agi + excluded
+    magi = agi + excluded + housing_deduction  # Schedule 1-A lines 2b and 2c
+    niit_magi = agi + niit_addback  # Form 8960 line 13 MAGI Worksheet line 2
     trace.append(
         TraceEntry(
             step="agi",
@@ -188,6 +225,7 @@ def compute_federal_tax(
                 "6b": taxable_ss,
                 "7a": gains.included,
                 "8": other_income,
+                "s1_3": business,
                 "9": total_income,
                 "10": adjustments,
                 "11": agi,
@@ -243,10 +281,12 @@ def compute_federal_tax(
     has_preferential = qualified > 0 or gains.net_capital_gain > 0
     qdcg: PreferentialTax | None = None
     feie: FeieStacking | None = None
-    if excluded > 0:
+    form_2555_amounts = excluded + housing_deduction  # FEITW line 2a
+    if form_2555_amounts > 0:
         feie = feie_stacked_tax(
             taxable_income=taxable_income,
-            excluded=excluded,
+            form_2555_amounts=form_2555_amounts,
+            disallowed=w(tax.feie_disallowed_itemized_deductions),
             qualified_dividends=qualified,
             net_capital_gain=gains.net_capital_gain,
             status=status,
@@ -332,7 +372,7 @@ def compute_federal_tax(
     # --- NIIT ------------------------------------------------------------------------------------
     niit = net_investment_income_tax(
         net_investment_income=interest + dividends + gains.included,
-        magi=magi,
+        magi=niit_magi,
         status=status,
         rules=rules,
     )
@@ -350,7 +390,7 @@ def compute_federal_tax(
             },
         )
     )
-    check_near("federal.niit.threshold", "NIIT threshold", niit.threshold, magi)
+    check_near("federal.niit.threshold", "NIIT threshold", niit.threshold, niit_magi)
 
     return TaxResult(
         tax_year=rules.tax_year,
@@ -363,6 +403,9 @@ def compute_federal_tax(
         adjustments=adjustments,
         agi=agi,
         magi=magi,
+        form_2555=forms,
+        foreign_exclusion=excluded,
+        housing_deduction=housing_deduction,
         standard_deduction=std,
         itemized_deductions=itemized,
         deduction_kind=kind,

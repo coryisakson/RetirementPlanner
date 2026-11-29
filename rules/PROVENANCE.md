@@ -24,6 +24,8 @@ deduction base raised, $6,000 enhanced senior deduction for 2025-2028, premium t
 | SS benefit taxability base and adjusted base amounts, 50%/85% (`federal.ss_taxability`) | Verified | [Pub. 915 (2026)](https://www.irs.gov/publications/p915) |
 | FEIE $132,900 (`federal.feie.max_exclusion`) | Verified | Rev. Proc. 2025-32 §4.39; [Form 2555 instructions (2026)](https://www.irs.gov/instructions/i2555) |
 | Housing base 16% / general limit 30% (`federal.feie.housing_*`) | Verified | [IRS foreign housing page](https://www.irs.gov/individuals/international-taxpayers/foreign-housing-exclusion-or-deduction); i2555 ("$39,870 (30% of $132,900)") |
+| Physical presence test 330 full days (`federal.feie.physical_presence_min_full_days`) | Verified | i2555 (2026): "at least 330 full days during any period of 12 months in a row" (IRC 911(d)(1)(B)) |
+| Location housing limits, all German rows: Berlin; Boeblingen, Ludwigsburg, Nellingen, and Stuttgart (46,100 / 126.30 a day); Bonn and Wahn; Cologne; Garmisch-Partenkirchen and Oberammergau; Gelnhausen and Hanau; Ingolstadt and Munich; Kaiserslautern, Landkreis, Pirmasens, Sembach, and Zweibrucken; Mainz and Wiesbaden (`federal.feie.housing_limits`) | Verified | [Notice 2026-25](https://www.irs.gov/pub/irs-drop/n-26-25.pdf) sec. 3 (IRB 2026-17), full-year and daily columns read from the PDF text. Other countries are not entered yet; they will be added, from the same notice, when a location profile needs them. |
 | 2026 poverty guidelines: 48 states + DC, Alaska, Hawaii (`poverty_guidelines`) | Verified | [91 FR 1797, 2026-01-15](https://www.govinfo.gov/content/pkg/FR-2026-01-15/html/2026-00755.htm) |
 | 2025 poverty guidelines used for 2026 ACA coverage (`aca.poverty_guidelines_used`) | Verified | [90 FR 5917, 2025-01-17](https://www.govinfo.gov/content/pkg/FR-2025-01-17/html/2025-01377.htm); prior-year rule from [IRS PTC Q&A](https://www.irs.gov/affordable-care-act/individuals-and-families/questions-and-answers-on-the-premium-tax-credit) Q7 |
 | ACA applicable-percentage table 2.10%-9.96%, required contribution 9.96% (`aca.applicable_percentage`, `aca.required_contribution_pct`) | Verified | [Rev. Proc. 2025-25](https://www.irs.gov/pub/irs-drop/rp-25-25.pdf) §3.01-3.02 (read via [IRB 2025-32](https://www.irs.gov/irb/2025-32_IRB)) |
@@ -43,8 +45,12 @@ deduction base raised, $6,000 enhanced senior deduction for 2025-2028, premium t
   agencies' own Federal Register notices on govinfo.gov, which is the official publication.
 - IRS PDFs were read from their extracted text. The bracket tables were cross-checked against each
   table's "plus X% of the excess" column.
-- Not in this file yet: location-specific FEIE housing limits (Notice 2026-25), which go in location
-  profiles, and state or local tax, which comes from location profiles.
+- FEIE daily amounts are not stored: Form 2555 line 32's $58.26 and the general $109.23 daily limit
+  are derived as the annual amount / 365 rounded to the cent, which matches the 2026 form and its
+  instructions (tested). Location daily limits are stored as printed in the notice.
+- Form 2555 (2026) and its instructions were published when this was checked; the Form 1040
+  worksheets (FEITW, QDCG) and Form 8960 instructions used are the 2025 editions.
+- Not in this file: state or local tax, which comes from location profiles.
 
 ## Future years
 Years after the last verified year are produced by `planner_engine.rules.project_rules`. Leaves flagged
