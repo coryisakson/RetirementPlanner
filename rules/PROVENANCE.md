@@ -1,0 +1,51 @@
+# Rule provenance
+
+What each table in `rules/<year>.yaml` holds, where it came from and whether it is verified.
+"Verified" means the number was read from the official page or PDF on the date shown, not taken from
+a secondary site. A `null` value blocks only the runs that need it (`planner_engine.rules.check_runnable`).
+
+## 2026 (verified 2026-11-29)
+
+OBBBA (P.L. 119-21, enacted 2025-07-04) is reflected: TCJA rate tables made permanent, standard
+deduction base raised, $6,000 enhanced senior deduction for 2025-2028, premium tax credit limited to
+100-400% FPL with no excess-APTC repayment cap from 2026.
+
+| Table (YAML path) | Status | Source |
+|---|---|---|
+| Ordinary brackets, 5 filing statuses (`federal.ordinary_brackets`) | Verified | [Rev. Proc. 2025-32](https://www.irs.gov/pub/irs-drop/rp-25-32.pdf) §4.01 Tables 1-4 |
+| Standard deduction, aged/blind additions, dependent (`federal.standard_deduction`) | Verified | Rev. Proc. 2025-32 §4.14 |
+| Enhanced senior deduction: $6,000, $75k/$150k MAGI, years, joint-filing and SSN rules (`federal.senior_deduction`) | Verified | [IRS OBBBA deductions page](https://www.irs.gov/newsroom/one-big-beautiful-bill-act-tax-deductions-for-working-americans-and-seniors), [Pub. 554](https://www.irs.gov/publications/p554) |
+| Senior deduction phase-out rate 6% (`federal.senior_deduction.phaseout_rate`) | Verified | [2025 Schedule 1-A](https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf) Part V line 34 |
+| LTCG/QD 0%/15%/20% thresholds (`federal.ltcg_qd_brackets`) | Verified | Rev. Proc. 2025-32 §4.03 |
+| NIIT rate and thresholds, not indexed (`federal.niit`) | Verified | [IRS NIIT page](https://www.irs.gov/individuals/net-investment-income-tax), [NIIT Q&A](https://www.irs.gov/newsroom/questions-and-answers-on-the-net-investment-income-tax) |
+| SS benefit taxability base and adjusted base amounts, 50%/85% (`federal.ss_taxability`) | Verified | [Pub. 915 (2026)](https://www.irs.gov/publications/p915) |
+| FEIE $132,900 (`federal.feie.max_exclusion`) | Verified | Rev. Proc. 2025-32 §4.39; [Form 2555 instructions (2026)](https://www.irs.gov/instructions/i2555) |
+| Housing base 16% / general limit 30% (`federal.feie.housing_*`) | Verified | [IRS foreign housing page](https://www.irs.gov/individuals/international-taxpayers/foreign-housing-exclusion-or-deduction); i2555 ("$39,870 (30% of $132,900)") |
+| 2026 poverty guidelines: 48 states + DC, Alaska, Hawaii (`poverty_guidelines`) | Verified | [91 FR 1797, 2026-01-15](https://www.govinfo.gov/content/pkg/FR-2026-01-15/html/2026-00755.htm) |
+| 2025 poverty guidelines used for 2026 ACA coverage (`aca.poverty_guidelines_used`) | Verified | [90 FR 5917, 2025-01-17](https://www.govinfo.gov/content/pkg/FR-2025-01-17/html/2025-01377.htm); prior-year rule from [IRS PTC Q&A](https://www.irs.gov/affordable-care-act/individuals-and-families/questions-and-answers-on-the-premium-tax-credit) Q7 |
+| ACA applicable-percentage table 2.10%-9.96%, required contribution 9.96% (`aca.applicable_percentage`, `aca.required_contribution_pct`) | Verified | [Rev. Proc. 2025-25](https://www.irs.gov/pub/irs-drop/rp-25-25.pdf) §3.01-3.02 (read via [IRB 2025-32](https://www.irs.gov/irb/2025-32_IRB)) |
+| ACA cliff on at 400% FPL, lower limit 100%, no repayment cap (`aca.subsidy_cliff`, `aca.*_limit_fpl`, `aca.excess_aptc_repayment_capped`) | Verified | IRS PTC Q&A (Q1, Q4, Q7); no extension of the enhanced credits had been enacted as of 2026-11-29 |
+| Part B premium $202.90, deductible $283, IRMAA tiers for Part B and Part D (individual, joint, MFS) (`irmaa`) | Verified | [CMS 2026 premiums fact sheet](https://www.cms.gov/newsroom/fact-sheets/2026-medicare-parts-b-premiums-deductibles) |
+| IRMAA 2-year MAGI lookback (`irmaa.magi_lookback_years`) | Verified | [CMS Marketplace-to-Medicare webinar](https://www.cms.gov/marketplace/agents-brokers/files/marketplace-medicare-webinar.pdf), slide 7 |
+| RMD Uniform Lifetime Table (`rmd.uniform_lifetime_table`) | Verified | [Pub. 590-B](https://www.irs.gov/publications/p590b) Appendix B, Table III |
+| RMD applicable age: 70½ / 72 / 73 / 75 by birth date (`rmd.applicable_age_by_birth_date`) | Verified | [T.D. 10001 final regulations, 2024-07-19](https://www.govinfo.gov/content/pkg/FR-2024-07-19/html/2024-14542.htm), Treas. Reg. 1.401(a)(9)-2(b)(2) |
+| **RMD applicable age for owners born in 1959** (`rmd.applicable_age_by_birth_date[3]`) | **Null, TODO(verify)** | The final regulations leave this paragraph reserved. [Proposed REG-103529-23](https://www.govinfo.gov/content/pkg/FR-2024-07-19/html/2024-14543.htm) would set age 73, but I could not confirm it was finalized. Blocks RMD runs only for owners born in 1959. |
+| 401(k) $24,500, catch-up $8,000, ages 60-63 $11,250, Roth catch-up wage threshold $150,000, 415(c) $72,000, 401(a)(17) $360,000, IRA $7,500 + $1,100 (`contributions`) | Verified | [Notice 2025-67](https://www.irs.gov/pub/irs-drop/n-25-67.pdf) |
+| HSA $4,400 / $8,750 (`contributions.hsa_*`) | Verified | [Rev. Proc. 2025-19](https://www.irs.gov/pub/irs-drop/rp-25-19.pdf) §2.01 |
+| HSA age-55 catch-up $1,000 (`contributions.hsa_catch_up_55_plus`) | Verified | [Pub. 969](https://www.irs.gov/publications/p969) |
+| SS COLA 2.8%, wage base $184,500, PIA bend points $1,286/$7,749 at 90/32/15%, family-max bend points, quarter of coverage, earnings test (`social_security`) | Verified | [SSA 2026 determinations, 90 FR 49047](https://www.govinfo.gov/content/pkg/FR-2025-11-03/html/2025-19763.htm) |
+
+### Notes on checking
+- ssa.gov and aspe.hhs.gov refuse automated fetches. The SSA and HHS figures were taken from the
+  agencies' own Federal Register notices on govinfo.gov, which is the official publication.
+- IRS PDFs were read from their extracted text. The bracket tables were cross-checked against each
+  table's "plus X% of the excess" column.
+- Not in this file yet: location-specific FEIE housing limits (Notice 2026-25), which go in location
+  profiles, and state or local tax, which comes from location profiles.
+
+## Future years
+Years after the last verified year are produced by `planner_engine.rules.project_rules`. Leaves flagged
+`indexed: true` are scaled by the user's inflation assumption. Everything else is carried unchanged.
+Every leaf is marked `projected_from`, and the rule set has `status: projected`. Projection does not
+apply IRS rounding rules, sunsets such as the senior deduction ending after 2028, or statutory caps, so
+treat projected values as rough estimates.

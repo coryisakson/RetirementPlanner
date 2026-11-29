@@ -1,0 +1,504 @@
+# US federal tax-rule tables for tax year 2026.
+#
+# Every leaf is {value, source, verified}; `indexed: true` marks amounts that the projection hook
+# scales by the user's inflation assumption for future years. A value that could not be confirmed
+# from an official page is `value: null` with a `todo: "TODO(verify) ..."` note and blocks only the
+# runs that need it. Money is in dollars (Decimal, max 2 decimals); rates are fractions (0.0996 = 9.96%).
+# All values were read from the cited official page/PDF on the `verified` date. See PROVENANCE.md.
+#
+# OBBBA (P.L. 119-21, July 4, 2025) is reflected: permanent TCJA brackets, higher standard deduction,
+# $6,000 enhanced senior deduction (2025-2028), no PTC above 400% FPL and no repayment cap from 2026.
+
+schema_version: 1
+tax_year: 2026
+status: verified
+
+federal:
+  # Rev. Proc. 2025-32 sec. 4.01, Tables 1-4. `over`: the rate applies to taxable income above it.
+  ordinary_brackets:
+    value:
+      mfj: &mfj_brackets
+        - {over: 0, rate: 0.10}
+        - {over: 24800, rate: 0.12}
+        - {over: 100800, rate: 0.22}
+        - {over: 211400, rate: 0.24}
+        - {over: 403550, rate: 0.32}
+        - {over: 512450, rate: 0.35}
+        - {over: 768700, rate: 0.37}
+      qss: *mfj_brackets # Table 1 covers joint returns and surviving spouses
+      hoh:
+        - {over: 0, rate: 0.10}
+        - {over: 17700, rate: 0.12}
+        - {over: 67450, rate: 0.22}
+        - {over: 105700, rate: 0.24}
+        - {over: 201750, rate: 0.32}
+        - {over: 256200, rate: 0.35}
+        - {over: 640600, rate: 0.37}
+      single:
+        - {over: 0, rate: 0.10}
+        - {over: 12400, rate: 0.12}
+        - {over: 50400, rate: 0.22}
+        - {over: 105700, rate: 0.24}
+        - {over: 201775, rate: 0.32}
+        - {over: 256225, rate: 0.35}
+        - {over: 640600, rate: 0.37}
+      mfs:
+        - {over: 0, rate: 0.10}
+        - {over: 12400, rate: 0.12}
+        - {over: 50400, rate: 0.22}
+        - {over: 105700, rate: 0.24}
+        - {over: 201775, rate: 0.32}
+        - {over: 256225, rate: 0.35}
+        - {over: 384350, rate: 0.37}
+    source: &rp2532 https://www.irs.gov/pub/irs-drop/rp-25-32.pdf
+    verified: 2026-11-29
+    indexed: true
+    note: Cross-checked against the 'tax is X plus Y% of the excess' columns of each table.
+
+  standard_deduction:
+    base: # Rev. Proc. 2025-32 sec. 4.14(1)
+      value: {mfj: 32200, qss: 32200, hoh: 24150, single: 16100, mfs: 16100}
+      source: *rp2532
+      verified: 2026-11-29
+      indexed: true
+    additional_aged_or_blind_married: # sec. 4.14(3); applies to mfj, mfs and qss
+      value: 1650
+      source: *rp2532
+      verified: 2026-11-29
+      indexed: true
+    additional_aged_or_blind_unmarried: # sec. 4.14(3); unmarried and not a surviving spouse
+      value: 2050
+      source: *rp2532
+      verified: 2026-11-29
+      indexed: true
+    dependent_minimum: # sec. 4.14(2): greater of $1,350 or earned income + $450
+      value: 1350
+      source: *rp2532
+      verified: 2026-11-29
+      indexed: true
+    dependent_earned_income_addon:
+      value: 450
+      source: *rp2532
+      verified: 2026-11-29
+      indexed: true
+
+  # OBBBA enhanced deduction for seniors (IRC 151(f)); not inflation-indexed, 2025-2028 only.
+  senior_deduction:
+    amount_per_eligible_person:
+      value: 6000
+      source: &senior https://www.irs.gov/newsroom/one-big-beautiful-bill-act-tax-deductions-for-working-americans-and-seniors
+      verified: 2026-11-29
+      note: $12,000 for a joint return when both spouses qualify.
+    minimum_age:
+      value: 65
+      source: *senior
+      verified: 2026-11-29
+      note: Age 65 by the last day of the tax year; Pub. 554 states it as born before Jan 2, 1961 (for 2025).
+    phaseout_magi_threshold:
+      value: {joint: 150000, other: 75000}
+      source: *senior
+      verified: 2026-11-29
+    phaseout_rate:
+      value: 0.06
+      source: https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf
+      verified: 2026-11-29
+      note: 2025 Schedule 1-A Part V lines 32-35 (MAGI over threshold x 6%, subtracted from $6,000 per person).
+    first_tax_year:
+      value: 2025
+      source: *senior
+      verified: 2026-11-29
+    last_tax_year:
+      value: 2028
+      source: *senior
+      verified: 2026-11-29
+    married_must_file_jointly:
+      value: true
+      source: &p554 https://www.irs.gov/publications/p554
+      verified: 2026-11-29
+    requires_valid_ssn:
+      value: true
+      source: *p554
+      verified: 2026-11-29
+
+  # Rev. Proc. 2025-32 sec. 4.03: maximum zero-rate and 15%-rate amounts ("all other individuals" = single).
+  ltcg_qd_brackets:
+    value:
+      mfj: &mfj_ltcg
+        - {over: 0, rate: 0.00}
+        - {over: 98900, rate: 0.15}
+        - {over: 613700, rate: 0.20}
+      qss: *mfj_ltcg
+      mfs:
+        - {over: 0, rate: 0.00}
+        - {over: 49450, rate: 0.15}
+        - {over: 306850, rate: 0.20}
+      hoh:
+        - {over: 0, rate: 0.00}
+        - {over: 66200, rate: 0.15}
+        - {over: 579600, rate: 0.20}
+      single:
+        - {over: 0, rate: 0.00}
+        - {over: 49450, rate: 0.15}
+        - {over: 545500, rate: 0.20}
+    source: *rp2532
+    verified: 2026-11-29
+    indexed: true
+
+  niit:
+    rate:
+      value: 0.038
+      source: &niit https://www.irs.gov/individuals/net-investment-income-tax
+      verified: 2026-11-29
+    threshold: # statutory; "not indexed for inflation" (IRS NIIT Q&A, Q3)
+      value: {mfj: 250000, qss: 250000, mfs: 125000, single: 200000, hoh: 200000}
+      source: *niit
+      verified: 2026-11-29
+      note: Non-indexing confirmed at https://www.irs.gov/newsroom/questions-and-answers-on-the-net-investment-income-tax
+
+  ss_taxability: # Publication 915 (2026), statutory amounts (IRC 86), not indexed
+    base_amount:
+      value: {single: 25000, hoh: 25000, qss: 25000, mfj: 32000, mfs_lived_apart: 25000, mfs_lived_with_spouse: 0}
+      source: &p915 https://www.irs.gov/publications/p915
+      verified: 2026-11-29
+    adjusted_base_amount:
+      value: {single: 34000, hoh: 34000, qss: 34000, mfj: 44000, mfs_lived_apart: 34000, mfs_lived_with_spouse: 0}
+      source: *p915
+      verified: 2026-11-29
+      note: MFS living with spouse skips the tiers (85% of the line-8 amount), so both amounts are 0.
+    first_tier_inclusion_rate:
+      value: 0.50
+      source: *p915
+      verified: 2026-11-29
+    max_inclusion_rate:
+      value: 0.85
+      source: *p915
+      verified: 2026-11-29
+
+  feie:
+    max_exclusion: # Rev. Proc. 2025-32 sec. 4.39; also Form 2555 (2026) instructions
+      value: 132900
+      source: *rp2532
+      verified: 2026-11-29
+      indexed: true
+    housing_base_pct_of_exclusion:
+      value: 0.16
+      source: https://www.irs.gov/individuals/international-taxpayers/foreign-housing-exclusion-or-deduction
+      verified: 2026-11-29
+    housing_max_pct_of_exclusion: # general limit $39,870 = 30% of $132,900; locations in Notice 2026-25
+      value: 0.30
+      source: https://www.irs.gov/instructions/i2555
+      verified: 2026-11-29
+      note: Location-specific higher limits (Notice 2026-25) belong in location profiles, not here.
+
+# HHS poverty guidelines published in 2026 (used e.g. for Medicaid in 2026). Effective Jan 13, 2026.
+poverty_guidelines:
+  guideline_year: 2026
+  contiguous_48_and_dc:
+    value:
+      sizes_1_to_8: [15960, 21640, 27320, 33000, 38680, 44360, 50040, 55720]
+      each_additional: 5680
+    source: &fpl2026 https://www.govinfo.gov/content/pkg/FR-2026-01-15/html/2026-00755.htm
+    verified: 2026-11-29
+    indexed: true
+  alaska:
+    value:
+      sizes_1_to_8: [19950, 27050, 34150, 41250, 48350, 55450, 62550, 69650]
+      each_additional: 7100
+    source: *fpl2026
+    verified: 2026-11-29
+    indexed: true
+  hawaii:
+    value:
+      sizes_1_to_8: [18360, 24890, 31420, 37950, 44480, 51010, 57540, 64070]
+      each_additional: 6530
+    source: *fpl2026
+    verified: 2026-11-29
+    indexed: true
+
+aca:
+  # Rev. Proc. 2025-25 sec. 3.01 (IRB 2025-32). Fractions of FPL; percentage rises linearly in a band.
+  applicable_percentage:
+    value:
+      - {fpl_from: 0, fpl_to: 1.33, initial_pct: 0.0210, final_pct: 0.0210}
+      - {fpl_from: 1.33, fpl_to: 1.50, initial_pct: 0.0314, final_pct: 0.0419}
+      - {fpl_from: 1.50, fpl_to: 2.00, initial_pct: 0.0419, final_pct: 0.0660}
+      - {fpl_from: 2.00, fpl_to: 2.50, initial_pct: 0.0660, final_pct: 0.0844}
+      - {fpl_from: 2.50, fpl_to: 3.00, initial_pct: 0.0844, final_pct: 0.0996}
+      - {fpl_from: 3.00, fpl_to: 4.00, initial_pct: 0.0996, final_pct: 0.0996, to_inclusive: true}
+    source: &rp2525 https://www.irs.gov/pub/irs-drop/rp-25-25.pdf
+    verified: 2026-11-29
+    note: Text read from the HTML of IRB 2025-32 (https://www.irs.gov/irb/2025-32_IRB), p. 311.
+  lower_limit_fpl:
+    value: 1.00
+    source: &ptcqa https://www.irs.gov/affordable-care-act/individuals-and-families/questions-and-answers-on-the-premium-tax-credit
+    verified: 2026-11-29
+  subsidy_cliff:
+    value: true
+    source: *ptcqa
+    verified: 2026-11-29
+    note: >-
+      Enhanced credits (no 400% limit) applied 2021-2025 only. No extension enacted as of the verified
+      date. A law scenario can switch the cliff off.
+  upper_limit_fpl:
+    value: 4.00
+    source: *ptcqa
+    verified: 2026-11-29
+  required_contribution_pct: # Rev. Proc. 2025-25 sec. 3.02
+    value: 0.0996
+    source: *rp2525
+    verified: 2026-11-29
+  excess_aptc_repayment_capped: # OBBBA sec. 71305; Rev. Proc. 2025-32 sec. 2.04
+    value: false
+    source: *ptcqa
+    verified: 2026-11-29
+  # 2026 coverage uses the guidelines in force at open enrollment: the 2025 guidelines.
+  poverty_guidelines_used:
+    guideline_year: 2025
+    contiguous_48_and_dc:
+      value:
+        sizes_1_to_8: [15650, 21150, 26650, 32150, 37650, 43150, 48650, 54150]
+        each_additional: 5500
+      source: &fpl2025 https://www.govinfo.gov/content/pkg/FR-2025-01-17/html/2025-01377.htm
+      verified: 2026-11-29
+      indexed: true
+      note: Prior-year rule per the IRS PTC Q&A, Q7 ("the tax credit for 2025 is based on the 2024 FPL").
+    alaska:
+      value:
+        sizes_1_to_8: [19550, 26430, 33310, 40190, 47070, 53950, 60830, 67710]
+        each_additional: 6880
+      source: *fpl2025
+      verified: 2026-11-29
+      indexed: true
+    hawaii:
+      value:
+        sizes_1_to_8: [17990, 24320, 30650, 36980, 43310, 49640, 55970, 62300]
+        each_additional: 6330
+      source: *fpl2025
+      verified: 2026-11-29
+      indexed: true
+
+irmaa: # CMS fact sheet "2026 Medicare Parts A & B Premiums and Deductibles" (Nov 14, 2025)
+  part_b_standard_premium_monthly:
+    value: 202.90
+    source: &cms2026 https://www.cms.gov/newsroom/fact-sheets/2026-medicare-parts-b-premiums-deductibles
+    verified: 2026-11-29
+    indexed: true
+  part_b_deductible:
+    value: 283
+    source: *cms2026
+    verified: 2026-11-29
+    indexed: true
+  # Monthly add-on per person, full Part B coverage. Tier 1 is "<= $109,000"; middle tiers are
+  # "> lower and <= upper"; the top tier is ">= $500,000" (joint ">= $750,000", MFS ">= $391,000").
+  tiers:
+    value:
+      individual:
+        - {magi_from: null, from_inclusive: false, part_b_monthly_adjustment: 0, part_d_monthly_adjustment: 0}
+        - {magi_from: 109000, from_inclusive: false, part_b_monthly_adjustment: 81.20, part_d_monthly_adjustment: 14.50}
+        - {magi_from: 137000, from_inclusive: false, part_b_monthly_adjustment: 202.90, part_d_monthly_adjustment: 37.50}
+        - {magi_from: 171000, from_inclusive: false, part_b_monthly_adjustment: 324.60, part_d_monthly_adjustment: 60.40}
+        - {magi_from: 205000, from_inclusive: false, part_b_monthly_adjustment: 446.30, part_d_monthly_adjustment: 83.30}
+        - {magi_from: 500000, from_inclusive: true, part_b_monthly_adjustment: 487.00, part_d_monthly_adjustment: 91.00}
+      joint:
+        - {magi_from: null, from_inclusive: false, part_b_monthly_adjustment: 0, part_d_monthly_adjustment: 0}
+        - {magi_from: 218000, from_inclusive: false, part_b_monthly_adjustment: 81.20, part_d_monthly_adjustment: 14.50}
+        - {magi_from: 274000, from_inclusive: false, part_b_monthly_adjustment: 202.90, part_d_monthly_adjustment: 37.50}
+        - {magi_from: 342000, from_inclusive: false, part_b_monthly_adjustment: 324.60, part_d_monthly_adjustment: 60.40}
+        - {magi_from: 410000, from_inclusive: false, part_b_monthly_adjustment: 446.30, part_d_monthly_adjustment: 83.30}
+        - {magi_from: 750000, from_inclusive: true, part_b_monthly_adjustment: 487.00, part_d_monthly_adjustment: 91.00}
+      mfs_lived_with_spouse:
+        - {magi_from: null, from_inclusive: false, part_b_monthly_adjustment: 0, part_d_monthly_adjustment: 0}
+        - {magi_from: 109000, from_inclusive: false, part_b_monthly_adjustment: 446.30, part_d_monthly_adjustment: 83.30}
+        - {magi_from: 391000, from_inclusive: true, part_b_monthly_adjustment: 487.00, part_d_monthly_adjustment: 91.00}
+    source: *cms2026
+    verified: 2026-11-29
+    indexed: true
+    note: Projection scales every amount; actual indexing differs by amount (premiums are set yearly).
+  magi_lookback_years:
+    value: 2
+    source: https://www.cms.gov/marketplace/agents-brokers/files/marketplace-medicare-webinar.pdf
+    verified: 2026-11-29
+    note: '"MAGI as reported on their Federal income tax return from two years ago" (CMS, slide 7).'
+
+rmd:
+  uniform_lifetime_table: # Pub. 590-B Appendix B, Table III; 120 means "120 and over"
+    value:
+      72: 27.4
+      73: 26.5
+      74: 25.5
+      75: 24.6
+      76: 23.7
+      77: 22.9
+      78: 22.0
+      79: 21.1
+      80: 20.2
+      81: 19.4
+      82: 18.5
+      83: 17.7
+      84: 16.8
+      85: 16.0
+      86: 15.2
+      87: 14.4
+      88: 13.7
+      89: 12.9
+      90: 12.2
+      91: 11.5
+      92: 10.8
+      93: 10.1
+      94: 9.5
+      95: 8.9
+      96: 8.4
+      97: 7.8
+      98: 7.3
+      99: 6.8
+      100: 6.4
+      101: 6.0
+      102: 5.6
+      103: 5.2
+      104: 4.9
+      105: 4.6
+      106: 4.3
+      107: 4.1
+      108: 3.9
+      109: 3.7
+      110: 3.5
+      111: 3.4
+      112: 3.3
+      113: 3.1
+      114: 3.0
+      115: 2.9
+      116: 2.8
+      117: 2.7
+      118: 2.5
+      119: 2.3
+      120: 2.0
+    source: https://www.irs.gov/publications/p590b
+    verified: 2026-11-29
+  # Treas. Reg. 1.401(a)(9)-2(b)(2) (T.D. 10001, final regs of July 19, 2024).
+  applicable_age_by_birth_date:
+    - born_from: null
+      born_before: 1949-07-01
+      applicable_age:
+        value: 70.5
+        source: &rmdregs https://www.govinfo.gov/content/pkg/FR-2024-07-19/html/2024-14542.htm
+        verified: 2026-11-29
+    - born_from: 1949-07-01
+      born_before: 1951-01-01
+      applicable_age:
+        value: 72
+        source: *rmdregs
+        verified: 2026-11-29
+    - born_from: 1951-01-01
+      born_before: 1959-01-01
+      applicable_age:
+        value: 73
+        source: *rmdregs
+        verified: 2026-11-29
+    - born_from: 1959-01-01
+      born_before: 1960-01-01
+      applicable_age:
+        value: null
+        todo: >-
+          TODO(verify) The final regs reserve 1.401(a)(9)-2(b)(2)(v) for owners born in 1959.
+          Proposed regs REG-103529-23 (https://www.govinfo.gov/content/pkg/FR-2024-07-19/html/2024-14543.htm)
+          would set age 73, but they were not confirmed final as of 2026-11-29. IRS RMD pages
+          (checked 2026-11-29) only say "age 73" without birth-year detail.
+    - born_from: 1960-01-01
+      born_before: null
+      applicable_age:
+        value: 75
+        source: *rmdregs
+        verified: 2026-11-29
+
+contributions:
+  elective_deferral_402g: # Notice 2025-67
+    value: 24500
+    source: &n2567 https://www.irs.gov/pub/irs-drop/n-25-67.pdf
+    verified: 2026-11-29
+    indexed: true
+  catch_up_50_plus: # 414(v)(2)(B)(i), plans other than SIMPLE
+    value: 8000
+    source: *n2567
+    verified: 2026-11-29
+    indexed: true
+  catch_up_60_to_63: # 414(v)(2)(E)(i), "remains $11,250"
+    value: 11250
+    source: *n2567
+    verified: 2026-11-29
+    indexed: true
+  roth_catch_up_wage_threshold: # 414(v)(7)(A): prior-year (2025) FICA wages above this => Roth catch-up
+    value: 150000
+    source: *n2567
+    verified: 2026-11-29
+    indexed: true
+  defined_contribution_415c:
+    value: 72000
+    source: *n2567
+    verified: 2026-11-29
+    indexed: true
+  compensation_limit_401a17:
+    value: 360000
+    source: *n2567
+    verified: 2026-11-29
+    indexed: true
+  ira: # 219(b)(5)(A)
+    value: 7500
+    source: *n2567
+    verified: 2026-11-29
+    indexed: true
+  ira_catch_up_50_plus: # 219(b)(5)(B)
+    value: 1100
+    source: *n2567
+    verified: 2026-11-29
+    indexed: true
+  hsa_self_only: # Rev. Proc. 2025-19 sec. 2.01(1)
+    value: 4400
+    source: &rp2519 https://www.irs.gov/pub/irs-drop/rp-25-19.pdf
+    verified: 2026-11-29
+    indexed: true
+  hsa_family:
+    value: 8750
+    source: *rp2519
+    verified: 2026-11-29
+    indexed: true
+  hsa_catch_up_55_plus: # IRC 223(b)(3); not in the indexed list of Rev. Proc. 2025-19
+    value: 1000
+    source: https://www.irs.gov/publications/p969
+    verified: 2026-11-29
+
+# SSA "Cost-of-Living Increase and Other Determinations for 2026", 90 FR 49047 (Nov 3, 2025).
+# Wage-indexed amounts are projected with the inflation assumption as an approximation.
+social_security:
+  cola: # effective for December 2025 benefits, payable January 2026
+    value: 0.028
+    source: &ssa2026 https://www.govinfo.gov/content/pkg/FR-2025-11-03/html/2025-19763.htm
+    verified: 2026-11-29
+  wage_base:
+    value: 184500
+    source: *ssa2026
+    verified: 2026-11-29
+    indexed: true
+  pia_bend_points:
+    value: {first: 1286, second: 7749}
+    source: *ssa2026
+    verified: 2026-11-29
+    indexed: true
+  pia_factors:
+    value: {below_first: 0.90, between: 0.32, above_second: 0.15}
+    source: *ssa2026
+    verified: 2026-11-29
+  family_max_bend_points:
+    value: [1643, 2371, 3093]
+    source: *ssa2026
+    verified: 2026-11-29
+    indexed: true
+  quarter_of_coverage:
+    value: 1890
+    source: *ssa2026
+    verified: 2026-11-29
+    indexed: true
+  earnings_test_exempt:
+    value: {under_nra_annual: 24480, year_reaching_nra_annual: 65160}
+    source: *ssa2026
+    verified: 2026-11-29
+    indexed: true

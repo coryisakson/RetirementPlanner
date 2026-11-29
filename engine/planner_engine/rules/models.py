@@ -1,0 +1,350 @@
+"""Pydantic v2 schema for `rules/<year>.yaml` tax-rule tables.
+
+Every rule value is a `Leaf`: `{value, source, verified}` plus optional flags. A leaf whose value is
+not yet confirmed from an official source is `value: null` with a `todo: "TODO(verify) ..."` note;
+it validates, but any run that needs it is blocked (see `requirements.py`).
+
+Money is `Decimal` dollars with at most two decimal places; rates are `Decimal` fractions in [0, 1]
+(e.g. 0.0996 for 9.96%). No float ever enters the schema.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, ClassVar, Literal, Self
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+SCHEMA_VERSION = 1
+TODO_MARKER = "TODO(verify)"
+
+
+def _check_money(v: Decimal) -> Decimal:
+    if not v.is_finite():
+        raise ValueError("money must be a finite number")
+    if v < 0:
+        raise ValueError("money must not be negative")
+    exponent = v.as_tuple().exponent
+    if isinstance(exponent, int) and exponent < -2:
+        raise ValueError("money must have at most two decimal places (cents)")
+    return v
+
+
+def _check_rate(v: Decimal) -> Decimal:
+    if not v.is_finite() or not Decimal(0) <= v <= Decimal(1):
+        raise ValueError("rate must be a fraction between 0 and 1 (e.g. 0.0996 for 9.96%)")
+    return v
+
+
+def _check_url(v: str) -> str:
+    if not v.startswith("https://"):
+        raise ValueError("source must be an https:// URL")
+    return v
+
+
+Money = Annotated[Decimal, AfterValidator(_check_money)]
+Rate = Annotated[Decimal, AfterValidator(_check_rate)]
+SourceUrl = Annotated[str, AfterValidator(_check_url)]
+
+
+class Strict(BaseModel):
+    """Base for every schema model: unknown keys are errors, models are immutable."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=False)
+
+    # Decimal fields named here are not inflation-scaled by `project_rules` (rates, percentages).
+    UNSCALED: ClassVar[frozenset[str]] = frozenset()
+
+
+class Leaf[T](Strict):
+    """One sourced rule value."""
+
+    value: T | None
+    source: SourceUrl | None = None
+    verified: date | None = None
+    todo: str | None = None
+    note: str | None = None
+    # True when the value is inflation-indexed by law; projection scales indexed leaves only.
+    indexed: bool = False
+    # Set by projection: the last verified tax year this value was carried forward from.
+    projected_from: int | None = None
+
+    @model_validator(mode="after")
+    def _sourced_or_todo(self) -> Self:
+        if self.value is None:
+            if not self.todo or TODO_MARKER not in self.todo:
+                raise ValueError(f"null value needs a todo note containing '{TODO_MARKER}'")
+        else:
+            if self.source is None:
+                raise ValueError("value is set but 'source' (https URL) is missing")
+            if self.verified is None:
+                raise ValueError("value is set but 'verified' (ISO date) is missing")
+        return self
+
+    @property
+    def is_null(self) -> bool:
+        return self.value is None
+
+
+# --- Shared value shapes -------------------------------------------------------------------------
+
+
+class FilingStatus(StrEnum):
+    SINGLE = "single"
+    MFJ = "mfj"
+    MFS = "mfs"
+    HOH = "hoh"
+    QSS = "qss"  # qualifying surviving spouse
+
+
+class ByStatus[T](Strict):
+    single: T
+    mfj: T
+    mfs: T
+    hoh: T
+    qss: T
+
+    def get(self, status: FilingStatus) -> T:
+        value: T = getattr(self, status.value)
+        return value
+
+
+class Bracket(Strict):
+    """Rate applying to taxable income over `over` up to the next bracket's `over`."""
+
+    UNSCALED = frozenset({"rate"})
+    over: Money
+    rate: Rate
+
+
+def _ascending(brackets: list[Bracket]) -> list[Bracket]:
+    if not brackets or brackets[0].over != 0:
+        raise ValueError("first bracket must start at over: 0")
+    overs = [b.over for b in brackets]
+    if overs != sorted(overs) or len(set(overs)) != len(overs):
+        raise ValueError("bracket 'over' amounts must be strictly ascending")
+    return brackets
+
+
+Brackets = Annotated[list[Bracket], AfterValidator(_ascending)]
+
+
+# --- Federal income tax --------------------------------------------------------------------------
+
+
+class StandardDeduction(Strict):
+    base: Leaf[ByStatus[Money]]
+    # IRC 63(f): per aged/blind condition; married (mfj/mfs/qss) vs unmarried (single/hoh).
+    additional_aged_or_blind_married: Leaf[Money]
+    additional_aged_or_blind_unmarried: Leaf[Money]
+    dependent_minimum: Leaf[Money]
+    dependent_earned_income_addon: Leaf[Money]
+
+
+class SeniorThresholds(Strict):
+    joint: Money
+    other: Money
+
+
+class SeniorDeduction(Strict):
+    """OBBBA (P.L. 119-21) enhanced deduction for seniors, IRC 151(f)."""
+
+    amount_per_eligible_person: Leaf[Money]
+    minimum_age: Leaf[int]
+    phaseout_magi_threshold: Leaf[SeniorThresholds]
+    phaseout_rate: Leaf[Rate]
+    first_tax_year: Leaf[int]
+    last_tax_year: Leaf[int]
+    married_must_file_jointly: Leaf[bool]
+    requires_valid_ssn: Leaf[bool]
+
+
+class Niit(Strict):
+    rate: Leaf[Rate]
+    threshold: Leaf[ByStatus[Money]]
+
+
+class SsTaxabilityAmounts(Strict):
+    single: Money
+    hoh: Money
+    qss: Money
+    mfj: Money
+    mfs_lived_apart: Money
+    mfs_lived_with_spouse: Money
+
+
+class SsTaxability(Strict):
+    base_amount: Leaf[SsTaxabilityAmounts]
+    adjusted_base_amount: Leaf[SsTaxabilityAmounts]
+    first_tier_inclusion_rate: Leaf[Rate]
+    max_inclusion_rate: Leaf[Rate]
+
+
+class Feie(Strict):
+    max_exclusion: Leaf[Money]
+    housing_base_pct_of_exclusion: Leaf[Rate]
+    housing_max_pct_of_exclusion: Leaf[Rate]
+
+
+class Federal(Strict):
+    ordinary_brackets: Leaf[ByStatus[Brackets]]
+    standard_deduction: StandardDeduction
+    senior_deduction: SeniorDeduction
+    ltcg_qd_brackets: Leaf[ByStatus[Brackets]]
+    niit: Niit
+    ss_taxability: SsTaxability
+    feie: Feie
+
+
+# --- Poverty guidelines, ACA, Medicaid -----------------------------------------------------------
+
+
+class PovertyTable(Strict):
+    """Guideline for household sizes 1..8 and the amount added per person beyond eight."""
+
+    sizes_1_to_8: Annotated[list[Money], Field(min_length=8, max_length=8)]
+    each_additional: Money
+
+
+class PovertyGuidelines(Strict):
+    guideline_year: int
+    contiguous_48_and_dc: Leaf[PovertyTable]
+    alaska: Leaf[PovertyTable]
+    hawaii: Leaf[PovertyTable]
+
+
+class AcaBand(Strict):
+    """Household income as a fraction of FPL (1.33 = 133%); contribution % rises linearly."""
+
+    UNSCALED = frozenset({"fpl_from", "fpl_to", "initial_pct", "final_pct"})
+    fpl_from: Decimal
+    fpl_to: Decimal
+    initial_pct: Rate
+    final_pct: Rate
+    to_inclusive: bool = False
+
+
+class Aca(Strict):
+    applicable_percentage: Leaf[list[AcaBand]]
+    lower_limit_fpl: Leaf[Decimal]
+    # Cliff setting: True = no credit above `upper_limit_fpl`; a law scenario may switch it off.
+    subsidy_cliff: Leaf[bool]
+    upper_limit_fpl: Leaf[Decimal]
+    required_contribution_pct: Leaf[Rate]
+    excess_aptc_repayment_capped: Leaf[bool]
+    # ACA eligibility for a coverage year uses the guidelines published before open enrollment.
+    poverty_guidelines_used: PovertyGuidelines
+
+
+# --- Medicare IRMAA ------------------------------------------------------------------------------
+
+
+class IrmaaTier(Strict):
+    """MAGI lower bound of the tier (None = from zero) and the monthly add-on per person."""
+
+    magi_from: Money | None
+    from_inclusive: bool
+    part_b_monthly_adjustment: Money
+    part_d_monthly_adjustment: Money
+
+
+class IrmaaTiers(Strict):
+    individual: list[IrmaaTier]
+    joint: list[IrmaaTier]
+    mfs_lived_with_spouse: list[IrmaaTier]
+
+
+class Irmaa(Strict):
+    part_b_standard_premium_monthly: Leaf[Money]
+    part_b_deductible: Leaf[Money]
+    tiers: Leaf[IrmaaTiers]
+    magi_lookback_years: Leaf[int]
+
+
+# --- RMDs ----------------------------------------------------------------------------------------
+
+
+class RmdCohort(Strict):
+    """Applicable age for owners born in [born_from, born_before)."""
+
+    born_from: date | None
+    born_before: date | None
+    applicable_age: Leaf[Decimal]
+
+
+class Rmd(Strict):
+    # Age -> distribution period. The last age applies to that age and over.
+    uniform_lifetime_table: Leaf[dict[int, Decimal]]
+    applicable_age_by_birth_date: list[RmdCohort]
+
+
+# --- Contribution limits -------------------------------------------------------------------------
+
+
+class Contributions(Strict):
+    elective_deferral_402g: Leaf[Money]
+    catch_up_50_plus: Leaf[Money]
+    catch_up_60_to_63: Leaf[Money]
+    roth_catch_up_wage_threshold: Leaf[Money]
+    defined_contribution_415c: Leaf[Money]
+    compensation_limit_401a17: Leaf[Money]
+    ira: Leaf[Money]
+    ira_catch_up_50_plus: Leaf[Money]
+    hsa_self_only: Leaf[Money]
+    hsa_family: Leaf[Money]
+    hsa_catch_up_55_plus: Leaf[Money]
+
+
+# --- Social Security -----------------------------------------------------------------------------
+
+
+class PiaBendPoints(Strict):
+    first: Money
+    second: Money
+
+
+class PiaFactors(Strict):
+    UNSCALED = frozenset({"below_first", "between", "above_second"})
+    below_first: Rate
+    between: Rate
+    above_second: Rate
+
+
+class EarningsTest(Strict):
+    under_nra_annual: Money
+    year_reaching_nra_annual: Money
+
+
+class SocialSecurity(Strict):
+    cola: Leaf[Rate]
+    wage_base: Leaf[Money]
+    pia_bend_points: Leaf[PiaBendPoints]
+    pia_factors: Leaf[PiaFactors]
+    family_max_bend_points: Leaf[list[Money]]
+    quarter_of_coverage: Leaf[Money]
+    earnings_test_exempt: Leaf[EarningsTest]
+
+
+# --- Root ----------------------------------------------------------------------------------------
+
+
+class TaxRules(Strict):
+    schema_version: Literal[1]
+    tax_year: int
+    status: Literal["verified", "projected"]
+    projected_from: int | None = None
+    federal: Federal
+    poverty_guidelines: PovertyGuidelines
+    aca: Aca
+    irmaa: Irmaa
+    rmd: Rmd
+    contributions: Contributions
+    social_security: SocialSecurity
+
+    @model_validator(mode="after")
+    def _status_consistent(self) -> Self:
+        if (self.status == "projected") != (self.projected_from is not None):
+            raise ValueError("'projected_from' is set exactly when status is 'projected'")
+        return self
