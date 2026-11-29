@@ -55,6 +55,33 @@ federal:
     indexed: true
     note: Cross-checked against the 'tax is X plus Y% of the excess' columns of each table.
 
+  # Form 1040 line 16: taxable income below $100,000 "must use the Tax Table"; $100,000 or more uses
+  # the Tax Computation Worksheet (= the bracket formula). Row layout from the 2025 Tax Table
+  # (Pub. 1040 (2025), pp. 2-13): rows 0-5, 5-15, 15-25, then $25 rows to 3,000, $50 rows to 100,000.
+  tax_table:
+    value:
+      use_below: 100000
+      bands:
+        - {at_least: 0, less_than: 5, width: 5}
+        - {at_least: 5, less_than: 25, width: 10}
+        - {at_least: 25, less_than: 3000, width: 25}
+        - {at_least: 3000, less_than: 100000, width: 50}
+    source: https://www.irs.gov/pub/irs-pdf/i1040tt.pdf
+    verified: 2026-11-29
+    note: >-
+      Cut-off text from the 2025 Form 1040 instructions, line 16 (https://www.irs.gov/instructions/i1040gi).
+      The 2026 table was not yet published on the verified date; the row layout has been the same
+      for many years. Row amounts are the bracket tax on the row midpoint rounded half-up to whole
+      dollars (checked against 2025 rows 25-50 = 4, 12,000-12,050 single = 1,205, 99,950-100,000
+      single = 16,909).
+
+  # IRC 1211(b): net capital loss deductible against other income is limited; excess carries over.
+  capital_loss_limit:
+    value: {single: 3000, mfj: 3000, hoh: 3000, qss: 3000, mfs: 1500}
+    source: https://www.irs.gov/taxtopics/tc409
+    verified: 2026-11-29
+    note: '"the lesser of $3,000 ($1,500 if married filing separately) or your total net loss". Not indexed.'
+
   standard_deduction:
     base: # Rev. Proc. 2025-32 sec. 4.14(1)
       value: {mfj: 32200, qss: 32200, hoh: 24150, single: 16100, mfs: 16100}
@@ -71,6 +98,11 @@ federal:
       source: *rp2532
       verified: 2026-11-29
       indexed: true
+    additional_aged_minimum_age: # IRC 63(f)(1): attained age 65 before the close of the year
+      value: 65
+      source: https://www.irs.gov/instructions/i1040gi
+      verified: 2026-11-29
+      note: 2025 Form 1040 instructions line 12d, "born before January 2, 1961" (= age 65 by the end of 2025). Statutory, not indexed.
     dependent_minimum: # sec. 4.14(2): greater of $1,350 or earned income + $450
       value: 1350
       source: *rp2532

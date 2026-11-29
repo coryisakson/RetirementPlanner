@@ -10,6 +10,7 @@ Money is `Decimal` dollars with at most two decimal places; rates are `Decimal` 
 
 from __future__ import annotations
 
+import itertools
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -139,6 +140,7 @@ class StandardDeduction(Strict):
     # IRC 63(f): per aged/blind condition; married (mfj/mfs/qss) vs unmarried (single/hoh).
     additional_aged_or_blind_married: Leaf[Money]
     additional_aged_or_blind_unmarried: Leaf[Money]
+    additional_aged_minimum_age: Leaf[int]
     dependent_minimum: Leaf[Money]
     dependent_earned_income_addon: Leaf[Money]
 
@@ -188,8 +190,46 @@ class Feie(Strict):
     housing_max_pct_of_exclusion: Leaf[Rate]
 
 
+class TaxTableBand(Strict):
+    """Tax Table rows `width` dollars wide covering taxable income in [at_least, less_than)."""
+
+    at_least: Money
+    less_than: Money
+    width: Money
+
+    @model_validator(mode="after")
+    def _whole_rows(self) -> Self:
+        span = self.less_than - self.at_least
+        if self.width <= 0 or span <= 0 or span % self.width:
+            raise ValueError("band must split [at_least, less_than) into rows of a positive width")
+        return self
+
+
+def _contiguous(bands: list[TaxTableBand]) -> list[TaxTableBand]:
+    if not bands or bands[0].at_least != 0:
+        raise ValueError("first tax table band must start at at_least: 0")
+    if any(a.less_than != b.at_least for a, b in itertools.pairwise(bands)):
+        raise ValueError("tax table bands must be contiguous")
+    return bands
+
+
+class TaxTable(Strict):
+    """Form 1040 Tax Table layout: below `use_below` the tax is read from the table's row."""
+
+    use_below: Money
+    bands: Annotated[list[TaxTableBand], AfterValidator(_contiguous)]
+
+    @model_validator(mode="after")
+    def _covers(self) -> Self:
+        if self.bands[-1].less_than != self.use_below:
+            raise ValueError("tax table bands must end at use_below")
+        return self
+
+
 class Federal(Strict):
     ordinary_brackets: Leaf[ByStatus[Brackets]]
+    tax_table: Leaf[TaxTable]
+    capital_loss_limit: Leaf[ByStatus[Money]]
     standard_deduction: StandardDeduction
     senior_deduction: SeniorDeduction
     ltcg_qd_brackets: Leaf[ByStatus[Brackets]]

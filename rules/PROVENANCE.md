@@ -13,7 +13,10 @@ deduction base raised, $6,000 enhanced senior deduction for 2025-2028, premium t
 | Table (YAML path) | Status | Source |
 |---|---|---|
 | Ordinary brackets, 5 filing statuses (`federal.ordinary_brackets`) | Verified | [Rev. Proc. 2025-32](https://www.irs.gov/pub/irs-drop/rp-25-32.pdf) §4.01 Tables 1-4 |
+| Tax Table layout: used below $100,000; rows 0-5, 5-15, 15-25, $25 rows to 3,000, $50 rows to 100,000 (`federal.tax_table`) | Verified (2025 layout) | [2025 Tax Table, Pub. 1040](https://www.irs.gov/pub/irs-pdf/i1040tt.pdf); cut-off from the [2025 Form 1040 instructions](https://www.irs.gov/instructions/i1040gi) line 16. The 2026 table was not yet published on 2026-11-29. Midpoint method checked against printed 2025 rows. |
+| Capital loss limit $3,000 / $1,500 MFS (`federal.capital_loss_limit`) | Verified | [IRS Topic 409](https://www.irs.gov/taxtopics/tc409) |
 | Standard deduction, aged/blind additions, dependent (`federal.standard_deduction`) | Verified | Rev. Proc. 2025-32 §4.14 |
+| Additional standard deduction age 65 (`federal.standard_deduction.additional_aged_minimum_age`) | Verified | 2025 Form 1040 instructions line 12d ("born before January 2, 1961") |
 | Enhanced senior deduction: $6,000, $75k/$150k MAGI, years, joint-filing and SSN rules (`federal.senior_deduction`) | Verified | [IRS OBBBA deductions page](https://www.irs.gov/newsroom/one-big-beautiful-bill-act-tax-deductions-for-working-americans-and-seniors), [Pub. 554](https://www.irs.gov/publications/p554) |
 | Senior deduction phase-out rate 6% (`federal.senior_deduction.phaseout_rate`) | Verified | [2025 Schedule 1-A](https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf) Part V line 34 |
 | LTCG/QD 0%/15%/20% thresholds (`federal.ltcg_qd_brackets`) | Verified | Rev. Proc. 2025-32 §4.03 |
