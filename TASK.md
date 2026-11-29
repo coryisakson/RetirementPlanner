@@ -1,14 +1,12 @@
-# Task: BRIEF.md section 12, step 1 (Scaffold)
-Read BRIEF.md and CLAUDE.md. Do ONLY step 1: scaffold the repo layout from CLAUDE.md, Makefile, ruff/mypy/pytest config, Dockerfile (multi-stage, non-root, healthcheck) + compose.yaml (one /data volume, one port 8080), a hello-world FastAPI app (`/api/health`) that also serves the built React shell as static files, and a minimal React+TS+Vite shell (TanStack Query, Recharts installed; page shows health status and the "estimates, check with a tax professional" footer). Include an empty `planner_engine` package with a trivial passing test, `.gitignore` (incl. .cc-result.json, node_modules, data/), and update README.md with run instructions. Place Dockerfile/compose per CLAUDE.md layout (docker/) but make `docker compose up --build` work from repo root (root compose.yaml may reference docker/Dockerfile).
-Do NOT implement tax logic or later steps.
-## Environment limits
-This host has NO Docker daemon and no compose plugin. You cannot run `docker compose up`. Instead verify everything else: `make check` (ruff, mypy --strict on engine, pytest, vitest, eslint), `npm run build`, then run uvicorn locally and curl /api/health and / . Statically sanity-check the Dockerfile/compose (e.g. python yaml parse, check COPY paths exist). State clearly in your report that compose up was NOT executed.
-## Acceptance
-make check passes; built shell served by FastAPI at / ; /api/health returns 200 JSON; no external network origins in the frontend (no CDN fonts).
-
-## AMENDMENT: deploy as an Olares app, not `docker compose up`
-Target host is Olares 1.12.8, node arch amd64. Keep the Dockerfile (single image, non-root uid 1000, port 8080, /data volume, healthcheck) and keep compose.yaml for local dev only. Additionally:
-- Add `.github/workflows/image.yml`: build the image for linux/amd64 and push to `ghcr.io/coryisakson/retirementplanner` (tags: `latest` and git sha) on push to main and manual dispatch, using the built-in GITHUB_TOKEN (packages: write).
-- Add an Olares chart in `olares/retirementplanner/` (Chart.yaml, OlaresManifest.yaml, templates/). metadata.name = appid = chart folder = `retirementplanner`; supportArch amd64; runAsUser true; /data mapped to `.Values.userspace.appData` with matching permission; one visible entrance on port 8080; options.apiTimeout 0 (long Monte Carlo runs); env APP_PASSWORD_HASH via the chart's secrets/env mechanism, never hard-coded. Image reference points at the ghcr image.
-- You have the `olares-cli` binary: run `olares-cli chart lint olares/retirementplanner` and `olares-cli chart package`. Follow the olares-chart skill references at /opt/data/skills/olares-chart/references/ (manifest, run-as-user, env, secrets, versioning, lint). Do NOT run market upload/install; Hermes will do that after the image exists.
-- README: document the Olares install path as primary.
+# Task: BRIEF.md section 12, step 2 (Rules schema)
+Read BRIEF.md (esp. section 7) and CLAUDE.md. Do ONLY step 2: a YAML schema + loader + validation for tax rules, populated for ONE tax year (use 2026, the current tax year), with sources.
+## Requirements
+- `rules/schema` (Pydantic v2 models in the engine package, e.g. planner_engine/rules/) covering every table in BRIEF section 7: ordinary brackets by filing status, standard deduction (incl. age 65+ additions and any current-law senior deduction), LTCG/QD brackets, NIIT thresholds, SS taxability thresholds, FEIE and housing limits, FPL tables (48 states, AK, HI), ACA applicable-percentage table and cliff setting, IRMAA tiers, RMD uniform lifetime table and start ages, contribution limits (401k, catch-up, IRA, HSA, 415c), SS bend points / wage base.
+- Every value is a `{value, source, verified}` leaf (source = URL, verified = ISO date) or null with `TODO(verify)`. Money as Decimal / integer cents per CLAUDE.md. Loader fails loudly with a clear message on any null that a requested run needs ("blocks the run"), unknown keys, missing source or malformed values.
+- Populate `rules/2026.yaml` using ONLY official sources (IRS Rev. Proc., IRS/SSA/CMS/HHS pages, Treasury). Use web search/fetch to verify each number. Do not guess: anything you cannot confirm from an official page stays null with TODO(verify) and a comment saying what you checked. Take into account 2025 legislation (One Big Beautiful Bill Act) changes effective 2026.
+- Support future-year indexing hook: a function that projects a table forward from the last verified year by an inflation assumption and marks it "projected" (simple, tested; no tax logic).
+- `rules/PROVENANCE.md`: table of what is verified vs null, with sources.
+- Tests (pytest): schema accepts the real file; rejects missing source, bad date, unknown key; null blocks only the runs that need it; projection marks values projected. No golden tax tests yet (step 3).
+- `make check` must pass (ruff, mypy --strict on engine, pytest, vitest, eslint). Keep engine pure: loader may read a YAML path passed in by the caller, but engine functions take already-parsed data; file I/O stays in a thin loader module. pyyaml becomes a runtime dependency (update pyproject and the Dockerfile if needed); rules/ must be copied into the image.
+- Do not touch Olares chart or workflows. Do not implement tax computation.
+Report: which values are verified vs null and why.
