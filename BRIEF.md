@@ -118,6 +118,25 @@ Every scenario ends with two recommendations. Each is ranked from candidates the
 
 How it ranks: you set weights on what matters (lifetime after-tax spending, success rate, spending stability, value to heirs, worst-case outcome). The engine searches the candidate grid, re-ranks whenever inputs change, and stores each recommendation with its inputs snapshot, so you can see how the advice shifted over time. Recommendations are planning estimates, not personalised financial advice.
 
+### 3.2f Required minimum distributions
+- **Start age by birth year**, from the rules table (currently 73, or 75 for those born 1960 or later). Option to delay the first RMD to April 1 of the next year, with the double-RMD year that causes shown.
+- **Divisors:** Uniform Lifetime Table by default; Joint Life and Last Survivor table when the spouse is sole beneficiary and more than 10 years younger.
+- **Which accounts:** pre-tax 401k/403b/457 and traditional IRA. Roth 401k and Roth IRA have no lifetime RMDs. The after-tax 401k sub-balance is included, with basis coming out tax-free pro rata.
+- **Still-working exception:** no RMD from the current employer's plan while working (checkbox on the account; not for 5% owners or IRAs).
+- **Aggregation:** IRA RMDs may be taken from any IRA; each 401k's RMD comes from that plan.
+- **Ordering:** the year's RMD is taken before any Roth conversion, and the RMD itself can't be converted.
+- **Missed RMD:** excise tax from the rules table, with the reduced rate if corrected in time.
+- **QCDs:** from IRAs only, from age 70½, up to the indexed annual limit. They count toward the RMD and stay out of AGI and MAGI. Input: yearly giving amount.
+- **Survivor years:** the surviving spouse can treat the account as their own; RMDs continue while taxed at single-filer rates after the year of death.
+- **Heirs:** spouse rollover vs inherited IRA; non-spouse heirs follow the 10-year rule, with annual RMDs in years 1–9 when the owner died after their RMD start date; eligible-designated-beneficiary exceptions as an input per heir.
+- **Abroad:** the RMD amount follows US rules wherever you live; the location profile decides local tax on it.
+
+Outputs and planning:
+- Projected RMD per account per year, and the share of spending it covers.
+- Flags for years when RMDs push income past a bracket edge or IRMAA tier, or make more Social Security taxable.
+- The Roth conversion optimizer counts future RMD tax, so it can recommend conversions before RMD age to shrink later RMDs, including converting more during low-tax location years (e.g. Sulmona's 7% years).
+- Recommendations may include a QCD amount where giving is entered.
+
 ### 3.3 Strategies to compare (each a scenario the user can save, clone and edit)
 1. **Max 401k + live off brokerage:** max pre-tax (or Roth, or after-tax/mega-backdoor) 401k while working or bridging, spend from taxable, realizing gains with basis tracked. Compare against contributing less and investing in taxable.
 2. **Roth conversions:** fixed amount, fill-to-bracket, or fill-to-threshold (stay under the next IRMAA tier, the ACA cliff or Medicaid line, or a chosen bracket). Optimizer picks the per-year amount that minimizes lifetime tax plus cliff costs.
@@ -186,6 +205,11 @@ How it ranks: you set weights on what matters (lifetime after-tax spending, succ
 19. Unticking "allows after-tax contributions" on a 401k removes the mega-backdoor option from that account's candidates and recommendations.
 20. Each scenario shows a working-years recommendation and a retirement recommendation for each location, each with its reason, the runner-up and the score gap.
 21. Changing the weights or any input and re-running updates the recommendations, and the earlier recommendation stays listed with its snapshot.
+22. RMDs start in the right year for each birth year in the rules table, and a delayed first RMD produces two RMDs in the following year.
+23. Roth 401k and Roth IRA balances never generate a lifetime RMD; a pre-tax 401k with the still-working box ticked doesn't either until the retirement year.
+24. A QCD reduces the IRA's taxable RMD dollar for dollar up to the limit, and AGI drops by the same amount.
+25. In a year with both an RMD and a Roth conversion, the RMD is satisfied first, and the conversion is never taken from the RMD amount.
+26. An inherited IRA left by an owner past their RMD start date has annual RMDs in years 1–9 and is empty by the end of year 10.
 
 ## 10. Defaults I chose (change any of them)
 - Married filing jointly, two people.
@@ -203,13 +227,13 @@ How it ranks: you set weights on what matters (lifetime after-tax spending, succ
 2. **Rules schema:** YAML schema + loader + validation for one verified tax year, with sources. Fail loudly on nulls.
 3. **Federal tax core:** ordinary + LTCG/QD stacking + NIIT + SS taxability, with golden tests.
 4. **FEIE module** with stacking and housing exclusion, golden test against the IRS worksheet.
-5. **Accounts and one-year step:** account types, 401k pre-tax/Roth/after-tax sub-balances with the Roth split, growth, basis tracking, withdrawals mapped to their tax source, RMDs, penalties and early-access exceptions (rule of 55, 72(t), Roth basis and ladder).
+5. **Accounts and one-year step:** account types, 401k pre-tax/Roth/after-tax sub-balances with the Roth split, growth, basis tracking, withdrawals mapped to their tax source, RMDs (start age, divisor tables, still-working exception, aggregation, QCDs), penalties and early-access exceptions (rule of 55, 72(t), Roth basis and ladder).
 6. **Multi-year projection** for one scenario with a baseline withdrawal order; year table in the UI. Build it on a return-path interface so the same projection later runs on fixed, historical or Monte Carlo paths.
 7. **Persistence:** DB models, Alembic migrations, input forms, snapshots, JSON export/import.
 8. **Cliffs:** ACA, Medicaid, IRMAA with lookback; boundary tests; near-cliff warnings.
 9. **Strategies:** SS claiming, mortgage payoff, 401k vs brokerage, Roth conversion policies; then location profiles (local tax by income type, special regimes, treaty credits, health, living costs, FX) and location-timeline comparison.
 10. **Optimizer** for Roth conversions under constraints; scenario comparison view and charts.
-11. **Inheritance** after-tax value to heirs.
+11. **Inheritance** after-tax value to heirs, including inherited IRA RMDs under the 10-year rule.
 12. **Monte Carlo** engine (correlated returns, inflation, FX), historical replay and bootstrap from the bundled dataset, stress tests, the withdrawal-strategy library (4%, constant %, buckets, guardrails, floor and ceiling, VPW, RMD-based, essentials vs discretionary), and success, percentile and spending-stability outputs. Then the recommendation engine: a working-years plan and a retirement plan for each location, for every scenario.
 
 Each step ends with tests green and the app still running in Docker.

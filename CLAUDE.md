@@ -64,6 +64,9 @@ docker/        Dockerfile, compose.yaml, entrypoint
   decides from which accounts.
 - Recommendations: only from candidates the engine actually ran; always store the reason, runner-up, score gap
   and input snapshot. Respect account plan-feature checkboxes. Asset-class level only, never named securities.
+- RMDs: compute from rules-table ages and divisors per account owner; take the RMD before conversions or other strategy
+  withdrawals in a year; Roth accounts have no lifetime RMD; QCDs reduce the taxable RMD and AGI. Golden-test
+  every RMD rule against an IRS worked example.
 - Money: store and compute in integer cents or `Decimal` for tax math; floats only for growth-rate math, rounded per year.
 - Real vs nominal: inputs and outputs are nominal; the UI can show real (inflation-adjusted) values. Rule tables
   for future years are inflation-indexed from the last verified year using the user's inflation assumption, and
