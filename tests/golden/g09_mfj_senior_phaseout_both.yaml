@@ -1,0 +1,31 @@
+name: MFJ, both 65+ - senior deduction phase-out applied to each spouse
+source:
+  kind: hand_calculation
+  citations:
+    - "2025 Schedule 1-A Part V: line 35 entered on 36a and on 36b for each qualifying spouse: https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf"
+    - "Tax Computation Worksheet (MFJ), 2026 brackets from Rev. Proc. 2025-32: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+hand_calculation: |
+  Both 68. Pension 120,000; IRA distributions 40,000; interest 5,000.
+  AGI = MAGI = 165,000.
+  Standard deduction = 32,200 + 2 x 1,650 = 35,500.
+  Senior deduction: 33 = 165,000 - 150,000 = 15,000; 34 = 900; 35 = 5,100; 36a + 36b = 10,200.
+  Taxable income = 165,000 - 35,500 - 10,200 = 119,300.
+  Tax (formula, >= 100,000): 2,480 + 9,120 + 22% x 18,500 (4,070) = 15,670.
+  NIIT 0. Total 15,670.
+input:
+  filing_status: mfj
+  taxpayer: {age: 68}
+  spouse: {age: 68}
+  taxable_interest: 5000
+  retirement_distributions: 160000
+expected:
+  agi: 165000
+  deduction: 35500
+  senior_deduction.excess: 15000
+  senior_deduction.reduction: 900
+  senior_deduction.per_person: 5100
+  senior_deduction.amount: 10200
+  taxable_income: 119300
+  income_tax: 15670
+  total_tax: 15670
+  marginal_ordinary_rate: 0.22

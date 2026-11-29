@@ -1,0 +1,39 @@
+name: Pub. 915 Example 1 - single retiree, benefits in the 50% tier
+source:
+  kind: irs_example
+  citations:
+    - "IRS Pub. 915 (2026), Example 1 and its filled-in Worksheet 1: https://www.irs.gov/publications/p915"
+  irs_figures: Worksheet 1 lines 1-19 and taxable benefits of $2,990 are the IRS's figures.
+hand_calculation: |
+  Inputs from the IRS example: pension 18,600, wages 9,400, taxable interest 990, SSA-1099 box 5 5,980.
+  The example gives no age; 66 is assumed (hand calculation from AGI on, 2026 rules).
+  Pub. 915 Worksheet 1 (IRS): 1 = 5,980; 2 = 2,990; 3 = 28,990; 6 = 31,980; 8 = 31,980; 9 = 25,000;
+    10 = 6,980; 11 = 9,000; 12 = 0; 13 = 6,980; 14 = 3,490; 15 = 2,990; 16 = 0; 17 = 2,990;
+    18 = 5,083; 19 = 2,990.
+  AGI = 28,990 + 2,990 = 31,980.
+  Standard deduction = 16,100 single + 2,050 (65+, unmarried) = 18,150 (Rev. Proc. 2025-32 sec. 4.14).
+  Senior deduction: MAGI 31,980 <= 75,000, so 6,000 (Schedule 1-A lines 31-37).
+  Taxable income = 31,980 - 18,150 - 6,000 = 7,830.
+  Tax Table row 7,800-7,850: midpoint 7,825 x 10% = 782.50 -> 783.
+  NIIT: MAGI below 200,000 -> 0. Total 783.
+input:
+  filing_status: single
+  taxpayer: {age: 66}
+  wages: 9400
+  taxable_interest: 990
+  retirement_distributions: 18600
+  social_security_benefits: 5980
+expected:
+  social_security.lines.2: 2990
+  social_security.lines.10: 6980
+  social_security.lines.14: 3490
+  social_security.lines.18: 5083
+  taxable_social_security: 2990
+  agi: 31980
+  deduction: 18150
+  senior_deduction.amount: 6000
+  taxable_income: 7830
+  income_tax: 783
+  niit.tax: 0
+  total_tax: 783
+  marginal_ordinary_rate: 0.10

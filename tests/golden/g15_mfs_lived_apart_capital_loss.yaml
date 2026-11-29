@@ -1,0 +1,36 @@
+name: MFS lived apart - capital loss limited to $1,500, benefits taxed with the $25,000 base
+source:
+  kind: hand_calculation
+  citations:
+    - "IRS Topic 409, capital loss limit $3,000 ($1,500 MFS): https://www.irs.gov/taxtopics/tc409"
+    - "IRS Pub. 915 (2026) Worksheet 1, MFS lived apart uses $25,000 / $9,000: https://www.irs.gov/publications/p915"
+hand_calculation: |
+  Age 63, married filing separately, lived apart all year. Wages 30,000; SS 20,000;
+  short-term loss 5,000; long-term gain 1,000.
+  Schedule D: net = -4,000; Form 1040 line 7a = -1,500 (MFS limit); net capital gain 0.
+  Worksheet 1: 1 = 20,000; 2 = 10,000; 3 = 30,000 - 1,500 = 28,500; 6 = 38,500; 8 = 38,500;
+    9 = 25,000; 10 = 13,500; 11 = 9,000; 12 = 4,500; 13 = 9,000; 14 = 4,500; 15 = 4,500;
+    16 = 3,825; 17 = 8,325; 18 = 17,000; 19 = 8,325.
+  AGI = 28,500 + 8,325 = 36,825. Standard deduction 16,100. Taxable income = 20,725.
+  No qualified dividends or net capital gain, so the Tax Table (MFS) applies:
+    row 20,700-20,750, midpoint 20,725: 1,240 + 12% x 8,325 (999) = 2,239.
+  NIIT: NII = -1,500 -> 0. Total 2,239.
+input:
+  filing_status: mfs
+  taxpayer: {age: 63}
+  wages: 30000
+  social_security_benefits: 20000
+  short_term_capital_gain: -5000
+  long_term_capital_gain: 1000
+expected:
+  capital_gains.included: -1500
+  capital_gains.net_capital_gain: 0
+  social_security.lines.3: 28500
+  social_security.lines.16: 3825
+  taxable_social_security: 8325
+  agi: 36825
+  taxable_income: 20725
+  qdcg: null
+  income_tax: 2239
+  niit.net_investment_income: 0
+  total_tax: 2239

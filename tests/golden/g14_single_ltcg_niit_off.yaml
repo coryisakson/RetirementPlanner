@@ -1,0 +1,32 @@
+name: Single - long-term gain at 15%, MAGI under the NIIT threshold
+source:
+  kind: hand_calculation
+  citations:
+    - "QDCG Tax Worksheet, 2025 Form 1040 instructions: https://www.irs.gov/instructions/i1040gi"
+    - "NIIT threshold $200,000 single: https://www.irs.gov/individuals/net-investment-income-tax"
+hand_calculation: |
+  Age 50. Wages 180,000; interest 5,000; long-term gain 10,000.
+  AGI = MAGI = 195,000 (< 200,000, so no NIIT even though NII is 15,000).
+  Standard deduction 16,100. Taxable income = 178,900.
+  QDCG: 4 = 10,000; 5 = 168,900; 9 = 0; 10 = 10,000; 16 = 178,900 - 168,900 = 10,000;
+    17 = 10,000; 18 = 1,500; 20 = 0.
+    22 = tax on 168,900: 1,240 + 4,560 + 12,166 + 24% x 63,200 (15,168) = 33,134.
+    23 = 34,634. 24 = tax on 178,900 = 17,966 + 24% x 73,200 (17,568) = 35,534. 25 = 34,634.
+  Total 34,634.
+input:
+  filing_status: single
+  taxpayer: {age: 50}
+  wages: 180000
+  taxable_interest: 5000
+  long_term_capital_gain: 10000
+expected:
+  agi: 195000
+  taxable_income: 178900
+  qdcg.lines.18: 1500
+  qdcg.lines.22: 33134
+  income_tax: 34634
+  niit.net_investment_income: 15000
+  niit.tax: 0
+  total_tax: 34634
+  marginal_ordinary_rate: 0.24
+  marginal_preferential_rate: 0.15

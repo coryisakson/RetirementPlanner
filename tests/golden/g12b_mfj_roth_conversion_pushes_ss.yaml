@@ -1,0 +1,32 @@
+name: MFJ retirees, 30,000 Roth conversion pushes benefits into the 85% tier (pair with g12a)
+source:
+  kind: hand_calculation
+  citations:
+    - "IRS Pub. 915 (2026) Worksheet 1: https://www.irs.gov/publications/p915"
+    - "2026 MFJ brackets, Rev. Proc. 2025-32: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+hand_calculation: |
+  As g12a plus a 30,000 Roth conversion (taxable, Form 1040 line 4b).
+  Worksheet 1: 1 = 40,000; 2 = 20,000; 3 = 52,000; 6 = 72,000; 8 = 72,000; 9 = 32,000;
+    10 = 40,000; 11 = 12,000; 12 = 28,000; 13 = 12,000; 14 = 6,000; 15 = 6,000;
+    16 = 85% x 28,000 = 23,800; 17 = 29,800; 18 = 34,000; 19 = 29,800.
+  The conversion adds 30,000 + 24,800 of taxable benefits = 54,800 to income.
+  AGI = 52,000 + 29,800 = 81,800. Standard deduction 35,500; senior deduction 2 x 6,000 = 12,000.
+  Taxable income = 81,800 - 47,500 = 34,300.
+  Tax Table (MFJ) row 34,300-34,350, midpoint 34,325: 2,480 + 12% x 9,525 (1,143) = 3,623.
+  Total 3,623.
+input:
+  filing_status: mfj
+  taxpayer: {age: 67}
+  spouse: {age: 67}
+  taxable_interest: 2000
+  retirement_distributions: 20000
+  roth_conversions: 30000
+  social_security_benefits: 40000
+expected:
+  social_security.lines.12: 28000
+  social_security.lines.16: 23800
+  taxable_social_security: 29800
+  agi: 81800
+  taxable_income: 34300
+  income_tax: 3623
+  total_tax: 3623

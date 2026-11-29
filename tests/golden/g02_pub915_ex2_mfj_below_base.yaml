@@ -1,0 +1,35 @@
+name: Pub. 915 Example 2 - joint return under the $32,000 base amount
+source:
+  kind: irs_example
+  citations:
+    - "IRS Pub. 915 (2026), Example 2 (Casey and Pat Hopkins): https://www.irs.gov/publications/p915"
+  irs_figures: Worksheet 1 lines 1-9 and "none of the benefits are taxable" are the IRS's figures.
+hand_calculation: |
+  Inputs from the IRS example: Casey's pension 15,500, Pat's wages 14,000, Pat's IRA deduction
+  1,000 (Schedule 1 adjustment), interest 250, Casey's SSA-1099 box 5 5,600.
+  Ages are not in the example; Casey 67 and Pat 60 are assumed (hand calculation from AGI on).
+  Worksheet 1 (IRS): 1 = 5,600; 2 = 2,800; 3 = 29,750; 6 = 32,550; 7 = 1,000; 8 = 31,550;
+    9 = 32,000. Line 9 is not less than line 8, so taxable benefits = 0.
+  AGI = 29,750 - 1,000 = 28,750.
+  Standard deduction = 32,200 + 1,650 (Casey 65+) = 33,850; senior deduction 6,000 (Casey only).
+  Taxable income = max(0, 28,750 - 33,850 - 6,000) = 0. Tax 0.
+input:
+  filing_status: mfj
+  taxpayer: {age: 67}
+  spouse: {age: 60}
+  wages: 14000
+  taxable_interest: 250
+  retirement_distributions: 15500
+  social_security_benefits: 5600
+  adjustments: 1000
+expected:
+  social_security.lines.6: 32550
+  social_security.provisional_income: 31550
+  social_security.method: none
+  taxable_social_security: 0
+  agi: 28750
+  deduction: 33850
+  senior_deduction.amount: 6000
+  taxable_income: 0
+  total_tax: 0
+  marginal_ordinary_rate: 0

@@ -1,0 +1,31 @@
+name: Single abroad - FEIE stacking of the remaining income
+source:
+  kind: hand_calculation
+  citations:
+    - "Foreign Earned Income Tax Worksheet, 2025 Form 1040 instructions line 16: https://www.irs.gov/instructions/i1040gi"
+    - "FEIE maximum $132,900 for 2026, Rev. Proc. 2025-32 sec. 4.39: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+hand_calculation: |
+  Age 35. Foreign wages 150,000, of which 132,900 excluded (Form 2555 line 45); interest 3,000.
+  AGI = 150,000 - 132,900 + 3,000 = 20,100. Standard deduction 16,100. Taxable income = 4,000.
+  FEITW: 1 = 4,000; 2c = 132,900; 3 = 136,900.
+    4 = tax on 136,900 (formula): 1,240 + 4,560 + 12,166 + 24% x 31,200 (7,488) = 25,454.
+    5 = tax on 132,900 (formula): 1,240 + 4,560 + 12,166 + 24% x 27,200 (6,528) = 24,494.
+    6 = 960 -> line 16.
+  Without stacking the Tax Table on 4,000 would give 403; stacking taxes the 4,000 at 24%.
+  NIIT: MAGI = 20,100 + 132,900 = 153,000 < 200,000 -> 0. Total 960.
+input:
+  filing_status: single
+  taxpayer: {age: 35}
+  wages: 150000
+  taxable_interest: 3000
+  foreign_earned_income_exclusion: 132900
+expected:
+  agi: 20100
+  magi: 153000
+  taxable_income: 4000
+  feie.lines.3: 136900
+  feie.lines.4: 25454
+  feie.lines.5: 24494
+  income_tax: 960
+  total_tax: 960
+  marginal_ordinary_rate: 0.24

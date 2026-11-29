@@ -1,0 +1,24 @@
+name: Head of household - wages and interest, Tax Table
+source:
+  kind: hand_calculation
+  citations:
+    - "2026 HoH brackets and standard deduction, Rev. Proc. 2025-32 secs. 4.01, 4.14: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+    - "Tax Table layout (midpoint of $50 rows), 2025 Tax Table: https://www.irs.gov/pub/irs-pdf/i1040tt.pdf"
+hand_calculation: |
+  Age 45. Wages 85,000; interest 1,200.
+  AGI = 86,200. Standard deduction 24,150. Taxable income = 62,050.
+  Tax Table row 62,050-62,100, midpoint 62,075:
+    10% x 17,700 = 1,770; 12% x (62,075 - 17,700 = 44,375) = 5,325; total 7,095.
+  NIIT 0. Total 7,095.
+input:
+  filing_status: hoh
+  taxpayer: {age: 45}
+  wages: 85000
+  taxable_interest: 1200
+expected:
+  agi: 86200
+  deduction: 24150
+  taxable_income: 62050
+  income_tax: 7095
+  total_tax: 7095
+  marginal_ordinary_rate: 0.12

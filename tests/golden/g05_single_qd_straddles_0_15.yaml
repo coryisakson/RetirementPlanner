@@ -1,0 +1,42 @@
+name: Single - qualified dividends straddling the 0%/15% threshold
+source:
+  kind: hand_calculation
+  citations:
+    - "QDCG Tax Worksheet, 2025 Form 1040 instructions line 16: https://www.irs.gov/instructions/i1040gi"
+    - "2026 brackets and LTCG thresholds, Rev. Proc. 2025-32 secs. 4.01, 4.03: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+hand_calculation: |
+  Age 40. Wages 40,000; ordinary dividends 30,000, all qualified.
+  AGI = 70,000. Standard deduction 16,100. Taxable income = 53,900.
+  QDCG worksheet: 1 = 53,900; 2 = 30,000; 3 = 0; 4 = 30,000; 5 = 23,900; 6 = 49,450;
+    7 = 49,450; 8 = 23,900; 9 = 25,550 (0%); 10 = 30,000; 11 = 25,550; 12 = 4,450;
+    13 = 545,500; 14 = 53,900; 15 = 49,450; 16 = 4,450; 17 = 4,450; 18 = 667.50;
+    19 = 30,000; 20 = 0; 21 = 0.
+    22 = Tax Table on 23,900 (row 23,900-23,950, midpoint 23,925):
+         1,240 + 12% x 11,525 = 1,240 + 1,383 = 2,623.
+    23 = 667.50 + 0 + 2,623 = 3,290.50.
+    24 = Tax Table on 53,900 (midpoint 53,925): 1,240 + 4,560 + 22% x 3,525 = 6,575.50 -> 6,576.
+    25 = 3,290.50. Form 1040 line 16 = 3,291 (rounded half up).
+  NIIT: MAGI 70,000 < 200,000 -> 0. Total 3,291.
+  Ordinary top (line 5) 23,900 is in the 12% bracket; the top of the stack 53,900 is in the 15% rate.
+input:
+  filing_status: single
+  taxpayer: {age: 40}
+  wages: 40000
+  ordinary_dividends: 30000
+  qualified_dividends: 30000
+expected:
+  agi: 70000
+  deduction: 16100
+  taxable_income: 53900
+  qdcg.lines.5: 23900
+  qdcg.lines.9: 25550
+  qdcg.lines.17: 4450
+  qdcg.lines.18: 667.50
+  qdcg.lines.22: 2623
+  qdcg.lines.24: 6576
+  qdcg.lines.25: 3290.50
+  preferential_tax: 667.50
+  income_tax: 3291
+  total_tax: 3291
+  marginal_ordinary_rate: 0.12
+  marginal_preferential_rate: 0.15
