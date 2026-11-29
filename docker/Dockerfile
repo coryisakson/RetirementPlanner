@@ -25,13 +25,15 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DATA_DIR=/data \
-    STATIC_DIR=/app/web/dist
+    STATIC_DIR=/app/web/dist \
+    RULES_DIR=/app/rules
 RUN groupadd --gid 1000 app \
     && useradd --uid 1000 --gid 1000 --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data /app \
     && chown 1000:1000 /data
 COPY --from=py /opt/venv /opt/venv
 COPY --from=web /src/web/dist /app/web/dist
+COPY rules/ /app/rules/
 COPY docker/entrypoint.sh /app/entrypoint.sh
 RUN chmod 0755 /app/entrypoint.sh
 WORKDIR /app

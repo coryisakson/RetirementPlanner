@@ -1,6 +1,7 @@
 """Static sanity checks for the image and deploy files (no Docker daemon needed)."""
 
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,16 @@ def test_dockerfile_runtime_contract() -> None:
     assert "EXPOSE 8080" in text
     assert 'VOLUME ["/data"]' in text
     assert "HEALTHCHECK" in text and "/api/health" in text
+
+
+def test_image_ships_rule_tables() -> None:
+    text = DOCKERFILE.read_text()
+    assert "COPY rules/ /app/rules/" in text
+    assert "RULES_DIR=/app/rules" in text
+    ignored = (ROOT / ".dockerignore").read_text().split()
+    assert "rules" not in ignored and "rules/" not in ignored
+    deps = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"]
+    assert any(d.lower().startswith("pyyaml") for d in deps)
 
 
 def test_compose_builds_from_repo_root() -> None:
