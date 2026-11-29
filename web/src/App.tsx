@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchHealth } from "./api";
+import ProjectionPage from "./ProjectionPage";
 
 export const DISCLAIMER =
   "Results are estimates for planning, not tax advice. Check decisions with a tax professional.";
@@ -20,9 +21,11 @@ export default function App() {
     <div className="layout">
       <header>
         <h1>Retirement &amp; Tax Planner</h1>
+        <HealthStatus />
       </header>
       <main>
-        <HealthStatus />
+        <h2 className="page-title">Projection</h2>
+        <ProjectionPage />
       </main>
       <footer>{DISCLAIMER}</footer>
     </div>
