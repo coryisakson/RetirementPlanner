@@ -1,0 +1,396 @@
+"""Multi-year projection of one scenario: calls the one-year step for each calendar year.
+
+Per year (CLAUDE.md year order, inside `step_year`): wages, pensions and Social Security for
+the year -> contributions -> RMDs -> spending need -> baseline withdrawal order, grossed up for
+tax -> federal tax -> growth. December 31 balances, basis and Roth layers carry to the next
+year.
+
+Rule tables: a year with a verified `rules/<year>.yaml` uses it; a later year is projected from
+the latest verified year before it by the inflation assumption and marked "projected".
+
+Not modelled yet (later build steps): deaths and survivor years (both people are treated as
+living to the end of the horizon), state tax, cliffs, Roth conversions and other strategies.
+"""
+
+from __future__ import annotations
+
+import calendar
+from collections.abc import Sequence
+from decimal import Decimal
+
+from planner_engine.accounts.contributions import ContributionInput
+from planner_engine.accounts.models import Account, CashAccount, EmployerPlan, TaxableAccount
+from planner_engine.accounts.money import ZERO, cents
+from planner_engine.markets.returns import FixedReturnPath, MixReturns, ReturnPath
+from planner_engine.projection.models import (
+    AccountPlan,
+    IncomeLines,
+    PersonPlan,
+    ProjectionResult,
+    ProjectionSummary,
+    Scenario,
+    WithdrawalLine,
+    YearRow,
+)
+from planner_engine.projection.social_security import benefit_for_year
+from planner_engine.rules.models import TaxRules
+from planner_engine.rules.projection import project_rules
+from planner_engine.step import Household, PersonYear, YearInput, YearResult, step_year
+from planner_engine.tax.common import TraceEntry, show
+
+
+class RuleBook:
+    """Verified rule years, projecting later years on demand (cached)."""
+
+    def __init__(self, verified: Sequence[TaxRules], inflation: Decimal) -> None:
+        if not verified:
+            raise ValueError("no verified tax rules given")
+        if any(r.status != "verified" for r in verified):
+            raise ValueError("give verified rule years only; later years are projected here")
+        self.verified = {r.tax_year: r for r in verified}
+        self.inflation = inflation
+        self._cache: dict[int, TaxRules] = {}
+
+    def for_year(self, year: int) -> TaxRules:
+        if year in self.verified:
+            return self.verified[year]
+        if year not in self._cache:
+            base = [y for y in self.verified if y < year]
+            if not base:
+                first = min(self.verified)
+                raise ValueError(f"no tax rules for {year}: the first verified year is {first}")
+            self._cache[year] = project_rules(self.verified[max(base)], year, self.inflation)
+        return self._cache[year]
+
+
+def _work_fraction(person: PersonPlan, year: int) -> Decimal:
+    """Share of the year worked: whole months before the retirement date (part months count by
+    days)."""
+    if not person.wages:
+        return ZERO
+    ret = person.retirement_date
+    if ret is None or year < ret.year:
+        return Decimal(1)
+    if year > ret.year:
+        return ZERO
+    days = calendar.monthrange(ret.year, ret.month)[1]
+    return (Decimal(ret.month - 1) + Decimal(ret.day - 1) / days) / 12
+
+
+def _index(rate: Decimal, years: int) -> Decimal:
+    return (Decimal(1) + rate) ** years
+
+
+def _contribution(
+    plan: AccountPlan, year: int, scenario: Scenario, fraction: Decimal
+) -> ContributionInput | None:
+    c = plan.contributions
+    if c is None or (c.end_year is not None and year > c.end_year):
+        return None
+    scale = _index(scenario.assumptions.inflation, year - scenario.start_year) if c.indexed else 1
+    if c.while_working:
+        scale *= fraction
+    if not scale:
+        return None
+    out = ContributionInput(
+        account_id=plan.account.id,
+        employee_deferral=cents(c.employee_deferral * scale),
+        employer=cents(c.employer * scale),
+        after_tax=cents(c.after_tax * scale),
+        amount=cents(c.amount * scale),
+        hsa_coverage=c.hsa_coverage,
+    )
+    total = out.employee_deferral + out.employer + out.after_tax + out.amount
+    return out if total else None
+
+
+def _initial_accounts(scenario: Scenario) -> list[Account]:
+    out: list[Account] = []
+    people = scenario.people
+    for plan in scenario.accounts:
+        a = plan.account
+        if plan.current_employer and isinstance(a, EmployerPlan):
+            ret = people[a.owner].retirement_date
+            a = a.model_copy(update={"separation_year": ret.year if ret else None})
+        out.append(a)
+    return out
+
+
+def _row(
+    scenario: Scenario,
+    year: int,
+    rules: TaxRules,
+    res: YearResult,
+    start: list[Account],
+    working: dict[str, bool],
+    wages: Decimal,
+    extra_trace: list[TraceEntry],
+) -> YearRow:
+    lines: dict[tuple[str, str, str], list[Decimal]] = {}
+    by_treatment: dict[str, Decimal] = {}
+    for w in res.withdrawals:
+        for p in w.pieces:
+            key = (w.account_id, w.purpose, p.treatment.value)
+            acc = lines.setdefault(key, [ZERO, ZERO])
+            acc[0] += p.amount
+            acc[1] += p.taxable
+            by_treatment[p.treatment.value] = by_treatment.get(p.treatment.value, ZERO) + p.amount
+    withdrawals = tuple(
+        WithdrawalLine(account_id=k[0], purpose=k[1], treatment=k[2], amount=v[0], taxable=v[1])
+        for k, v in lines.items()
+    )
+    tax = res.tax
+    ti = res.tax_input
+    deflator = _index(scenario.assumptions.inflation, year - scenario.start_year)
+    effective = (
+        (tax.total_tax / tax.total_income).quantize(Decimal("0.0001"))
+        if (tax.total_income > 0)
+        else ZERO
+    )
+    end = {a.id: a.total for a in res.accounts}
+    trace = [
+        *extra_trace,
+        *res.trace,
+        TraceEntry(
+            step="tax_summary",
+            description="Federal tax: income tax (line 16) + NIIT + additional tax on early "
+            "distributions; effective rate = federal tax / total income (line 9)",
+            lines={
+                "total_income": tax.total_income,
+                "agi": tax.agi,
+                "taxable_income": tax.taxable_income,
+                "income_tax": tax.income_tax,
+                "niit": tax.niit.tax,
+                "additional_tax": tax.additional_tax_on_early_distributions,
+                "federal_tax": tax.total_tax,
+                "effective_rate": effective,
+                "marginal_rate": tax.marginal_ordinary_rate,
+            },
+        ),
+        *tax.trace,
+    ]
+    cf = res.cash_flow
+    return YearRow(
+        year=year,
+        ages={o: year - p.birth_date.year for o, p in scenario.people.items()},
+        rules_status=rules.status,
+        rules_projected_from=rules.projected_from,
+        deflator=deflator,
+        working=working,
+        income=IncomeLines(
+            wages=wages,
+            taxable_wages=ti.wages,
+            social_security=cf.social_security,
+            taxable_social_security=tax.taxable_social_security,
+            pension=cf.pension,
+            interest=ti.taxable_interest,
+            ordinary_dividends=ti.ordinary_dividends,
+            qualified_dividends=ti.qualified_dividends,
+            capital_gains=ti.long_term_capital_gain,
+            taxable_distributions=sum((w.ordinary_income for w in res.withdrawals), ZERO),
+        ),
+        withdrawals=withdrawals,
+        withdrawals_total=sum((w.amount for w in res.withdrawals), ZERO),
+        withdrawals_by_treatment=by_treatment,
+        rmd_required=sum((g.required for g in res.rmd_groups), ZERO),
+        rmds={r.account_id: r.amount for r in res.rmds},
+        contributions=sum((c.accepted for c in res.contributions), ZERO),
+        contributions_from_household=cf.contributions_paid,
+        spending=cf.spending,
+        agi=tax.agi,
+        taxable_income=tax.taxable_income,
+        income_tax=tax.income_tax,
+        niit=tax.niit.tax,
+        additional_tax=tax.additional_tax_on_early_distributions,
+        federal_tax=tax.total_tax,
+        effective_rate=effective,
+        marginal_rate=tax.marginal_ordinary_rate,
+        marginal_preferential_rate=tax.marginal_preferential_rate,
+        penalties=res.penalties,
+        growth=sum((g.growth for g in res.growth), ZERO),
+        surplus=cf.surplus,
+        surplus_deposited=cf.surplus
+        if any(isinstance(a, (CashAccount, TaxableAccount)) for a in res.accounts)
+        else ZERO,
+        shortfall=res.shortfall,
+        shortfall_flag=res.shortfall > 0,
+        start_balances={a.id: a.total for a in start},
+        end_balances=end,
+        end_total=sum(end.values(), ZERO),
+        trace=trace,
+    )
+
+
+def project(
+    scenario: Scenario, verified_rules: Sequence[TaxRules], returns: ReturnPath | None = None
+) -> ProjectionResult:
+    """Project `scenario` year by year. Pure and deterministic.
+
+    `returns` defaults to the scenario's fixed returns. Raises `RulesBlockedError` when a year
+    needs a null rule value, and `ValueError` for inputs the engine cannot run.
+    """
+    a = scenario.assumptions
+    path: ReturnPath = returns or FixedReturnPath(a.returns)
+    account_returns = MixReturns(path, {p.account.id: p.mix for p in scenario.accounts})
+    book = RuleBook(verified_rules, a.inflation)
+    people = scenario.people
+    accounts = _initial_accounts(scenario)
+    plans = {p.account.id: p for p in scenario.accounts}
+    prior_wages: dict[str, Decimal | None] = {o: None for o in people}
+    rows: list[YearRow] = []
+    ss_start: dict[str, int | None] = {o: None for o in people}
+
+    for year in range(scenario.start_year, scenario.horizon_end + 1):
+        rules = book.for_year(year)
+        years_in = year - scenario.start_year
+        trace: list[TraceEntry] = [
+            TraceEntry(
+                step="rules",
+                description=f"Tax rules {year}: "
+                + (
+                    "verified"
+                    if rules.status == "verified"
+                    else f"projected from {rules.projected_from} at {a.inflation} inflation"
+                ),
+                rules={"inflation": show(a.inflation)},
+            )
+        ]
+        fractions = {o: _work_fraction(p, year) for o, p in people.items()}
+        person_years: dict[str, PersonYear] = {}
+        wages_total = ZERO
+        for owner, p in people.items():
+            growth = p.wage_growth if p.wage_growth is not None else a.inflation
+            wages = cents(p.wages * _index(growth, years_in) * fractions[owner])
+            wages_total += wages
+            ss = ZERO
+            if p.social_security is not None:
+                plan = p.social_security
+                b = benefit_for_year(
+                    owner,
+                    year,
+                    scenario.start_year,
+                    a.inflation,
+                    birth_date=p.birth_date,
+                    pia_monthly=plan.pia_monthly,
+                    claim_years=plan.claim_age_years,
+                    claim_months=plan.claim_age_months,
+                    current_monthly_benefit=plan.current_monthly_benefit,
+                    rules=rules,
+                )
+                ss = b.annual
+                trace.append(b.trace)
+                if ss and ss_start[owner] is None:
+                    ss_start[owner] = year
+            pension = ZERO
+            if p.pension is not None and year >= p.pension.start_year:
+                k = p.pension
+                pension = cents(k.annual * _index(a.inflation, years_in)) if k.indexed else k.annual
+            if wages:
+                trace.append(
+                    TraceEntry(
+                        step=f"wages_{owner}",
+                        description=f"{owner}: start-year wages x growth index x share of the "
+                        "year worked",
+                        lines={
+                            "start_year_wages": p.wages,
+                            "growth": growth,
+                            "share_worked": fractions[owner],
+                            "wages": wages,
+                        },
+                    )
+                )
+            if year > p.birth_date.year + p.life_expectancy:
+                trace.append(
+                    TraceEntry(
+                        step=f"life_expectancy_{owner}",
+                        description=f"{owner} is past the life-expectancy age; survivor years "
+                        "are not modelled yet, so both people stay in the household",
+                    )
+                )
+            person_years[owner] = PersonYear(
+                birth_date=p.birth_date,
+                wages=wages,
+                prior_year_fica_wages=prior_wages[owner],
+                social_security_benefits=ss,
+                pension=pension,
+            )
+            prior_wages[owner] = wages
+
+        spend_index = _index(a.inflation, years_in) if scenario.spending.indexed else Decimal(1)
+        base_spend = cents(scenario.spending.annual * spend_index)
+        one_off = sum((o.amount for o in scenario.spending.one_off if o.year == year), ZERO)
+        spending = base_spend + one_off
+        trace.append(
+            TraceEntry(
+                step="spending",
+                description="Spending need: start-year amount x inflation index, plus one-off "
+                "items in the year",
+                lines={
+                    "start_year_spending": scenario.spending.annual,
+                    "index": spend_index,
+                    "indexed_spending": base_spend,
+                    "one_off": one_off,
+                    "spending": spending,
+                },
+            )
+        )
+
+        contributions = tuple(
+            c
+            for c in (
+                _contribution(plans[acct.id], year, scenario, fractions.get(acct.owner, ZERO))
+                for acct in accounts
+            )
+            if c is not None
+        )
+        spouse = person_years.get("spouse")
+        household = Household(
+            filing_status=scenario.filing_status,
+            taxpayer=person_years["taxpayer"],
+            spouse=spouse,
+        )
+        start = list(accounts)
+        result = step_year(
+            YearInput(
+                year=year,
+                household=household,
+                accounts=tuple(accounts),
+                spending=spending,
+                contributions=contributions,
+            ),
+            rules,
+            account_returns,
+        )
+        working: dict[str, bool] = {o: fractions[o] > 0 for o in people}
+        rows.append(_row(scenario, year, rules, result, start, working, wages_total, trace))
+        accounts = list(result.accounts)
+
+    last = rows[-1]
+    first_rmd = next((r.year for r in rows if r.rmd_required > 0), None)
+    summary = ProjectionSummary(
+        years=len(rows),
+        lifetime_federal_tax=sum((r.federal_tax for r in rows), ZERO),
+        lifetime_additional_tax=sum((r.additional_tax for r in rows), ZERO),
+        shortfall_years=tuple(r.year for r in rows if r.shortfall_flag),
+        first_rmd_year=first_rmd,
+        social_security_start=ss_start,
+        ending_balance=last.end_total,
+        ending_balance_real=cents(last.end_total / last.deflator),
+    )
+    return ProjectionResult(
+        scenario_name=scenario.name,
+        start_year=scenario.start_year,
+        end_year=scenario.horizon_end,
+        return_path=path.label,
+        inflation=a.inflation,
+        rows=tuple(rows),
+        summary=summary,
+    )
+
+
+def real(amount: Decimal, row: YearRow) -> Decimal:
+    """`amount` from `row` in start-year dollars."""
+    return cents(amount / row.deflator)
+
+
+__all__ = ["RuleBook", "project", "real"]

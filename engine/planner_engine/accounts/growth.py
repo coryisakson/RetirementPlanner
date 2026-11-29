@@ -1,8 +1,8 @@
 """One year of investment return on an account, applied to each sub-balance at the account's rate.
 
-The rate is the year's total return, supplied by the caller (a `ReturnPath`). Flows are treated as
-happening before growth, so the rate applies to the balance after the year's contributions and
-withdrawals. Each sub-balance is rounded to the cent once a year.
+The rate is the year's total return, supplied by the caller (an `AccountReturns`). Flows are
+treated as happening before growth, so the rate applies to the balance after the year's
+contributions and withdrawals. Each sub-balance is rounded to the cent once a year.
 
 Taxable side effects: cash growth is taxable interest; a brokerage account's `dividend_yield` of
 that balance is paid as dividends (ordinary, of which `qualified_dividend_share` is qualified),
