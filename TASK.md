@@ -1,12 +1,18 @@
-# Task: BRIEF.md section 12, step 2 (Rules schema)
-Read BRIEF.md (esp. section 7) and CLAUDE.md. Do ONLY step 2: a YAML schema + loader + validation for tax rules, populated for ONE tax year (use 2026, the current tax year), with sources.
-## Requirements
-- `rules/schema` (Pydantic v2 models in the engine package, e.g. planner_engine/rules/) covering every table in BRIEF section 7: ordinary brackets by filing status, standard deduction (incl. age 65+ additions and any current-law senior deduction), LTCG/QD brackets, NIIT thresholds, SS taxability thresholds, FEIE and housing limits, FPL tables (48 states, AK, HI), ACA applicable-percentage table and cliff setting, IRMAA tiers, RMD uniform lifetime table and start ages, contribution limits (401k, catch-up, IRA, HSA, 415c), SS bend points / wage base.
-- Every value is a `{value, source, verified}` leaf (source = URL, verified = ISO date) or null with `TODO(verify)`. Money as Decimal / integer cents per CLAUDE.md. Loader fails loudly with a clear message on any null that a requested run needs ("blocks the run"), unknown keys, missing source or malformed values.
-- Populate `rules/2026.yaml` using ONLY official sources (IRS Rev. Proc., IRS/SSA/CMS/HHS pages, Treasury). Use web search/fetch to verify each number. Do not guess: anything you cannot confirm from an official page stays null with TODO(verify) and a comment saying what you checked. Take into account 2025 legislation (One Big Beautiful Bill Act) changes effective 2026.
-- Support future-year indexing hook: a function that projects a table forward from the last verified year by an inflation assumption and marks it "projected" (simple, tested; no tax logic).
-- `rules/PROVENANCE.md`: table of what is verified vs null, with sources.
-- Tests (pytest): schema accepts the real file; rejects missing source, bad date, unknown key; null blocks only the runs that need it; projection marks values projected. No golden tax tests yet (step 3).
-- `make check` must pass (ruff, mypy --strict on engine, pytest, vitest, eslint). Keep engine pure: loader may read a YAML path passed in by the caller, but engine functions take already-parsed data; file I/O stays in a thin loader module. pyyaml becomes a runtime dependency (update pyproject and the Dockerfile if needed); rules/ must be copied into the image.
-- Do not touch Olares chart or workflows. Do not implement tax computation.
-Report: which values are verified vs null and why.
+# Task: BRIEF.md section 12, step 3 (Federal tax core)
+Read BRIEF.md (sections 6-7, 10 acceptance, 12) and CLAUDE.md. Do ONLY step 3: pure federal tax computation in `engine/planner_engine/tax/`.
+## Scope
+- Inputs: a typed `TaxInput` (filing status, ages, wages, interest, ordinary dividends, qualified dividends, ST/LT capital gains, pension/IRA/401k distributions, Roth conversions, SS benefits, tax-exempt interest, above-the-line adjustments, itemized deductions optional, FEIE exclusion amount optional) and a parsed `RulesYear` from the rules loader (already-parsed data only; no I/O).
+- Outputs: `TaxResult` with AGI, taxable SS, deduction used (standard incl. 65+ additions and OBBBA senior deduction with its phase-out, vs itemized), taxable income, ordinary tax, LTCG/QD tax via proper stacking (qualified dividend and capital gains worksheet logic, 0/15/20 thresholds), NIIT, FEIE stacking effect (tax on remaining income as if excluded income were on top, per Form 2555/Foreign Earned Income Tax Worksheet), total federal tax, marginal bracket, and a `trace` list of rule firings with the rule values used and which thresholds are near (within a configurable margin).
+- Functions: ordinary bracket tax, SS taxability (provisional income, 50%/85% tiers, per the Pub 915 worksheet incl. MFS-lived-with-spouse case), LTCG/QD stacking, NIIT, senior deduction, top-level `compute_federal_tax`.
+- Money: Decimal; round per IRS rules (whole dollars where forms do) and say where in docstrings.
+## Rules
+- Never hard-code a dollar threshold; read rules/2026.yaml values via the loaded model. If a needed value is null, raise the loader's run-blocking error.
+- Do not guess tax law. If a worksheet detail is unclear, check IRS publications/instructions online and cite them in the test.
+## Tests (the point of this step)
+- At least 12 golden households in `tests/golden/*.yaml` run by a parametrized pytest. Each with a cited source (IRS Pub 915, 2025/2026 Form 1040 instructions worksheets, IRS examples) or a hand calculation written out step by step in the file. Cover: single/MFJ/HoH/MFS/QSS; SS taxability at each tier edge; qualified dividends straddling the 0%/15% and 15%/20% thresholds; NIIT on and off the threshold; senior deduction phase-out; FEIE stacking; Roth conversion pushing SS taxability; itemized beats standard.
+- Boundary tests at threshold -1, threshold, threshold +1 for: bracket edges, SS tiers, LTCG 0/15/20, NIIT, senior deduction phase-out.
+- Property tests (hypothesis): tax is monotonic non-decreasing in income; total tax never negative; marginal rate within 0-37%; additional $1 ordinary income never reduces total tax by more than rounding.
+- `make check` passes (ruff, mypy --strict on engine, pytest, vitest, eslint).
+## Out of scope
+State tax, ACA/IRMAA cliffs, AMT, credits beyond what is listed, the projection engine, UI, API, Olares chart, workflows.
+Report: what is covered, which golden cases have outside citations vs hand calcs, any rules gaps or judgment calls.
