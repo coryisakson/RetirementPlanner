@@ -1,0 +1,14 @@
+# Task: BRIEF.md section 12, step 1 (Scaffold)
+Read BRIEF.md and CLAUDE.md. Do ONLY step 1: scaffold the repo layout from CLAUDE.md, Makefile, ruff/mypy/pytest config, Dockerfile (multi-stage, non-root, healthcheck) + compose.yaml (one /data volume, one port 8080), a hello-world FastAPI app (`/api/health`) that also serves the built React shell as static files, and a minimal React+TS+Vite shell (TanStack Query, Recharts installed; page shows health status and the "estimates, check with a tax professional" footer). Include an empty `planner_engine` package with a trivial passing test, `.gitignore` (incl. .cc-result.json, node_modules, data/), and update README.md with run instructions. Place Dockerfile/compose per CLAUDE.md layout (docker/) but make `docker compose up --build` work from repo root (root compose.yaml may reference docker/Dockerfile).
+Do NOT implement tax logic or later steps.
+## Environment limits
+This host has NO Docker daemon and no compose plugin. You cannot run `docker compose up`. Instead verify everything else: `make check` (ruff, mypy --strict on engine, pytest, vitest, eslint), `npm run build`, then run uvicorn locally and curl /api/health and / . Statically sanity-check the Dockerfile/compose (e.g. python yaml parse, check COPY paths exist). State clearly in your report that compose up was NOT executed.
+## Acceptance
+make check passes; built shell served by FastAPI at / ; /api/health returns 200 JSON; no external network origins in the frontend (no CDN fonts).
+
+## AMENDMENT: deploy as an Olares app, not `docker compose up`
+Target host is Olares 1.12.8, node arch amd64. Keep the Dockerfile (single image, non-root uid 1000, port 8080, /data volume, healthcheck) and keep compose.yaml for local dev only. Additionally:
+- Add `.github/workflows/image.yml`: build the image for linux/amd64 and push to `ghcr.io/coryisakson/retirementplanner` (tags: `latest` and git sha) on push to main and manual dispatch, using the built-in GITHUB_TOKEN (packages: write).
+- Add an Olares chart in `olares/retirementplanner/` (Chart.yaml, OlaresManifest.yaml, templates/). metadata.name = appid = chart folder = `retirementplanner`; supportArch amd64; runAsUser true; /data mapped to `.Values.userspace.appData` with matching permission; one visible entrance on port 8080; options.apiTimeout 0 (long Monte Carlo runs); env APP_PASSWORD_HASH via the chart's secrets/env mechanism, never hard-coded. Image reference points at the ghcr image.
+- You have the `olares-cli` binary: run `olares-cli chart lint olares/retirementplanner` and `olares-cli chart package`. Follow the olares-chart skill references at /opt/data/skills/olares-chart/references/ (manifest, run-as-user, env, secrets, versioning, lint). Do NOT run market upload/install; Hermes will do that after the image exists.
+- README: document the Olares install path as primary.

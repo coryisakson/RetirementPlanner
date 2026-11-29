@@ -1,0 +1,56 @@
+olaresManifest.version: '0.12.0'
+olaresManifest.type: app
+apiVersion: v3
+
+metadata:
+  name: retirementplanner
+  appid: retirementplanner
+  title: Retirement Planner
+  description: Year-by-year retirement and tax projections. Results are estimates; check with a tax professional.
+  icon: https://app.cdn.olares.com/appstore/default/defaulticon.webp
+  version: 0.0.1
+  categories:
+  - Utilities
+
+entrances:
+- name: retirementplanner
+  host: retirementplanner-svc
+  port: 8080
+  title: Retirement Planner
+  icon: https://app.cdn.olares.com/appstore/default/defaulticon.webp
+  authLevel: private
+  invisible: false
+
+spec:
+  versionName: '0.0.1'
+  runAsUser: true
+  supportArch:
+  - amd64
+  requiredCpu: 100m
+  limitedCpu: '2'
+  requiredMemory: 256Mi
+  limitedMemory: 2Gi
+  requiredDisk: 1Gi
+
+permission:
+  appData: true
+
+options:
+  # Monte Carlo runs can take longer than the 15 s entrance default; 0 disables the cap.
+  apiTimeout: 0
+  dependencies:
+  - name: olares
+    version: '>=1.12.6-0'
+    type: system
+
+workloadReplicas:
+  retirementplanner: 1
+
+envs:
+- envName: APP_PASSWORD_HASH
+  required: true
+  type: password
+  editable: true
+  applyOnChange: true
+  regex: '^\$argon2(id|i|d)\$.+'
+  description: argon2 hash of the login password (generate with argon2-cffi or the `argon2` CLI)

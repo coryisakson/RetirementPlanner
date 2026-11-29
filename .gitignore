@@ -1,0 +1,23 @@
+.cc-result.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+
+# Web
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Local data (SQLite lives here in dev)
+data/
+
+# Packaged Olares charts
+*.tgz
