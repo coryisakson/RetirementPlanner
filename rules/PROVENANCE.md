@@ -38,6 +38,16 @@ deduction base raised, $6,000 enhanced senior deduction for 2025-2028, premium t
 | 401(k) $24,500, catch-up $8,000, ages 60-63 $11,250, Roth catch-up wage threshold $150,000, 415(c) $72,000, 401(a)(17) $360,000, IRA $7,500 + $1,100 (`contributions`) | Verified | [Notice 2025-67](https://www.irs.gov/pub/irs-drop/n-25-67.pdf) |
 | HSA $4,400 / $8,750 (`contributions.hsa_*`) | Verified | [Rev. Proc. 2025-19](https://www.irs.gov/pub/irs-drop/rp-25-19.pdf) §2.01 |
 | HSA age-55 catch-up $1,000 (`contributions.hsa_catch_up_55_plus`) | Verified | [Pub. 969](https://www.irs.gov/publications/p969) |
+| 10% additional tax on early distributions (`distributions.early.additional_tax_rate`) | Verified | [Notice 2022-6](https://www.irs.gov/pub/irs-drop/n-22-06.pdf) sec. 2.02 quoting IRC 72(t)(1) |
+| Penalty-free age 59½ (`distributions.early.penalty_free_age`) | Verified | [Pub. 590-B (2025)](https://www.irs.gov/pub/irs-pdf/p590b.pdf) ch. 1 |
+| Separation from service at 55; public safety 50 or 25 years of service (`distributions.early.*separation*`, `public_safety_years_of_service`) | Verified | [Pub. 575 (2025)](https://www.irs.gov/pub/irs-pdf/p575.pdf), "Additional exceptions for qualified retirement plans" |
+| Roth qualified distribution age 59½ and 5-year period (`distributions.roth`) | Verified | Pub. 590-B ch. 2 "What Are Qualified Distributions?" and conversion 5-year period; Pub. 575 designated Roth "5-tax-year period of participation" |
+| QCD minimum age 70½ (`distributions.qcd.minimum_age`) | Verified | Pub. 590-B ch. 1 "Qualified charitable distributions (QCDs)" |
+| QCD annual limit $111,000 (`distributions.qcd.annual_limit`) | Verified | [Notice 2025-67](https://www.irs.gov/pub/irs-drop/n-25-67.pdf): 408(d)(8)(A) "increased from $108,000 to $111,000" |
+| SEPP interest rate: greater of 5% or 120% of the federal mid-term rate; 5-year minimum (`distributions.sepp.*`) | Verified | Notice 2022-6 sec. 3.02(c) and sec. 2.04 |
+| SEPP Uniform Lifetime Table, ages 10-120 (`distributions.sepp.uniform_lifetime_table`) | Verified | Notice 2022-6 Appendix A |
+| SEPP Single Life Table, ages 0-120 (`distributions.sepp.single_life_table`) | Verified | Pub. 590-B Appendix B Table I, cross-checked with [26 CFR 1.401(a)(9)-9(b)](https://www.law.cornell.edu/cfr/text/26/1.401(a)(9)-9) |
+| **SEPP fixed annuitization mortality rates** (`distributions.sepp.mortality_rates`) | **Null, TODO(verify)** | Treas. Reg. 1.401(a)(9)-9(e). The eCFR fetch was blocked and the LII copy could not be read verbatim past paragraph (d). Blocks only the fixed annuitization method. |
 | SS COLA 2.8%, wage base $184,500, PIA bend points $1,286/$7,749 at 90/32/15%, family-max bend points, quarter of coverage, earnings test (`social_security`) | Verified | [SSA 2026 determinations, 90 FR 49047](https://www.govinfo.gov/content/pkg/FR-2025-11-03/html/2025-19763.htm) |
 
 ### Notes on checking

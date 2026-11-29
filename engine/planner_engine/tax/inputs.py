@@ -65,6 +65,12 @@ class TaxInput(Frozen):
     # Foreign Earned Income Tax Worksheet line 2b: itemized deductions or exclusions that could not
     # be claimed because they relate to excluded income. Give `itemized_deductions` without them.
     feie_disallowed_itemized_deductions: Amount = Decimal(0)
+    # Form 5329 Part I line 3: early distributions (including Roth conversion amounts distributed
+    # within their 5-year period) that no exception covers. The 10% rate comes from the rules.
+    early_distributions_subject_to_additional_tax: Amount = Decimal(0)
+    # 72(t)(4) recapture for a modified SEPP series, already in dollars (deferral-period interest
+    # not included); reported with the additional tax on Schedule 2 line 8.
+    sepp_recapture_tax: Amount = Decimal(0)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

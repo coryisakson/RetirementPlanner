@@ -84,7 +84,9 @@ class TaxResult(Frozen):
     preferential_tax: Decimal  # QDCG lines 18 + 21 when the worksheet is used (cents kept)
     income_tax: Decimal  # line 16, whole dollars
     niit: NiitResult  # Schedule 2 line 12
-    total_tax: Decimal  # income_tax + niit
+    # Schedule 2 line 8: Form 5329 line 4 (10% of line 3) plus any 72(t)(4) SEPP recapture.
+    additional_tax_on_early_distributions: Decimal = ZERO
+    total_tax: Decimal  # income_tax + niit + additional_tax_on_early_distributions
 
     marginal_ordinary_rate: Decimal  # bracket rate of the top dollar of ordinary taxable income
     marginal_preferential_rate: Decimal | None  # LTCG/QD rate at the top of the stack, if any
@@ -99,6 +101,8 @@ def _features(tax: TaxInput) -> list[Feature]:
         features.append(Feature.SS_TAXABILITY)
     if tax.foreign_earned_income:
         features.append(Feature.FEIE)
+    if tax.early_distributions_subject_to_additional_tax > 0:
+        features.append(Feature.EARLY_DISTRIBUTIONS)
     return features
 
 
@@ -392,6 +396,30 @@ def compute_federal_tax(
     )
     check_near("federal.niit.threshold", "NIIT threshold", niit.threshold, niit_magi)
 
+    # --- Form 5329 / Schedule 2 line 8 -----------------------------------------------------------
+    additional = ZERO
+    subject = w(tax.early_distributions_subject_to_additional_tax)
+    recapture = w(tax.sepp_recapture_tax)
+    if subject or recapture:
+        rate = rules.distributions.early.additional_tax_rate.value
+        assert rate is not None  # checked by check_runnable when subject > 0
+        line_4 = w(subject * rate) if subject else ZERO
+        additional = line_4 + recapture
+        trace.append(
+            TraceEntry(
+                step="additional_tax_early_distributions",
+                description="Form 5329 Part I: rate x early distributions no exception covers, "
+                "plus 72(t)(4) SEPP recapture (deferral interest not modelled); Schedule 2 line 8",
+                rules={"distributions.early.additional_tax_rate": show(rate)},
+                lines={
+                    "5329_3": subject,
+                    "5329_4": line_4,
+                    "recapture": recapture,
+                    "s2_8": additional,
+                },
+            )
+        )
+
     return TaxResult(
         tax_year=rules.tax_year,
         filing_status=status,
@@ -418,7 +446,8 @@ def compute_federal_tax(
         preferential_tax=preferential_tax,
         income_tax=income_tax,
         niit=niit,
-        total_tax=income_tax + niit.tax,
+        additional_tax_on_early_distributions=additional,
+        total_tax=income_tax + niit.tax + additional,
         marginal_ordinary_rate=bracket_rate(ordinary_top, brackets) if stack_top > 0 else ZERO,
         marginal_preferential_rate=marginal_pref,
         trace=trace,

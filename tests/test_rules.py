@@ -72,8 +72,10 @@ def test_every_non_null_leaf_is_sourced(rules: TaxRules) -> None:
 
 
 def test_only_expected_values_are_null(rules: TaxRules) -> None:
+    # Step 5 adds the 72(t) fixed annuitization mortality table, not yet read verbatim.
     assert [p for p, _ in null_leaves(rules)] == [
-        "rmd.applicable_age_by_birth_date[3].applicable_age"
+        "rmd.applicable_age_by_birth_date[3].applicable_age",
+        "distributions.sepp.mortality_rates",
     ]
 
 
@@ -277,7 +279,8 @@ def test_projection_scales_feie_housing_limits(rules: TaxRules) -> None:
 def test_projection_keeps_nulls_and_their_blocking(rules: TaxRules) -> None:
     p = project_rules(rules, 2030, Decimal("0.025"))
     assert [path for path, _ in null_leaves(p)] == [
-        "rmd.applicable_age_by_birth_date[3].applicable_age"
+        "rmd.applicable_age_by_birth_date[3].applicable_age",
+        "distributions.sepp.mortality_rates",
     ]
     with pytest.raises(RulesBlockedError, match="tax rules for 2030"):
         rmd_applicable_age(p, date(1959, 1, 1))
