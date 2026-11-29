@@ -32,6 +32,7 @@ class Feature(StrEnum):
     RMD = "rmd"
     CONTRIBUTION_LIMITS = "contribution_limits"
     SOCIAL_SECURITY_BENEFITS = "social_security_benefits"
+    SS_CLAIMING = "ss_claiming"
     EARLY_DISTRIBUTIONS = "early_distributions"
     QCD = "qcd"
     SEPP = "sepp"
@@ -63,6 +64,7 @@ FEATURE_PATHS: Mapping[Feature, tuple[str, ...]] = {
     Feature.RMD: ("rmd.uniform_lifetime_table",),
     Feature.CONTRIBUTION_LIMITS: ("contributions",),
     Feature.SOCIAL_SECURITY_BENEFITS: ("social_security",),
+    Feature.SS_CLAIMING: ("social_security.claiming", "social_security.cola"),
     Feature.EARLY_DISTRIBUTIONS: ("distributions.early", "distributions.roth"),
     Feature.QCD: ("distributions.qcd",),
     # The mortality rates are checked only when the fixed annuitization method is used.

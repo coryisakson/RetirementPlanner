@@ -13,7 +13,7 @@ end balances (CLAUDE.md year order; cliffs come in step 8).
    tax source, interest, dividends and gains. Because tax is part of the need, steps 4-5 repeat
    until the withdrawals cover spending plus the tax they cause (gross-up), or the policy runs
    out of money (shortfall).
-6. End balances: each account grows at the `ReturnPath` rate for the year on its balance after
+6. End balances: each account grows at the `AccountReturns` rate for the year on its balance after
    the flows; surplus cash is deposited at year end (no growth that year).
 
 All distributions in the year are dated `distribution_date` (default January 1, the conservative
@@ -64,7 +64,7 @@ from planner_engine.accounts.withdrawals import (
     early_exception,
     withdraw,
 )
-from planner_engine.markets.returns import ReturnPath
+from planner_engine.markets.returns import AccountReturns
 from planner_engine.rules.models import FilingStatus, TaxRules
 from planner_engine.rules.requirements import Feature, check_runnable
 from planner_engine.strategies.withdrawal_order import (
@@ -253,7 +253,7 @@ def _sum(values: Sequence[Decimal]) -> Decimal:
 def step_year(
     inp: YearInput,
     rules: TaxRules,
-    returns: ReturnPath,
+    returns: AccountReturns,
     policy: WithdrawalPolicy | None = None,
 ) -> YearResult:
     """Run one year. `rules` must be the rule set for `inp.year` (verified or projected)."""

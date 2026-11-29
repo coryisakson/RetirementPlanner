@@ -899,3 +899,45 @@ social_security:
     source: *ssa2026
     verified: 2026-11-29
     indexed: true
+  # Old-age benefit adjustment for the claiming age. Statutory, not indexed. Ages are reached on the
+  # day before the birthday (20 CFR 404.102), so the cohorts run from January 2 to January 1.
+  claiming:
+    earliest_age: # 404.409(c): "You may receive old-age, wife's or husband's benefits at age 62."
+      value: 62
+      source: &cfr409 https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-409.xml
+      verified: 2026-11-29
+    full_retirement_age: # 404.409(a) table, old-age benefits
+      value:
+        - {born_from: null, born_before: 1938-01-02, years: 65, months: 0}
+        - {born_from: 1938-01-02, born_before: 1939-01-02, years: 65, months: 2}
+        - {born_from: 1939-01-02, born_before: 1940-01-02, years: 65, months: 4}
+        - {born_from: 1940-01-02, born_before: 1941-01-02, years: 65, months: 6}
+        - {born_from: 1941-01-02, born_before: 1942-01-02, years: 65, months: 8}
+        - {born_from: 1942-01-02, born_before: 1943-01-02, years: 65, months: 10}
+        - {born_from: 1943-01-02, born_before: 1955-01-02, years: 66, months: 0}
+        - {born_from: 1955-01-02, born_before: 1956-01-02, years: 66, months: 2}
+        - {born_from: 1956-01-02, born_before: 1957-01-02, years: 66, months: 4}
+        - {born_from: 1957-01-02, born_before: 1958-01-02, years: 66, months: 6}
+        - {born_from: 1958-01-02, born_before: 1959-01-02, years: 66, months: 8}
+        - {born_from: 1959-01-02, born_before: 1960-01-02, years: 66, months: 10}
+        - {born_from: 1960-01-02, born_before: null, years: 67, months: 0}
+      source: *cfr409
+      verified: 2026-11-29
+    early_reduction: # 404.410(a): "5/9 of 1 percent for each of the first 36 months and 5/12 of 1 percent for each month in excess of 36"
+      value:
+        first_months: 36
+        first_rate_per_month: {numerator: 5, denominator: 9}
+        later_rate_per_month: {numerator: 5, denominator: 12}
+      source: https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-410.xml
+      verified: 2026-11-29
+    delayed_credit: # 404.313(b)(2), credit per month of delay; earlier cohorts (born before 1/2/1939) are omitted
+      value:
+        - {born_from: 1939-01-02, born_before: 1941-01-02, credit_per_month: {numerator: 7, denominator: 12}}
+        - {born_from: 1941-01-02, born_before: 1943-01-02, credit_per_month: {numerator: 5, denominator: 8}}
+        - {born_from: 1943-01-02, born_before: null, credit_per_month: {numerator: 2, denominator: 3}}
+      source: &cfr313 https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-313.xml
+      verified: 2026-11-29
+    delayed_credit_end_age: # 404.313(a): credits run "ending with the month you attain age 70"
+      value: 70
+      source: *cfr313
+      verified: 2026-11-29

@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from planner_api.projection import router as projection_router
 from planner_engine import engine_version
 
 # Same-origin only: the app must never load or call anything off-host.
@@ -41,6 +42,8 @@ def create_app(static_dir: Path | None = None) -> FastAPI:
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "engine_version": engine_version()}
+
+    app.include_router(projection_router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str) -> None:
