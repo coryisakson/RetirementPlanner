@@ -220,7 +220,67 @@ federal:
       value: 0.30
       source: https://www.irs.gov/instructions/i2555
       verified: 2026-11-29
-      note: Location-specific higher limits (Notice 2026-25) belong in location profiles, not here.
+      note: >-
+        Applies where the location is not listed in Notice 2026-25. Form 2555 (2026) line 29b
+        worksheet uses $109.23 per day (= 30% x $132,900 / 365) for a part-year qualifying period.
+    physical_presence_min_full_days: # IRC 911(d)(1)(B); statutory, not indexed
+      value: 330
+      source: https://www.irs.gov/instructions/i2555
+      verified: 2026-11-29
+      note: '"physically present in a foreign country, or countries, for at least 330 full days during any period of 12 months in a row"'
+    # Notice 2026-25 sec. 3, "Table of Adjusted Limitations for 2026". A location profile selects a row
+    # by `id`; unlisted locations use the general 30% limit above. Only rows read from the notice are
+    # entered here (all German rows); other countries are added when a location profile needs them.
+    # Sec. 4 lets 2025 returns use these limits where higher; Form 2555 line 29b worksheet uses the
+    # full-year column when the qualifying period covers the whole year, else the daily column x days.
+    housing_limits:
+      notice: Notice 2026-25
+      locations:
+        - id: DE-berlin
+          country: Germany
+          locations: [Berlin]
+          annual: {value: 44100, source: &n2625 https://www.irs.gov/pub/irs-drop/n-26-25.pdf, verified: 2026-11-29, indexed: true}
+          daily: {value: 120.82, source: *n2625, verified: 2026-11-29, indexed: true}
+        - id: DE-stuttgart
+          country: Germany
+          locations: [Boeblingen, Ludwigsburg, Nellingen, Stuttgart]
+          annual: {value: 46100, source: *n2625, verified: 2026-11-29, indexed: true}
+          daily: {value: 126.30, source: *n2625, verified: 2026-11-29, indexed: true}
+        - id: DE-bonn
+          country: Germany
+          locations: [Bonn, Wahn]
+          annual: {value: 42000, source: *n2625, verified: 2026-11-29, indexed: true}
+          daily: {value: 115.07, source: *n2625, verified: 2026-11-29, indexed: true}
+        - id: DE-cologne
+          country: Germany
+          locations: [Cologne]
+          annual: {value: 56200, source: *n2625, verified: 2026-11-29, indexed: true}
+          daily: {value: 153.97, source: *n2625, verified: 2026-11-29, indexed: true}
+        - id: DE-garmisch-partenkirchen
+          country: Germany
+          locations: [Garmisch-Partenkirchen, Oberammergau]
+          annual: {value: 40700, source: *n2625, verified: 2026-11-29, indexed: true}
+          daily: {value: 111.51, source: *n2625, verified: 2026-11-29, indexed: true}
+        - id: DE-hanau
+          country: Germany
+          locations: [Gelnhausen, Hanau]
+          annual: {value: 45500, source: *n2625, verified: 2026-11-29, indexed: true}
+          daily: {value: 124.66, source: *n2625, verified: 2026-11-29, indexed: true}
+        - id: DE-munich
+          country: Germany
+          locations: [Ingolstadt, Munich]
+          annual: {value: 51500, source: *n2625, verified: 2026-11-29, indexed: true}
+          daily: {value: 141.10, source: *n2625, verified: 2026-11-29, indexed: true}
+        - id: DE-kaiserslautern
+          country: Germany
+          locations: [Kaiserslautern, Landkreis, Pirmasens, Sembach, Zweibrucken]
+          annual: {value: 48100, source: *n2625, verified: 2026-11-29, indexed: true}
+          daily: {value: 131.78, source: *n2625, verified: 2026-11-29, indexed: true}
+        - id: DE-wiesbaden
+          country: Germany
+          locations: [Mainz, Wiesbaden]
+          annual: {value: 50400, source: *n2625, verified: 2026-11-29, indexed: true}
+          daily: {value: 138.08, source: *n2625, verified: 2026-11-29, indexed: true}
 
 # HHS poverty guidelines published in 2026 (used e.g. for Medicaid in 2026). Effective Jan 13, 2026.
 poverty_guidelines:

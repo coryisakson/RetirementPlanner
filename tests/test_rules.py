@@ -265,6 +265,15 @@ def test_projection_scales_indexed_money_only(rules: TaxRules) -> None:
     assert p.poverty_guidelines.guideline_year == 2028
 
 
+def test_projection_scales_feie_housing_limits(rules: TaxRules) -> None:
+    p = project_rules(rules, 2028, Decimal("0.03"))  # factor 1.0609
+    _, stuttgart = p.federal.feie.housing_limits.find("DE-stuttgart")
+    assert stuttgart.annual.value == Decimal(48907)  # 46,100 x 1.0609 = 48,907.49
+    assert stuttgart.daily.value == Decimal("133.99")  # 126.30 x 1.0609 = 133.99...
+    assert stuttgart.locations == ["Boeblingen", "Ludwigsburg", "Nellingen", "Stuttgart"]
+    assert p.federal.feie.physical_presence_min_full_days.value == 330  # statutory
+
+
 def test_projection_keeps_nulls_and_their_blocking(rules: TaxRules) -> None:
     p = project_rules(rules, 2030, Decimal("0.025"))
     assert [path for path, _ in null_leaves(p)] == [

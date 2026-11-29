@@ -184,10 +184,46 @@ class SsTaxability(Strict):
     max_inclusion_rate: Leaf[Rate]
 
 
+class HousingLimitLocation(Strict):
+    """One row of the IRS notice's table of adjusted housing limits (IRC 911(c)(2)(B)).
+
+    `id` is the key a location profile uses to pick the row; `country` and `locations` are the
+    row's text as printed in the notice.
+    """
+
+    id: Annotated[str, Field(pattern=r"^[A-Z]{2}-[a-z0-9-]+$")]
+    country: str
+    locations: Annotated[list[str], Field(min_length=1)]
+    annual: Leaf[Money]  # "Limitation on Housing Expenses (full year)"
+    daily: Leaf[Money]  # "Limitation on Housing Expenses (daily)"
+
+
+def _unique_ids(rows: list[HousingLimitLocation]) -> list[HousingLimitLocation]:
+    ids = [r.id for r in rows]
+    if len(set(ids)) != len(ids):
+        raise ValueError("housing limit location ids must be unique")
+    return rows
+
+
+class HousingLimits(Strict):
+    """Location-specific housing limits that replace the general limit for listed locations."""
+
+    notice: str  # e.g. "Notice 2026-25"
+    locations: Annotated[list[HousingLimitLocation], AfterValidator(_unique_ids)]
+
+    def find(self, location_id: str) -> tuple[int, HousingLimitLocation]:
+        for i, row in enumerate(self.locations):
+            if row.id == location_id:
+                return i, row
+        raise KeyError(f"no housing limit for location {location_id!r} in {self.notice}")
+
+
 class Feie(Strict):
     max_exclusion: Leaf[Money]
     housing_base_pct_of_exclusion: Leaf[Rate]
     housing_max_pct_of_exclusion: Leaf[Rate]
+    physical_presence_min_full_days: Leaf[int]
+    housing_limits: HousingLimits
 
 
 class TaxTableBand(Strict):

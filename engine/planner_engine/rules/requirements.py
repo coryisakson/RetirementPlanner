@@ -46,7 +46,13 @@ FEATURE_PATHS: Mapping[Feature, tuple[str, ...]] = {
     Feature.SENIOR_DEDUCTION: ("federal.senior_deduction",),
     Feature.NIIT: ("federal.niit",),
     Feature.SS_TAXABILITY: ("federal.ss_taxability",),
-    Feature.FEIE: ("federal.feie",),
+    # Location housing limits are checked for the location actually used (Form 2555 line 29b).
+    Feature.FEIE: (
+        "federal.feie.max_exclusion",
+        "federal.feie.housing_base_pct_of_exclusion",
+        "federal.feie.housing_max_pct_of_exclusion",
+        "federal.feie.physical_presence_min_full_days",
+    ),
     Feature.MEDICAID: ("poverty_guidelines",),
     Feature.ACA: ("aca",),
     Feature.IRMAA: ("irmaa",),
