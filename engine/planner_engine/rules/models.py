@@ -449,6 +449,70 @@ class EarningsTest(Strict):
     year_reaching_nra_annual: Money
 
 
+class PercentFraction(Strict):
+    """A fraction of one percent as the regulations write it, e.g. 5/9 of 1 percent."""
+
+    numerator: Annotated[int, Field(ge=0)]
+    denominator: Annotated[int, Field(gt=0)]
+
+    @property
+    def rate(self) -> Decimal:
+        """The rate as a fraction (5/9 of 1% -> 0.00555...). Exact to 28 significant digits."""
+        return Decimal(self.numerator) / (Decimal(self.denominator) * 100)
+
+
+class _BirthCohort(Strict):
+    """Birth dates in [born_from, born_before); None is open-ended."""
+
+    born_from: date | None
+    born_before: date | None
+
+    def covers(self, birth_date: date) -> bool:
+        return (self.born_from is None or birth_date >= self.born_from) and (
+            self.born_before is None or birth_date < self.born_before
+        )
+
+
+class FullRetirementAgeCohort(_BirthCohort):
+    years: Annotated[int, Field(ge=60, le=70)]
+    months: Annotated[int, Field(ge=0, le=11)]
+
+
+class DelayedCreditCohort(_BirthCohort):
+    credit_per_month: PercentFraction
+
+
+class EarlyReduction(Strict):
+    """20 CFR 404.410(a): a rate for each of the first `first_months` months, then another."""
+
+    first_months: Annotated[int, Field(gt=0)]
+    first_rate_per_month: PercentFraction
+    later_rate_per_month: PercentFraction
+
+
+def _contiguous_cohorts[C: _BirthCohort](cohorts: list[C]) -> list[C]:
+    if not cohorts:
+        raise ValueError("at least one cohort is needed")
+    for prev, nxt in itertools.pairwise(cohorts):
+        if prev.born_before is None or prev.born_before != nxt.born_from:
+            raise ValueError("cohorts must be in birth order with no gaps or overlaps")
+    if cohorts[-1].born_before is not None:
+        raise ValueError("the last cohort must be open-ended (born_before: null)")
+    return cohorts
+
+
+class Claiming(Strict):
+    """Old-age benefit adjustment for the claiming age (20 CFR 404.409, 404.410, 404.313)."""
+
+    earliest_age: Leaf[int]
+    full_retirement_age: Leaf[
+        Annotated[list[FullRetirementAgeCohort], AfterValidator(_contiguous_cohorts)]
+    ]
+    early_reduction: Leaf[EarlyReduction]
+    delayed_credit: Leaf[Annotated[list[DelayedCreditCohort], AfterValidator(_contiguous_cohorts)]]
+    delayed_credit_end_age: Leaf[int]
+
+
 class SocialSecurity(Strict):
     cola: Leaf[Rate]
     wage_base: Leaf[Money]
@@ -457,6 +521,7 @@ class SocialSecurity(Strict):
     family_max_bend_points: Leaf[list[Money]]
     quarter_of_coverage: Leaf[Money]
     earnings_test_exempt: Leaf[EarningsTest]
+    claiming: Claiming
 
 
 # --- Root ----------------------------------------------------------------------------------------
