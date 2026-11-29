@@ -1,0 +1,40 @@
+name: Single abroad - FEIE with qualified dividends and a capital gain excess
+source:
+  kind: hand_calculation
+  citations:
+    - "Foreign Earned Income Tax Worksheet footnote (capital gain excess, modifications 1-2), 2025 Form 1040 instructions: https://www.irs.gov/instructions/i1040gi"
+hand_calculation: |
+  Age 40. Foreign wages 100,000, all excluded; qualified dividends 20,000 (ordinary 20,000).
+  AGI = 20,000. Standard deduction 16,100. Taxable income = 3,900.
+  FEITW: 1 = 3,900; 2c = 100,000; 3 = 103,900.
+  QDCG worksheet with line 1 = 103,900: line 4 would be 20,000; capital gain excess
+    = 20,000 - 3,900 = 16,100. Modification 1: line 3 (0) stays 0; modification 2: line 2
+    reduced by 16,100 to 3,900.
+  Second QDCG worksheet: 1 = 103,900; 2 = 3,900; 3 = 0; 4 = 3,900; 5 = 100,000; 6 = 49,450;
+    7 = 49,450; 8 = 49,450; 9 = 0; 10 = 3,900; 12 = 3,900; 13 = 545,500; 14 = 103,900;
+    15 = 100,000; 16 = 3,900; 17 = 3,900; 18 = 585; 20 = 0; 21 = 0.
+    22 = tax on 100,000 (formula, at the cut-off): 1,240 + 4,560 + 22% x 49,600 (10,912) = 16,712.
+    23 = 17,297. 24 = tax on 103,900: 1,240 + 4,560 + 22% x 53,500 (11,770) = 17,570. 25 = 17,297.
+  FEITW 4 = 17,297; 5 = tax on 100,000 = 16,712; 6 = 585 -> line 16.
+  (The 3,900 of dividends left in taxable income is taxed at 15%.) Total 585.
+input:
+  filing_status: single
+  taxpayer: {age: 40}
+  wages: 100000
+  ordinary_dividends: 20000
+  qualified_dividends: 20000
+  foreign_earned_income_exclusion: 100000
+expected:
+  agi: 20000
+  taxable_income: 3900
+  feie.capital_gain_excess: 16100
+  feie.lines.3: 103900
+  qdcg.lines.2: 3900
+  qdcg.lines.5: 100000
+  qdcg.lines.18: 585
+  qdcg.lines.22: 16712
+  feie.lines.4: 17297
+  feie.lines.5: 16712
+  income_tax: 585
+  preferential_tax: 585
+  total_tax: 585

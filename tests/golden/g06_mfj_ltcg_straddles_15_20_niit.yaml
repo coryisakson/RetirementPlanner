@@ -1,0 +1,46 @@
+name: MFJ - gains straddling the 15%/20% threshold, NIIT on
+source:
+  kind: hand_calculation
+  citations:
+    - "QDCG Tax Worksheet and Tax Computation Worksheet, 2025 Form 1040 instructions: https://www.irs.gov/instructions/i1040gi"
+    - "Form 8960 instructions: https://www.irs.gov/instructions/i8960"
+    - "2026 brackets, Rev. Proc. 2025-32: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+hand_calculation: |
+  Both 50. Wages 500,000; interest 10,000; qualified dividends 20,000; long-term gain 200,000.
+  AGI = 730,000. Standard deduction 32,200. Taxable income = 697,800.
+  QDCG worksheet: 1 = 697,800; 2 = 20,000; 3 = 200,000; 4 = 220,000; 5 = 477,800; 6 = 98,900;
+    7 = 98,900; 8 = 98,900; 9 = 0; 10 = 220,000; 12 = 220,000; 13 = 613,700; 14 = 613,700;
+    15 = 477,800; 16 = 135,900; 17 = 135,900; 18 = 20,385; 19 = 135,900; 20 = 84,100;
+    21 = 16,820.
+    22 = tax on 477,800 (MFJ formula): 2,480 + 9,120 + 24,332 + 46,116 + 32% x 74,250 (23,760)
+         = 105,808.
+    23 = 20,385 + 16,820 + 105,808 = 143,013.
+    24 = tax on 697,800: 82,048 + 32% x 108,900 (34,848) + 35% x 185,350 (64,872.50) = 181,768.50.
+    25 = 143,013.
+  NIIT: NII = 10,000 + 20,000 + 200,000 = 230,000; MAGI over 250,000 = 480,000;
+    3.8% x 230,000 = 8,740.
+  Total = 143,013 + 8,740 = 151,753.
+input:
+  filing_status: mfj
+  taxpayer: {age: 50}
+  spouse: {age: 50}
+  wages: 500000
+  taxable_interest: 10000
+  ordinary_dividends: 20000
+  qualified_dividends: 20000
+  long_term_capital_gain: 200000
+expected:
+  agi: 730000
+  taxable_income: 697800
+  qdcg.lines.16: 135900
+  qdcg.lines.18: 20385
+  qdcg.lines.20: 84100
+  qdcg.lines.21: 16820
+  qdcg.lines.22: 105808
+  qdcg.lines.24: 181768.50
+  income_tax: 143013
+  niit.net_investment_income: 230000
+  niit.tax: 8740
+  total_tax: 151753
+  marginal_ordinary_rate: 0.32
+  marginal_preferential_rate: 0.20

@@ -1,0 +1,26 @@
+name: MFJ retirees, no Roth conversion - benefits in the 50% tier (pair with g12b)
+source:
+  kind: hand_calculation
+  citations:
+    - "IRS Pub. 915 (2026) Worksheet 1: https://www.irs.gov/publications/p915"
+hand_calculation: |
+  Both 67. Social Security 40,000; pension 20,000; interest 2,000.
+  Worksheet 1: 1 = 40,000; 2 = 20,000; 3 = 22,000; 6 = 42,000; 8 = 42,000; 9 = 32,000;
+    10 = 10,000; 11 = 12,000; 12 = 0; 13 = 10,000; 14 = 5,000; 15 = 5,000; 16 = 0;
+    17 = 5,000; 18 = 34,000; 19 = 5,000.
+  AGI = 22,000 + 5,000 = 27,000. Standard deduction 35,500; senior deduction 12,000.
+  Taxable income 0. Tax 0.
+input:
+  filing_status: mfj
+  taxpayer: {age: 67}
+  spouse: {age: 67}
+  taxable_interest: 2000
+  retirement_distributions: 20000
+  social_security_benefits: 40000
+expected:
+  social_security.lines.14: 5000
+  taxable_social_security: 5000
+  agi: 27000
+  senior_deduction.amount: 12000
+  taxable_income: 0
+  total_tax: 0

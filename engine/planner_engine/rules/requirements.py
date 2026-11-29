@@ -38,6 +38,8 @@ class Feature(StrEnum):
 FEATURE_PATHS: Mapping[Feature, tuple[str, ...]] = {
     Feature.FEDERAL_INCOME_TAX: (
         "federal.ordinary_brackets",
+        "federal.tax_table",
+        "federal.capital_loss_limit",
         "federal.standard_deduction",
         "federal.ltcg_qd_brackets",
     ),

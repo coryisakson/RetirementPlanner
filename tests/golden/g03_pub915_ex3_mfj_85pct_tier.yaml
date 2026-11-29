@@ -1,0 +1,39 @@
+name: Pub. 915 Example 3 - joint return in the 85% tier
+source:
+  kind: irs_example
+  citations:
+    - "IRS Pub. 915 (2026), Example 3 (Jamie and Jessie Johnson): https://www.irs.gov/publications/p915"
+  irs_figures: Worksheet 1 lines 1-19 and taxable benefits of $6,275 are the IRS's figures.
+hand_calculation: |
+  Inputs from the IRS example: RRB-1099 box 5 10,000, pension 38,000, interest 2,500.
+  Deviation: the example excludes 200 of savings bond interest on Form 8815 (taxable interest
+  2,300) but uses Schedule B line 2 (2,500) on Worksheet 1 line 3. Form 8815 is not modelled, so
+  all 2,500 is entered as taxable interest: Worksheet 1 is unchanged; AGI is 200 above the IRS's.
+  Ages: Jamie 67, Jessie 64 assumed.
+  Worksheet 1 (IRS): 1 = 10,000; 2 = 5,000; 3 = 40,500; 6 = 45,500; 8 = 45,500; 9 = 32,000;
+    10 = 13,500; 11 = 12,000; 12 = 1,500; 13 = 12,000; 14 = 6,000; 15 = 5,000; 16 = 1,275;
+    17 = 6,275; 18 = 8,500; 19 = 6,275.
+  AGI = 40,500 + 6,275 = 46,775.
+  Standard deduction = 32,200 + 1,650 = 33,850; senior deduction 6,000 (Jamie; MAGI < 150,000).
+  Taxable income = 46,775 - 33,850 - 6,000 = 6,925.
+  Tax Table (MFJ) row 6,900-6,950: midpoint 6,925 x 10% = 692.50 -> 693. Total 693.
+input:
+  filing_status: mfj
+  taxpayer: {age: 67}
+  spouse: {age: 64}
+  taxable_interest: 2500
+  retirement_distributions: 38000
+  social_security_benefits: 10000
+expected:
+  social_security.lines.12: 1500
+  social_security.lines.16: 1275
+  social_security.lines.17: 6275
+  social_security.lines.18: 8500
+  social_security.method: tiers
+  taxable_social_security: 6275
+  agi: 46775
+  deduction: 33850
+  senior_deduction.amount: 6000
+  taxable_income: 6925
+  income_tax: 693
+  total_tax: 693

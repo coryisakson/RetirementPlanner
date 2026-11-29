@@ -1,0 +1,33 @@
+name: Pub. 915 Example 4 - married filing separately, lived with spouse
+source:
+  kind: irs_example
+  citations:
+    - "IRS Pub. 915 (2026), Example 4 (Kris Jones): https://www.irs.gov/publications/p915"
+    - "2025 Schedule 1-A Part V caution, 'If married, you must file jointly': https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf"
+  irs_figures: Worksheet 1 lines 1-8, 17-19 and taxable benefits of $3,400 are the IRS's figures.
+hand_calculation: |
+  Inputs from the IRS example: wages 8,000, SSA-1099 box 5 4,000; lived with the spouse in 2026.
+  Age 66 assumed.
+  Worksheet 1 (IRS): 1 = 4,000; 2 = 2,000; 3 = 8,000; 6 = 10,000; 8 = 10,000; lines 9-16 skipped;
+    17 = 10,000 x 85% = 8,500; 18 = 4,000 x 85% = 3,400; 19 = 3,400.
+  AGI = 8,000 + 3,400 = 11,400.
+  Standard deduction = 16,100 + 1,650 (65+, married amount for MFS) = 17,750.
+  Senior deduction: married filing separately cannot claim it, so 0.
+  Taxable income = 0. Tax 0.
+input:
+  filing_status: mfs
+  mfs_lived_with_spouse: true
+  taxpayer: {age: 66}
+  wages: 8000
+  social_security_benefits: 4000
+expected:
+  social_security.method: mfs_lived_with_spouse
+  social_security.lines.17: 8500
+  social_security.lines.18: 3400
+  taxable_social_security: 3400
+  agi: 11400
+  deduction: 17750
+  senior_deduction.amount: 0
+  senior_deduction.eligible_count: 0
+  taxable_income: 0
+  total_tax: 0

@@ -1,0 +1,30 @@
+name: Qualifying surviving spouse, 67 - senior deduction partly phased out at the non-joint threshold
+source:
+  kind: hand_calculation
+  citations:
+    - "2025 Schedule 1-A Part V lines 31-37 ('$75,000 ($150,000 if married filing jointly)'): https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf"
+    - "Rev. Proc. 2025-32 sec. 4.01 Table 1 (joint and surviving spouse), sec. 4.14(3) married/surviving spouse $1,650: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+hand_calculation: |
+  Age 67, QSS. Wages 60,000; IRA distributions 40,000.
+  AGI = MAGI = 100,000.
+  Standard deduction = 32,200 + 1,650 (surviving spouse uses the married additional amount) = 33,850.
+  Senior deduction: QSS is not a joint return, so threshold 75,000.
+    33 = 25,000; 34 = 6% x 25,000 = 1,500; 35 = 6,000 - 1,500 = 4,500.
+  Taxable income = 100,000 - 33,850 - 4,500 = 61,650.
+  Tax Table (joint/QSS column) row 61,650-61,700, midpoint 61,675:
+    2,480 + 12% x 36,875 (4,425) = 6,905.
+  Total 6,905.
+input:
+  filing_status: qss
+  taxpayer: {age: 67}
+  wages: 60000
+  retirement_distributions: 40000
+expected:
+  agi: 100000
+  deduction: 33850
+  senior_deduction.threshold: 75000
+  senior_deduction.reduction: 1500
+  senior_deduction.amount: 4500
+  taxable_income: 61650
+  income_tax: 6905
+  total_tax: 6905
