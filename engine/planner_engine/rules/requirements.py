@@ -32,6 +32,9 @@ class Feature(StrEnum):
     RMD = "rmd"
     CONTRIBUTION_LIMITS = "contribution_limits"
     SOCIAL_SECURITY_BENEFITS = "social_security_benefits"
+    EARLY_DISTRIBUTIONS = "early_distributions"
+    QCD = "qcd"
+    SEPP = "sepp"
 
 
 # Each feature needs every leaf at or under these dotted paths.
@@ -60,6 +63,16 @@ FEATURE_PATHS: Mapping[Feature, tuple[str, ...]] = {
     Feature.RMD: ("rmd.uniform_lifetime_table",),
     Feature.CONTRIBUTION_LIMITS: ("contributions",),
     Feature.SOCIAL_SECURITY_BENEFITS: ("social_security",),
+    Feature.EARLY_DISTRIBUTIONS: ("distributions.early", "distributions.roth"),
+    Feature.QCD: ("distributions.qcd",),
+    # The mortality rates are checked only when the fixed annuitization method is used.
+    Feature.SEPP: (
+        "distributions.sepp.interest_rate_floor",
+        "distributions.sepp.federal_midterm_multiplier",
+        "distributions.sepp.minimum_years",
+        "distributions.sepp.uniform_lifetime_table",
+        "distributions.sepp.single_life_table",
+    ),
 }
 
 

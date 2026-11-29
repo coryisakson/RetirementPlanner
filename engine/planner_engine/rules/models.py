@@ -356,6 +356,62 @@ class Rmd(Strict):
     applicable_age_by_birth_date: list[RmdCohort]
 
 
+# --- Distributions: early access, Roth, QCD, 72(t) -----------------------------------------------
+
+
+class EarlyDistributions(Strict):
+    """IRC 72(t): the additional tax on early distributions and its age-based exceptions."""
+
+    additional_tax_rate: Leaf[Rate]
+    penalty_free_age: Leaf[Decimal]  # 72(t)(2)(A)(i), 59.5
+    # 72(t)(2)(A)(v): separation from service in or after the year this age is reached
+    separation_from_service_age: Leaf[int]
+    # 72(t)(10): qualified public safety employees, the earlier of the age or years of service
+    public_safety_separation_age: Leaf[int]
+    public_safety_years_of_service: Leaf[int]
+
+
+class RothDistributions(Strict):
+    """Qualified distributions (408A(d)(2), 402A(d)(2)) and conversion seasoning (408A(d)(3)(F))."""
+
+    qualified_distribution_age: Leaf[Decimal]
+    # Tax years in the period: a clock starting in tax year Y ends with tax year Y + years - 1.
+    five_year_period_years: Leaf[int]
+
+
+class Qcd(Strict):
+    """Qualified charitable distributions, IRC 408(d)(8)."""
+
+    minimum_age: Leaf[Decimal]
+    annual_limit: Leaf[Money]  # per IRA owner
+
+
+class Sepp(Strict):
+    """Substantially equal periodic payments, IRC 72(t)(2)(A)(iv) and Notice 2022-6."""
+
+    UNSCALED = frozenset({"federal_midterm_multiplier"})
+    # Notice 2022-6 sec. 3.02(c): any rate not above the greater of this floor and the multiplier
+    # times the federal mid-term rate for either of the two months before the first payment.
+    interest_rate_floor: Leaf[Rate]
+    federal_midterm_multiplier: Leaf[Decimal]
+    # 72(t)(4): a modification before the later of this many years from the first payment and
+    # the penalty-free age is recaptured.
+    minimum_years: Leaf[int]
+    # Notice 2022-6 Appendix A (ages 10 to 120; the last age applies to that age and over).
+    uniform_lifetime_table: Leaf[dict[int, Decimal]]
+    # Treas. Reg. 1.401(a)(9)-9(b) (Pub. 590-B Table I); the last age applies to that age and over.
+    single_life_table: Leaf[dict[int, Decimal]]
+    # Treas. Reg. 1.401(a)(9)-9(e) mortality rates, for the fixed annuitization method only.
+    mortality_rates: Leaf[dict[int, Decimal]]
+
+
+class Distributions(Strict):
+    early: EarlyDistributions
+    roth: RothDistributions
+    qcd: Qcd
+    sepp: Sepp
+
+
 # --- Contribution limits -------------------------------------------------------------------------
 
 
@@ -416,6 +472,7 @@ class TaxRules(Strict):
     aca: Aca
     irmaa: Irmaa
     rmd: Rmd
+    distributions: Distributions
     contributions: Contributions
     social_security: SocialSecurity
 
