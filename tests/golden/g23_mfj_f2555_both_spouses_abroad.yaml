@@ -1,0 +1,68 @@
+name: MFJ, both spouses abroad - two Forms 2555, Munich housing on one spouse, NIIT MAGI vs Schedule 1-A MAGI
+source:
+  kind: hand_calculation
+  citations:
+    - "Form 2555 (2026), one per spouse (Instructions, Part VII): https://www.irs.gov/instructions/i2555"
+    - "Notice 2026-25 sec. 3, Germany, Ingolstadt and Munich 51,500: https://www.irs.gov/pub/irs-drop/n-26-25.pdf"
+    - "Pub. 54 (12-2025) ch. 4, Married Couples, One Household (housing figured jointly, either spouse claims): https://www.irs.gov/pub/irs-pdf/p54.pdf"
+    - "Form 8960 instructions (2025) line 13 MAGI worksheet (adds Form 2555 line 42 only): https://www.irs.gov/pub/irs-pdf/i8960.pdf"
+    - "Foreign Earned Income Tax Worksheet, 2025 Form 1040 instructions line 16: https://www.irs.gov/pub/irs-pdf/i1040gi.pdf"
+hand_calculation: |
+  Taxpayer (45): bona fide resident all of 2026 in Munich, foreign wages 200,000. The couple's
+  housing expenses 30,000 are all put on the taxpayer (the joint method: one base amount).
+    Part VI: 28 = 30,000; 29b = 51,500; 30 = 30,000; 32 = 21,264; 33 = 8,736; 35 = 1.000;
+      36 = 8,736.
+    Part VII: 40 = 132,900; 41 = 200,000 - 8,736 = 191,264; 42 = 132,900.
+    Part VIII: 43 = 45 = 141,636.
+  Spouse (43): physical presence (335 full days), 300 qualifying days in 2026, foreign wages
+  150,000, no housing.
+    Part VII: 39 = 300 / 365 = 0.82192 -> 0.822; 40 = 132,900 x 0.822 = 109,243.80; 41 = 150,000;
+      42 = 109,243.80. Part VIII: 45 = 109,243.80 -> 109,244 on Schedule 1.
+  Schedule 1 line 8d = 141,636 + 109,244 = 250,880. U.S. interest 12,000.
+  AGI = 350,000 + 12,000 - 250,880 = 111,120. Standard deduction 32,200. Taxable income 78,920.
+  FEITW: 2a = 2c = 250,880; 3 = 329,800.
+    4 = 35,932 + 24% x 118,400 (28,416) = 64,348
+    5 = 35,932 + 24% x 39,480 (9,475.20) = 45,407.20
+    6 = 18,940.80 -> 18,941.
+  Schedule 1-A MAGI = 111,120 + 250,880 = 362,000.
+  NIIT MAGI = 111,120 + 132,900 + 109,244 (lines 42; the housing exclusion is not added back)
+    = 353,264; excess over 250,000 = 103,264; NII 12,000; NIIT = 3.8% x 12,000 = 456.
+  Total 18,941 + 456 = 19,397.
+input:
+  filing_status: mfj
+  taxpayer: {age: 45}
+  spouse: {age: 43}
+  wages: 350000
+  taxable_interest: 12000
+  foreign_earned_income:
+    - owner: taxpayer
+      test: bona_fide_residence
+      bona_fide_resident_full_tax_year: true
+      qualifying_days: 365
+      foreign_wages: 200000
+      housing_expenses: 30000
+      housing_location: DE-munich
+    - owner: spouse
+      test: physical_presence
+      physical_presence_full_days: 335
+      qualifying_days: 300
+      elect_housing: false
+      foreign_wages: 150000
+expected:
+  form_2555.taxpayer.lines.29b: 51500
+  form_2555.taxpayer.lines.36: 8736
+  form_2555.taxpayer.lines.42: 132900
+  form_2555.taxpayer.lines.45: 141636
+  form_2555.spouse.lines.39: 0.822
+  form_2555.spouse.lines.40: 109243.80
+  form_2555.spouse.lines.42: 109243.80
+  foreign_exclusion: 250880
+  agi: 111120
+  magi: 362000
+  niit.magi: 353264
+  taxable_income: 78920
+  feie.lines.4: 64348
+  feie.lines.5: 45407.20
+  income_tax: 18941
+  niit.tax: 456
+  total_tax: 19397

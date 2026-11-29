@@ -1,0 +1,30 @@
+name: Single, physical presence test at the boundary - 329 full days (does not qualify)
+source:
+  kind: hand_calculation
+  citations:
+    - "Physical presence test, at least 330 full days in 12 consecutive months (IRC 911(d)(1)(B)), Instructions for Form 2555 (2026): https://www.irs.gov/instructions/i2555"
+    - "Tax Computation Worksheet (formula at 100,000 or more), 2025 Form 1040 instructions line 16: https://www.irs.gov/pub/irs-pdf/i1040gi.pdf"
+hand_calculation: |
+  Age 40, tax home abroad, 12-month period = calendar 2026 (365 qualifying days), 329 full days
+  in foreign countries. Foreign wages 100,000; U.S. interest 30,000; no housing claimed.
+  329 < 330: the physical presence test is not met, so no exclusion.
+  AGI = 100,000 + 30,000 = 130,000. Taxable income 113,900 (formula, not less than 100,000):
+  17,966 + 24% x 8,200 (1,968) = 19,934. NIIT 0. Total 19,934.
+input:
+  filing_status: single
+  taxpayer: {age: 40}
+  wages: 100000
+  taxable_interest: 30000
+  foreign_earned_income:
+    - test: physical_presence
+      physical_presence_full_days: 329
+      qualifying_days: 365
+      elect_housing: false
+      foreign_wages: 100000
+expected:
+  form_2555.taxpayer.eligible: false
+  foreign_exclusion: 0
+  agi: 130000
+  taxable_income: 113900
+  income_tax: 19934
+  total_tax: 19934

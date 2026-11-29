@@ -1,0 +1,58 @@
+name: Single, half wages half self-employment - Pub. 54 housing exclusion split example
+source:
+  kind: irs_example
+  irs_figures: >-
+    Pub. 54 (12-2025) ch. 4, Self-employed and employer-provided amounts, Example: "Your foreign
+    housing amount for the year is $18,000 ... total foreign earned income is $100,000, of which
+    half ($50,000) is from self-employment ... You can exclude $9,000 as a foreign housing
+    exclusion. You can deduct the remaining $9,000 as a foreign housing deduction subject to the
+    following limit". Expenses, year and other income are chosen to reproduce that housing amount.
+  citations:
+    - "Pub. 54 (12-2025) ch. 4, Foreign Housing Deduction and Limitation: https://www.irs.gov/pub/irs-pdf/p54.pdf"
+    - "Form 2555 (2026) lines 28-50: https://www.irs.gov/pub/irs-pdf/f2555.pdf"
+    - "Foreign Earned Income Tax Worksheet, 2025 Form 1040 instructions line 16: https://www.irs.gov/pub/irs-pdf/i1040gi.pdf"
+hand_calculation: |
+  Age 50, bona fide resident all of 2026. Foreign wages 50,000, foreign self-employment income
+  50,000 (Schedule 1 line 3; self-employment tax not modelled). Housing expenses 39,264, chosen so
+  the housing amount is the example's 18,000. U.S. interest 20,000.
+  Part VI: 27 = 100,000; 28 = 39,264; 29b = 39,870; 30 = 39,264; 32 = 21,264; 33 = 18,000;
+    34 = 50,000; 35 = 50,000 / 100,000 = 0.500; 36 = 18,000 x 0.500 = 9,000 (Pub. 54: $9,000).
+  Part VII: 40 = 132,900; 41 = 100,000 - 9,000 = 91,000; 42 = 91,000.
+  Part VIII: 43 = 100,000; 45 = 100,000.
+  Part IX is not completed: line 27 (100,000) is not more than line 43 (100,000). The remaining
+  9,000 is the "foreign housing deduction subject to the limit"; the limit (27 - 43) is 0 here.
+  Income: wages 50,000 + interest 20,000 + Schedule 1 (50,000 - 100,000 = -50,000) = 20,000 = AGI.
+  Standard deduction 16,100. Taxable income 3,900.
+  FEITW: 2c = 100,000; 3 = 103,900.
+    4 = 5,800 + 22% x 53,500 (11,770) = 17,570
+    5 = tax on 100,000 (not less than 100,000, so the formula) = 5,800 + 22% x 49,600 = 16,712
+    6 = 858.
+  NIIT 0. Total 858.
+input:
+  filing_status: single
+  taxpayer: {age: 50}
+  wages: 50000
+  self_employment_income: 50000
+  taxable_interest: 20000
+  foreign_earned_income:
+    - test: bona_fide_residence
+      bona_fide_resident_full_tax_year: true
+      qualifying_days: 365
+      foreign_wages: 50000
+      foreign_self_employment_income: 50000
+      housing_expenses: 39264
+expected:
+  form_2555.taxpayer.lines.27: 100000
+  form_2555.taxpayer.lines.33: 18000
+  form_2555.taxpayer.lines.35: 0.500
+  form_2555.taxpayer.lines.36: 9000
+  form_2555.taxpayer.lines.42: 91000
+  form_2555.taxpayer.lines.45: 100000
+  form_2555.taxpayer.housing_deduction: 0
+  housing_deduction: 0
+  agi: 20000
+  taxable_income: 3900
+  feie.lines.4: 17570
+  feie.lines.5: 16712
+  income_tax: 858
+  total_tax: 858

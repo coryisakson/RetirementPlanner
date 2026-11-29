@@ -1,0 +1,40 @@
+name: MFJ, one spouse abroad - one Form 2555; the other spouse's wages are taxed at stacked rates
+source:
+  kind: hand_calculation
+  citations:
+    - "Pub. 54 (12-2025) ch. 4, Limit on Excludable Amount (each spouse who qualifies may choose the exclusion): https://www.irs.gov/pub/irs-pdf/p54.pdf"
+    - "Form 2555 (2026) lines 37-45: https://www.irs.gov/pub/irs-pdf/f2555.pdf"
+    - "Foreign Earned Income Tax Worksheet, 2025 Form 1040 instructions line 16: https://www.irs.gov/pub/irs-pdf/i1040gi.pdf"
+hand_calculation: |
+  Taxpayer (50): bona fide resident all of 2026, foreign wages 120,000, no housing claimed.
+  Spouse (48): U.S. wages 60,000, no Form 2555. Household wages (line 1z) 180,000.
+  Taxpayer Part VII: 40 = 132,900; 41 = 120,000; 42 = 120,000 (capped at foreign earned income).
+  AGI = 180,000 - 120,000 = 60,000. Standard deduction 32,200. Taxable income 27,800.
+  FEITW: 2c = 120,000; 3 = 147,800.
+    4 = 11,600 + 22% x 47,000 (10,340) = 21,940
+    5 = 11,600 + 22% x 19,200 (4,224) = 15,824
+    6 = 6,116.
+  The spouse's 60,000 of U.S. wages is taxed from 120,000 up (22% bracket), not from zero.
+  MAGI = 180,000. NIIT 0. Total 6,116.
+input:
+  filing_status: mfj
+  taxpayer: {age: 50}
+  spouse: {age: 48}
+  wages: 180000
+  foreign_earned_income:
+    - owner: taxpayer
+      test: bona_fide_residence
+      bona_fide_resident_full_tax_year: true
+      qualifying_days: 365
+      elect_housing: false
+      foreign_wages: 120000
+expected:
+  form_2555.taxpayer.lines.42: 120000
+  foreign_exclusion: 120000
+  agi: 60000
+  magi: 180000
+  taxable_income: 27800
+  feie.lines.4: 21940
+  feie.lines.5: 15824
+  income_tax: 6116
+  total_tax: 6116

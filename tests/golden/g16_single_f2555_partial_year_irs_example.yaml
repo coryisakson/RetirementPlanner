@@ -1,0 +1,74 @@
+name: Single abroad part of the year - Form 2555 line 29b IRS example, housing exclusion, prorated FEIE
+source:
+  kind: irs_example
+  irs_figures: >-
+    Instructions for Form 2555 (2026), Limit on Housing Expenses Worksheet: "your qualifying period
+    is January 1, 2026, to October 3, 2026 (276 days), you would enter $30,147.48 on line 29b
+    ($109.23 multiplied by 276 days)". Form 2555 (2026) line 32 "Multiply $58.26 by the number of
+    days on line 31". The rest of the household is a hand calculation on the 2026 form.
+  citations:
+    - "Instructions for Form 2555 (2026), line 29b worksheet: https://www.irs.gov/instructions/i2555"
+    - "Form 2555 (2026) lines 28-45: https://www.irs.gov/pub/irs-pdf/f2555.pdf"
+    - "Foreign Earned Income Tax Worksheet, 2025 Form 1040 instructions line 16: https://www.irs.gov/pub/irs-pdf/i1040gi.pdf"
+    - "FEIE $132,900, Rev. Proc. 2025-32 sec. 4.39: https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+hand_calculation: |
+  Age 40, physical presence test (340 full days abroad in the 12 months ending October 3, 2026).
+  Qualifying period January 1 - October 3, 2026 = 31+28+31+30+31+30+31+31+30+3 = 276 days of 365.
+  Foreign wages 120,000 (all employer-provided); U.S. interest 25,000. Rent and utilities for the
+  qualifying period 35,000, location not listed in Notice 2026-25.
+  Part VI:
+    28 = 35,000
+    29b = 109.23 x 276 = 30,147.48 (IRS example; 109.23 = 30% x 132,900 / 365 rounded to the cent)
+    30 = smaller of 28 and 29b = 30,147.48
+    31 = 276
+    32 = 58.26 x 276 = 16,079.76 (58.26 = 16% x 132,900 / 365 rounded to the cent)
+    33 = 30,147.48 - 16,079.76 = 14,067.72
+    34 = 120,000; 35 = 120,000 / 120,000 = 1.000
+    36 = 14,067.72 x 1.000 = 14,067.72 (not more than line 34)
+  Part VII:
+    37 = 132,900; 38 = 276; 39 = 276 / 365 = 0.75616 -> 0.756
+    40 = 132,900 x 0.756 = 100,472.40
+    41 = 120,000 - 14,067.72 = 105,932.28
+    42 = smaller of 40 and 41 = 100,472.40
+  Part VIII: 43 = 14,067.72 + 100,472.40 = 114,540.12; 44 = 0; 45 = 114,540.12 -> Schedule 1 8d 114,540.
+  AGI = 120,000 + 25,000 - 114,540 = 30,460. Standard deduction 16,100. Taxable income 14,360.
+  FEITW: 2a = 2c = 114,540; 3 = 128,900.
+    4 = tax on 128,900 = 17,966 + 24% x 23,200 (5,568) = 23,534
+    5 = tax on 114,540 = 17,966 + 24% x 8,840 (2,121.60) = 20,087.60
+    6 = 3,446.40 -> line 16 = 3,446.
+  Schedule 1-A MAGI = 30,460 + 114,540 = 145,000. NIIT MAGI = 30,460 + 100,472 (line 42) = 130,932
+  < 200,000 -> NIIT 0. Total 3,446.
+input:
+  filing_status: single
+  taxpayer: {age: 40}
+  wages: 120000
+  taxable_interest: 25000
+  foreign_earned_income:
+    - test: physical_presence
+      physical_presence_full_days: 340
+      qualifying_period_start: 2026-01-01
+      qualifying_period_end: 2026-10-03
+      foreign_wages: 120000
+      housing_expenses: 35000
+expected:
+  form_2555.taxpayer.qualifying_days: 276
+  form_2555.taxpayer.lines.29b: 30147.48
+  form_2555.taxpayer.lines.32: 16079.76
+  form_2555.taxpayer.lines.33: 14067.72
+  form_2555.taxpayer.lines.35: 1.000
+  form_2555.taxpayer.lines.36: 14067.72
+  form_2555.taxpayer.lines.39: 0.756
+  form_2555.taxpayer.lines.40: 100472.40
+  form_2555.taxpayer.lines.41: 105932.28
+  form_2555.taxpayer.lines.42: 100472.40
+  form_2555.taxpayer.lines.45: 114540.12
+  foreign_exclusion: 114540
+  agi: 30460
+  magi: 145000
+  niit.magi: 130932
+  taxable_income: 14360
+  feie.lines.3: 128900
+  feie.lines.4: 23534
+  feie.lines.5: 20087.60
+  income_tax: 3446
+  total_tax: 3446

@@ -1,0 +1,47 @@
+name: Single in Stuttgart all year - housing expenses capped at the Notice 2026-25 location limit
+source:
+  kind: hand_calculation
+  citations:
+    - "Notice 2026-25 sec. 3, Germany, Boeblingen, Ludwigsburg, Nellingen, and Stuttgart 46,100 (full year): https://www.irs.gov/pub/irs-drop/n-26-25.pdf"
+    - "Form 2555 (2026) lines 28-45 (line 32: $21,264 for 365 days): https://www.irs.gov/pub/irs-pdf/f2555.pdf"
+    - "Foreign Earned Income Tax Worksheet, 2025 Form 1040 instructions line 16: https://www.irs.gov/pub/irs-pdf/i1040gi.pdf"
+hand_calculation: |
+  Age 45, bona fide resident of Germany for all of 2026, tax home Stuttgart. Foreign wages 180,000
+  (employer-provided). Housing expenses 52,000.
+  Part VI: 28 = 52,000; 29b = 46,100 (full-year column, qualifying period is all 365 days);
+    30 = 46,100; 31 = 365; 32 = 21,264 (form: "If 365 is entered on line 31, enter $21,264");
+    33 = 24,836; 34 = 180,000; 35 = 1.000; 36 = 24,836.
+  Part VII: 37 = 132,900; 39 = 1.000; 40 = 132,900; 41 = 180,000 - 24,836 = 155,164; 42 = 132,900.
+  Part VIII: 43 = 157,736; 44 = 0; 45 = 157,736.
+  AGI = 180,000 - 157,736 = 22,264. Standard deduction 16,100. Taxable income 6,164.
+  FEITW: 2c = 157,736; 3 = 163,900.
+    4 = 17,966 + 24% x 58,200 (13,968) = 31,934
+    5 = 17,966 + 24% x 52,036 (12,488.64) = 30,454.64
+    6 = 1,479.36 -> 1,479.
+  MAGI = 22,264 + 157,736 = 180,000. NIIT 0. Total 1,479.
+  Without the location row the limit would be 39,870 and the housing exclusion 18,606.
+input:
+  filing_status: single
+  taxpayer: {age: 45}
+  wages: 180000
+  foreign_earned_income:
+    - test: bona_fide_residence
+      bona_fide_resident_full_tax_year: true
+      qualifying_days: 365
+      foreign_wages: 180000
+      housing_expenses: 52000
+      housing_location: DE-stuttgart
+expected:
+  form_2555.taxpayer.lines.29b: 46100
+  form_2555.taxpayer.lines.30: 46100
+  form_2555.taxpayer.lines.32: 21264
+  form_2555.taxpayer.lines.36: 24836
+  form_2555.taxpayer.lines.42: 132900
+  form_2555.taxpayer.lines.45: 157736
+  agi: 22264
+  magi: 180000
+  taxable_income: 6164
+  feie.lines.4: 31934
+  feie.lines.5: 30454.64
+  income_tax: 1479
+  total_tax: 1479
