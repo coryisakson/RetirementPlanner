@@ -1,0 +1,620 @@
+"""One household-year: income -> required flows -> spending need -> strategy actions -> tax ->
+end balances (CLAUDE.md year order; cliffs come in step 8).
+
+1. Income: wages, Social Security and pensions as given; contributions are applied (limits from
+   the rules) and paid from pay or savings.
+2. Required flows, from the prior December 31 balances: 72(t) SEPP payments, QCDs (they count
+   toward the owner's IRA RMD), then RMDs (IRAs aggregated per owner, each plan alone). HSAs pay
+   the year's qualified medical expenses.
+3. Spending need: spending plus the year's federal tax, less the cash the above provides.
+4. Strategy actions: withdrawals the caller names, then the withdrawal policy (baseline order)
+   raises whatever is still needed.
+5. Tax: the year's federal tax (Form 1040 + Form 5329 additional tax) on wages, distributions by
+   tax source, interest, dividends and gains. Because tax is part of the need, steps 4-5 repeat
+   until the withdrawals cover spending plus the tax they cause (gross-up), or the policy runs
+   out of money (shortfall).
+6. End balances: each account grows at the `ReturnPath` rate for the year on its balance after
+   the flows; surplus cash is deposited at year end (no growth that year).
+
+All distributions in the year are dated `distribution_date` (default January 1, the conservative
+choice for the 59½ / 70½ tests in the year those ages are reached). Pure: no I/O.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import date
+from decimal import Decimal
+from typing import Self
+
+from pydantic import model_validator
+
+from planner_engine.accounts.ages import has_reached, tax_age_end_of_year
+from planner_engine.accounts.contributions import (
+    ContributionInput,
+    ContributionRecord,
+    Contributor,
+    apply_contributions,
+)
+from planner_engine.accounts.growth import GrowthRecord, grow
+from planner_engine.accounts.models import (
+    RETIREMENT_KINDS,
+    Account,
+    CashAccount,
+    Hsa,
+    OwnerId,
+    PlanSource,
+    TaxableAccount,
+    TraditionalIra,
+)
+from planner_engine.accounts.money import ZERO, Cents, cents_up, split_pro_rata
+from planner_engine.accounts.rmd import RmdGroup, RmdRequirement, rmd_groups, rmd_requirements
+from planner_engine.accounts.sepp import (
+    SeppPayment,
+    SeppPlan,
+    SeppYearOutcome,
+    sepp_payment,
+    settle_sepp_year,
+)
+from planner_engine.accounts.withdrawals import (
+    DrawContext,
+    Purpose,
+    WithdrawalRecord,
+    available,
+    early_exception,
+    withdraw,
+)
+from planner_engine.markets.returns import ReturnPath
+from planner_engine.rules.models import FilingStatus, TaxRules
+from planner_engine.rules.requirements import Feature, check_runnable
+from planner_engine.strategies.withdrawal_order import (
+    BaselineOrder,
+    PolicyContext,
+    WithdrawalPolicy,
+    WithdrawalRequest,
+)
+from planner_engine.tax.common import Frozen, TraceEntry, show
+from planner_engine.tax.federal import TaxResult, compute_federal_tax
+from planner_engine.tax.inputs import Person, TaxInput
+
+MAX_GROSS_UP_ROUNDS = 100
+SEPP_EXCEPTION_PREFIX = "substantially equal periodic payments"
+
+
+class PersonYear(Frozen):
+    birth_date: date
+    blind: bool = False
+    has_valid_ssn: bool = True
+    wages: Cents = ZERO  # gross pay (before plan deferrals)
+    prior_year_fica_wages: Cents | None = None  # for the Roth catch-up rule
+    social_security_benefits: Cents = ZERO
+    pension: Cents = ZERO  # taxable pensions and annuities
+    qcd_giving: Cents = ZERO  # giving to make as QCDs from this person's IRAs
+
+
+class Household(Frozen):
+    filing_status: FilingStatus
+    taxpayer: PersonYear
+    spouse: PersonYear | None = None  # the spouse's facts on a joint return
+    mfs_lived_with_spouse: bool = False
+
+    @property
+    def people(self) -> dict[str, PersonYear]:
+        out = {"taxpayer": self.taxpayer}
+        if self.spouse is not None:
+            out["spouse"] = self.spouse
+        return out
+
+
+class YearInput(Frozen):
+    year: int
+    household: Household
+    accounts: tuple[Account, ...]  # balances at the prior December 31
+    spending: Cents = ZERO  # cash need for the year, including medical expenses
+    medical_expenses: Cents = ZERO  # part of spending; HSAs pay it first
+    contributions: tuple[ContributionInput, ...] = ()
+    sepp_plans: tuple[SeppPlan, ...] = ()
+    strategy_withdrawals: tuple[WithdrawalRequest, ...] = ()
+    distribution_date: date | None = None
+    surplus_account_id: str | None = None  # default: first cash, else first taxable account
+    itemized_deductions: Cents | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        ids = [a.id for a in self.accounts]
+        if len(set(ids)) != len(ids):
+            raise ValueError("account ids must be unique")
+        people = self.household.people
+        for a in self.accounts:
+            if a.owner not in people:
+                raise ValueError(f"{a.id}: owner {a.owner} is not in the household")
+        if self.medical_expenses > self.spending:
+            raise ValueError("medical expenses are part of, so cannot exceed, spending")
+        by_id = {a.id: a for a in self.accounts}
+        for p in self.sepp_plans:
+            acct = by_id.get(p.account_id)
+            if acct is None or acct.kind not in {"traditional_ira", "employer_plan"}:
+                raise ValueError(f"SEPP plan on {p.account_id!r}: needs an IRA or plan account")
+        for w in self.strategy_withdrawals:
+            if w.account_id not in by_id:
+                raise ValueError(f"strategy withdrawal from unknown account {w.account_id!r}")
+        if self.surplus_account_id is not None:
+            target = by_id.get(self.surplus_account_id)
+            if not isinstance(target, (CashAccount, TaxableAccount)):
+                raise ValueError("surplus goes to a cash or taxable account")
+        if self.distribution_date is not None and self.distribution_date.year != self.year:
+            raise ValueError("distribution_date must be in the year")
+        return self
+
+
+class PenaltyLine(Frozen):
+    account_id: str
+    kind: str  # "early_distribution" or "sepp_recapture"
+    base: Cents
+    tax: Cents
+    rule: str
+
+
+class CashFlow(Frozen):
+    wages: Cents
+    social_security: Cents
+    pension: Cents
+    contributions_paid: Cents
+    required_distributions: Cents  # RMD and SEPP cash (QCDs go to charity)
+    qcds: Cents
+    hsa_medical: Cents
+    strategy_withdrawals: Cents
+    policy_withdrawals: Cents
+    spending: Cents
+    tax: Cents
+    surplus: Cents
+    shortfall: Cents
+
+
+class YearResult(Frozen):
+    year: int
+    policy: str
+    accounts: tuple[Account, ...]  # December 31 balances
+    sepp_plans: tuple[SeppPlan, ...]  # state carried into next year
+    contributions: tuple[ContributionRecord, ...]
+    rmds: tuple[RmdRequirement, ...]
+    rmd_groups: tuple[RmdGroup, ...]
+    sepp_payments: tuple[SeppPayment, ...]
+    sepp_outcomes: tuple[SeppYearOutcome, ...]
+    withdrawals: tuple[WithdrawalRecord, ...]
+    growth: tuple[GrowthRecord, ...]
+    penalties: tuple[PenaltyLine, ...]
+    tax_input: TaxInput
+    tax: TaxResult
+    cash_flow: CashFlow
+    shortfall: Cents
+    trace: list[TraceEntry]
+
+
+class _Ledger:
+    """Mutable working state inside one step (accounts by id, withdrawals so far)."""
+
+    def __init__(
+        self, accounts: Sequence[Account], on: date, births: dict[str, date], rules: TaxRules
+    ) -> None:
+        self.accounts: dict[str, Account] = {a.id: a for a in accounts}
+        self.order = [a.id for a in accounts]
+        self.records: list[WithdrawalRecord] = []
+        self.on = on
+        self.births = births
+        self.rules = rules
+
+    def ctx(self, owner: OwnerId, *, sepp: bool = False) -> DrawContext:
+        return DrawContext(
+            on=self.on, birth_date=self.births[owner], rules=self.rules, sepp_payment=sepp
+        )
+
+    def take(
+        self,
+        account_id: str,
+        amount: Decimal,
+        purpose: Purpose,
+        *,
+        sources: tuple[PlanSource, ...] | None = None,
+        qcd: bool = False,
+        sepp: bool = False,
+    ) -> WithdrawalRecord | None:
+        account = self.accounts[account_id]
+        amount = min(amount, available(account, sources))
+        if amount <= 0:
+            return None
+        updated, record = withdraw(
+            account,
+            amount,
+            self.ctx(account.owner, sepp=sepp),
+            purpose=purpose,
+            sources=sources,
+            qcd=qcd,
+        )
+        self.accounts[account_id] = updated
+        self.records.append(record)
+        return record
+
+    def list(self) -> list[Account]:
+        return [self.accounts[i] for i in self.order]
+
+    def copy(self) -> _Ledger:
+        other = _Ledger([], self.on, self.births, self.rules)
+        other.accounts = dict(self.accounts)
+        other.order = list(self.order)
+        other.records = list(self.records)
+        return other
+
+
+def _sum(values: Sequence[Decimal]) -> Decimal:
+    return sum(values, ZERO)
+
+
+def step_year(
+    inp: YearInput,
+    rules: TaxRules,
+    returns: ReturnPath,
+    policy: WithdrawalPolicy | None = None,
+) -> YearResult:
+    """Run one year. `rules` must be the rule set for `inp.year` (verified or projected)."""
+    policy = policy or BaselineOrder()
+    year = inp.year
+    if rules.tax_year != year:
+        raise ValueError(f"rules are for {rules.tax_year}, the step is for {year}")
+    on = inp.distribution_date or date(year, 1, 1)
+    hh = inp.household
+    people = hh.people
+    births = {o: p.birth_date for o, p in people.items()}
+    trace: list[TraceEntry] = [
+        TraceEntry(
+            step="year",
+            description=f"{year}: distributions dated {on.isoformat()}; withdrawal policy "
+            f"{policy.name}",
+        )
+    ]
+    start = {a.id: a for a in inp.accounts}
+
+    # --- 1. income and contributions ------------------------------------------------------------
+    accounts, contributions = apply_contributions(
+        inp.accounts,
+        inp.contributions,
+        year,
+        {o: Contributor(p.birth_date, p.wages, p.prior_year_fica_wages) for o, p in people.items()},
+        hh.filing_status,
+        rules,
+    )
+    added = {c.account_id: c.accepted for c in contributions}
+    ledger = _Ledger(accounts, on, births, rules)
+
+    # --- 2. required flows -----------------------------------------------------------------------
+    sepp_ids = {p.account_id for p in inp.sepp_plans if p.active}
+    explicit_on = {w.account_id for w in inp.strategy_withdrawals}
+    sepp_payments: list[SeppPayment] = []
+    for plan in inp.sepp_plans:
+        if not plan.active:
+            continue
+        account = start[plan.account_id]
+        payment = sepp_payment(plan, year, account.total, births[account.owner], rules)
+        sepp_payments.append(payment)
+        trace.append(payment.trace)
+        if not payment.required:
+            continue  # the series has run its course; the account is free again
+        broken = plan.account_id in explicit_on or added.get(plan.account_id, ZERO) > 0
+        ledger.take(plan.account_id, payment.scheduled, "sepp", sepp=not broken)
+
+    for owner, person in people.items():
+        if not person.qcd_giving:
+            continue
+        check_runnable(rules, [Feature.QCD])
+        qcd = rules.distributions.qcd
+        assert qcd.minimum_age.value is not None and qcd.annual_limit.value is not None
+        if not has_reached(person.birth_date, qcd.minimum_age.value, on):
+            trace.append(
+                TraceEntry(
+                    step=f"qcd_{owner}",
+                    description=f"No QCD: {owner} is under {qcd.minimum_age.value} on {on}",
+                    rules={"distributions.qcd.minimum_age": show(qcd.minimum_age.value)},
+                )
+            )
+            continue
+        qcd_iras = [
+            i
+            for i in ledger.list()
+            if isinstance(i, TraditionalIra) and i.owner == owner and i.id not in sepp_ids
+        ]
+        balances = [i.balance for i in qcd_iras]
+        want = min(person.qcd_giving, qcd.annual_limit.value, _sum(balances))
+        for ira, part in zip(
+            qcd_iras, split_pro_rata(want, balances) if want else [], strict=False
+        ):
+            if part:
+                ledger.take(ira.id, part, "qcd", qcd=True)
+        trace.append(
+            TraceEntry(
+                step=f"qcd_{owner}",
+                description="QCD from IRAs (age 70½+, up to the annual limit); counts toward the "
+                "IRA RMD and stays out of AGI",
+                rules={"distributions.qcd.annual_limit": show(qcd.annual_limit.value)},
+                lines={
+                    "giving": person.qcd_giving,
+                    "qcd": want,
+                    "not_as_qcd": person.qcd_giving - want,
+                },
+            )
+        )
+
+    rmds = rmd_requirements(inp.accounts, year, births, rules)
+    groups = rmd_groups(rmds)
+    trace.extend(r.trace for r in rmds)
+    for g in groups:
+        counted = _sum([r.amount for r in ledger.records if r.account_id in g.account_ids])
+        still = g.required - counted
+        if still <= 0:
+            continue
+        if g.group.startswith("ira:"):
+            iras = [ledger.accounts[i] for i in g.account_ids if i not in sepp_ids]
+            weights = [available(a) for a in iras]
+            share = split_pro_rata(min(still, _sum(weights)), weights) if _sum(weights) else []
+            for a, part in zip(iras, share, strict=False):
+                if part:
+                    ledger.take(a.id, part, "rmd")
+        else:
+            (plan_id,) = g.account_ids
+            if plan_id not in sepp_ids:  # more than the SEPP payment would modify the series
+                ledger.take(plan_id, still, "rmd", sources=("pre_tax", "after_tax"))
+        taken = _sum([r.amount for r in ledger.records if r.account_id in g.account_ids])
+        trace.append(
+            TraceEntry(
+                step=f"rmd_group_{g.group}",
+                description="IRA RMDs aggregated per owner, taken pro rata from the owner's IRAs"
+                if g.group.startswith("ira:")
+                else "Plan RMD taken from that plan",
+                lines={
+                    "required": g.required,
+                    "counted_qcd_sepp": counted,
+                    "taken": taken,
+                    "missed": max(g.required - taken, ZERO),
+                },
+            )
+        )
+
+    medical = ZERO
+    for a in ledger.list():
+        if isinstance(a, Hsa) and medical < inp.medical_expenses:
+            r = ledger.take(a.id, inp.medical_expenses - medical, "medical")
+            medical += r.amount if r else ZERO
+
+    for w in inp.strategy_withdrawals:
+        r = ledger.take(w.account_id, w.amount, "strategy", sources=w.sources)
+        if r is None or r.amount < w.amount:
+            trace.append(
+                TraceEntry(
+                    step=f"strategy_{w.account_id}",
+                    description=f"Strategy withdrawal of {w.amount} cut to what was available",
+                )
+            )
+
+    required_cash = _sum([r.amount for r in ledger.records if r.purpose in ("rmd", "sepp")])
+    qcds = _sum([r.amount for r in ledger.records if r.qcd])
+    strategy_cash = _sum([r.amount for r in ledger.records if r.purpose == "strategy"])
+    wages = _sum([p.wages for p in people.values()])
+    ss = _sum([p.social_security_benefits for p in people.values()])
+    pension = _sum([p.pension for p in people.values()])
+    paid_in = _sum([c.household_cash for c in contributions])
+    base_cash = wages + ss + pension - paid_in + required_cash + medical + strategy_cash
+
+    # --- 3-5. spending need, policy withdrawals and tax, grossed up ------------------------------
+    def penalty_free(account: Account, sources: tuple[PlanSource, ...] | None) -> bool:
+        if account.kind not in RETIREMENT_KINDS:
+            return True
+        return early_exception(account, ledger.ctx(account.owner)) is not None
+
+    pctx = PolicyContext(
+        penalty_free=penalty_free,
+        excluded=frozenset(sepp_ids | {a.id for a in ledger.list() if isinstance(a, Hsa)}),
+    )
+    persons = {
+        o: Person(
+            age=tax_age_end_of_year(p.birth_date, year),
+            blind=p.blind,
+            has_valid_ssn=p.has_valid_ssn,
+        )
+        for o, p in people.items()
+    }
+
+    def run(
+        amount: Decimal,
+    ) -> tuple[_Ledger, list[GrowthRecord], list[SeppYearOutcome], TaxInput, TaxResult, Decimal]:
+        work = ledger.copy()
+        supplied = ZERO
+        if amount > 0:
+            for req in policy.plan(amount, work.list(), pctx):
+                r = work.take(req.account_id, req.amount, "spending", sources=req.sources)
+                supplied += r.amount if r else ZERO
+        outcomes: list[SeppYearOutcome] = []
+        recapture = ZERO
+        for plan, payment in zip(
+            [p for p in inp.sepp_plans if p.active], sepp_payments, strict=True
+        ):
+            recs = [r for r in work.records if r.account_id == plan.account_id]
+            outcome = settle_sepp_year(
+                plan,
+                payment,
+                distributed=_sum([r.amount for r in recs]),
+                excepted_by_sepp=_sum(
+                    [
+                        r.early_exposed
+                        for r in recs
+                        if r.exception and r.exception.startswith(SEPP_EXCEPTION_PREFIX)
+                    ]
+                ),
+                additions=added.get(plan.account_id, ZERO),
+                exhausted=work.accounts[plan.account_id].total <= 0,
+                rules=rules,
+            )
+            outcomes.append(outcome)
+            recapture += outcome.recapture_tax
+        growth = [grow(a, returns.rate(year, a))[1] for a in work.list()]
+        records = work.records
+        tax_input = TaxInput(
+            filing_status=hh.filing_status,
+            taxpayer=persons["taxpayer"],
+            spouse=persons.get("spouse") if hh.filing_status is FilingStatus.MFJ else None,
+            mfs_lived_with_spouse=hh.mfs_lived_with_spouse,
+            wages=wages - _sum([c.wage_exclusion for c in contributions]),
+            taxable_interest=_sum([g.interest for g in growth]),
+            ordinary_dividends=_sum([g.dividends for g in growth]),
+            qualified_dividends=_sum([g.qualified_dividends for g in growth]),
+            long_term_capital_gain=_sum([r.capital_gain for r in records]),
+            retirement_distributions=_sum([r.ordinary_income for r in records])
+            + pension
+            + _sum([c.taxable_income for c in contributions]),
+            social_security_benefits=ss,
+            adjustments=_sum([c.adjustment for c in contributions]),
+            itemized_deductions=inp.itemized_deductions,
+            early_distributions_subject_to_additional_tax=_sum(
+                [r.additional_tax_base for r in records]
+            ),
+            sepp_recapture_tax=recapture,
+        )
+        tax = compute_federal_tax(tax_input, rules)
+        return work, growth, outcomes, tax_input, tax, supplied
+
+    need_from_policy = max(inp.spending - base_cash, ZERO)
+    rounds = 0
+    while True:
+        rounds += 1
+        work, growth, outcomes, tax_input, tax, supplied = run(need_from_policy)
+        gap = inp.spending + tax.total_tax - (base_cash + supplied)
+        ran_out = supplied < need_from_policy
+        if gap <= 0 or ran_out or rounds >= MAX_GROSS_UP_ROUNDS:
+            break
+        need_from_policy = cents_up(need_from_policy + gap)
+    shortfall = max(gap, ZERO)
+    surplus = max(-gap, ZERO)
+    trace.append(
+        TraceEntry(
+            step="gross_up",
+            description="Policy withdrawals raised to cover spending plus the tax they cause"
+            + ("; accounts ran out: shortfall" if shortfall and ran_out else "")
+            + ("; did not converge" if shortfall and not ran_out else ""),
+            lines={
+                "rounds": Decimal(rounds),
+                "spending": inp.spending,
+                "tax": tax.total_tax,
+                "base_cash": base_cash,
+                "policy_withdrawals": supplied,
+                "surplus": surplus,
+                "shortfall": shortfall,
+            },
+        )
+    )
+
+    # --- 6. end balances -------------------------------------------------------------------------
+    ended = [grow(a, returns.rate(year, a))[0] for a in work.list()]
+    if surplus:
+        target_id = inp.surplus_account_id or next(
+            (a.id for a in ended if isinstance(a, CashAccount)),
+            next((a.id for a in ended if isinstance(a, TaxableAccount)), None),
+        )
+        if target_id is None:
+            trace.append(
+                TraceEntry(
+                    step="surplus",
+                    description="No cash or taxable account for the surplus; it leaves the plan",
+                    lines={"surplus": surplus},
+                )
+            )
+        else:
+            ended = [_deposit(a, surplus) if a.id == target_id else a for a in ended]
+            trace.append(
+                TraceEntry(
+                    step="surplus",
+                    description=f"Surplus deposited to {target_id} at year end",
+                    lines={"surplus": surplus},
+                )
+            )
+
+    penalties = [
+        PenaltyLine(
+            account_id=r.account_id,
+            kind="early_distribution",
+            base=r.additional_tax_base,
+            tax=r.additional_tax,
+            rule="10% additional tax, IRC 72(t)(1), Form 5329",
+        )
+        for r in work.records
+        if r.additional_tax_base
+    ] + [
+        PenaltyLine(
+            account_id=o.plan.account_id,
+            kind="sepp_recapture",
+            base=o.recapture_base,
+            tax=o.recapture_tax,
+            rule="SEPP modification recapture, IRC 72(t)(4)",
+        )
+        for o in outcomes
+        if o.modified
+    ]
+    trace.extend(c.trace for c in contributions)
+    trace.extend(r.trace for r in work.records)
+    trace.extend(o.trace for o in outcomes)
+    trace.extend(g.trace for g in growth)
+
+    cash_flow = CashFlow(
+        wages=wages,
+        social_security=ss,
+        pension=pension,
+        contributions_paid=paid_in,
+        required_distributions=required_cash,
+        qcds=qcds,
+        hsa_medical=medical,
+        strategy_withdrawals=strategy_cash,
+        policy_withdrawals=supplied,
+        spending=inp.spending,
+        tax=tax.total_tax,
+        surplus=surplus,
+        shortfall=shortfall,
+    )
+    return YearResult(
+        year=year,
+        policy=policy.name,
+        accounts=tuple(ended),
+        sepp_plans=tuple(
+            next((o.plan for o in outcomes if o.plan.account_id == p.account_id), p)
+            for p in inp.sepp_plans
+        ),
+        contributions=tuple(contributions),
+        rmds=tuple(rmds),
+        rmd_groups=tuple(groups),
+        sepp_payments=tuple(sepp_payments),
+        sepp_outcomes=tuple(outcomes),
+        withdrawals=tuple(work.records),
+        growth=tuple(growth),
+        penalties=tuple(penalties),
+        tax_input=tax_input,
+        tax=tax,
+        cash_flow=cash_flow,
+        shortfall=shortfall,
+        trace=trace,
+    )
+
+
+def _deposit(account: Account, amount: Decimal) -> Account:
+    if isinstance(account, TaxableAccount):
+        return account.model_copy(
+            update={"balance": account.balance + amount, "cost_basis": account.cost_basis + amount}
+        )
+    assert isinstance(account, CashAccount)
+    return account.model_copy(update={"balance": account.balance + amount})
+
+
+__all__ = [
+    "CashFlow",
+    "Household",
+    "PenaltyLine",
+    "PersonYear",
+    "YearInput",
+    "YearResult",
+    "step_year",
+]
