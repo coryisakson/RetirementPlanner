@@ -1,0 +1,19 @@
+# Local development / production-like run. Olares deploys use olares/retirementplanner instead.
+#   docker compose up --build   ->  http://localhost:8080
+services:
+  planner:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: ghcr.io/coryisakson/retirementplanner:local
+    ports:
+      - "8080:8080"
+    volumes:
+      - planner-data:/data
+    environment:
+      # argon2 hash of the login password (login lands in a later build step).
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:-}
+    restart: unless-stopped
+
+volumes:
+  planner-data:
