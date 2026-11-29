@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: retirementplanner-svc
+  namespace: "{{ .Release.Namespace }}"
+spec:
+  selector:
+    app: retirementplanner
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
