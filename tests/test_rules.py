@@ -286,6 +286,14 @@ def test_projection_keeps_nulls_and_their_blocking(rules: TaxRules) -> None:
         rmd_applicable_age(p, date(1959, 1, 1))
 
 
+def test_projection_scales_qcd_limit_not_statutory_ages(rules: TaxRules) -> None:
+    p = project_rules(rules, 2027, Decimal("0.02"))
+    assert p.distributions.qcd.annual_limit.value == Decimal(113220)  # 111,000 x 1.02
+    assert p.distributions.early.penalty_free_age.value == Decimal("59.5")
+    assert p.distributions.early.additional_tax_rate.value == Decimal("0.10")
+    assert p.distributions.sepp.federal_midterm_multiplier.value == Decimal("1.20")
+
+
 def test_projection_result_still_validates(rules: TaxRules) -> None:
     p = project_rules(rules, 2027, Decimal("0.02"))
     assert TaxRules.model_validate(p.model_dump()) == p
