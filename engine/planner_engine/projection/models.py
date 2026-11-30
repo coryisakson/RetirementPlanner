@@ -21,6 +21,8 @@ from planner_engine.locations.models import LocationProfile
 from planner_engine.markets.returns import ASSET_CLASSES, AssetClass
 from planner_engine.rules.models import FilingStatus
 from planner_engine.step import PenaltyLine
+from planner_engine.strategies.ceilings import Ceiling
+from planner_engine.strategies.models import StrategyPlan
 from planner_engine.tax.common import Frozen, TraceEntry
 
 MAX_YEARS = 100
@@ -52,6 +54,7 @@ class PensionPlan(Frozen):
 
 
 class PersonPlan(Frozen):
+    name: str = ""  # for labels ("Alex 401(k) - Employer"); not used by the math
     birth_date: date
     # The first day not working. None: not working at all if `wages` is 0, else works throughout.
     retirement_date: date | None = None
@@ -218,6 +221,7 @@ class Scenario(Frozen):
     health: HealthPlan = HealthPlan()
     location: LocationProfile | None = None  # None: US resident, Medicaid not evaluated
     law: LawScenario = LawScenario()
+    strategy: StrategyPlan = StrategyPlan()  # default: baseline order, nothing else
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -291,6 +295,46 @@ class ThresholdLine(Frozen):
     amount: Decimal
 
 
+class NearbyThreshold(Frozen):
+    """One threshold the household's income is measured against in the income waterfall."""
+
+    key: str  # deduction, bracket_10_top, ltcg_0_top, ss_base, ss_adjusted_base, irmaa, aca, ...
+    label: str
+    measure: str  # what is compared: "AGI", "taxable income", "provisional income", "IRMAA MAGI"
+    value: Decimal  # the household's figure
+    threshold: Decimal
+    distance: Decimal  # threshold - value (negative: already over)
+    rule: str
+
+
+class IncomeWaterfall(Frozen):
+    """Why the year is taxed: RMD + taxable SS + other income - deductions = taxable income.
+
+    `tax_free_zone` is the standard deduction (with the 65+ additions) plus the senior deduction:
+    income up to it is taxed at 0%. `zone_left` is how much more ordinary income fits before
+    taxable income starts. Whole dollars, as on the return."""
+
+    rmd: Decimal  # taxable RMD
+    taxable_social_security: Decimal
+    social_security: Decimal  # gross benefits (line 6a)
+    conversions: Decimal
+    other_ordinary: Decimal  # wages, pensions, interest, ordinary dividends, other distributions
+    preferential: Decimal  # qualified dividends + net capital gain (0%/15%/20% rates)
+    total_income: Decimal  # line 9
+    adjustments: Decimal
+    agi: Decimal
+    standard_deduction: Decimal  # line 12 (itemized when larger)
+    senior_deduction: Decimal  # line 13b
+    tax_free_zone: Decimal
+    zone_left: Decimal
+    taxable_income: Decimal  # line 15
+    income_tax: Decimal
+    rmd_alone_over_zone: Decimal  # RMD - zone, when positive
+    explanation: str
+    thresholds: tuple[NearbyThreshold, ...]
+    nearest: str | None  # key of the closest threshold not yet crossed
+
+
 class YearRow(Frozen):
     year: int
     ages: dict[str, int]  # age on the birthday in the year
@@ -327,6 +371,13 @@ class YearRow(Frozen):
     end_total: SignedCents
     cliffs: CliffYear
     thresholds: tuple[ThresholdLine, ...]
+    conversions: Cents  # Roth conversions (ordinary income, no cash)
+    conversion_ceiling: Ceiling | None
+    harvested_gains: Cents  # 0% gains harvest (basis raised, no cash)
+    qcds: Cents
+    pretax_room: Cents | None  # bracket fill: pre-tax room under the ceiling
+    rmd_base: Cents  # prior Dec 31 balances the RMDs are computed from
+    waterfall: IncomeWaterfall
     trace: list[TraceEntry]
 
 
@@ -348,6 +399,85 @@ class ProjectionSummary(Frozen):
     medicaid_years: tuple[int, ...]  # someone Medicaid-eligible
     irmaa_years: tuple[int, ...]  # an IRMAA surcharge paid
     irmaa_missing_lookback_years: tuple[int, ...]  # premium years without lookback MAGI
+    strategy: str  # the withdrawal policy and levers that ran
+    lifetime_conversions: Decimal
+    lifetime_harvested_gains: Decimal
+    lifetime_qcds: Decimal
+    lifetime_tax_and_cliff_cost: Decimal  # federal tax + cliff costs
+    ending_pretax_balance: Decimal  # traditional IRA + plan pre-tax left at the end
+    after_tax_ending_balance: Decimal  # ending balance - pre-tax left x terminal tax rate
+    # Strategy objective (lower is better): federal tax + IRMAA surcharges - ACA credit received
+    # + pre-tax left x terminal tax rate. A subsidy lost at the cliff or along the phase-out
+    # counts as a cost here, which the reported cliff cost alone does not.
+    score: Decimal
+
+
+class RmdOutlookYear(Frozen):
+    year: int
+    rmd: Cents
+    rmd_base: Cents  # prior Dec 31 balance of the accounts with an RMD
+    divisor: Decimal | None  # effective: base / RMD
+    tax_free_zone: Decimal
+    threshold_balance: Decimal | None  # zone x divisor: above it the RMD alone is taxed
+    over: bool
+
+
+class RmdOutlook(Frozen):
+    """When RMDs alone make income taxable (the "RMD tax threshold")."""
+
+    first_rmd_year: int | None
+    first_rmd_age: int | None
+    divisor_at_start: Decimal | None  # Uniform Lifetime Table, first RMD age
+    tax_free_zone_at_start: Decimal | None  # deductions in the first RMD year
+    threshold_balance: Decimal | None  # zone x divisor, nominal dollars of the first RMD year
+    threshold_balance_real: Decimal | None  # in start-year dollars
+    pretax_balance_now: Decimal  # RMD-subject balances at the start
+    pretax_at_first_rmd: Decimal | None  # projected balance the first RMD is computed from
+    threshold_year: int | None  # first year the RMD alone exceeds the tax-free zone
+    years: tuple[RmdOutlookYear, ...]
+    explanation: str
+    rules: dict[str, str]
+
+
+class TaxOutlook(Frozen):
+    """Why tax never goes away: the first year tax appears in retirement and from when it stays.
+
+    `permanent_tax_year` starts the longest run of retired years with income tax every year;
+    `taxed_until` is its last year (the horizon end, or the year before pre-tax money and other
+    taxable income no longer fill the tax-free zone)."""
+
+    first_retired_year: int | None  # first year nobody works
+    first_taxed_retired_year: int | None
+    permanent_tax_year: int | None
+    taxed_until: int | None
+    tax_free_years: tuple[int, ...]
+    explanation: str
+
+
+class CandidateRun(Frozen):
+    label: str
+    strategy: StrategyPlan
+    score: Decimal
+    lifetime_federal_tax: Decimal
+    lifetime_cliff_costs: Decimal
+    lifetime_aca_credit: Decimal
+    ending_balance: Decimal
+    after_tax_ending_balance: Decimal
+    shortfall_years: int
+    # After-tax ending balance down by more than the score saved against the baseline order.
+    trade_off: bool = False
+
+
+class StrategySearch(Frozen):
+    """The tax-minimizing policy: every candidate it ran and the one kept."""
+
+    objective: str
+    candidates: tuple[CandidateRun, ...]
+    chosen: str
+    runner_up: str | None
+    score_gap: Decimal | None
+    reason: str
+    search_space: str
 
 
 class ProjectionResult(Frozen):
@@ -358,3 +488,6 @@ class ProjectionResult(Frozen):
     inflation: Decimal
     rows: tuple[YearRow, ...]
     summary: ProjectionSummary
+    rmd_outlook: RmdOutlook
+    tax_outlook: TaxOutlook
+    strategy_search: StrategySearch | None = None

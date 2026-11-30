@@ -1,0 +1,451 @@
+"""Lever analysis: run the engine on candidate plans and rank them against the scenario as it is.
+
+Every candidate is the scenario with one change (a lever), run through `project`. Savings are
+the baseline score minus the candidate's score (`ProjectionSummary.score`). Only candidates the
+engine actually ran can be recommended; a lever that does not apply (no IRA for QCDs, no years
+before RMDs left) is listed with the reason and never recommended. A candidate with more
+shortfall years than the baseline, or whose after-tax ending balance falls by more than the tax
+it saves (`trade_off`), is ranked but not recommended.
+
+Social Security claiming comparison: every whole claim age from 62 to 70 for each person with a
+PIA (both people for a couple: 81 runs), ranked by after-tax ending balance in start-year
+dollars, since more benefits also mean more tax.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Sequence
+from decimal import Decimal
+from itertools import product
+from typing import Any
+
+from planner_engine.accounts.models import EmployerPlan, TraditionalIra
+from planner_engine.projection.models import ProjectionResult, Scenario
+from planner_engine.projection.run import project_fixed
+from planner_engine.projection.strategy import describe
+from planner_engine.recommend.search import OBJECTIVE, resolved
+from planner_engine.rules.models import TaxRules
+from planner_engine.strategies.models import (
+    BracketCeiling,
+    RothConversionPlan,
+    StrategyPlan,
+    Threshold,
+    WithdrawalStrategy,
+)
+from planner_engine.tax.common import ZERO, Frozen
+
+CLAIM_AGES = tuple(range(62, 71))
+
+
+class LeverRow(Frozen):
+    lever: str  # group: roth_conversion, qcd, draw_pretax_earlier, withdrawal_order, ...
+    label: str
+    description: str
+    ran: bool
+    not_applicable: str | None = None
+    score: Decimal | None = None
+    savings: Decimal | None = None  # baseline score - this score (positive = better)
+    tax_change: Decimal | None = None  # lifetime federal tax vs baseline
+    cliff_change: Decimal | None = None  # IRMAA - ACA credit vs baseline
+    lifetime_federal_tax: Decimal | None = None
+    lifetime_cliff_costs: Decimal | None = None
+    ending_balance: Decimal | None = None
+    after_tax_ending_balance: Decimal | None = None
+    shortfall_years: int | None = None
+    feasible: bool = False  # no more shortfall years than the baseline
+    # The after-tax ending balance falls by more than the tax saved (e.g. large conversions
+    # paying tax early): ranked, but not recommended.
+    trade_off: bool = False
+    strategy: StrategyPlan | None = None
+    claim_ages: dict[str, int] | None = None
+
+
+class Recommendation(Frozen):
+    label: str
+    reason: str
+    runner_up: str | None
+    score_gap: Decimal | None
+
+
+class LeverAnalysis(Frozen):
+    objective: str
+    baseline_label: str
+    baseline_score: Decimal
+    baseline_federal_tax: Decimal
+    baseline_cliff_costs: Decimal
+    rows: tuple[LeverRow, ...]  # ran rows ranked best first, then the levers that do not apply
+    recommendation: Recommendation | None
+    reason: str
+    input_snapshot: dict[str, Any]
+    input_hash: str
+
+
+class ClaimingRow(Frozen):
+    claim_ages: dict[str, int]
+    score: Decimal
+    lifetime_federal_tax: Decimal
+    lifetime_cliff_costs: Decimal
+    lifetime_social_security: Decimal
+    ending_balance: Decimal
+    after_tax_ending_balance: Decimal
+    after_tax_ending_real: Decimal
+    shortfall_years: int
+
+
+class ClaimingComparison(Frozen):
+    ranked_by: str
+    rows: tuple[ClaimingRow, ...]  # best first
+    best: dict[str, int] | None
+    current: dict[str, int]
+    reason: str
+    input_hash: str
+
+
+def snapshot(scenario: Scenario) -> tuple[dict[str, Any], str]:
+    data = scenario.model_dump(mode="json")
+    text = json.dumps(data, sort_keys=True, separators=(",", ":"))
+    return data, hashlib.sha256(text.encode()).hexdigest()
+
+
+def _cliff_net(r: ProjectionResult) -> Decimal:
+    s = r.summary
+    return s.lifetime_irmaa_surcharge - s.lifetime_aca_credit
+
+
+def _candidates(scenario: Scenario) -> list[tuple[str, str, str, Scenario | None, str | None]]:
+    """(lever, label, description, scenario or None, reason it does not apply)."""
+    s = scenario.strategy
+    out: list[tuple[str, str, str, Scenario | None, str | None]] = []
+
+    def with_strategy(strategy: StrategyPlan) -> Scenario:
+        return scenario.model_copy(update={"strategy": strategy})
+
+    accounts = [p.account for p in scenario.accounts]
+    pretax = [a for a in accounts if isinstance(a, (TraditionalIra, EmployerPlan))]
+    conv_na = None if pretax else "no pre-tax accounts to convert"
+    convs: list[tuple[str, RothConversionPlan]] = [
+        (
+            "Convert $25,000/yr (today's $) before RMDs",
+            RothConversionPlan(kind="fixed", amount=Decimal(25000)),
+        ),
+        (
+            "Convert $50,000/yr (today's $) before RMDs",
+            RothConversionPlan(kind="fixed", amount=Decimal(50000)),
+        ),
+    ]
+    ceilings: tuple[BracketCeiling, ...] = ("bracket_12", "bracket_22", "bracket_24")
+    for c in ceilings:
+        convs.append(
+            (
+                f"Convert to the top of the {c.removeprefix('bracket_')}% bracket before RMDs",
+                RothConversionPlan(kind="fill_to_bracket", ceiling=c),
+            )
+        )
+    thresholds: list[tuple[Threshold, str, bool]] = [
+        ("irmaa_tier_1", "Convert up to the last dollar under IRMAA tier 1", True),
+        (
+            "aca_cliff",
+            "Convert up to the ACA subsidy cliff in ACA years",
+            any(c.kind == "aca" for c in scenario.health.coverage),
+        ),
+        (
+            "medicaid",
+            "Convert up to the Medicaid line in Medicaid years",
+            scenario.location is not None and scenario.location.medicaid_expansion.value is True,
+        ),
+    ]
+    for t, label, applies in thresholds:
+        if applies:
+            convs.append((label, RothConversionPlan(kind="fill_to_threshold", threshold=t)))
+        else:
+            out.append(("roth_conversion", label, "", None, "no ACA or Medicaid years in the plan"))
+    if s.roth_conversion.kind != "none":
+        out.append(
+            (
+                "roth_conversion",
+                "No Roth conversions",
+                "the scenario's conversions switched off",
+                with_strategy(s.model_copy(update={"roth_conversion": RothConversionPlan()})),
+                None,
+            )
+        )
+    for label, plan in convs:
+        out.append(
+            (
+                "roth_conversion",
+                label,
+                "pre-tax to the owner's Roth IRA after RMDs; ordinary income, 5-year layer",
+                with_strategy(s.model_copy(update={"roth_conversion": plan}))
+                if not conv_na
+                else None,
+                conv_na,
+            )
+        )
+
+    has_ira = any(isinstance(a, TraditionalIra) for a in accounts)
+    if s.use_qcd:
+        qcd_na: str | None = "QCDs are already on"
+    elif not s.charitable_giving:
+        qcd_na = "no charitable giving entered (Strategy: charitable giving)"
+    elif not has_ira:
+        qcd_na = "QCDs come only from IRAs (roll a 401(k) to an IRA first)"
+    else:
+        qcd_na = None
+    out.append(
+        (
+            "qcd",
+            "Give through QCDs from 70½",
+            "the giving inside spending paid from IRAs: counts toward the RMD, out of AGI",
+            with_strategy(s.model_copy(update={"use_qcd": True})) if qcd_na is None else None,
+            qcd_na,
+        )
+    )
+
+    for c in ("bracket_12", "bracket_22"):
+        out.append(
+            (
+                "draw_pretax_earlier",
+                f"Draw pre-tax to the top of the {c.removeprefix('bracket_')}% bracket before RMDs",
+                "bracket fill past the need in years without RMDs (surplus to taxable/cash)",
+                with_strategy(
+                    s.model_copy(
+                        update={
+                            "withdrawal": WithdrawalStrategy(
+                                kind="bracket_fill",
+                                ceiling=c,
+                                fill_beyond_need=True,
+                            )
+                        }
+                    )
+                ),
+                None,
+            )
+        )
+    orders: list[tuple[str, WithdrawalStrategy]] = [
+        (
+            "Bracket fill to the 12% top (need only)",
+            WithdrawalStrategy(kind="bracket_fill", ceiling="bracket_12"),
+        ),
+        (
+            "Bracket fill to the deduction + 0% gains",
+            WithdrawalStrategy(kind="bracket_fill", ceiling="deduction"),
+        ),
+        ("Proportional withdrawals", WithdrawalStrategy(kind="proportional")),
+        ("401(k) bridge: pre-tax first", WithdrawalStrategy(kind="pretax_first")),
+        ("Baseline order (brokerage bridge)", WithdrawalStrategy(kind="baseline")),
+    ]
+    for label, w in orders:
+        if w == s.withdrawal:
+            continue
+        out.append(
+            (
+                "withdrawal_order",
+                label,
+                "which accounts pay the spending",
+                with_strategy(s.model_copy(update={"withdrawal": w})),
+                None,
+            )
+        )
+    out.append(
+        (
+            "ltcg_harvest",
+            "0% gains harvest off" if s.ltcg_harvest else "Harvest gains in the 0% bracket",
+            "sell and buy back while the year's tax and cliffs do not change",
+            with_strategy(s.model_copy(update={"ltcg_harvest": not s.ltcg_harvest})),
+            None,
+        )
+    )
+
+    people = scenario.people
+    for owner, p in people.items():
+        ss = p.social_security
+        who = p.name or owner
+        if ss is None or ss.pia_monthly is None:
+            out.append(
+                (
+                    "delay_social_security",
+                    f"{who}: claim at 70",
+                    "",
+                    None,
+                    "no PIA entered (already claiming or none)",
+                )
+            )
+            continue
+        for age in (67, 70):
+            if ss.claim_age_years >= age:
+                continue
+            new_ss = ss.model_copy(update={"claim_age_years": age, "claim_age_months": 0})
+            key = "taxpayer" if owner == "taxpayer" else "spouse"
+            out.append(
+                (
+                    "delay_social_security",
+                    f"{who}: claim Social Security at {age}",
+                    f"instead of {ss.claim_age_years}",
+                    scenario.model_copy(
+                        update={key: p.model_copy(update={"social_security": new_ss})}
+                    ),
+                    None,
+                )
+            )
+    return out
+
+
+def analyze_levers(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> LeverAnalysis:
+    data, digest = snapshot(scenario)
+    base_scenario = resolved(scenario, verified_rules)
+    base = project_fixed(base_scenario, verified_rules)
+    b = base.summary
+    rows: list[LeverRow] = []
+    skipped: list[LeverRow] = []
+    seen: set[str] = set()
+    for lever, label, description, cand, na in _candidates(base_scenario):
+        if cand is None:
+            skipped.append(
+                LeverRow(
+                    lever=lever, label=label, description=description, ran=False, not_applicable=na
+                )
+            )
+            continue
+        key = json.dumps(cand.model_dump(mode="json"), sort_keys=True)
+        if key in seen:
+            continue
+        seen.add(key)
+        r = project_fixed(cand, verified_rules)
+        s = r.summary
+        rows.append(
+            LeverRow(
+                lever=lever,
+                label=label,
+                description=description or describe(cand.strategy),
+                ran=True,
+                score=s.score,
+                savings=b.score - s.score,
+                tax_change=s.lifetime_federal_tax - b.lifetime_federal_tax,
+                cliff_change=_cliff_net(r) - _cliff_net(base),
+                lifetime_federal_tax=s.lifetime_federal_tax,
+                lifetime_cliff_costs=s.lifetime_cliff_costs,
+                ending_balance=s.ending_balance,
+                after_tax_ending_balance=s.after_tax_ending_balance,
+                shortfall_years=len(s.shortfall_years),
+                feasible=len(s.shortfall_years) <= len(b.shortfall_years),
+                trade_off=(s.after_tax_ending_balance - b.after_tax_ending_balance)
+                < -(b.score - s.score),
+                strategy=cand.strategy,
+                claim_ages={
+                    o: p.social_security.claim_age_years
+                    for o, p in cand.people.items()
+                    if p.social_security is not None and p.social_security.pia_monthly is not None
+                },
+            )
+        )
+    rows.sort(key=lambda x: (not x.feasible, -(x.savings or ZERO), x.label))
+    good = [x for x in rows if x.feasible and not x.trade_off and (x.savings or ZERO) > 0]
+    rec: Recommendation | None = None
+    if good:
+        best = good[0]
+        runner = next((x for x in rows if x is not best and x.feasible and not x.trade_off), None)
+        gap = (best.savings or ZERO) - (runner.savings or ZERO) if runner is not None else None
+        assert best.tax_change is not None and best.cliff_change is not None
+        why = (
+            f"{best.label}: lowers lifetime tax + cliff cost by ${best.savings:,.0f} against the "
+            f"plan as entered (federal tax {best.tax_change:+,.0f}, IRMAA less ACA credit "
+            f"{best.cliff_change:+,.0f}); ending balance "
+            f"{(best.ending_balance or ZERO) - b.ending_balance:+,.0f}."
+        )
+        rec = Recommendation(
+            label=best.label,
+            reason=why,
+            runner_up=runner.label if runner is not None else None,
+            score_gap=gap,
+        )
+        reason = why
+    else:
+        reason = (
+            f"None of the {len(rows)} candidates run lowers the score without adding shortfall "
+            "years: keep the plan as entered."
+        )
+    return LeverAnalysis(
+        objective=OBJECTIVE,
+        baseline_label=describe(base_scenario.strategy),
+        baseline_score=b.score,
+        baseline_federal_tax=b.lifetime_federal_tax,
+        baseline_cliff_costs=b.lifetime_cliff_costs,
+        rows=(*rows, *skipped),
+        recommendation=rec,
+        reason=reason,
+        input_snapshot=data,
+        input_hash=digest,
+    )
+
+
+def compare_claiming(
+    scenario: Scenario, verified_rules: Sequence[TaxRules], ages: Sequence[int] = CLAIM_AGES
+) -> ClaimingComparison:
+    _, digest = snapshot(scenario)
+    base = resolved(scenario, verified_rules)
+    people = {
+        o: p
+        for o, p in base.people.items()
+        if p.social_security is not None and p.social_security.pia_monthly is not None
+    }
+    current: dict[str, int] = {
+        o: p.social_security.claim_age_years for o, p in people.items() if p.social_security
+    }
+    rows: list[ClaimingRow] = []
+    for combo in product(ages, repeat=len(people)):
+        update: dict[str, Any] = {}
+        for (owner, p), age in zip(people.items(), combo, strict=True):
+            assert p.social_security is not None
+            ss = p.social_security.model_copy(
+                update={"claim_age_years": age, "claim_age_months": 0}
+            )
+            update[owner] = p.model_copy(update={"social_security": ss})
+        r = project_fixed(base.model_copy(update=update), verified_rules)
+        s, last = r.summary, r.rows[-1]
+        rows.append(
+            ClaimingRow(
+                claim_ages=dict(zip(people, combo, strict=True)),
+                score=s.score,
+                lifetime_federal_tax=s.lifetime_federal_tax,
+                lifetime_cliff_costs=s.lifetime_cliff_costs,
+                lifetime_social_security=sum((x.income.social_security for x in r.rows), ZERO),
+                ending_balance=s.ending_balance,
+                after_tax_ending_balance=s.after_tax_ending_balance,
+                after_tax_ending_real=(s.after_tax_ending_balance / last.deflator).quantize(
+                    Decimal("0.01")
+                ),
+                shortfall_years=len(s.shortfall_years),
+            )
+        )
+    rows.sort(key=lambda x: (x.shortfall_years, -x.after_tax_ending_real, x.score))
+    best = rows[0].claim_ages if rows else None
+    reason = (
+        "No one has a PIA entered."
+        if not rows
+        else f"Best of {len(rows)} runs by after-tax ending balance (today's $): "
+        + ", ".join(f"{o} at {a}" for o, a in rows[0].claim_ages.items())
+        + f" ({rows[0].after_tax_ending_real:,.0f}); lifetime tax "
+        + f"{rows[0].lifetime_federal_tax:,.0f}."
+    )
+    return ClaimingComparison(
+        ranked_by="fewest shortfall years, then after-tax ending balance in start-year dollars",
+        rows=tuple(rows),
+        best=best,
+        current=current,
+        reason=reason,
+        input_hash=digest,
+    )
+
+
+__all__ = [
+    "ClaimingComparison",
+    "ClaimingRow",
+    "LeverAnalysis",
+    "LeverRow",
+    "Recommendation",
+    "analyze_levers",
+    "compare_claiming",
+    "snapshot",
+]
