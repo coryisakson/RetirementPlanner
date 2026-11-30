@@ -18,11 +18,13 @@ from planner_engine.accounts.models import Account, EmployerPlan, OwnerId
 from planner_engine.accounts.money import Cents, Rate, Share, SignedCents
 from planner_engine.cliffs.year import CliffYear
 from planner_engine.locations.models import LocationProfile
+from planner_engine.locations.tax import LocalYearResult
 from planner_engine.markets.returns import ASSET_CLASSES, AssetClass
 from planner_engine.rules.models import FilingStatus
 from planner_engine.step import PenaltyLine
 from planner_engine.strategies.ceilings import Ceiling
 from planner_engine.strategies.models import StrategyPlan
+from planner_engine.strategies.mortgage import MortgagePlan, MortgageYear
 from planner_engine.tax.common import Frozen, TraceEntry
 
 MAX_YEARS = 100
@@ -133,6 +135,10 @@ class Assumptions(Frozen):
     returns: dict[AssetClass, Annotated[Decimal, Field(ge=-1, le=1)]] = Field(
         default_factory=lambda: dict(DEFAULT_RETURNS)
     )
+    # US dollars per unit of each local currency (the `FixedFxPath`), e.g. {"EUR": "1.0957"}.
+    fx: dict[Annotated[str, Field(pattern=r"^[A-Z]{3}$")], Annotated[Decimal, Field(gt=0)]] = Field(
+        default_factory=dict
+    )
 
     @model_validator(mode="after")
     def _all_classes(self) -> Self:
@@ -208,6 +214,24 @@ class LawScenario(Frozen):
     aca_subsidy_cliff: bool | None = None
 
 
+class LocationSegment(Frozen):
+    """From `start_year` on, the household lives at the profile `location_id` (until the next
+    segment starts)."""
+
+    location_id: str
+    start_year: int
+
+
+class HomePlan(Frozen):
+    """The household's home, for property taxes: the local property tax while living at its
+    location, a foreign-property tax (e.g. IVIE) while living abroad."""
+
+    value: Cents  # market value at the start, start-year dollars
+    location_id: str  # profile of the place the home is in
+    growth: Annotated[Decimal, Field(ge=-0.5, le=0.5)] | None = None  # None: inflation
+    sold_year: int | None = None  # no property taxes from this year on
+
+
 class Scenario(Frozen):
     name: str = ""
     start_year: int
@@ -222,6 +246,64 @@ class Scenario(Frozen):
     location: LocationProfile | None = None  # None: US resident, Medicaid not evaluated
     law: LawScenario = LawScenario()
     strategy: StrategyPlan = StrategyPlan()  # default: baseline order, nothing else
+    # Step 9b. The plan's own copies of location profiles (versioned with the plan) and the
+    # timeline of where the household lives. Years before the first segment (or every year, with
+    # no timeline) use `location` as before.
+    locations: tuple[LocationProfile, ...] = ()
+    location_timeline: tuple[LocationSegment, ...] = ()
+    mortgage: MortgagePlan | None = None
+    home: HomePlan | None = None
+
+    @model_validator(mode="after")
+    def _locations(self) -> Self:
+        ids = [p.id for p in self.locations]
+        if len(set(ids)) != len(ids):
+            raise ValueError("location profile ids must be unique")
+        starts = [s.start_year for s in self.location_timeline]
+        if starts != sorted(starts) or len(set(starts)) != len(starts):
+            raise ValueError("location timeline segments must start in ascending, unique years")
+        known = set(ids)
+        for s in self.location_timeline:
+            if s.location_id not in known:
+                raise ValueError(f"timeline: no location profile {s.location_id!r} in the plan")
+        if self.home is not None and self.home.location_id not in known | (
+            {self.location.id} if self.location else set()
+        ):
+            raise ValueError(f"home: no location profile {self.home.location_id!r} in the plan")
+        m = self.mortgage
+        if (
+            m is not None
+            and m.payoff_account_id is not None
+            and m.payoff_account_id not in {a.account.id for a in self.accounts}
+        ):
+            raise ValueError(f"mortgage payoff from unknown account {m.payoff_account_id!r}")
+        return self
+
+    def location_for(self, year: int) -> LocationProfile | None:
+        """The profile in force in `year`."""
+        seg = next((s for s in reversed(self.location_timeline) if s.start_year <= year), None)
+        if seg is None:
+            return self.location
+        return next(p for p in self.locations if p.id == seg.location_id)
+
+    def segment_start(self, year: int) -> int | None:
+        """First year of the unbroken run of years at the profile in force in `year`."""
+        seg_i = next(
+            (
+                i
+                for i in range(len(self.location_timeline) - 1, -1, -1)
+                if self.location_timeline[i].start_year <= year
+            ),
+            None,
+        )
+        if seg_i is None:
+            return None
+        pid = self.location_timeline[seg_i].location_id
+        start = self.location_timeline[seg_i].start_year
+        while seg_i > 0 and self.location_timeline[seg_i - 1].location_id == pid:
+            seg_i -= 1
+            start = self.location_timeline[seg_i].start_year
+        return start
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -378,6 +460,23 @@ class YearRow(Frozen):
     pretax_room: Cents | None  # bracket fill: pre-tax room under the ceiling
     rmd_base: Cents  # prior Dec 31 balances the RMDs are computed from
     waterfall: IncomeWaterfall
+    # Step 9b: location in force, local tax and costs, mortgage. Zero / None with no timeline.
+    location_id: str | None = None
+    location_name: str = ""
+    currency: str = "USD"
+    usd_per_unit: Decimal = Decimal(1)
+    regime: str | None = None
+    local_tax: Decimal = Decimal(0)  # USD: local income tax (state or foreign)
+    local_tax_local: Decimal = Decimal(0)  # in the location's currency
+    foreign_tax_credit: Decimal = Decimal(0)  # against US income tax (simplified)
+    us_tax: Decimal = Decimal(0)  # federal tax - foreign tax credit
+    asset_tax: Decimal = Decimal(0)
+    local_health_cost: Decimal = Decimal(0)  # statutory/private health abroad (USD)
+    local: LocalYearResult | None = None
+    mortgage: MortgageYear | None = None
+    housing_cost: Decimal = Decimal(0)  # mortgage payments + payoff + escrow in spending
+    itemized_deductions: Decimal | None = None  # Schedule A total offered (None: no facts)
+    deduction_kind: str = "standard"
     trace: list[TraceEntry]
 
 
@@ -408,8 +507,20 @@ class ProjectionSummary(Frozen):
     after_tax_ending_balance: Decimal  # ending balance - pre-tax left x terminal tax rate
     # Strategy objective (lower is better): federal tax + IRMAA surcharges - ACA credit received
     # + pre-tax left x terminal tax rate. A subsidy lost at the cliff or along the phase-out
-    # counts as a cost here, which the reported cliff cost alone does not.
+    # counts as a cost here, which the reported cliff cost alone does not. Step 9b adds the local
+    # net cost (local tax + asset taxes + health abroad - foreign tax credit).
     score: Decimal
+    lifetime_local_tax: Decimal = Decimal(0)
+    lifetime_foreign_tax_credit: Decimal = Decimal(0)
+    lifetime_us_tax: Decimal = Decimal(0)  # federal - foreign tax credit
+    lifetime_us_and_local_tax: Decimal = Decimal(0)
+    lifetime_asset_tax: Decimal = Decimal(0)
+    lifetime_local_health_cost: Decimal = Decimal(0)
+    lifetime_mortgage_interest: Decimal = Decimal(0)
+    lifetime_housing_cost: Decimal = Decimal(0)
+    mortgage_paid_off_year: int | None = None
+    mortgage_end_balance: Decimal = Decimal(0)
+    locations_used: tuple[str, ...] = ()
 
 
 class RmdOutlookYear(Frozen):

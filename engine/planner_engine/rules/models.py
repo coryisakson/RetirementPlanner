@@ -262,6 +262,23 @@ class TaxTable(Strict):
         return self
 
 
+class SaltLimit(Strict):
+    """IRC 164(b)(6)-(7): the limit on state and local taxes on Schedule A (half for MFS)."""
+
+    limit: Leaf[Money]  # "applicable limitation amount"
+    phasedown_threshold: Leaf[Money]  # modified AGI over this reduces the limit
+    phasedown_rate: Leaf[Rate]
+    floor: Leaf[Money]  # the reduction never takes the limit below this
+
+
+class Itemized(Strict):
+    """Schedule A amounts the mortgage strategy needs."""
+
+    # IRC 163(h)(3)(F): home acquisition debt on which interest is deductible (half for MFS).
+    mortgage_acquisition_debt_limit: Leaf[Money]
+    salt: SaltLimit
+
+
 class Federal(Strict):
     ordinary_brackets: Leaf[ByStatus[Brackets]]
     tax_table: Leaf[TaxTable]
@@ -272,6 +289,7 @@ class Federal(Strict):
     niit: Niit
     ss_taxability: SsTaxability
     feie: Feie
+    itemized: Itemized
 
 
 # --- Poverty guidelines, ACA, Medicaid -----------------------------------------------------------

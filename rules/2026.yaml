@@ -282,6 +282,35 @@ federal:
           annual: {value: 50400, source: *n2625, verified: 2026-11-29, indexed: true}
           daily: {value: 138.08, source: *n2625, verified: 2026-11-29, indexed: true}
 
+  # Schedule A amounts used by the mortgage strategy (step 9b). Not indexed: projected years carry
+  # the 2026 values. By statute the SALT limit and threshold rise 1% a year through 2029 and the
+  # limit falls to $10,000 from 2030 (P.L. 119-21 sec. 70120); projection does not apply that.
+  itemized:
+    mortgage_acquisition_debt_limit: # IRC 163(h)(3)(F); permanent after 2025 (P.L. 119-21 sec. 70108)
+      value: 750000
+      source: https://www.irs.gov/pub/irs-pdf/i1040sca.pdf
+      verified: 2026-11-30
+      note: "Schedule A (2025) instructions: deduct interest on up to $750,000 ($375,000 MFS) of debt taken out after Dec 15, 2017. P.L. 119-21 sec. 70108 strikes the 'before January 1, 2026' sunset (https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm). Older (grandfathered $1,000,000) debt is not modelled."
+    salt:
+      limit:
+        value: null
+        todo: "TODO(verify) the 2026 applicable limitation amount of IRC 164(b)(7)(A) as amended by P.L. 119-21 sec. 70120 (reported as $40,400; the statute table could not be read verbatim). 2025: $40,000 (Schedule A 2025 instructions)."
+      phasedown_threshold: # IRC 164(b)(7)(B)(ii)(II)
+        value: 505000
+        source: &pl11921 https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm
+        verified: 2026-11-30
+        note: "P.L. 119-21 sec. 70120: '(II) in the case of any taxable year beginning in calendar year 2026, $505,000'. Half for MFS."
+      phasedown_rate: # IRC 164(b)(7)(B)(i)
+        value: 0.30
+        source: *pl11921
+        verified: 2026-11-30
+        note: "'reduced by 30 percent of the excess (if any) of the taxpayer's modified adjusted gross income over the threshold amount'"
+      floor: # IRC 164(b)(7)(B)(iii)
+        value: 10000
+        source: *pl11921
+        verified: 2026-11-30
+        note: "'shall not result in the applicable limitation amount being less than $10,000'. Half ($5,000) for MFS per the Schedule A instructions."
+
 # HHS poverty guidelines published in 2026 (used e.g. for Medicaid in 2026). Effective Jan 13, 2026.
 poverty_guidelines:
   guideline_year: 2026
