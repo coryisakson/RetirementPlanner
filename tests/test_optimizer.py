@@ -47,6 +47,7 @@ ZERO_RETURNS = Assumptions(
     returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)},
 )
 TIER_1 = ConversionLimits(irmaa_tier=1)
+NO_LIMITS = ConversionLimits()
 
 
 def plain(born: date = date(1962, 3, 10), years: int = 6) -> Scenario:
@@ -68,11 +69,11 @@ def plain(born: date = date(1962, 3, 10), years: int = 6) -> Scenario:
 
 
 def retiree(
-    ira: Decimal = D(1500000),
-    taxable: Decimal = D(400000),
-    pia: Decimal = D(2800),
+    ira: Decimal = Decimal(1500000),
+    taxable: Decimal = Decimal(400000),
+    pia: Decimal = Decimal(2800),
     born: date = date(1961, 8, 20),
-    spending: Decimal = D(70000),
+    spending: Decimal = Decimal(70000),
     status: FilingStatus = FilingStatus.SINGLE,
     years: int = 10,
 ) -> Scenario:
@@ -110,7 +111,7 @@ def retiree(
 
 
 def _schedule(
-    s: Scenario, amounts: dict[int, Decimal], limits: ConversionLimits = ConversionLimits()
+    s: Scenario, amounts: dict[int, Decimal], limits: ConversionLimits = NO_LIMITS
 ) -> Scenario:
     plan = RothConversionPlan(kind="schedule", schedule=amounts, limits=limits)
     return s.model_copy(update={"strategy": StrategyPlan(roth_conversion=plan)})
@@ -215,7 +216,7 @@ def test_tax_from_taxable_only() -> None:
     assert ira_spending(r_cap) <= ira_spending(base)
 
 
-# --- the fixed schedule reproduces a run ------------------------------------------------------------
+# --- the fixed schedule reproduces a run ---------------------------------------------------------
 
 
 def test_schedule_of_realized_amounts_reproduces_the_run() -> None:
@@ -236,7 +237,7 @@ def test_schedule_of_realized_amounts_reproduces_the_run() -> None:
     )
 
 
-# --- optimizer ---------------------------------------------------------------------------------------
+# --- optimizer ------------------------------------------------------------------------------------
 
 
 def _check_tier_1(s: Scenario, req: OptimizerRequest) -> None:

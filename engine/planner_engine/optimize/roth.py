@@ -576,6 +576,7 @@ def _schedule_rows(
                 else ("fixed" if r.conversions else "none"),
                 conversion=r.conversions,
                 conversion_real=cents(r.conversions / r.deflator),
+                deflator=r.deflator,
                 before=before_conv.get(r.year, ZERO),
                 ordinary_taxable_income=ordinary_taxable_income(r),
                 taxable_income=r.taxable_income,

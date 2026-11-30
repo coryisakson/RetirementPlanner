@@ -82,6 +82,7 @@ class ScheduleYear(Frozen):
     action: str  # what the search set: "none", a fill level, or "fixed"
     conversion: Decimal  # nominal dollars converted
     conversion_real: Decimal  # start-year dollars
+    deflator: Decimal  # nominal / deflator = start-year dollars
     before: Decimal  # converted that year in the plan as entered
     ordinary_taxable_income: Decimal
     taxable_income: Decimal
