@@ -8,6 +8,7 @@ import {
   type LocationEntry,
   type LocationProfile,
 } from "./api";
+import { homeMultiplier, ProfileFacts } from "./ProfileFacts";
 
 interface SourcedLeaf {
   path: string;
@@ -16,6 +17,44 @@ interface SourcedLeaf {
   verified?: string | null;
   todo?: string | null;
   note?: string | null;
+  estimate?: boolean;
+  cross_check?: string | null;
+  cross_check_url?: string | null;
+}
+
+/** A value the user supplied ("Provided by …") rather than one read from an official page. */
+export function isUserProvided(l: { source?: string | null }): boolean {
+  return Boolean(l.source && !l.source.startsWith("https://"));
+}
+
+function Provenance({ l }: { l: SourcedLeaf }) {
+  if (l.value === null) return <span className="badge warn">{l.todo}</span>;
+  const user = isUserProvided(l);
+  return (
+    <>
+      {user ? (
+        <span className="badge">user-provided</span>
+      ) : (
+        <a href={l.source ?? undefined} rel="noreferrer noopener">
+          source
+        </a>
+      )}{" "}
+      {l.estimate && <span className="badge">estimate (editable)</span>}{" "}
+      {l.todo && <span className="badge warn">{l.todo}</span>}{" "}
+      {user ? l.source : `verified ${l.verified ?? ""}`}
+      {l.note && <div className="muted">{l.note}</div>}
+      {l.cross_check && (
+        <div className="muted">
+          Cross-check: {l.cross_check}{" "}
+          {l.cross_check_url && (
+            <a href={l.cross_check_url} rel="noreferrer noopener">
+              official page
+            </a>
+          )}
+        </div>
+      )}
+    </>
+  );
 }
 
 /** Every sourced value in a profile (objects with `value` and `source` or `todo`). */
@@ -54,17 +93,7 @@ function Sources({ profile }: { profile: LocationProfile }) {
             </td>
             <td className="clip">{show(l.value).slice(0, 120)}</td>
             <td>
-              {l.value === null ? (
-                <span className="badge warn">{l.todo}</span>
-              ) : (
-                <>
-                  <a href={l.source ?? undefined} rel="noreferrer noopener">
-                    source
-                  </a>{" "}
-                  verified {l.verified}
-                  {l.note && <div className="muted">{l.note}</div>}
-                </>
-              )}
+              <Provenance l={l} />
             </td>
           </tr>
         ))}
@@ -85,6 +114,13 @@ function Editor({
   const client = useQueryClient();
   const [text, setText] = useState(JSON.stringify(initial, null, 2));
   const [parseError, setParseError] = useState<string | null>(null);
+  // The structured fields edit the JSON; they are hidden while the JSON does not parse.
+  let current: LocationProfile | null;
+  try {
+    current = JSON.parse(text) as LocationProfile;
+  } catch {
+    current = null;
+  }
   const save = useMutation({
     mutationFn: (p: LocationProfile) => (isNew ? createLocation(p) : updateLocation(p)),
     onSuccess: () => {
@@ -108,8 +144,18 @@ function Editor({
     >
       <p className="help">
         Every tax value is {"{value, source, verified}"} or {'{value: null, todo: "TODO(verify)…"}'}
-        . A null value blocks only the runs that need it.
+        . A null value blocks only the runs that need it. A value you supply yourself uses a source
+        starting &quot;Provided by …&quot;; add {'"estimate": true'} for an editable default.
       </p>
+      {current && (
+        <ProfileFacts
+          profile={current}
+          onChange={(p) => {
+            setText(JSON.stringify(p, null, 2));
+            setParseError(null);
+          }}
+        />
+      )}
       <textarea
         aria-label="Profile JSON"
         rows={24}
@@ -190,6 +236,22 @@ export default function LocationsPage() {
               {e.unverified.map((u) => u.path).join(", ")}
             </p>
           )}
+          {(e.disputed ?? []).length > 0 && (
+            <ul className="warn">
+              {e.disputed!.map((d) => (
+                <li key={d.path}>
+                  <code>{d.path}</code>: {d.todo}
+                </li>
+              ))}
+            </ul>
+          )}
+          {homeMultiplier(e.profile) &&
+            !(e.profile.asset_taxes as Record<string, unknown> | undefined)?.home_base_amount && (
+              <p className="warn">
+                Grundsteuermessbetrag not entered: property tax for a home here is unknown (copy the
+                profile, or edit the plan&apos;s copy, to enter it).
+              </p>
+            )}
           {e.assumptions.length > 0 && (
             <ul className="muted">
               {e.assumptions.map((a) => (

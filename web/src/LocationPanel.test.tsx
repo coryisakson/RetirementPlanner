@@ -2,10 +2,10 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import type { Scenario, YearRow } from "./api";
+import type { LocationProfile, Scenario, YearRow } from "./api";
 import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
 import LocationsPage, { sourcedLeaves } from "./LocationsPage";
-import { MCCALL, RESULT, SAMPLE, SULMONA } from "./testFixtures";
+import { MCCALL, RESULT, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
 import { fakeServer } from "./testServer";
 import YearTable from "./YearTable";
 
@@ -82,6 +82,67 @@ test("location library shows sources, unverified values and assumptions", async 
   expect(screen.getAllByText("built-in").length).toBe(2);
   const leaves = sourcedLeaves(MCCALL);
   expect(leaves.map((l) => l.path)).toContain("local_tax.tables[0].schedule");
+});
+
+test("library shows user-provided and disputed values and asks for the Messbetrag", async () => {
+  fakeServer();
+  wrap(<LocationsPage />);
+  const section = await screen.findByRole("region", { name: "Stuttgart (copy)" });
+  expect(within(section).getByText(/official source says 1.67%/)).toBeTruthy();
+  expect(within(section).getByText(/Grundsteuermessbetrag not entered/)).toBeTruthy();
+  expect(within(section).getAllByText("user-provided").length).toBe(4);
+  expect(within(section).getByText(/Cross-check: Confirmed: Hebesatz 160/)).toBeTruthy();
+  fireEvent.click(within(section).getByRole("button", { name: "Edit" }));
+  const box = (await screen.findByLabelText("Profile JSON")) as HTMLTextAreaElement;
+  expect(screen.getByText(/Blank: the property tax for a home here is unknown/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Stuttgart (copy): Grundsteuermessbetrag"), {
+    target: { value: "312.50" },
+  });
+  fireEvent.click(screen.getByLabelText("Stuttgart (copy): childless household"));
+  const edited = JSON.parse(box.value) as LocationProfile;
+  expect((edited.asset_taxes as Record<string, unknown>).home_base_amount).toBe("312.50");
+  expect(edited.health?.childless).toBe(true);
+  expect(screen.queryByText(/Blank: the property tax/)).toBeNull();
+  expect(screen.getByText(/Messbetrag x Hebesatz 160%/)).toBeTruthy();
+  expect(screen.getByText(/4.2% instead of 3.6% from age 23/)).toBeTruthy();
+});
+
+test("plan profile copy edits the Messbetrag", () => {
+  fakeServer();
+  let last: Scenario = PLAN;
+  const plan = { ...PLAN, locations: [...PLAN.locations!, STUTTGART] };
+  function H() {
+    const [s, setS] = useState(plan);
+    return (
+      <LocationPanel
+        scenario={s}
+        onChange={(n) => {
+          setS(n);
+          last = n;
+        }}
+      />
+    );
+  }
+  wrap(<H />);
+  fireEvent.change(screen.getByLabelText("Stuttgart (copy): Grundsteuermessbetrag"), {
+    target: { value: "400" },
+  });
+  const copy = last.locations!.find((p) => p.id === "de-stuttgart-copy")!;
+  expect((copy.asset_taxes as Record<string, unknown>).home_base_amount).toBe("400");
+});
+
+test("year table flags an unknown property tax", () => {
+  const row: YearRow = {
+    ...RESULT.rows[0],
+    location_id: "de-stuttgart",
+    location_name: "Stuttgart, Germany",
+    currency: "EUR",
+    unknown_costs: ["home_property: property tax UNKNOWN - enter the Grundsteuermessbetrag"],
+  };
+  render(<YearTable rows={[row]} real={false} />);
+  expect(screen.getByText("cost unknown")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Show math for/ }));
+  expect(screen.getByText("NOT COUNTED (unknown)")).toBeTruthy();
 });
 
 test("year table shows the location and local tax with currency and credit", () => {

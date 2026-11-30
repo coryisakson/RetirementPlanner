@@ -11,6 +11,7 @@ import {
   type TimelineCandidate,
 } from "./api";
 import { money } from "./format";
+import { ProfileFacts } from "./ProfileFacts";
 
 const POLICIES: [MortgagePolicy, string][] = [
   ["keep", "Keep (contract payments)"],
@@ -103,6 +104,7 @@ export function LocationPanel({
                 </p>
               </details>
             )}
+            <ProfileFacts profile={p} onChange={setProfile} />
             <label className="field inline">
               <span>Living-cost multiplier</span>
               <input

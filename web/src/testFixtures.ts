@@ -389,6 +389,41 @@ export const SULMONA: LocationProfile = {
   living_cost: { multiplier: "1", extra_annual: "0" },
 };
 
+const CORY = "Provided by Cory Isakson 2026-11-30 (not independently verified)";
+
+export const STUTTGART: LocationProfile = {
+  id: "de-stuttgart-copy",
+  name: "Stuttgart (copy)",
+  country: "DE",
+  currency: "EUR",
+  us_resident: false,
+  fpl_area: "contiguous_48_and_dc",
+  medicaid_expansion: { value: null, todo: "TODO(verify) n/a" },
+  asset_taxes: {
+    home_multiplier: {
+      value: "1.60",
+      source: CORY,
+      verified: "2026-11-30",
+      cross_check: "Confirmed: Hebesatz 160 Prozent since 2025",
+      cross_check_url: "official-source-hebesatz",
+    },
+    home_base_amount: null,
+  },
+  health: {
+    kind: "percent_of_income",
+    childless: false,
+    components: [
+      {
+        label: "Care insurance",
+        rate: { value: "0.036", source: CORY, verified: "2026-11-30" },
+        childless_rate: { value: "0.042", source: CORY, verified: "2026-11-30" },
+        childless_from_age: { value: 23, source: CORY, verified: "2026-11-30" },
+      },
+    ],
+  },
+  living_cost: { multiplier: "1", extra_annual: "0" },
+};
+
 export const LOCATIONS: LocationEntry[] = [
   { profile: MCCALL, builtin: true, unverified: [], assumptions: [], updated_at: null },
   {
@@ -397,6 +432,19 @@ export const LOCATIONS: LocationEntry[] = [
     unverified: [{ path: "local_tax.tables[0].schedule", todo: "TODO(verify) IRPEF" }],
     assumptions: ["roth_distributions: taxable like a pension"],
     updated_at: null,
+  },
+  {
+    profile: STUTTGART,
+    builtin: false,
+    unverified: [],
+    assumptions: [],
+    updated_at: null,
+    disputed: [
+      {
+        path: "local_tax.surcharges[0].rate",
+        todo: "TODO(verify) official source says 1.67% / 2.87% / 3.33%",
+      },
+    ],
   },
 ];
 

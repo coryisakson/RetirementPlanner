@@ -129,6 +129,7 @@ function LocationDetail({ row, m }: { row: YearRow; m: (v: string) => string }) 
     lines.push(["foreign tax credit (simplified)", m(row.foreign_tax_credit ?? "0")]);
     lines.push(["US tax after credit", m(row.us_tax ?? row.federal_tax)]);
     lines.push(["asset taxes", m(row.asset_tax ?? "0")]);
+    for (const u of row.unknown_costs ?? []) lines.push(["NOT COUNTED (unknown)", u]);
     lines.push(["health cost abroad", m(row.local_health_cost ?? "0")]);
   }
   if (row.mortgage) {
@@ -312,6 +313,11 @@ export default function YearTable({
                   <td>
                     {row.location_name || "—"}
                     {row.regime && <span className="badge">{row.regime}</span>}
+                    {(row.unknown_costs ?? []).length > 0 && (
+                      <span className="badge warn" title={row.unknown_costs!.join("; ")}>
+                        cost unknown
+                      </span>
+                    )}
                   </td>
                   <td>
                     {m(row.local_tax ?? "0")}
