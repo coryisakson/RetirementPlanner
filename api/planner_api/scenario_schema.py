@@ -12,13 +12,29 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
 
+
+def _v1_to_v2(data: ScenarioJson) -> ScenarioJson:
+    """Step 8 (cliffs): health coverage, prior-year MAGI, location profile, law scenario.
+
+    Version 1 had none of them; it reads as: default coverage (employer while working, Medicare
+    from 65, else "other"), no prior MAGI, no location (Medicaid not evaluated) and current law.
+    """
+    data.setdefault(
+        "health",
+        {"coverage": [], "household_size": None, "prior_magi": {}, "near_cliff_margin": "5000"},
+    )
+    data.setdefault("location", None)
+    data.setdefault("law", {"aca_subsidy_cliff": None})
+    return data
+
+
 # from_version -> function producing from_version + 1
-MIGRATIONS: dict[int, Migration] = {}
+MIGRATIONS: dict[int, Migration] = {1: _v1_to_v2}
 
 
 class UnsupportedSchemaVersion(ValueError):

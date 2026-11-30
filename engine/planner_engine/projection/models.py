@@ -16,12 +16,15 @@ from pydantic import Field, model_validator
 
 from planner_engine.accounts.models import Account, EmployerPlan, OwnerId
 from planner_engine.accounts.money import Cents, Rate, Share, SignedCents
+from planner_engine.cliffs.year import CliffYear
+from planner_engine.locations.models import LocationProfile
 from planner_engine.markets.returns import ASSET_CLASSES, AssetClass
 from planner_engine.rules.models import FilingStatus
 from planner_engine.step import PenaltyLine
 from planner_engine.tax.common import Frozen, TraceEntry
 
 MAX_YEARS = 100
+MAX_YEAR = 9999
 
 
 class SocialSecurityPlan(Frozen):
@@ -136,6 +139,72 @@ class Assumptions(Frozen):
         return self
 
 
+CoverageKind = Literal["employer", "aca", "medicare", "other"]
+
+
+class CoveragePeriod(Frozen):
+    """One person's health coverage for a range of years (inclusive).
+
+    Years no period covers default to employer coverage while working, Medicare from the year the
+    person turns 65 (from the month of the 65th birthday, the month before when born on the 1st),
+    and "other" otherwise. An ACA period switches to Medicare at 65 on its own; an employer or
+    other period after 65 means Medicare (and IRMAA) is deferred.
+    """
+
+    person: OwnerId
+    kind: CoverageKind
+    start_year: int
+    end_year: int | None = None  # None: to the end of the projection
+    # ACA: this person's full-year benchmark (second-lowest-cost silver) premium and the premium
+    # of the plan bought (default: the benchmark), start-year dollars when `indexed`.
+    slcsp_annual: Cents | None = None
+    premium_annual: Cents | None = None
+    indexed: bool = True
+    part_d: bool = True  # Medicare: enrolled in Part D (pays the Part D IRMAA too)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if self.end_year is not None and self.end_year < self.start_year:
+            raise ValueError("coverage end_year is before start_year")
+        if self.kind == "aca" and self.slcsp_annual is None:
+            raise ValueError("ACA coverage needs the benchmark (SLCSP) premium")
+        if self.kind != "aca" and (self.slcsp_annual or self.premium_annual):
+            raise ValueError("premiums are entered for ACA coverage only")
+        return self
+
+    def covers(self, year: int) -> bool:
+        return self.start_year <= year and (self.end_year is None or year <= self.end_year)
+
+
+class HealthPlan(Frozen):
+    coverage: tuple[CoveragePeriod, ...] = ()
+    household_size: Annotated[int, Field(ge=1, le=20)] | None = None  # default: the people
+    # IRMAA MAGI (AGI + tax-exempt interest + excluded foreign income) of tax years before
+    # `start_year`, for the lookback of the first two premium years.
+    prior_magi: dict[int, Cents] = Field(default_factory=dict)
+    # A year whose MAGI is within this many dollars below a threshold is flagged "near".
+    near_cliff_margin: Cents = Decimal(5000)
+
+    @model_validator(mode="after")
+    def _no_overlap(self) -> Self:
+        for a in self.coverage:
+            for b in self.coverage:
+                if a is b or a.person != b.person:
+                    continue
+                a_end = a.end_year if a.end_year is not None else MAX_YEAR
+                b_end = b.end_year if b.end_year is not None else MAX_YEAR
+                if a.start_year <= b_end and b.start_year <= a_end:
+                    raise ValueError(f"coverage periods for {a.person} overlap")
+        return self
+
+
+class LawScenario(Frozen):
+    """User overrides of rule values for "what if the law changes" runs."""
+
+    # None: the rules' `aca.subsidy_cliff`; False: no 400% FPL limit (as in 2021-2025).
+    aca_subsidy_cliff: bool | None = None
+
+
 class Scenario(Frozen):
     name: str = ""
     start_year: int
@@ -146,6 +215,9 @@ class Scenario(Frozen):
     accounts: tuple[AccountPlan, ...]
     spending: SpendingPlan
     assumptions: Assumptions = Assumptions()
+    health: HealthPlan = HealthPlan()
+    location: LocationProfile | None = None  # None: US resident, Medicaid not evaluated
+    law: LawScenario = LawScenario()
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -165,6 +237,11 @@ class Scenario(Frozen):
             raise ValueError("end_year is before start_year")
         if self.horizon_end - self.start_year + 1 > MAX_YEARS:
             raise ValueError(f"at most {MAX_YEARS} years")
+        for c in self.health.coverage:
+            if c.person not in people:
+                raise ValueError(f"coverage for {c.person}, who is not in the household")
+        if any(y >= self.start_year for y in self.health.prior_magi):
+            raise ValueError("prior_magi is for tax years before start_year")
         return self
 
     @property
@@ -205,6 +282,15 @@ class WithdrawalLine(Frozen):
     taxable: SignedCents
 
 
+class ThresholdLine(Frozen):
+    """A bracket edge or cliff line for the "income vs brackets and cliffs" chart."""
+
+    key: str
+    label: str
+    basis: Literal["taxable_income", "magi"]
+    amount: Decimal
+
+
 class YearRow(Frozen):
     year: int
     ages: dict[str, int]  # age on the birthday in the year
@@ -239,6 +325,8 @@ class YearRow(Frozen):
     start_balances: dict[str, SignedCents]
     end_balances: dict[str, SignedCents]
     end_total: SignedCents
+    cliffs: CliffYear
+    thresholds: tuple[ThresholdLine, ...]
     trace: list[TraceEntry]
 
 
@@ -251,6 +339,15 @@ class ProjectionSummary(Frozen):
     social_security_start: dict[str, int | None]
     ending_balance: SignedCents
     ending_balance_real: Decimal
+    lifetime_aca_credit: Decimal
+    lifetime_aca_cliff_loss: Decimal  # subsidy lost to the 400% FPL cliff
+    lifetime_irmaa_surcharge: Decimal
+    lifetime_cliff_costs: Decimal  # cliff loss + IRMAA surcharges
+    near_cliff_years: tuple[int, ...]  # MAGI within the margin of a threshold
+    over_aca_cliff_years: tuple[int, ...]
+    medicaid_years: tuple[int, ...]  # someone Medicaid-eligible
+    irmaa_years: tuple[int, ...]  # an IRMAA surcharge paid
+    irmaa_missing_lookback_years: tuple[int, ...]  # premium years without lookback MAGI
 
 
 class ProjectionResult(Frozen):

@@ -1,5 +1,5 @@
 """One household-year: income -> required flows -> spending need -> strategy actions -> tax ->
-end balances (CLAUDE.md year order; cliffs come in step 8).
+cliffs -> end balances (CLAUDE.md year order).
 
 1. Income: wages, Social Security and pensions as given; contributions are applied (limits from
    the rules) and paid from pay or savings.
@@ -13,7 +13,10 @@ end balances (CLAUDE.md year order; cliffs come in step 8).
    tax source, interest, dividends and gains. Because tax is part of the need, steps 4-5 repeat
    until the withdrawals cover spending plus the tax they cause (gross-up), or the policy runs
    out of money (shortfall).
-6. End balances: each account grows at the `AccountReturns` rate for the year on its balance after
+6. Cliffs (when `health` is given): ACA premium tax credit, Medicaid status and IRMAA, each on
+   its own MAGI from the final tax computation (`planner_engine.cliffs`). Reported only: they do
+   not change the cash flow.
+7. End balances: each account grows at the `AccountReturns` rate for the year on its balance after
    the flows; surplus cash is deposited at year end (no growth that year).
 
 All distributions in the year are dated `distribution_date` (default January 1, the conservative
@@ -64,6 +67,7 @@ from planner_engine.accounts.withdrawals import (
     early_exception,
     withdraw,
 )
+from planner_engine.cliffs.year import CliffYear, HealthYear, evaluate_cliffs
 from planner_engine.markets.returns import AccountReturns
 from planner_engine.rules.models import FilingStatus, TaxRules
 from planner_engine.rules.requirements import Feature, check_runnable
@@ -118,6 +122,7 @@ class YearInput(Frozen):
     distribution_date: date | None = None
     surplus_account_id: str | None = None  # default: first cash, else first taxable account
     itemized_deductions: Cents | None = None
+    health: HealthYear | None = None  # coverage and cliff inputs; None skips the cliffs
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -188,6 +193,7 @@ class YearResult(Frozen):
     tax: TaxResult
     cash_flow: CashFlow
     shortfall: Cents
+    cliffs: CliffYear | None = None
     trace: list[TraceEntry]
 
 
@@ -255,8 +261,13 @@ def step_year(
     rules: TaxRules,
     returns: AccountReturns,
     policy: WithdrawalPolicy | None = None,
+    *,
+    irmaa_headroom_rules: TaxRules | None = None,
 ) -> YearResult:
-    """Run one year. `rules` must be the rule set for `inp.year` (verified or projected)."""
+    """Run one year. `rules` must be the rule set for `inp.year` (verified or projected).
+
+    `irmaa_headroom_rules` is the rule set of the premium year this year's MAGI sets (IRMAA
+    lookback); give it to get the IRMAA headroom."""
     policy = policy or BaselineOrder()
     year = inp.year
     if rules.tax_year != year:
@@ -510,7 +521,16 @@ def step_year(
         )
     )
 
-    # --- 6. end balances -------------------------------------------------------------------------
+    # --- 6. cliffs --------------------------------------------------------------------------------
+    cliffs = (
+        evaluate_cliffs(
+            inp.health, tax_input, tax, rules, irmaa_headroom_rules=irmaa_headroom_rules
+        )
+        if inp.health is not None
+        else None
+    )  # its "show the math" entries are in `cliffs.trace`
+
+    # --- 7. end balances -------------------------------------------------------------------------
     ended = [grow(a, returns.rate(year, a))[0] for a in work.list()]
     if surplus:
         target_id = inp.surplus_account_id or next(
@@ -596,6 +616,7 @@ def step_year(
         tax=tax,
         cash_flow=cash_flow,
         shortfall=shortfall,
+        cliffs=cliffs,
         trace=trace,
     )
 

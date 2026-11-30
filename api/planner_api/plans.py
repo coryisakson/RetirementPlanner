@@ -122,6 +122,11 @@ class DraftIn(BaseModel):
 class Headline(BaseModel):
     lifetime_federal_tax: str
     lifetime_additional_tax: str
+    lifetime_cliff_costs: str  # ACA subsidy lost to the cliff + IRMAA surcharges
+    lifetime_aca_cliff_loss: str
+    lifetime_irmaa_surcharge: str
+    lifetime_aca_credit: str
+    near_cliff_years: int
     ending_balance: str
     ending_balance_real: str
     end_year: int
@@ -298,6 +303,11 @@ def _headline(result_json: str) -> Headline:
     return Headline(
         lifetime_federal_tax=str(s.lifetime_federal_tax),
         lifetime_additional_tax=str(s.lifetime_additional_tax),
+        lifetime_cliff_costs=str(s.lifetime_cliff_costs),
+        lifetime_aca_cliff_loss=str(s.lifetime_aca_cliff_loss),
+        lifetime_irmaa_surcharge=str(s.lifetime_irmaa_surcharge),
+        lifetime_aca_credit=str(s.lifetime_aca_credit),
+        near_cliff_years=len(s.near_cliff_years),
         ending_balance=str(s.ending_balance),
         ending_balance_real=str(s.ending_balance_real),
         end_year=r.end_year,
