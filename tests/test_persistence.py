@@ -102,7 +102,7 @@ def test_alembic_cli_config_upgrades(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "cli"))
     command.upgrade(Config(str(root / "alembic.ini")), "head")
     con = sqlite3.connect(tmp_path / "cli" / "planner.db")
-    assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0001",)
+    assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0002",)
     con.close()
 
 
@@ -117,7 +117,7 @@ def test_entrypoint_migrate_command_uses_data_dir(
     migrate.main()
     assert "latest schema" in capsys.readouterr().out
     con = sqlite3.connect(tmp_path / "vol" / "planner.db")
-    assert con.execute("SELECT version_num FROM alembic_version").fetchall() == [("0001",)]
+    assert con.execute("SELECT version_num FROM alembic_version").fetchall() == [("0002",)]
     con.close()
 
 
@@ -414,11 +414,10 @@ def test_scenario_schema_migration_hook() -> None:
 def test_schema_v1_scenario_upgrades_to_v2_with_cliff_defaults() -> None:
     """A step 7 (schema 1) scenario has no health, location or law; v2 fills the defaults and the
     result validates and runs exactly as the same scenario with those defaults would."""
-    assert SCHEMA_VERSION == 2
     v1 = sample_scenario()
-    for key in ("health", "location", "law"):
+    for key in ("health", "location", "law", "strategy"):
         v1.pop(key, None)
-    v2 = upgrade_scenario(v1, 1)
+    v2 = upgrade_scenario(v1, 1, target=2)
     assert v2["health"]["coverage"] == [] and v2["health"]["prior_magi"] == {}
     assert v2["location"] is None and v2["law"] == {"aca_subsidy_cliff": None}
     assert "health" not in v1  # input untouched
@@ -447,7 +446,7 @@ def test_v1_version_in_db_and_v1_import_are_upgraded(client: TestClient) -> None
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
     stored = client.get(f"/api/plans/{pid}/versions/1").json()
-    assert stored["schema_version"] == 2
+    assert stored["schema_version"] == SCHEMA_VERSION
     assert stored["scenario"]["health"]["coverage"] == []
     run = client.post(f"/api/plans/{pid}/versions/1/run")
     assert run.status_code == 200, run.text

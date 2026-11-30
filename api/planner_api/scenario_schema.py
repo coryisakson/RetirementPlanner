@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -33,8 +33,32 @@ def _v1_to_v2(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v2_to_v3(data: ScenarioJson) -> ScenarioJson:
+    """Step 9a (strategies): a `strategy` section and a display name per person.
+
+    Version 2 had neither; it reads as the baseline withdrawal order with no Roth conversions,
+    no gain harvest and no QCDs, which is exactly how version 2 plans were projected, so their
+    numbers do not change. Names are blank (labels fall back to "Taxpayer" / "Spouse")."""
+    data.setdefault(
+        "strategy",
+        {
+            "withdrawal": {"kind": "baseline", "ceiling": "bracket_12", "fill_beyond_need": False},
+            "roth_conversion": {"kind": "none"},
+            "ltcg_harvest": False,
+            "charitable_giving": "0.00",
+            "use_qcd": False,
+            "terminal_tax_rate": "0.00",
+        },
+    )
+    for who in ("taxpayer", "spouse"):
+        person = data.get(who)
+        if isinstance(person, dict):
+            person.setdefault("name", "")
+    return data
+
+
 # from_version -> function producing from_version + 1
-MIGRATIONS: dict[int, Migration] = {1: _v1_to_v2}
+MIGRATIONS: dict[int, Migration] = {1: _v1_to_v2, 2: _v2_to_v3}
 
 
 class UnsupportedSchemaVersion(ValueError):

@@ -17,6 +17,8 @@ from planner_api.db.engine import database_path, make_engine
 from planner_api.db.migrate import upgrade
 from planner_api.plans import router as plans_router
 from planner_api.projection import router as projection_router
+from planner_api.strategies import router as strategies_router
+from planner_api.strategies import saved_router as saved_strategies_router
 from planner_engine import engine_version
 
 # Same-origin only: the app must never load or call anything off-host.
@@ -68,6 +70,8 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
 
     app.include_router(projection_router)
     app.include_router(plans_router)
+    app.include_router(strategies_router)
+    app.include_router(saved_strategies_router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str) -> None:

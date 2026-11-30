@@ -41,6 +41,7 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
         "end_year": None,
         "filing_status": "mfj",
         "taxpayer": {
+            "name": "Alex",
             "birth_date": "1968-03-15",
             "retirement_date": "2030-07-01",
             "wages": "150000.00",
@@ -53,6 +54,7 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
             },
         },
         "spouse": {
+            "name": "Sam",
             "birth_date": "1970-09-10",
             "wages": "0.00",
             "life_expectancy": 95,
@@ -177,4 +179,14 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
         },
         "location": MCCALL_IDAHO,
         "law": {"aca_subsidy_cliff": None},
+        # Baseline order: the sample's numbers are those of the plain projection. Pick another
+        # strategy on the Projection page, or run the lever analysis.
+        "strategy": {
+            "withdrawal": {"kind": "baseline", "ceiling": "bracket_12", "fill_beyond_need": False},
+            "roth_conversion": {"kind": "none"},
+            "ltcg_harvest": False,
+            "charitable_giving": "0.00",
+            "use_qcd": False,
+            "terminal_tax_rate": "0.00",
+        },
     }
