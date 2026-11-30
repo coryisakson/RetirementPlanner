@@ -317,3 +317,102 @@ dl.lines dd {
   padding-left: 0.5rem;
   margin: 0.15rem 0;
 }
+
+/* --- plans, history, compare ---------------------------------------------- */
+a.button,
+label.button {
+  display: inline-block;
+  font: inherit;
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid #afb8c1;
+  background: #fff;
+  color: #1f2328;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button.danger {
+  background: #fff;
+  color: #a40e26;
+  border-color: #a40e26;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.inline input,
+.inline select,
+.actions input {
+  font: inherit;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid #afb8c1;
+  border-radius: 4px;
+}
+
+.actions input[aria-label="Version note"] {
+  min-width: 22rem;
+}
+
+.badge {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #eaeef2;
+  color: #59636e;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid #bf8700;
+  background: #fff8c5;
+}
+
+.plan-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.plans table,
+.history table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.75rem 0;
+}
+
+.plans th,
+.plans td,
+.history th,
+.history td {
+  text-align: left;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid #d0d7de;
+  vertical-align: middle;
+}
+
+.plans tbody th button.link {
+  font-size: 1rem;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.history tr[aria-current="true"] {
+  background: #f6f8fa;
+}
+
+.compare td,
+.compare th {
+  font-variant-numeric: tabular-nums;
+}

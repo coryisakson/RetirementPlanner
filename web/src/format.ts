@@ -8,6 +8,17 @@ export function money(value: number): string {
   return usd.format(Math.round(value) === 0 ? 0 : value);
 }
 
+/** A stored UTC timestamp in the browser's local time, minutes precision. */
+export function when(iso: string): string {
+  return new Date(iso).toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export function percent(fraction: string | number, digits = 1): string {
   return `${(Number(fraction) * 100).toFixed(digits)}%`;
 }

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { fetchHealth } from "./api";
+import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
 
 export const DISCLAIMER =
@@ -16,7 +18,28 @@ function HealthStatus() {
   );
 }
 
+/** `#/plans/3` opens plan 3; anything else is the plans list. The hash survives a reload. */
+function planFromHash(hash: string): number | null {
+  const m = /^#\/plans\/(\d+)$/.exec(hash);
+  return m ? Number(m[1]) : null;
+}
+
+function useHashPlan(): [number | null, (id: number | null) => void] {
+  const [planId, setPlanId] = useState(() => planFromHash(window.location.hash));
+  useEffect(() => {
+    const onHash = () => setPlanId(planFromHash(window.location.hash));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const go = (id: number | null) => {
+    window.location.hash = id === null ? "#/" : `#/plans/${id}`;
+    setPlanId(id);
+  };
+  return [planId, go];
+}
+
 export default function App() {
+  const [planId, go] = useHashPlan();
   return (
     <div className="layout">
       <header>
@@ -24,8 +47,27 @@ export default function App() {
         <HealthStatus />
       </header>
       <main>
-        <h2 className="page-title">Projection</h2>
-        <ProjectionPage />
+        {planId === null ? (
+          <>
+            <h2 className="page-title">Plans</h2>
+            <PlansPage onOpen={go} />
+          </>
+        ) : (
+          <>
+            <nav>
+              <a
+                href="#/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  go(null);
+                }}
+              >
+                ← All plans
+              </a>
+            </nav>
+            <ProjectionPage key={planId} planId={planId} />
+          </>
+        )}
       </main>
       <footer>{DISCLAIMER}</footer>
     </div>

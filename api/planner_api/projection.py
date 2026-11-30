@@ -2,11 +2,12 @@
 
 Request bodies are the engine's own Pydantic input models, so validation errors come back as 422
 with field paths. A run that needs a null (unverified) rule value is 409 and names each value.
-Nothing is stored here; persistence is build step 7.
+Nothing is stored here: this runs unsaved edits. Saved versions run via /api/plans (plans.py).
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 from functools import cache
 from pathlib import Path
@@ -39,8 +40,21 @@ def get_sample() -> Scenario:
     return Scenario.model_validate(sample_scenario())
 
 
+@cache
+def rules_hash(rules_dir: Path) -> str:
+    """SHA-256 over the rule files' names and bytes: a cached result is valid only for these."""
+    h = hashlib.sha256()
+    for f in sorted(rules_dir.glob("[0-9][0-9][0-9][0-9].yaml")):
+        h.update(f.name.encode())
+        h.update(b"\0")
+        h.update(f.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
 @router.post("/run", response_model=ProjectionResult)
 def run_projection(scenario: Scenario) -> ProjectionResult:
+    """Run one scenario. Raises HTTPException 409 (blocked rule) or 422 (engine ValueError)."""
     try:
         return project(scenario, verified_rules(rules_dir()))
     except RulesBlockedError as err:

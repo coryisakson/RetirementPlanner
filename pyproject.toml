@@ -12,6 +12,8 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "pydantic>=2.7",
     "pyyaml>=6",
+    "sqlalchemy>=2.0.30",
+    "alembic>=1.13",
 ]
 
 [project.optional-dependencies]
@@ -29,6 +31,7 @@ where = ["engine", "api"]
 
 [tool.setuptools.package-data]
 planner_engine = ["py.typed"]
+planner_api = ["migrations/script.py.mako"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

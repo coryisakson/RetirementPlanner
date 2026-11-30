@@ -33,6 +33,16 @@ def test_dockerfile_runtime_contract() -> None:
     assert "HEALTHCHECK" in text and "/api/health" in text
 
 
+def test_entrypoint_migrates_before_serving_on_writable_data() -> None:
+    text = DOCKERFILE.read_text()
+    assert "DATA_DIR=/data" in text and "chown 1000:1000 /data" in text
+    entry = (ROOT / "docker" / "entrypoint.sh").read_text()
+    migrate = entry.index("python -m planner_api.db.migrate")
+    assert entry.index('[ ! -w "${DATA_DIR}" ]') < migrate < entry.index("exec uvicorn")
+    package_data = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["setuptools"]
+    assert "migrations/script.py.mako" in package_data["package-data"]["planner_api"]
+
+
 def test_image_ships_rule_tables() -> None:
     text = DOCKERFILE.read_text()
     assert "COPY rules/ /app/rules/" in text
