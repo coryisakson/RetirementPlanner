@@ -1,19 +1,25 @@
 import { Fragment, useState } from "react";
-import type { TraceEntry, YearRow } from "./api";
+import type { CliffYear, Headroom, TraceEntry, YearRow } from "./api";
 import { money, percent, traceValue } from "./format";
 
 export function display(row: YearRow, value: string, real: boolean): number {
   return real ? Number(value) / Number(row.deflator) : Number(value);
 }
 
-function Trace({ entries }: { entries: TraceEntry[] }) {
+function Trace({
+  entries,
+  rulesLabel = "Rule values used",
+}: {
+  entries: TraceEntry[];
+  rulesLabel?: string;
+}) {
   return (
     <ol className="trace">
       {entries.map((t, i) => (
         <li key={`${t.step}-${i}`}>
           <strong>{t.step}</strong>: {t.description}
           {Object.keys(t.rules).length > 0 && (
-            <ul className="rules" aria-label="Rule values used">
+            <ul className="rules" aria-label={rulesLabel}>
               {Object.entries(t.rules).map(([k, v]) => (
                 <li key={k}>
                   <code>{k}</code> = {v}
@@ -34,6 +40,79 @@ function Trace({ entries }: { entries: TraceEntry[] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+const CLIFF_NAMES: Record<Headroom["cliff"], string> = {
+  aca: "ACA cliff",
+  medicaid: "Medicaid line",
+  irmaa: "IRMAA tier",
+};
+
+/** Thresholds this year's MAGI is within `margin` dollars of (below them). */
+export function nearCliffs(cliffs: CliffYear, margin: number): Headroom[] {
+  return cliffs.headroom.filter((h) => h.headroom !== null && Number(h.headroom) <= margin);
+}
+
+function CliffDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
+  const c = row.cliffs;
+  return (
+    <section>
+      <h4>Health coverage and cliffs</h4>
+      <dl className="lines">
+        {Object.entries(c.coverage).map(([who, kind]) => (
+          <Fragment key={who}>
+            <dt>coverage {who}</dt>
+            <dd>{kind}</dd>
+          </Fragment>
+        ))}
+        {Object.entries(c.magi).map(([k, v]) => (
+          <Fragment key={k}>
+            <dt>{k} MAGI</dt>
+            <dd>{m(v)}</dd>
+          </Fragment>
+        ))}
+        {c.aca && (
+          <>
+            <dt>
+              ACA (line 5 {c.aca.fpl_percent}% FPL, figure {c.aca.applicable_figure})
+            </dt>
+            <dd>
+              credit {m(c.aca.credit)}
+              {Number(c.aca.cliff_loss) > 0 && `, lost to cliff ${m(c.aca.cliff_loss)}`}
+            </dd>
+          </>
+        )}
+        {c.medicaid && (
+          <>
+            <dt>Medicaid (limit {m(c.medicaid.income_limit)})</dt>
+            <dd>{c.medicaid.people.map((p) => `${p.owner}: ${p.status}`).join(", ")}</dd>
+          </>
+        )}
+        {c.irmaa && (
+          <>
+            <dt>
+              IRMAA ({c.irmaa.lookback_year} MAGI, {c.irmaa.magi_source.replace("_", " ")})
+            </dt>
+            <dd>
+              tier {c.irmaa.tier}, {m(c.irmaa.total_surcharge)}
+            </dd>
+          </>
+        )}
+        {c.headroom.map((h) => (
+          <Fragment key={h.cliff}>
+            <dt>headroom: {h.label}</dt>
+            <dd>
+              {h.headroom !== null
+                ? m(h.headroom)
+                : h.over_by !== null
+                  ? `over by ${m(h.over_by)}`
+                  : "none above"}
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -98,9 +177,12 @@ function Detail({ row, real }: { row: YearRow; real: boolean }) {
             ))}
           </dl>
         </section>
+        <CliffDetail row={row} m={m} />
       </div>
       <h4>Show the math (nominal dollars)</h4>
       <Trace entries={row.trace} />
+      <h4>Cliff math: MAGI, ACA credit, Medicaid, IRMAA (nominal dollars)</h4>
+      <Trace entries={row.cliffs.trace} rulesLabel="Cliff rule values used" />
     </div>
   );
 }
@@ -117,12 +199,35 @@ const COLUMNS = [
   "Effective rate",
   "Marginal rate",
   "Penalties",
+  "ACA credit",
+  "Medicaid",
+  "IRMAA",
+  "Cliff headroom",
   "End balance",
   "Status",
   "Math",
 ];
 
-export default function YearTable({ rows, real }: { rows: YearRow[]; real: boolean }) {
+function TightestHeadroom({ cliffs, m }: { cliffs: CliffYear; m: (v: string) => string }) {
+  const rooms = cliffs.headroom.filter((h) => h.headroom !== null);
+  if (rooms.length === 0) return <>—</>;
+  const tightest = rooms.reduce((a, b) => (Number(b.headroom) < Number(a.headroom) ? b : a));
+  return (
+    <>
+      {m(tightest.headroom!)} <span className="muted">to {CLIFF_NAMES[tightest.cliff]}</span>
+    </>
+  );
+}
+
+export default function YearTable({
+  rows,
+  real,
+  margin = 0,
+}: {
+  rows: YearRow[];
+  real: boolean;
+  margin?: number;
+}) {
   const [open, setOpen] = useState<Set<number>>(new Set());
   const toggle = (year: number) =>
     setOpen((prev) => {
@@ -165,11 +270,51 @@ export default function YearTable({ rows, real }: { rows: YearRow[]; real: boole
                   <td>{percent(row.effective_rate)}</td>
                   <td>{percent(row.marginal_rate, 0)}</td>
                   <td>{money(real ? penalties / Number(row.deflator) : penalties)}</td>
+                  <td>
+                    {row.cliffs.aca ? m(row.cliffs.aca_credit) : "—"}
+                    {Number(row.cliffs.aca_cliff_loss) > 0 && (
+                      <span className="badge danger">
+                        Over ACA cliff: lost {m(row.cliffs.aca_cliff_loss)}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    {row.cliffs.medicaid_eligible.length
+                      ? `Eligible: ${row.cliffs.medicaid_eligible.join(", ")}`
+                      : row.cliffs.medicaid
+                        ? "No"
+                        : "—"}
+                  </td>
+                  <td>
+                    {row.cliffs.irmaa
+                      ? `Tier ${row.cliffs.irmaa.tier}: ${m(row.cliffs.irmaa_surcharge)}`
+                      : "—"}
+                    {row.cliffs.irmaa?.magi_source === "missing" && (
+                      <span
+                        className="badge"
+                        title={`No MAGI entered for ${row.cliffs.irmaa.lookback_year}; assumed below tier 1`}
+                      >
+                        lookback MAGI missing
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <TightestHeadroom cliffs={row.cliffs} m={m} />
+                  </td>
                   <td>{m(row.end_total)}</td>
                   <td>
                     {row.shortfall_flag && (
                       <span className="badge danger">Shortfall {m(row.shortfall)}</span>
                     )}{" "}
+                    {nearCliffs(row.cliffs, margin).map((h) => (
+                      <span
+                        key={h.cliff}
+                        className="badge warn"
+                        title={`${h.label}: MAGI can rise ${money(Number(h.headroom))} before it is crossed (affects ${h.applies_to_year})`}
+                      >
+                        Near {CLIFF_NAMES[h.cliff]}
+                      </span>
+                    ))}{" "}
                     {row.rules_status === "projected" && (
                       <span
                         className="badge"
