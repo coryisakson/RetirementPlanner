@@ -1,8 +1,10 @@
 """A realistic default scenario so the UI is usable before persistence (step 7).
 
 Married couple filing jointly. Alex (born 1968) still works and retires mid-2030 at 62; Sam
-(born 1970) is not working. Alex has a 401(k) at the current employer (20% Roth deferrals) and the
-couple has a brokerage account, Sam's Roth IRA and cash. Amounts are illustrative, not anyone's.
+(born 1970) is not working. Alex has a 401(k) at the current employer (20% Roth deferrals), an
+old 401(k) left at a previous employer in 2019 (pre-tax and Roth money, no new contributions), and
+the couple has a brokerage account, Sam's Roth IRA and cash. Amounts are illustrative, not
+anyone's.
 
 They live in McCall, Idaho (seed location profile below). Both are on Alex's employer plan through
 2030, then on an ACA marketplace plan until Medicare at 65 (Alex from March 2033, Sam from
@@ -67,6 +69,7 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
                     "id": "alex-401k",
                     "name": "Alex 401(k)",
                     "owner": "taxpayer",
+                    "plan_type": "401k",
                     "employer": "Current employer",
                     "pre_tax": "620000.00",
                     "roth_contributions": "30000.00",
@@ -77,6 +80,23 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
                 "asset_mix": {"stocks": "0.60", "bonds": "0.40"},
                 "contributions": {"employee_deferral": "24000.00", "employer": "7500.00"},
                 "current_employer": True,
+            },
+            {
+                "account": {
+                    "kind": "employer_plan",
+                    "id": "alex-old-401k",
+                    "name": "Alex old 401(k)",
+                    "owner": "taxpayer",
+                    "plan_type": "401k",
+                    "employer": "Previous employer",
+                    "pre_tax": "180000.00",
+                    "roth_contributions": "15000.00",
+                    "roth_earnings": "9000.00",
+                    "roth_first_contribution_year": 2014,
+                    "roth_percentage": "0.50",
+                    "separation_year": 2019,
+                },
+                "asset_mix": {"stocks": "0.60", "bonds": "0.40"},
             },
             {
                 "account": {
