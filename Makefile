@@ -46,6 +46,7 @@ lint-py:
 
 typecheck:
 	$(PY) -m mypy
+	cd web && npx tsc -b
 
 lint-web:
 	cd web && $(NPM) run lint
