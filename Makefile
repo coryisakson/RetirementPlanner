@@ -22,7 +22,7 @@ dev:
 	$(MAKE) -j2 dev-api dev-web
 
 dev-api:
-	$(PY) -m uvicorn planner_api.main:app --reload --port 8000
+	DATA_DIR=./data $(PY) -m uvicorn planner_api.main:app --reload --port 8000
 
 dev-web:
 	cd web && $(NPM) run dev
