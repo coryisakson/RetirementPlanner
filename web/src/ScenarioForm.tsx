@@ -111,6 +111,9 @@ function PersonFields({
   return (
     <fieldset>
       <legend>{title}</legend>
+      <Field label="Name (for labels)">
+        <input value={person.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
+      </Field>
       <Field label="Birth date">
         <input
           type="date"

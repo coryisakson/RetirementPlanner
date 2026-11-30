@@ -1,14 +1,14 @@
+import { useState } from "react";
 import {
   Area,
   AreaChart,
   CartesianGrid,
-  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import type { AccountPlan, YearRow } from "./api";
+import type { AccountInfo, AccountPlan, YearRow } from "./api";
 import { money } from "./format";
 import { display } from "./YearTable";
 
@@ -27,6 +27,16 @@ export const SERIES_COLORS = [
 
 const OTHER = "__other__";
 
+export const KIND_LABELS: Record<string, string> = {
+  cash: "Cash",
+  taxable: "Brokerage (taxable)",
+  traditional_ira: "Traditional IRA",
+  roth_ira: "Roth IRA",
+  employer_plan: "401(k) / 403(b) / 457(b)",
+  hsa: "HSA",
+};
+const KIND_ORDER = Object.keys(KIND_LABELS);
+
 const compact = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -34,38 +44,155 @@ const compact = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
 });
 
+export type Grouping = "account" | "type";
+
+export interface Series {
+  key: string;
+  label: string;
+  color: string;
+  members: string[]; // account ids summed into this series
+}
+
+/** "Alex 401(k) - Current employer": the owner's name (unless the account name already starts
+ * with it), the account name (or its kind), and the employer for a workplace plan. */
+export function accountLabel(
+  id: string,
+  info: AccountInfo | undefined,
+  plan: AccountPlan | undefined,
+  owners: Record<string, string>,
+): string {
+  const kind = info?.kind ?? plan?.account.kind ?? "";
+  const owner = info?.owner ?? plan?.account.owner ?? "taxpayer";
+  const who = owners[owner] || (owner === "spouse" ? "Spouse" : "Taxpayer");
+  const base = info?.name || plan?.account.name || KIND_LABELS[kind] || id;
+  const employer = info?.employer || (plan?.account.employer as string | undefined) || "";
+  const named = base.toLowerCase().startsWith(who.toLowerCase()) ? base : `${who} ${base}`;
+  return employer ? `${named} - ${employer}` : named;
+}
+
+/** The chart's series, in a fixed order with fixed colors. Never cycle hues: past eight series,
+ * the rest fold into "Other accounts". */
+export function seriesFor(
+  ids: string[],
+  grouping: Grouping,
+  info: Record<string, AccountInfo>,
+  plans: AccountPlan[],
+  owners: Record<string, string>,
+): Series[] {
+  const byId = Object.fromEntries(plans.map((p) => [p.account.id, p]));
+  let groups: { key: string; label: string; members: string[] }[];
+  if (grouping === "type") {
+    const kinds = new Map<string, string[]>();
+    for (const id of ids) {
+      const kind = info[id]?.kind ?? byId[id]?.account.kind ?? "other";
+      kinds.set(kind, [...(kinds.get(kind) ?? []), id]);
+    }
+    groups = [...kinds.entries()]
+      .sort(([a], [b]) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b))
+      .map(([kind, members]) => ({
+        key: `kind:${kind}`,
+        label: KIND_LABELS[kind] ?? kind,
+        members,
+      }));
+  } else {
+    groups = ids.map((id) => ({
+      key: id,
+      label: accountLabel(id, info[id], byId[id], owners),
+      members: [id],
+    }));
+  }
+  if (groups.length > SERIES_COLORS.length) {
+    const keep = groups.slice(0, SERIES_COLORS.length - 1);
+    const rest = groups.slice(SERIES_COLORS.length - 1);
+    groups = [
+      ...keep,
+      { key: OTHER, label: "Other accounts", members: rest.flatMap((g) => g.members) },
+    ];
+  }
+  return groups.map((g, i) => ({ ...g, color: SERIES_COLORS[i] }));
+}
+
 export default function BalanceChart({
   rows,
   accounts,
+  info,
+  owners,
   real,
 }: {
   rows: YearRow[];
   accounts: AccountPlan[];
+  info: Record<string, AccountInfo>;
+  owners: Record<string, string>;
   real: boolean;
 }) {
-  // Never cycle hues: past eight accounts, the rest fold into "Other".
-  // Series come from the run's own rows (the form may have changed since); names from the form.
-  const all = rows.length ? Object.keys(rows[0].end_balances) : [];
-  const folded = all.length > SERIES_COLORS.length ? all.slice(SERIES_COLORS.length - 1) : [];
-  const ids = folded.length ? [...all.slice(0, SERIES_COLORS.length - 1), OTHER] : all;
-  const names: Record<string, string> = {
-    ...Object.fromEntries(accounts.map((a) => [a.account.id, a.account.name || a.account.id])),
-    [OTHER]: "Other accounts",
-  };
+  const [grouping, setGrouping] = useState<Grouping>("account");
+  // Series come from the run's own rows (the form may have changed since).
+  const ids = rows.length ? Object.keys(rows[0].end_balances) : [];
+  const series = seriesFor(ids, grouping, info, accounts, owners);
   const data = rows.map((r) => {
-    const value = (id: string) => display(r, r.end_balances[id] ?? "0", real);
     const point: Record<string, number> = { year: r.year };
-    for (const id of ids)
-      point[id] = id === OTHER ? folded.reduce((s, f) => s + value(f), 0) : value(id);
+    for (const s of series)
+      point[s.key] = s.members.reduce(
+        (sum, id) => sum + display(r, r.end_balances[id] ?? "0", real),
+        0,
+      );
     return point;
   });
+  const last = data[data.length - 1];
+  const lastTotal = last ? series.reduce((s, x) => s + (last[x.key] ?? 0), 0) : 0;
+  const labels = Object.fromEntries(series.map((s) => [s.key, s.label]));
+
+  // Direct label at the right end of each band large enough to hold it (>= 5% of the total).
+  const directLabel = (key: string, label: string, color: string) =>
+    function DirectLabel(props: { x?: number | string; y?: number | string; index?: number }) {
+      const { x, y, index } = props;
+      if (index !== data.length - 1 || x === undefined || y === undefined) return null;
+      if (!lastTotal || (last[key] ?? 0) / lastTotal < 0.05) return null;
+      return (
+        <text x={Number(x) + 6} y={Number(y) + 14} fill={color} fontSize={12} fontWeight={600}>
+          {label}
+        </text>
+      );
+    };
+
   return (
-    <figure className="chart" aria-label="End-of-year balances by account">
+    <figure className="chart" aria-label={`End-of-year balances by ${grouping}`}>
       <figcaption>
-        End-of-year balances by account ({real ? "start-year dollars" : "nominal dollars"}), stacked
+        End-of-year balances by {grouping === "account" ? "account" : "account type"} (
+        {real ? "start-year dollars" : "nominal dollars"}), stacked
       </figcaption>
-      <ResponsiveContainer width="100%" height={320}>
-        <AreaChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
+      <fieldset className="toggle">
+        <legend className="visually-hidden">Group balances</legend>
+        <label>
+          <input
+            type="radio"
+            name="grouping"
+            checked={grouping === "account"}
+            onChange={() => setGrouping("account")}
+          />
+          By account
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="grouping"
+            checked={grouping === "type"}
+            onChange={() => setGrouping("type")}
+          />
+          By type
+        </label>
+      </fieldset>
+      <ul className="legend" aria-label="Chart legend">
+        {series.map((s) => (
+          <li key={s.key}>
+            <span className="swatch" style={{ background: s.color }} aria-hidden="true" />
+            {s.label}
+            {last && <span className="muted"> {money(last[s.key] ?? 0)}</span>}
+          </li>
+        ))}
+      </ul>
+      <ResponsiveContainer width="100%" height={340}>
+        <AreaChart data={data} margin={{ top: 8, right: 200, bottom: 0, left: 8 }}>
           <CartesianGrid stroke="#e6e6e3" vertical={false} />
           <XAxis dataKey="year" tick={{ fill: "#52514e", fontSize: 12 }} stroke="#c3c2b7" />
           <YAxis
@@ -75,22 +202,22 @@ export default function BalanceChart({
             width={72}
           />
           <Tooltip
-            formatter={(value, name) => [money(Number(value)), names[String(name)] ?? name]}
+            formatter={(value, name) => [money(Number(value)), labels[String(name)] ?? name]}
             labelFormatter={(label) => `Year ${label}`}
           />
-          <Legend formatter={(id: string) => names[id] ?? id} />
-          {ids.map((id, i) => (
+          {series.map((s) => (
             <Area
-              key={id}
+              key={s.key}
               type="monotone"
-              dataKey={id}
-              name={id}
+              dataKey={s.key}
+              name={s.key}
               stackId="balances"
               stroke="#fcfcfb"
               strokeWidth={2}
-              fill={SERIES_COLORS[i]}
+              fill={s.color}
               fillOpacity={0.9}
               isAnimationActive={false}
+              label={directLabel(s.key, s.label, s.color)}
             />
           ))}
         </AreaChart>

@@ -7,8 +7,14 @@ cliffs -> end balances (CLAUDE.md year order).
    toward the owner's IRA RMD), then RMDs (IRAs aggregated per owner, each plan alone). HSAs pay
    the year's qualified medical expenses.
 3. Spending need: spending plus the year's federal tax, less the cash the above provides.
-4. Strategy actions: withdrawals the caller names, then the withdrawal policy (baseline order)
-   raises whatever is still needed.
+4. Strategy actions: withdrawals the caller names; a Roth conversion (`ConversionSpec`: a fixed
+   amount, or the largest whole-dollar amount keeping a `Ceiling` metric at or under its limit,
+   found by re-running steps 4-5 for each trial amount, so the withdrawals that pay the
+   conversion's tax count too); then the withdrawal policy (default: baseline order) raises
+   whatever is still needed. A bracket-fill policy gets `pretax_room`, the pre-tax dollars that
+   bring ordinary taxable income to its ceiling (and, with `fill_beyond_need` in a year without
+   RMDs, draws all of it). With `harvest_gains`, long-term gains are realized last, up to the top
+   of the 0% bracket while tax, ACA credit, Medicaid status and IRMAA tier stay the same.
 5. Tax: the year's federal tax (Form 1040 + Form 5329 additional tax) on wages, distributions by
    tax source, interest, dividends and gains. Because tax is part of the need, steps 4-5 repeat
    until the withdrawals cover spending plus the tax they cause (gross-up), or the policy runs
@@ -26,9 +32,10 @@ choice for the 59½ / 70½ tests in the year those ages are reached). Pure: no I
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import model_validator
 
@@ -44,9 +51,11 @@ from planner_engine.accounts.models import (
     RETIREMENT_KINDS,
     Account,
     CashAccount,
+    EmployerPlan,
     Hsa,
     OwnerId,
     PlanSource,
+    RothIra,
     TaxableAccount,
     TraditionalIra,
 )
@@ -64,16 +73,26 @@ from planner_engine.accounts.withdrawals import (
     Purpose,
     WithdrawalRecord,
     available,
+    deposit_conversion,
     early_exception,
+    penalty_free_available,
     withdraw,
 )
 from planner_engine.cliffs.year import CliffYear, HealthYear, evaluate_cliffs
 from planner_engine.markets.returns import AccountReturns
 from planner_engine.rules.models import FilingStatus, TaxRules
 from planner_engine.rules.requirements import Feature, check_runnable
+from planner_engine.strategies.ceilings import (
+    Ceiling,
+    largest_ok,
+    largest_within,
+    ltcg_zero_ceiling,
+    metric_value,
+)
 from planner_engine.strategies.withdrawal_order import (
     BaselineOrder,
     PolicyContext,
+    PreTaxOnly,
     WithdrawalPolicy,
     WithdrawalRequest,
 )
@@ -123,6 +142,10 @@ class YearInput(Frozen):
     surplus_account_id: str | None = None  # default: first cash, else first taxable account
     itemized_deductions: Cents | None = None
     health: HealthYear | None = None  # coverage and cliff inputs; None skips the cliffs
+    conversion: ConversionSpec | None = None  # Roth conversion for the year
+    harvest_gains: bool = False  # realize gains in the 0% bracket (see `step_year`)
+    # The household's QCD giving is part of `spending`: the QCDs pay that part directly.
+    qcd_in_spending: bool = False
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -149,7 +172,49 @@ class YearInput(Frozen):
                 raise ValueError("surplus goes to a cash or taxable account")
         if self.distribution_date is not None and self.distribution_date.year != self.year:
             raise ValueError("distribution_date must be in the year")
+        if self.conversion is not None:
+            for sid in self.conversion.source_ids:
+                src = by_id.get(sid)
+                if not isinstance(src, (TraditionalIra, EmployerPlan)):
+                    raise ValueError(f"conversion source {sid!r}: needs an IRA or plan account")
+                if isinstance(src, EmployerPlan) and src.forces_pro_rata:
+                    raise ValueError(f"conversion source {sid!r}: plan pays only pro rata")
+                tid = self.conversion.target_ids.get(src.owner)
+                if not isinstance(by_id.get(tid or ""), RothIra):
+                    raise ValueError(f"conversion from {sid!r}: no Roth IRA of {src.owner}")
         return self
+
+
+class ConversionSpec(Frozen):
+    """One year's Roth conversion, resolved by the projection from `RothConversionPlan`.
+
+    `amount` (fixed) or a ceiling: `ceiling` directly, or with `cliff` the threshold of that
+    cliff's headroom when it applies this year, else `fallback`."""
+
+    source_ids: tuple[str, ...]  # pre-tax accounts, drawn in this order
+    target_ids: dict[str, str]  # owner -> that owner's Roth IRA
+    amount: Cents | None = None
+    ceiling: Ceiling | None = None
+    cliff: Literal["aca", "medicaid"] | None = None
+    fallback: Ceiling | None = None
+    label: str = ""
+
+
+YearInput.model_rebuild()
+
+
+@dataclass
+class _Attempt:
+    work: _Ledger
+    growth: list[GrowthRecord]
+    outcomes: list[SeppYearOutcome]
+    tax_input: TaxInput
+    tax: TaxResult
+    supplied: Decimal
+    amount: Decimal
+    converted: Decimal
+    harvested: Decimal
+    room: Decimal | None
 
 
 class PenaltyLine(Frozen):
@@ -194,6 +259,10 @@ class YearResult(Frozen):
     cash_flow: CashFlow
     shortfall: Cents
     cliffs: CliffYear | None = None
+    conversions: Cents = ZERO  # converted to Roth IRAs this year
+    conversion_ceiling: Ceiling | None = None
+    harvested_gains: Cents = ZERO  # gains realized by the 0% harvest
+    pretax_room: Cents | None = None  # bracket fill: pre-tax room under the ceiling
     trace: list[TraceEntry]
 
 
@@ -413,6 +482,8 @@ def step_year(
     pension = _sum([p.pension for p in people.values()])
     paid_in = _sum([c.household_cash for c in contributions])
     base_cash = wages + ss + pension - paid_in + required_cash + medical + strategy_cash
+    if inp.qcd_in_spending:
+        base_cash += qcds  # the giving inside `spending` was paid straight from the IRAs
 
     # --- 3-5. spending need, policy withdrawals and tax, grossed up ------------------------------
     def penalty_free(account: Account, sources: tuple[PlanSource, ...] | None) -> bool:
@@ -420,10 +491,15 @@ def step_year(
             return True
         return early_exception(account, ledger.ctx(account.owner)) is not None
 
+    def penalty_free_amount(account: Account, sources: tuple[PlanSource, ...] | None) -> Decimal:
+        return penalty_free_available(account, ledger.ctx(account.owner), sources)
+
     pctx = PolicyContext(
         penalty_free=penalty_free,
         excluded=frozenset(sepp_ids | {a.id for a in ledger.list() if isinstance(a, Hsa)}),
+        penalty_free_amount=penalty_free_amount,
     )
+    spec = inp.conversion
     persons = {
         o: Person(
             age=tax_age_end_of_year(p.birth_date, year),
@@ -435,13 +511,40 @@ def step_year(
 
     def run(
         amount: Decimal,
-    ) -> tuple[_Ledger, list[GrowthRecord], list[SeppYearOutcome], TaxInput, TaxResult, Decimal]:
+        conversion: Decimal = ZERO,
+        harvest: Decimal = ZERO,
+        room: Decimal | None = None,
+        use: WithdrawalPolicy = policy,
+    ) -> _Attempt:
         work = ledger.copy()
+        converted = ZERO
+        if conversion > 0 and spec is not None:
+            left = conversion
+            for sid in spec.source_ids:
+                if left <= 0:
+                    break
+                acct = work.accounts[sid]
+                srcs: tuple[PlanSource, ...] | None = (
+                    ("pre_tax",) if isinstance(acct, EmployerPlan) else None
+                )
+                r = work.take(sid, left, "conversion", sources=srcs)
+                if r is None:
+                    continue
+                tid = spec.target_ids[acct.owner]
+                roth = work.accounts[tid]
+                assert isinstance(roth, RothIra)
+                work.accounts[tid] = deposit_conversion(
+                    roth, year, r.ordinary_income, r.amount - r.ordinary_income
+                )
+                converted += r.amount
+                left -= r.amount
         supplied = ZERO
         if amount > 0:
-            for req in policy.plan(amount, work.list(), pctx):
+            ctx = replace(pctx, pretax_room=room)
+            for req in use.plan(amount, work.list(), ctx):
                 r = work.take(req.account_id, req.amount, "spending", sources=req.sources)
                 supplied += r.amount if r else ZERO
+        harvested = _harvest(work, harvest) if harvest > 0 else ZERO
         outcomes: list[SeppYearOutcome] = []
         recapture = ZERO
         for plan, payment in zip(
@@ -476,7 +579,7 @@ def step_year(
             taxable_interest=_sum([g.interest for g in growth]),
             ordinary_dividends=_sum([g.dividends for g in growth]),
             qualified_dividends=_sum([g.qualified_dividends for g in growth]),
-            long_term_capital_gain=_sum([r.capital_gain for r in records]),
+            long_term_capital_gain=_sum([r.capital_gain for r in records]) + harvested,
             retirement_distributions=_sum([r.ordinary_income for r in records])
             + pension
             + _sum([c.taxable_income for c in contributions]),
@@ -489,18 +592,198 @@ def step_year(
             sepp_recapture_tax=recapture,
         )
         tax = compute_federal_tax(tax_input, rules)
-        return work, growth, outcomes, tax_input, tax, supplied
+        return _Attempt(
+            work=work,
+            growth=growth,
+            outcomes=outcomes,
+            tax_input=tax_input,
+            tax=tax,
+            supplied=supplied,
+            amount=amount,
+            converted=converted,
+            harvested=harvested,
+            room=room,
+        )
 
-    need_from_policy = max(inp.spending - base_cash, ZERO)
-    rounds = 0
-    while True:
-        rounds += 1
-        work, growth, outcomes, tax_input, tax, supplied = run(need_from_policy)
-        gap = inp.spending + tax.total_tax - (base_cash + supplied)
-        ran_out = supplied < need_from_policy
-        if gap <= 0 or ran_out or rounds >= MAX_GROSS_UP_ROUNDS:
-            break
-        need_from_policy = cents_up(need_from_policy + gap)
+    def cliffs_of(a: _Attempt) -> CliffYear | None:
+        if inp.health is None:
+            return None
+        return evaluate_cliffs(
+            inp.health, a.tax_input, a.tax, rules, irmaa_headroom_rules=irmaa_headroom_rules
+        )
+
+    rmd_year = any(g.required > 0 for g in groups)
+    fill_ceiling: Ceiling | None = getattr(policy, "ceiling", None)
+    beyond = bool(getattr(policy, "fill_beyond_need", False)) and not rmd_year
+
+    def pretax_room(conversion: Decimal) -> Decimal | None:
+        """Bracket fill: the pre-tax dollars that bring ordinary taxable income to the ceiling."""
+        if fill_ceiling is None:
+            return None
+        ceiling = fill_ceiling
+        probe = PreTaxOnly()
+
+        def value(x: int) -> Decimal:
+            a = run(Decimal(x), conversion, use=probe)
+            return metric_value(ceiling.metric, a.tax_input, a.tax)
+
+        tiers = dict(BaselineOrder().tiers([a for a in ledger.list() if a.id not in pctx.excluded]))
+        capacity = _sum([penalty_free_amount(a, s) for a, s in tiers["pre-tax"]])
+        # Search all of the free pre-tax money: income inside the deduction does not show in
+        # ordinary taxable income, so limit - value(0) is no bound.
+        return Decimal(largest_within(value, ceiling.limit, capacity))
+
+    solved: dict[Decimal, tuple[_Attempt, int, bool, Decimal]] = {}
+
+    def solve(conversion: Decimal) -> tuple[_Attempt, int, bool, Decimal]:
+        """Gross-up: policy withdrawals raised until they cover spending plus the tax they cause
+        (returns the attempt, the rounds, whether the accounts ran out, and the gap)."""
+        if conversion in solved:
+            return solved[conversion]
+        room = pretax_room(conversion)
+        need_from_policy = max(inp.spending - base_cash, ZERO)
+        if beyond and room:
+            need_from_policy = max(need_from_policy, room)
+        rounds = 0
+        while True:
+            rounds += 1
+            a = run(need_from_policy, conversion, room=room)
+            gap = inp.spending + a.tax.total_tax - (base_cash + a.supplied)
+            ran_out = a.supplied < need_from_policy
+            if gap <= 0 or ran_out or rounds >= MAX_GROSS_UP_ROUNDS:
+                break
+            need_from_policy = cents_up(need_from_policy + gap)
+        solved[conversion] = (a, rounds, ran_out, gap)
+        return solved[conversion]
+
+    # Roth conversion (after the RMDs above): a fixed amount, or the largest amount that keeps the
+    # year's return under the ceiling once the withdrawals paying its tax are counted too.
+    conversion = ZERO
+    conversion_ceiling: Ceiling | None = None
+    if spec is not None:
+        capacity = _sum(
+            [
+                available(
+                    ledger.accounts[s],
+                    ("pre_tax",) if isinstance(ledger.accounts[s], EmployerPlan) else None,
+                )
+                for s in spec.source_ids
+            ]
+        )
+        if spec.amount is not None:
+            conversion = min(spec.amount, capacity)
+        else:
+            conversion_ceiling = spec.ceiling
+            if spec.cliff is not None:
+                conversion_ceiling = spec.fallback
+                base_cliffs = cliffs_of(solve(ZERO)[0])
+                room_h = next(
+                    (
+                        h
+                        for h in (base_cliffs.headroom if base_cliffs else ())
+                        if h.cliff == spec.cliff and h.threshold is not None
+                    ),
+                    None,
+                )
+                if room_h is not None:
+                    assert room_h.threshold is not None
+                    conversion_ceiling = Ceiling(
+                        metric="magi_aca" if spec.cliff == "aca" else "magi_medicaid",
+                        limit=room_h.threshold,
+                        label=room_h.label,
+                        rule=f"cliffs.{spec.cliff} headroom",
+                    )
+            if conversion_ceiling is not None:
+                c = conversion_ceiling
+
+                def conv_value(x: int) -> Decimal:
+                    a = solve(Decimal(x))[0]
+                    return metric_value(c.metric, a.tax_input, a.tax)
+
+                conversion = Decimal(largest_within(conv_value, c.limit, capacity))
+        trace.append(
+            TraceEntry(
+                step="roth_conversion",
+                description=f"Roth conversion ({spec.label or 'strategy'}): "
+                + (
+                    "fixed amount, capped at the pre-tax money there"
+                    if spec.amount is not None
+                    else (
+                        f"largest amount keeping {conversion_ceiling.metric} <= "
+                        f"{conversion_ceiling.limit} ({conversion_ceiling.label})"
+                        if conversion_ceiling is not None
+                        else "the threshold does not apply this year and there is no fallback"
+                    )
+                )
+                + "; ordinary income, no 10% additional tax, a new 5-year conversion layer",
+                rules={conversion_ceiling.rule: show(conversion_ceiling.limit)}
+                if conversion_ceiling is not None
+                else {},
+                lines={"convertible": capacity, "converted": conversion},
+            )
+        )
+
+    attempt, rounds, ran_out, gap = solve(conversion)
+
+    # 0% gains harvest: realize gains while nothing about the year gets worse.
+    if inp.harvest_gains:
+        base = attempt
+        base_cliffs = cliffs_of(base)
+        gains = _sum(
+            [
+                max(a.balance - a.cost_basis, ZERO)
+                for a in base.work.list()
+                if isinstance(a, TaxableAccount)
+            ]
+        )
+        top = ltcg_zero_ceiling(rules, hh.filing_status)
+
+        def no_worse(h: int) -> bool:
+            a = run(base.amount, conversion, Decimal(h), base.room)
+            if a.tax.total_tax > base.tax.total_tax or a.tax.taxable_income > top.limit:
+                return False
+            if base_cliffs is None:
+                return True
+            cl = cliffs_of(a)
+            assert cl is not None
+            return (
+                cl.aca_credit >= base_cliffs.aca_credit
+                and cl.medicaid_eligible == base_cliffs.medicaid_eligible
+                and _irmaa_state(cl) == _irmaa_state(base_cliffs)
+            )
+
+        unused = max(base.tax.deduction + base.tax.senior_deduction.amount - base.tax.agi, ZERO)
+        hi = min(gains, top.limit - base.tax.taxable_income + unused)
+        harvest = Decimal(largest_ok(no_worse, hi)) if hi > 0 else ZERO
+        if harvest:
+            attempt = run(base.amount, conversion, harvest, base.room)
+        trace.append(
+            TraceEntry(
+                step="ltcg_harvest",
+                description="0% gains harvest: sell and buy back taxable holdings, realizing "
+                "long-term gains (basis rises) up to the top of the 0% bracket, only while the "
+                "year's tax, ACA credit, Medicaid status and IRMAA tier stay the same",
+                rules={top.rule: show(top.limit)},
+                lines={
+                    "unrealized_gains": gains,
+                    "taxable_income_before": base.tax.taxable_income,
+                    "harvested": harvest,
+                },
+            )
+        )
+
+    work, growth, outcomes = attempt.work, attempt.growth, attempt.outcomes
+    tax_input, tax, supplied = attempt.tax_input, attempt.tax, attempt.supplied
+    if attempt.room is not None and fill_ceiling is not None:
+        trace.append(
+            TraceEntry(
+                step="bracket_fill",
+                description=f"Bracket fill: pre-tax money up to {fill_ceiling.label}"
+                + ("; drawn even past the need (no RMD this year)" if beyond else ""),
+                rules={fill_ceiling.rule: show(fill_ceiling.limit)},
+                lines={"pretax_room": attempt.room},
+            )
+        )
     shortfall = max(gap, ZERO)
     surplus = max(-gap, ZERO)
     trace.append(
@@ -617,8 +900,31 @@ def step_year(
         cash_flow=cash_flow,
         shortfall=shortfall,
         cliffs=cliffs,
+        conversions=attempt.converted,
+        conversion_ceiling=conversion_ceiling,
+        harvested_gains=attempt.harvested,
+        pretax_room=attempt.room,
         trace=trace,
     )
+
+
+def _irmaa_state(c: CliffYear) -> list[tuple[str, bool]]:
+    return [(r.label, r.over_by is None) for r in c.headroom if r.cliff == "irmaa"]
+
+
+def _harvest(work: _Ledger, amount: Decimal) -> Decimal:
+    """Realize `amount` of long-term gain across taxable accounts pro rata to their unrealized
+    gain (a sale and buy-back: balance unchanged, basis raised). Returns the gain realized."""
+    ids = [i for i in work.order if isinstance(work.accounts[i], TaxableAccount)]
+    accts = [work.accounts[i] for i in ids]
+    gains = [max(a.balance - a.cost_basis, ZERO) for a in accts if isinstance(a, TaxableAccount)]
+    want = min(amount, _sum(gains))
+    if want <= 0:
+        return ZERO
+    for i, a, part in zip(ids, accts, split_pro_rata(want, gains), strict=True):
+        if part and isinstance(a, TaxableAccount):
+            work.accounts[i] = a.model_copy(update={"cost_basis": a.cost_basis + part})
+    return want
 
 
 def _deposit(account: Account, amount: Decimal) -> Account:

@@ -13,8 +13,13 @@ employer while working and Medicare from 65), and the step evaluates the ACA cre
 IRMAA. IRMAA for premium year Y reads the IRMAA MAGI of Y - 2 from this projection, or from
 `health.prior_magi` for years before the start.
 
+Strategies (step 9a): the scenario's `strategy` picks the withdrawal policy, Roth conversions,
+the 0% gains harvest and QCDs for each year (`projection.strategy`); "tax_minimizing" runs the
+candidate search in `planner_engine.recommend.search` and returns the best run with the search
+attached.
+
 Not modelled yet (later build steps): deaths and survivor years (both people are treated as
-living to the end of the horizon), state tax, Roth conversions and other strategies.
+living to the end of the horizon), state tax, mortgage payoff.
 """
 
 from __future__ import annotations
@@ -25,12 +30,19 @@ from datetime import date
 from decimal import Decimal
 
 from planner_engine.accounts.contributions import ContributionInput
-from planner_engine.accounts.models import Account, CashAccount, EmployerPlan, TaxableAccount
+from planner_engine.accounts.models import (
+    Account,
+    CashAccount,
+    EmployerPlan,
+    TaxableAccount,
+    TraditionalIra,
+)
 from planner_engine.accounts.money import ZERO, cents
 from planner_engine.cliffs.irmaa import MagiSource
 from planner_engine.cliffs.year import HealthYear, PersonHealthYear
 from planner_engine.markets.returns import FixedReturnPath, MixReturns, ReturnPath
 from planner_engine.projection.models import (
+    AccountInfo,
     AccountPlan,
     IncomeLines,
     PersonPlan,
@@ -41,10 +53,24 @@ from planner_engine.projection.models import (
     WithdrawalLine,
     YearRow,
 )
+from planner_engine.projection.outlook import (
+    income_waterfall,
+    rmd_outlook,
+    rmd_subject_balance,
+    tax_outlook,
+)
 from planner_engine.projection.social_security import benefit_for_year
+from planner_engine.projection.strategy import (
+    add_conversion_targets,
+    describe,
+    first_rmd_years,
+    year_conversion,
+    year_policy,
+    year_qcds,
+)
 from planner_engine.rules.models import TaxRules
 from planner_engine.rules.projection import project_rules
-from planner_engine.rules.requirements import Feature, check_runnable
+from planner_engine.rules.requirements import Feature, RulesBlockedError, check_runnable
 from planner_engine.step import Household, PersonYear, YearInput, YearResult, step_year
 from planner_engine.tax.common import TraceEntry, show
 
@@ -332,6 +358,13 @@ def _row(
         end_total=sum(end.values(), ZERO),
         cliffs=res.cliffs,
         thresholds=_thresholds(scenario, rules, res),
+        conversions=res.conversions,
+        conversion_ceiling=res.conversion_ceiling,
+        harvested_gains=res.harvested_gains,
+        qcds=res.cash_flow.qcds,
+        pretax_room=res.pretax_room,
+        rmd_base=sum((r.prior_balance for r in res.rmds), ZERO),
+        waterfall=income_waterfall(res, rules, scenario.filing_status),
         trace=trace,
     )
 
@@ -342,14 +375,43 @@ def project(
     """Project `scenario` year by year. Pure and deterministic.
 
     `returns` defaults to the scenario's fixed returns. Raises `RulesBlockedError` when a year
-    needs a null rule value, and `ValueError` for inputs the engine cannot run.
+    needs a null rule value, and `ValueError` for inputs the engine cannot run. A tax-minimizing
+    withdrawal strategy runs every candidate and returns the best (with `strategy_search`).
     """
+    if scenario.strategy.withdrawal.kind == "tax_minimizing":
+        from planner_engine.recommend.search import tax_minimizing
+
+        return tax_minimizing(scenario, verified_rules, returns)
+    return project_fixed(scenario, verified_rules, returns)
+
+
+def project_fixed(
+    scenario: Scenario, verified_rules: Sequence[TaxRules], returns: ReturnPath | None = None
+) -> ProjectionResult:
+    """`project` for a fixed (not searched) strategy."""
     a = scenario.assumptions
     path: ReturnPath = returns or FixedReturnPath(a.returns)
-    account_returns = MixReturns(path, {p.account.id: p.mix for p in scenario.accounts})
+    mixes = {p.account.id: p.mix for p in scenario.accounts}
+    accounts = add_conversion_targets(scenario, _initial_accounts(scenario), mixes)
+    account_returns = MixReturns(path, mixes)
     book = RuleBook(verified_rules, a.inflation)
     people = scenario.people
-    accounts = _initial_accounts(scenario)
+    strategy = scenario.strategy
+    rmd_years: dict[str, int] | None = None
+    try:
+        rmd_years = first_rmd_years(scenario, book.for_year(scenario.start_year))
+    except RulesBlockedError:
+        if strategy.roth_conversion.kind != "none":
+            raise
+    start_accounts = list(accounts)
+    # Drawing pre-tax past the need: invest the surplus in the brokerage account rather than
+    # leaving it in cash (the step's default target).
+    surplus_target = (
+        next((x.id for x in accounts if isinstance(x, TaxableAccount)), None)
+        if strategy.withdrawal.kind == "bracket_fill" and strategy.withdrawal.fill_beyond_need
+        else None
+    )
+    rules_used: dict[int, TaxRules] = {}
     plans = {p.account.id: p for p in scenario.accounts}
     prior_wages: dict[str, Decimal | None] = {o: None for o in people}
     rows: list[YearRow] = []
@@ -360,6 +422,8 @@ def project(
 
     for year in range(scenario.start_year, scenario.horizon_end + 1):
         rules = book.for_year(year)
+        rules_used[year] = rules
+        qcd_giving = year_qcds(scenario, year, rules)
         years_in = year - scenario.start_year
         trace: list[TraceEntry] = [
             TraceEntry(
@@ -431,6 +495,7 @@ def project(
                 prior_year_fica_wages=prior_wages[owner],
                 social_security_benefits=ss,
                 pension=pension,
+                qcd_giving=qcd_giving.get(owner, ZERO),
             )
             prior_wages[owner] = wages
 
@@ -458,6 +523,7 @@ def project(
             for c in (
                 _contribution(plans[acct.id], acct, year, scenario, fractions.get(acct.owner, ZERO))
                 for acct in accounts
+                if acct.id in plans  # not a Roth IRA added for conversions
             )
             if c is not None
         )
@@ -510,9 +576,16 @@ def project(
                     irmaa_magi_source=source,
                     near_cliff_margin=health.near_cliff_margin,
                 ),
+                conversion=year_conversion(
+                    scenario, year, rules, book.for_year, accounts, rmd_years or {}
+                ),
+                harvest_gains=strategy.ltcg_harvest,
+                surplus_account_id=surplus_target,
+                qcd_in_spending=bool(qcd_giving),
             ),
             rules,
             account_returns,
+            year_policy(strategy, rules, scenario),
             irmaa_headroom_rules=headroom_rules,
         )
         assert result.cliffs is not None
@@ -522,9 +595,22 @@ def project(
 
     last = rows[-1]
     first_rmd = next((r.year for r in rows if r.rmd_required > 0), None)
+    lifetime_tax = sum((r.federal_tax for r in rows), ZERO)
+    lifetime_cliff = sum((r.cliffs.cliff_cost for r in rows), ZERO)
+    irmaa_total = sum((r.cliffs.irmaa_surcharge for r in rows), ZERO)
+    aca_credit = sum((r.cliffs.aca_credit for r in rows), ZERO)
+    pretax_left = sum(
+        (
+            (a.balance if isinstance(a, TraditionalIra) else a.pre_tax)
+            for a in accounts
+            if isinstance(a, (TraditionalIra, EmployerPlan))
+        ),
+        ZERO,
+    )
+    terminal = cents(pretax_left * strategy.terminal_tax_rate)
     summary = ProjectionSummary(
         years=len(rows),
-        lifetime_federal_tax=sum((r.federal_tax for r in rows), ZERO),
+        lifetime_federal_tax=lifetime_tax,
         lifetime_additional_tax=sum((r.additional_tax for r in rows), ZERO),
         shortfall_years=tuple(r.year for r in rows if r.shortfall_flag),
         first_rmd_year=first_rmd,
@@ -534,7 +620,7 @@ def project(
         lifetime_aca_credit=sum((r.cliffs.aca_credit for r in rows), ZERO),
         lifetime_aca_cliff_loss=sum((r.cliffs.aca_cliff_loss for r in rows), ZERO),
         lifetime_irmaa_surcharge=sum((r.cliffs.irmaa_surcharge for r in rows), ZERO),
-        lifetime_cliff_costs=sum((r.cliffs.cliff_cost for r in rows), ZERO),
+        lifetime_cliff_costs=lifetime_cliff,
         near_cliff_years=tuple(r.year for r in rows if r.cliffs.near),
         over_aca_cliff_years=tuple(
             r.year for r in rows if r.cliffs.aca is not None and r.cliffs.aca.status == "over_cliff"
@@ -546,6 +632,14 @@ def project(
             for r in rows
             if r.cliffs.irmaa is not None and r.cliffs.irmaa.magi_source == "missing"
         ),
+        strategy=describe(strategy),
+        lifetime_conversions=sum((r.conversions for r in rows), ZERO),
+        lifetime_harvested_gains=sum((r.harvested_gains for r in rows), ZERO),
+        lifetime_qcds=sum((r.qcds for r in rows), ZERO),
+        lifetime_tax_and_cliff_cost=lifetime_tax + lifetime_cliff,
+        ending_pretax_balance=pretax_left,
+        after_tax_ending_balance=last.end_total - terminal,
+        score=lifetime_tax + irmaa_total - aca_credit + terminal,
     )
     return ProjectionResult(
         scenario_name=scenario.name,
@@ -555,6 +649,23 @@ def project(
         inflation=a.inflation,
         rows=tuple(rows),
         summary=summary,
+        account_info={
+            x.id: AccountInfo(
+                name=x.name,
+                owner=x.owner,
+                kind=x.kind,
+                employer=x.employer if isinstance(x, EmployerPlan) else "",
+            )
+            for x in start_accounts
+        },
+        rmd_outlook=rmd_outlook(
+            rows,
+            start_accounts,
+            rmd_years,
+            {o: p.birth_date for o, p in people.items()},
+            rules_used,
+        ),
+        tax_outlook=tax_outlook(rows),
     )
 
 
@@ -563,4 +674,4 @@ def real(amount: Decimal, row: YearRow) -> Decimal:
     return cents(amount / row.deflator)
 
 
-__all__ = ["RuleBook", "project", "real"]
+__all__ = ["RuleBook", "project", "project_fixed", "real", "rmd_subject_balance"]

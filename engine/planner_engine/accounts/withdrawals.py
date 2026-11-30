@@ -61,7 +61,8 @@ class TaxTreatment(StrEnum):
     HSA_MEDICAL = "hsa_medical"  # HSA paying qualified medical expenses
 
 
-Purpose = Literal["rmd", "qcd", "sepp", "medical", "strategy", "spending"]
+Purpose = Literal["rmd", "qcd", "sepp", "medical", "strategy", "spending", "conversion"]
+CONVERSION_EXCEPTION = "Roth conversion: IRC 72(t) does not apply (IRC 408A(d)(3)(A)(ii))"
 
 
 class SourcePiece(Frozen):
@@ -165,6 +166,58 @@ def available(account: Account, sources: tuple[PlanSource, ...] | None = None) -
     if isinstance(account, EmployerPlan) and sources is not None and not account.forces_pro_rata:
         return sum((max(account.source_balance(s), ZERO) for s in sources), ZERO)
     return max(account.total, ZERO)
+
+
+def penalty_free_available(
+    account: Account, ctx: DrawContext, sources: tuple[PlanSource, ...] | None = None
+) -> Cents:
+    """How much of `available` can come out on `ctx.on` without the 10% additional tax.
+
+    Taxable, cash and HSA money always can; a retirement account can when an exception covers it
+    (59½, rule of 55 for this plan, 457(b), a SEPP payment). Before that a Roth IRA still gives
+    its regular contributions and then each conversion layer past its own 5-year period, in the
+    Pub. 590-B order (an unseasoned layer stops the free part). Designated Roth and after-tax plan
+    money come out pro rata with earnings, so none of it counts as free.
+    """
+    have = available(account, sources)
+    if account.kind not in {"traditional_ira", "roth_ira", "employer_plan"}:
+        return have
+    if early_exception(account, ctx) is not None:
+        return have
+    if isinstance(account, RothIra):
+        free = account.contributions
+        for layer in account.conversions:
+            if not conversion_seasoned(layer, ctx):
+                break
+            free += layer.total
+        return min(free, have)
+    return ZERO
+
+
+def deposit_conversion(
+    roth: RothIra, year: int, taxable: Decimal, nontaxable: Decimal = ZERO
+) -> RothIra:
+    """Add a Roth conversion (or a plan rollover to the Roth IRA) to `year`'s conversion layer.
+
+    The layer keeps its own 5-year period (IRC 408A(d)(3)(F)); a first conversion also starts the
+    qualified-distribution clock when the owner had no Roth IRA before."""
+    layers = list(roth.conversions)
+    if layers and layers[-1].year == year:
+        last = layers[-1]
+        layers[-1] = last.model_copy(
+            update={"taxable": last.taxable + taxable, "nontaxable": last.nontaxable + nontaxable}
+        )
+    elif layers and layers[-1].year > year:
+        raise ValueError(f"{roth.id}: a {year} conversion after a later layer")
+    else:
+        layers.append(ConversionLayer(year=year, taxable=taxable, nontaxable=nontaxable))
+    first = roth.first_contribution_year
+    return roth.model_copy(
+        update={
+            "conversions": tuple(layers),
+            "first_contribution_year": year if first is None else min(first, year),
+        }
+    )
 
 
 # --- per-type draws ----------------------------------------------------------------------------
@@ -437,7 +490,11 @@ def withdraw(
 
     assert sum((p.amount for p in pieces), ZERO) == amount, "source mix must sum to the withdrawal"
     exposed = sum((p.early_exposed for p in pieces), ZERO)
-    exception = early_exception(account, ctx) if exposed else None
+    exception = None
+    if exposed:
+        exception = (
+            CONVERSION_EXCEPTION if purpose == "conversion" else early_exception(account, ctx)
+        )
     base = ZERO if exception else exposed
     rate: Decimal = _rule(ctx, "distributions.early.additional_tax_rate") if base else ZERO
     additional = cents(base * rate)

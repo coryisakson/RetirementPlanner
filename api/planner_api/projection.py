@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 
@@ -52,11 +53,10 @@ def rules_hash(rules_dir: Path) -> str:
     return h.hexdigest()
 
 
-@router.post("/run", response_model=ProjectionResult)
-def run_projection(scenario: Scenario) -> ProjectionResult:
-    """Run one scenario. Raises HTTPException 409 (blocked rule) or 422 (engine ValueError)."""
+def call_engine[T](fn: Callable[[], T]) -> T:
+    """Run an engine call, mapping a blocked rule to 409 and an engine ValueError to 422."""
     try:
-        return project(scenario, verified_rules(rules_dir()))
+        return fn()
     except RulesBlockedError as err:
         raise HTTPException(
             status_code=409,
@@ -73,3 +73,9 @@ def run_projection(scenario: Scenario) -> ProjectionResult:
             status_code=422,
             detail=[{"loc": ["body"], "msg": str(err), "type": "value_error"}],
         ) from None
+
+
+@router.post("/run", response_model=ProjectionResult)
+def run_projection(scenario: Scenario) -> ProjectionResult:
+    """Run one scenario. Raises HTTPException 409 (blocked rule) or 422 (engine ValueError)."""
+    return call_engine(lambda: project(scenario, verified_rules(rules_dir())))

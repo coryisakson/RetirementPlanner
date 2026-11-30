@@ -69,5 +69,9 @@ E2E ?= create
 e2e-persistence:
 	$(PY) tests/e2e_persistence.py http://127.0.0.1:$(PORT) $(E2E)
 
+# Strategy check against the same server: each strategy on the sample, RMD threshold, levers.
+e2e-strategies:
+	$(PY) tests/e2e_strategies.py http://127.0.0.1:$(PORT)
+
 clean:
 	rm -rf web/dist .pytest_cache .mypy_cache .ruff_cache

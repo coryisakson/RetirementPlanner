@@ -20,6 +20,7 @@ export interface SocialSecurityPlan {
 }
 
 export interface PersonPlan {
+  name?: string;
   birth_date: string;
   retirement_date?: string | null;
   wages: Dec;
@@ -96,6 +97,140 @@ export interface Scenario {
   health?: HealthPlan;
   location?: LocationProfile | null;
   law?: { aca_subsidy_cliff: boolean | null };
+  strategy?: StrategyPlan;
+}
+
+export type WithdrawalKind =
+  "baseline" | "proportional" | "pretax_first" | "bracket_fill" | "tax_minimizing";
+export type BracketCeiling =
+  | "deduction"
+  | "bracket_10"
+  | "bracket_12"
+  | "bracket_22"
+  | "bracket_24"
+  | "bracket_32"
+  | "bracket_35";
+export type ConversionKind = "none" | "fixed" | "fill_to_bracket" | "fill_to_threshold";
+export type Threshold = "irmaa_tier_1" | "irmaa_tier_2" | "aca_cliff" | "medicaid";
+
+export interface StrategyPlan {
+  withdrawal: { kind: WithdrawalKind; ceiling?: BracketCeiling; fill_beyond_need?: boolean };
+  roth_conversion: {
+    kind: ConversionKind;
+    amount?: Dec;
+    ceiling?: BracketCeiling;
+    threshold?: Threshold;
+    fallback_ceiling?: BracketCeiling | null;
+    start_year?: number | null;
+    end_year?: number | null;
+  };
+  ltcg_harvest: boolean;
+  charitable_giving: Dec;
+  use_qcd: boolean;
+  terminal_tax_rate: Dec;
+}
+
+export const DEFAULT_STRATEGY: StrategyPlan = {
+  withdrawal: { kind: "baseline", ceiling: "bracket_12", fill_beyond_need: false },
+  roth_conversion: { kind: "none" },
+  ltcg_harvest: false,
+  charitable_giving: "0.00",
+  use_qcd: false,
+  terminal_tax_rate: "0.00",
+};
+
+export interface NearbyThreshold {
+  key: string;
+  label: string;
+  measure: string;
+  value: Dec;
+  threshold: Dec;
+  distance: Dec;
+  rule: string;
+}
+
+export interface IncomeWaterfall {
+  rmd: Dec;
+  taxable_social_security: Dec;
+  social_security: Dec;
+  conversions: Dec;
+  other_ordinary: Dec;
+  preferential: Dec;
+  total_income: Dec;
+  adjustments: Dec;
+  agi: Dec;
+  standard_deduction: Dec;
+  senior_deduction: Dec;
+  tax_free_zone: Dec;
+  zone_left: Dec;
+  taxable_income: Dec;
+  income_tax: Dec;
+  rmd_alone_over_zone: Dec;
+  explanation: string;
+  thresholds: NearbyThreshold[];
+  nearest: string | null;
+}
+
+export interface RmdOutlook {
+  first_rmd_year: number | null;
+  first_rmd_age: number | null;
+  divisor_at_start: Dec | null;
+  tax_free_zone_at_start: Dec | null;
+  threshold_balance: Dec | null;
+  threshold_balance_real: Dec | null;
+  pretax_balance_now: Dec;
+  pretax_at_first_rmd: Dec | null;
+  threshold_year: number | null;
+  years: {
+    year: number;
+    rmd: Dec;
+    rmd_base: Dec;
+    divisor: Dec | null;
+    tax_free_zone: Dec;
+    threshold_balance: Dec | null;
+    over: boolean;
+  }[];
+  explanation: string;
+  rules: Record<string, string>;
+}
+
+export interface TaxOutlook {
+  first_retired_year: number | null;
+  first_taxed_retired_year: number | null;
+  permanent_tax_year: number | null;
+  taxed_until: number | null;
+  tax_free_years: number[];
+  explanation: string;
+}
+
+export interface CandidateRun {
+  label: string;
+  strategy: StrategyPlan;
+  score: Dec;
+  lifetime_federal_tax: Dec;
+  lifetime_cliff_costs: Dec;
+  lifetime_aca_credit: Dec;
+  ending_balance: Dec;
+  after_tax_ending_balance: Dec;
+  shortfall_years: number;
+  trade_off: boolean;
+}
+
+export interface StrategySearch {
+  objective: string;
+  candidates: CandidateRun[];
+  chosen: string;
+  runner_up: string | null;
+  score_gap: Dec | null;
+  reason: string;
+  search_space: string;
+}
+
+export interface AccountInfo {
+  name: string;
+  owner: string;
+  kind: string;
+  employer: string;
 }
 
 export interface Headroom {
@@ -220,8 +355,17 @@ export interface YearRow {
   end_total: Dec;
   cliffs: CliffYear;
   thresholds: ThresholdLine[];
+  conversions: Dec;
+  conversion_ceiling: { metric: string; limit: Dec; label: string; rule: string } | null;
+  harvested_gains: Dec;
+  qcds: Dec;
+  pretax_room: Dec | null;
+  rmd_base: Dec;
+  waterfall: IncomeWaterfall;
   trace: TraceEntry[];
 }
+
+export type ProjectionSummary = ProjectionResult["summary"];
 
 export interface ProjectionResult {
   scenario_name: string;
@@ -248,7 +392,86 @@ export interface ProjectionResult {
     medicaid_years: number[];
     irmaa_years: number[];
     irmaa_missing_lookback_years: number[];
+    strategy: string;
+    lifetime_conversions: Dec;
+    lifetime_harvested_gains: Dec;
+    lifetime_qcds: Dec;
+    lifetime_tax_and_cliff_cost: Dec;
+    ending_pretax_balance: Dec;
+    after_tax_ending_balance: Dec;
+    score: Dec;
   };
+  account_info: Record<string, AccountInfo>;
+  rmd_outlook: RmdOutlook;
+  tax_outlook: TaxOutlook;
+  strategy_search?: StrategySearch | null;
+}
+
+export interface LeverRow {
+  lever: string;
+  label: string;
+  description: string;
+  ran: boolean;
+  not_applicable: string | null;
+  score: Dec | null;
+  savings: Dec | null;
+  tax_change: Dec | null;
+  cliff_change: Dec | null;
+  lifetime_federal_tax: Dec | null;
+  lifetime_cliff_costs: Dec | null;
+  ending_balance: Dec | null;
+  after_tax_ending_balance: Dec | null;
+  shortfall_years: number | null;
+  feasible: boolean;
+  trade_off: boolean;
+}
+
+export interface LeverAnalysis {
+  objective: string;
+  baseline_label: string;
+  baseline_score: Dec;
+  baseline_federal_tax: Dec;
+  baseline_cliff_costs: Dec;
+  rows: LeverRow[];
+  recommendation: {
+    label: string;
+    reason: string;
+    runner_up: string | null;
+    score_gap: Dec | null;
+  } | null;
+  reason: string;
+  input_hash: string;
+}
+
+export interface ClaimingComparison {
+  ranked_by: string;
+  rows: {
+    claim_ages: Record<string, number>;
+    score: Dec;
+    lifetime_federal_tax: Dec;
+    lifetime_cliff_costs: Dec;
+    lifetime_social_security: Dec;
+    ending_balance: Dec;
+    after_tax_ending_balance: Dec;
+    after_tax_ending_real: Dec;
+    shortfall_years: number;
+  }[];
+  best: Record<string, number> | null;
+  current: Record<string, number>;
+  reason: string;
+}
+
+export interface CompareSide {
+  strategy: StrategyPlan;
+  summary: ProjectionSummary;
+  chosen: string | null;
+}
+
+export interface StrategyComparison {
+  a: CompareSide;
+  b: CompareSide;
+  score_difference: Dec;
+  better: "a" | "b" | "same";
 }
 
 /** An API error with a readable message (validation paths or the blocked rule values). */
@@ -461,3 +684,37 @@ export async function importPlan(fileText: string): Promise<PlanDetail> {
 
 export const planExportUrl = (id: number) => `/api/plans/${id}/export`;
 export const versionExportUrl = (id: number, n: number) => `/api/plans/${id}/versions/${n}/export`;
+
+// --- Strategies, lever analysis, Social Security claiming ----------------------------------------
+
+export async function compareStrategies(
+  scenario: Scenario,
+  a: StrategyPlan,
+  b: StrategyPlan,
+): Promise<StrategyComparison> {
+  return parse<StrategyComparison>(
+    await fetch("/api/strategies/compare", send("POST", { scenario, a, b })),
+  );
+}
+
+/** Lever analysis of unsaved inputs (nothing stored). */
+export async function runLevers(scenario: Scenario): Promise<LeverAnalysis> {
+  return parse<LeverAnalysis>(await fetch("/api/strategies/levers", send("POST", { scenario })));
+}
+
+/** Lever analysis of a saved version, stored on the server with its input snapshot. */
+export async function storeLevers(id: number, n: number): Promise<LeverAnalysis> {
+  return parse<LeverAnalysis>(await fetch(`/api/plans/${id}/versions/${n}/levers`, send("POST")));
+}
+
+export async function runClaiming(scenario: Scenario): Promise<ClaimingComparison> {
+  return parse<ClaimingComparison>(
+    await fetch("/api/strategies/social-security", send("POST", { scenario })),
+  );
+}
+
+export async function storeClaiming(id: number, n: number): Promise<ClaimingComparison> {
+  return parse<ClaimingComparison>(
+    await fetch(`/api/plans/${id}/versions/${n}/social-security`, send("POST")),
+  );
+}

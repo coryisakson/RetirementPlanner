@@ -1,7 +1,7 @@
 // Test-only: an in-memory stand-in for the /api routes, installed as the fetch mock.
 import { vi, type MockInstance } from "vitest";
 import type { PlanDetail, Scenario, VersionDetail, VersionDiff } from "./api";
-import { RESULT, SAMPLE } from "./testFixtures";
+import { LEVERS, RESULT, SAMPLE } from "./testFixtures";
 
 interface FakePlan {
   detail: PlanDetail;
@@ -140,6 +140,24 @@ export function fakeServer(): FakeServer {
     }
     if (/^\/api\/plans\/\d+\/versions\/\d+\/run$/.test(path)) return server.run();
     if (/^\/api\/plans\/\d+\/diff$/.test(path)) return json(server.diff);
+    if (
+      path === "/api/strategies/levers" ||
+      /^\/api\/plans\/\d+\/versions\/\d+\/levers$/.test(path)
+    )
+      return json(LEVERS, path.startsWith("/api/plans") ? 201 : 200);
+    if (path === "/api/strategies/compare") {
+      const b = body as { a: unknown; b: unknown };
+      return json({
+        a: { strategy: b.a, summary: RESULT.summary, chosen: null },
+        b: {
+          strategy: b.b,
+          summary: { ...RESULT.summary, strategy: "Proportional", score: "10000" },
+          chosen: null,
+        },
+        score_difference: "-1747",
+        better: "b",
+      });
+    }
     return json({ detail: "Not found" }, 404);
   });
 

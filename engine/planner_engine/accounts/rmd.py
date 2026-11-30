@@ -67,6 +67,11 @@ def _divisor(rules: TaxRules, age: int) -> Decimal:
     return table[age]
 
 
+def uniform_divisor(rules: TaxRules, age: int) -> Decimal:
+    """Uniform Lifetime Table divisor for the age on the birthday in the year."""
+    return _divisor(rules, age)
+
+
 def account_rmd(
     account: Account,
     year: int,

@@ -1,0 +1,221 @@
+"""Strategy routes: list the strategies, run a scenario with a strategy, compare two strategies,
+the lever analysis and the Social Security claiming comparison.
+
+The `/api/strategies/*` routes run unsaved inputs and store nothing. The `/api/plans/.../levers`
+and `/social-security` routes run a saved version and store the analysis (ranked candidates,
+recommendation with reason, runner-up and score gap, input snapshot) in `analysis_run`; GET
+returns the latest stored one for the current engine and rule files.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+
+from planner_api.db.models import AnalysisRun
+from planner_api.plans import Db, _stored_scenario, _version
+from planner_api.projection import call_engine, rules_dir, rules_hash, verified_rules
+from planner_engine import engine_version
+from planner_engine.projection import ProjectionResult, Scenario, project
+from planner_engine.projection.models import ProjectionSummary
+from planner_engine.recommend.levers import (
+    ClaimingComparison,
+    LeverAnalysis,
+    analyze_levers,
+    compare_claiming,
+    snapshot,
+)
+from planner_engine.recommend.search import OBJECTIVE, SEARCH_SPACE
+from planner_engine.strategies.models import (
+    BRACKET_CEILINGS,
+    CEILING_LABELS,
+    THRESHOLD_LABELS,
+    WITHDRAWAL_LABELS,
+    StrategyPlan,
+)
+
+router = APIRouter(prefix="/api/strategies", tags=["strategies"])
+saved_router = APIRouter(prefix="/api/plans", tags=["strategies"])
+
+AnalysisKind = Literal["levers", "social_security"]
+
+
+class Option(BaseModel):
+    key: str
+    label: str
+
+
+class StrategyCatalog(BaseModel):
+    withdrawal: list[Option]
+    ceilings: list[Option]
+    conversion_kinds: list[Option]
+    thresholds: list[Option]
+    objective: str
+    search_space: str
+
+
+class RunBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario: Scenario
+    strategy: StrategyPlan | None = None  # default: the scenario's own
+
+
+class CompareBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario: Scenario
+    a: StrategyPlan
+    b: StrategyPlan
+
+
+class CompareSide(BaseModel):
+    strategy: StrategyPlan
+    summary: ProjectionSummary
+    chosen: str | None  # tax-minimizing: the candidate it kept
+
+
+class CompareOut(BaseModel):
+    a: CompareSide
+    b: CompareSide
+    score_difference: str  # b - a (negative: b costs less)
+    better: Literal["a", "b", "same"]
+
+
+class ScenarioBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario: Scenario
+
+
+def _rules() -> Any:
+    return verified_rules(rules_dir())
+
+
+@router.get("", response_model=StrategyCatalog)
+def list_strategies() -> StrategyCatalog:
+    return StrategyCatalog(
+        withdrawal=[Option(key=k, label=v) for k, v in WITHDRAWAL_LABELS.items()],
+        ceilings=[Option(key=k, label=CEILING_LABELS[k]) for k in BRACKET_CEILINGS],
+        conversion_kinds=[
+            Option(key="none", label="No Roth conversions"),
+            Option(key="fixed", label="Fixed amount a year (today's dollars)"),
+            Option(key="fill_to_bracket", label="Fill to a bracket"),
+            Option(key="fill_to_threshold", label="Fill to a threshold"),
+        ],
+        thresholds=[Option(key=k, label=v) for k, v in THRESHOLD_LABELS.items()],
+        objective=OBJECTIVE,
+        search_space=SEARCH_SPACE,
+    )
+
+
+@router.post("/run", response_model=ProjectionResult)
+def run_strategy(body: RunBody) -> ProjectionResult:
+    s = body.scenario
+    if body.strategy is not None:
+        s = s.model_copy(update={"strategy": body.strategy})
+    return call_engine(lambda: project(s, _rules()))
+
+
+@router.post("/compare", response_model=CompareOut)
+def compare_strategies(body: CompareBody) -> CompareOut:
+    def side(strategy: StrategyPlan) -> CompareSide:
+        s = body.scenario.model_copy(update={"strategy": strategy})
+        r = call_engine(lambda: project(s, _rules()))
+        return CompareSide(
+            strategy=strategy,
+            summary=r.summary,
+            chosen=r.strategy_search.chosen if r.strategy_search else None,
+        )
+
+    a, b = side(body.a), side(body.b)
+    diff = b.summary.score - a.summary.score
+    return CompareOut(
+        a=a,
+        b=b,
+        score_difference=str(diff),
+        better="same" if diff == 0 else ("b" if diff < 0 else "a"),
+    )
+
+
+@router.post("/levers", response_model=LeverAnalysis)
+def run_levers(body: ScenarioBody) -> LeverAnalysis:
+    return call_engine(lambda: analyze_levers(body.scenario, _rules()))
+
+
+@router.post("/social-security", response_model=ClaimingComparison)
+def run_claiming(body: ScenarioBody) -> ClaimingComparison:
+    return call_engine(lambda: compare_claiming(body.scenario, _rules()))
+
+
+# --- stored analyses of saved versions -----------------------------------------------------------
+
+
+def _analysis(kind: AnalysisKind, scenario: Scenario) -> str:
+    if kind == "levers":
+        return call_engine(lambda: analyze_levers(scenario, _rules())).model_dump_json()
+    return call_engine(lambda: compare_claiming(scenario, _rules())).model_dump_json()
+
+
+def _store(db: Db, plan_id: int, number: int, kind: AnalysisKind) -> str:
+    with db.begin():
+        v = _version(db, plan_id, number)
+        scenario = Scenario.model_validate(_stored_scenario(v))
+        text = _analysis(kind, scenario)
+        db.add(
+            AnalysisRun(
+                version_id=v.id,
+                kind=kind,
+                input_hash=snapshot(scenario)[1],
+                engine_version=engine_version(),
+                rules_hash=rules_hash(rules_dir()),
+                result_json=text,
+            )
+        )
+    return text
+
+
+def _latest(db: Db, plan_id: int, number: int, kind: AnalysisKind) -> str:
+    with db.begin():
+        v = _version(db, plan_id, number)
+        text = db.scalar(
+            select(AnalysisRun.result_json)
+            .where(
+                AnalysisRun.version_id == v.id,
+                AnalysisRun.kind == kind,
+                AnalysisRun.engine_version == engine_version(),
+                AnalysisRun.rules_hash == rules_hash(rules_dir()),
+            )
+            .order_by(AnalysisRun.id.desc())
+            .limit(1)
+        )
+    if text is None:
+        raise HTTPException(status_code=404, detail=f"no stored {kind} analysis for this version")
+    return text
+
+
+@saved_router.post(
+    "/{plan_id}/versions/{number}/levers", response_model=LeverAnalysis, status_code=201
+)
+def store_levers(plan_id: int, number: int, db: Db) -> Any:
+    return json.loads(_store(db, plan_id, number, "levers"))
+
+
+@saved_router.get("/{plan_id}/versions/{number}/levers", response_model=LeverAnalysis)
+def get_levers(plan_id: int, number: int, db: Db) -> Any:
+    return json.loads(_latest(db, plan_id, number, "levers"))
+
+
+@saved_router.post(
+    "/{plan_id}/versions/{number}/social-security",
+    response_model=ClaimingComparison,
+    status_code=201,
+)
+def store_claiming(plan_id: int, number: int, db: Db) -> Any:
+    return json.loads(_store(db, plan_id, number, "social_security"))
+
+
+@saved_router.get("/{plan_id}/versions/{number}/social-security", response_model=ClaimingComparison)
+def get_claiming(plan_id: int, number: int, db: Db) -> Any:
+    return json.loads(_latest(db, plan_id, number, "social_security"))

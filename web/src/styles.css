@@ -445,3 +445,50 @@ button.danger {
 .compare th {
   font-variant-numeric: tabular-nums;
 }
+
+/* Balance chart legend (HTML, so it is readable without the SVG) */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  font-size: 0.9rem;
+}
+
+.legend .swatch {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.35rem;
+  border-radius: 2px;
+  vertical-align: -0.1rem;
+}
+
+.tiles dd.small {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.strategy .row {
+  align-items: end;
+}
+
+.waterfall tr.total th,
+.waterfall tr.total td {
+  font-weight: 600;
+  border-top: 1px solid #c3c2b7;
+}
+
+.waterfall tr[aria-current="true"],
+section[aria-label="Tax-minimizing search"] tr[aria-current="true"] {
+  background: #f6f8fa;
+}
+
+.rmd-card,
+.waterfall,
+section[aria-label="Lever analysis"],
+section[aria-label="Compare strategies"] {
+  margin-top: 1.5rem;
+}
