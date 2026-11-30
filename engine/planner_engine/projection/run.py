@@ -456,9 +456,7 @@ def project(
         contributions = tuple(
             c
             for c in (
-                _contribution(
-                    plans[acct.id], acct, year, scenario, fractions.get(acct.owner, ZERO)
-                )
+                _contribution(plans[acct.id], acct, year, scenario, fractions.get(acct.owner, ZERO))
                 for acct in accounts
             )
             if c is not None
