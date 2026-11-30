@@ -29,6 +29,7 @@ D = Decimal
 SEEDS = {p.id: p for p in load_location_dir(Path(__file__).parents[1] / "rules" / "locations")}
 MCCALL, SULMONA, STUTTGART = SEEDS["us-id-mccall"], SEEDS["it-sulmona"], SEEDS["de-stuttgart"]
 EUR = D("1.0957")  # ECB reference rate 2026-11-27, USD per EUR
+ZERO, ONE = D(0), D(1)
 
 
 def income(**gross: Decimal | int) -> IncomeByType:
@@ -50,13 +51,13 @@ def run(
     inc: IncomeByType,
     *,
     year: int = 2026,
-    fx: Decimal = D(1),
-    us_income_tax: Decimal = D(0),
-    us_total_income: Decimal = D(0),
-    fti: Decimal = D(0),
+    fx: Decimal = ONE,
+    us_income_tax: Decimal = ZERO,
+    us_total_income: Decimal = ZERO,
+    fti: Decimal = ZERO,
     regime: bool = False,
     people: int = 2,
-    account_value: Decimal = D(0),
+    account_value: Decimal = ZERO,
     ss_start: int | None = None,
 ) -> LocalYearResult:
     persons = tuple(

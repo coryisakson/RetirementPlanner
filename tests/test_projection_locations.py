@@ -106,7 +106,7 @@ def test_regime_runs_ten_years_then_switches_to_normal_settings() -> None:
     assert regime_state(s, prof, 2030)[0] is False  # timeline: not there yet (2031 start)
     assert regime_state(s, prof, 2031)[:2] == (True, 1)
     assert regime_state(s, prof, 2040)[:2] == (True, 10)
-    active, n, why = regime_state(s, prof, 2041)
+    active, _, why = regime_state(s, prof, 2041)
     assert not active and "ended after 10 years (2040)" in why
     # The projection uses the regime through 2040 ...
     r = project(s.model_copy(update={"end_year": 2040}), RULES)
