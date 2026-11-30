@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import {
   discardDraft,
+  fetchCumulativeSocialSecurity,
   getPlan,
   getVersion,
   planExportUrl,
@@ -17,9 +18,12 @@ import {
 } from "./api";
 import BalanceChart from "./BalanceChart";
 import CliffChart from "./CliffChart";
+import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
 import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
+import OptimizerPanel from "./OptimizerPanel";
 import ScenarioForm from "./ScenarioForm";
+import SocialSecurityChart from "./SocialSecurityChart";
 import StrategyPanel from "./StrategyPanel";
 import { ComparePanel, LeverPanel, StrategyResults } from "./StrategyViews";
 import VersionHistory from "./VersionHistory";
@@ -176,8 +180,18 @@ function Editor({
   });
   const run = useMutation({
     mutationFn: () => (dirty ? runProjection(scenario) : runVersion(plan.id, version.number)),
+    onSuccess: () => setRanScenario(scenario),
   });
   const result = run.data;
+  // Cumulative Social Security per claim age for the inputs that were run (no projection).
+  const [ranScenario, setRanScenario] = useState<Scenario | null>(null);
+  const cumulative = useQuery({
+    queryKey: ["ss-cumulative", ranScenario && canonical(ranScenario)],
+    queryFn: () => fetchCumulativeSocialSecurity(ranScenario!),
+    enabled: ranScenario !== null,
+    staleTime: Infinity,
+    retry: false,
+  });
   const margin = Number(scenario.health?.near_cliff_margin ?? "5000");
   const setMargin = (v: string) =>
     setScenario({
@@ -288,6 +302,15 @@ function Editor({
             real={real}
           />
           <CliffChart rows={result.rows} real={real} />
+          <ConversionChart
+            real={real}
+            points={result.rows.map((r) => ({
+              year: r.year,
+              deflator: r.deflator,
+              conversion: r.conversions,
+            }))}
+          />
+          {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
           <div className="actions">
             <label className="field">
               <span>Near-cliff warning margin ($ of MAGI below a threshold)</span>
@@ -321,6 +344,16 @@ function Editor({
       <LeverPanel
         scenario={scenario}
         saved={dirty ? null : { planId: plan.id, version: version.number }}
+      />
+      <OptimizerPanel
+        scenario={scenario}
+        saved={dirty ? null : { planId: plan.id, version: version.number }}
+        real={real}
+        onApplied={async (n) => {
+          await client.invalidateQueries({ queryKey: ["plan", plan.id] });
+          await client.invalidateQueries({ queryKey: ["plans"] });
+          onSaved(n);
+        }}
       />
     </div>
   );

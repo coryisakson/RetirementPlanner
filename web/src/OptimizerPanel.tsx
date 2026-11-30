@@ -1,0 +1,467 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Fragment, useState } from "react";
+import {
+  applyOptimizerJob,
+  getOptimizerJob,
+  startOptimizer,
+  type BracketCeiling,
+  type OptimizerJob,
+  type OptimizerRequest,
+  type OptimizerResult,
+  type Scenario,
+} from "./api";
+import ConversionChart from "./ConversionChart";
+import { money, percent } from "./format";
+import { Trace } from "./YearTable";
+
+/** How often a running job is polled (ms). */
+export const POLL_MS = 1000;
+
+const BRACKETS: [BracketCeiling, string][] = [
+  ["bracket_12", "Top of the 12% bracket"],
+  ["bracket_22", "Top of the 22% bracket"],
+  ["bracket_24", "Top of the 24% bracket"],
+  ["bracket_32", "Top of the 32% bracket"],
+];
+
+export const DEFAULT_REQUEST: OptimizerRequest = {
+  limits: { irmaa_tier: 1 },
+  ending_value_weight: "0",
+  optimize_claiming: false,
+  optimize_withdrawal: false,
+  max_evaluations: 400,
+  max_passes: 3,
+};
+
+const num = (v: string) => (v === "" ? null : Number(v));
+
+function ConstraintForm({
+  request,
+  onChange,
+  scenario,
+}: {
+  request: OptimizerRequest;
+  onChange: (r: OptimizerRequest) => void;
+  scenario: Scenario;
+}) {
+  const l = request.limits;
+  const setL = (next: Partial<OptimizerRequest["limits"]>) =>
+    onChange({ ...request, limits: { ...l, ...next } });
+  return (
+    <fieldset aria-label="Optimizer constraints">
+      <legend>Constraints</legend>
+      <div className="row">
+        <label className="field">
+          <span>Stay under IRMAA tier (2-year lookback)</span>
+          <select
+            value={l.irmaa_tier ?? ""}
+            onChange={(e) => setL({ irmaa_tier: num(e.target.value) })}
+          >
+            <option value="">No IRMAA limit</option>
+            {[1, 2, 3, 4, 5].map((t) => (
+              <option key={t} value={t}>
+                Tier {t}
+                {t === 1 ? " (no surcharge)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Stay under a bracket top</span>
+          <select
+            value={l.bracket ?? ""}
+            onChange={(e) => setL({ bracket: (e.target.value || null) as BracketCeiling | null })}
+          >
+            <option value="">No bracket limit</option>
+            {BRACKETS.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Max per year (today&apos;s $)</span>
+          <input
+            type="number"
+            min={0}
+            step={5000}
+            value={l.max_per_year ?? ""}
+            onChange={(e) => setL({ max_per_year: e.target.value || null })}
+          />
+        </label>
+      </div>
+      <div className="row">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={l.aca_cliff ?? false}
+            onChange={(e) => setL({ aca_cliff: e.target.checked })}
+          />
+          Stay under the ACA subsidy cliff (ACA years)
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={l.medicaid ?? false}
+            onChange={(e) => setL({ medicaid: e.target.checked })}
+          />
+          Stay under the Medicaid line (Medicaid years)
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={l.tax_from_taxable ?? false}
+            onChange={(e) => setL({ tax_from_taxable: e.target.checked })}
+          />
+          Pay conversion tax from cash/taxable accounts only
+        </label>
+      </div>
+      <div className="row">
+        <label className="field">
+          <span>Convert from year</span>
+          <input
+            type="number"
+            placeholder={String(scenario.start_year)}
+            value={request.start_year ?? ""}
+            onChange={(e) => onChange({ ...request, start_year: num(e.target.value) })}
+          />
+        </label>
+        <label className="field">
+          <span>To year (blank: before RMDs)</span>
+          <input
+            type="number"
+            value={request.end_year ?? ""}
+            onChange={(e) => onChange({ ...request, end_year: num(e.target.value) })}
+          />
+        </label>
+        <label className="field">
+          <span>Ending-value weight (0 = tax and cliffs only, 1 = after-tax ending balance)</span>
+          <input
+            type="number"
+            min={0}
+            max={1}
+            step={0.1}
+            value={request.ending_value_weight}
+            onChange={(e) => onChange({ ...request, ending_value_weight: e.target.value || "0" })}
+          />
+        </label>
+      </div>
+      <div className="row">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={request.optimize_claiming}
+            onChange={(e) => onChange({ ...request, optimize_claiming: e.target.checked })}
+          />
+          Also search Social Security claim ages (62/67/70)
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={request.optimize_withdrawal}
+            onChange={(e) => onChange({ ...request, optimize_withdrawal: e.target.checked })}
+          />
+          Also search the withdrawal order
+        </label>
+        <label className="field">
+          <span>Budget (engine runs)</span>
+          <input
+            type="number"
+            min={1}
+            max={5000}
+            step={50}
+            value={request.max_evaluations}
+            onChange={(e) => onChange({ ...request, max_evaluations: Number(e.target.value) || 1 })}
+          />
+        </label>
+      </div>
+    </fieldset>
+  );
+}
+
+function BeforeAfter({ r }: { r: OptimizerResult }) {
+  const rows: [string, string, string][] = [
+    ["Objective", r.before_objective, r.after_objective],
+    ["Lifetime federal tax", r.before.lifetime_federal_tax, r.after.lifetime_federal_tax],
+    ["Lifetime cliff costs", r.before.lifetime_cliff_costs, r.after.lifetime_cliff_costs],
+    ["IRMAA surcharges", r.before.lifetime_irmaa_surcharge, r.after.lifetime_irmaa_surcharge],
+    ["Roth conversions", r.before.lifetime_conversions, r.after.lifetime_conversions],
+    [
+      "After-tax ending balance",
+      r.before.after_tax_ending_balance,
+      r.after.after_tax_ending_balance,
+    ],
+  ];
+  return (
+    <table className="compare" aria-label="Before and after">
+      <thead>
+        <tr>
+          <th scope="col">Lifetime</th>
+          <th scope="col">Plan as entered</th>
+          <th scope="col">Optimized</th>
+          <th scope="col">Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, a, b]) => (
+          <tr key={label}>
+            <th scope="row">{label}</th>
+            <td>{money(Number(a))}</td>
+            <td>{money(Number(b))}</td>
+            <td>
+              {Number(b) - Number(a) >= 0 ? "+" : ""}
+              {money(Number(b) - Number(a))}
+            </td>
+          </tr>
+        ))}
+        <tr>
+          <th scope="row">Shortfall years</th>
+          <td>{r.before.shortfall_years.length}</td>
+          <td>{r.after.shortfall_years.length}</td>
+          <td />
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function ScheduleTable({ r, real }: { r: OptimizerResult; real: boolean }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const m = (v: string, d: string) => money(real ? Number(v) / Number(d) : Number(v));
+  const rows = r.schedule.filter((y) => r.years.includes(y.year) || Number(y.conversion) > 0);
+  return (
+    <table className="years" aria-label="Conversion schedule">
+      <thead>
+        <tr>
+          <th scope="col">Year</th>
+          <th scope="col">Action</th>
+          <th scope="col">Convert</th>
+          <th scope="col">Plan as entered</th>
+          <th scope="col">Ordinary taxable income</th>
+          <th scope="col">IRMAA MAGI</th>
+          <th scope="col">Limits</th>
+          <th scope="col">Federal tax</th>
+          <th scope="col">Marginal</th>
+          <th scope="col">
+            <span className="visually-hidden">Math</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((y) => (
+          <Fragment key={y.year}>
+            <tr>
+              <th scope="row">{y.year}</th>
+              <td>{y.action}</td>
+              <td>{m(y.conversion, y.deflator)}</td>
+              <td>{m(y.before, y.deflator)}</td>
+              <td>{m(y.ordinary_taxable_income, y.deflator)}</td>
+              <td>{m(y.irmaa_magi, y.deflator)}</td>
+              <td className="small">
+                {Object.entries(y.limits)
+                  .map(([label, v]) => `${label}: ${m(v, y.deflator)}`)
+                  .join("; ") || "—"}
+              </td>
+              <td>{m(y.federal_tax, y.deflator)}</td>
+              <td>{percent(y.marginal_rate, 0)}</td>
+              <td>
+                {y.trace.length > 0 && (
+                  <button
+                    type="button"
+                    className="link"
+                    aria-expanded={open === y.year}
+                    onClick={() => setOpen(open === y.year ? null : y.year)}
+                  >
+                    {open === y.year ? "Hide math" : "Show math"}
+                  </button>
+                )}
+              </td>
+            </tr>
+            {open === y.year && (
+              <tr>
+                <td colSpan={10}>
+                  <Trace entries={y.trace} />
+                </td>
+              </tr>
+            )}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Result({
+  job,
+  real,
+  onApplied,
+}: {
+  job: OptimizerJob;
+  real: boolean;
+  onApplied: (n: number) => void;
+}) {
+  const r = job.result!;
+  const apply = useMutation({
+    mutationFn: () => applyOptimizerJob(job.id),
+    onSuccess: (v) => onApplied(v.number),
+  });
+  const newBreaches = r.breaches.filter((b) => !b.unavoidable);
+  return (
+    <section aria-label="Optimizer result">
+      <p data-testid="optimizer-reason">{r.reason}</p>
+      <ul className="small">
+        <li>Constraints: {r.limits_text}</li>
+        <li>
+          {r.evaluations} engine runs
+          {r.truncated ? (
+            <strong> — search truncated: {r.truncated_reason}</strong>
+          ) : (
+            " (search finished)"
+          )}
+        </li>
+        <li>
+          {r.verified
+            ? "Re-verified: no year breaks a constraint"
+            : "WARNING: a year breaks a constraint"}
+          {r.breaches.length > 0 &&
+            ` (${r.breaches.length - newBreaches.length} year(s) over without any conversion: not caused by them)`}
+        </li>
+        {r.best_lever && (
+          <li>
+            Best 9a policy under the same constraints: {r.best_lever.label} (
+            {money(Number(r.best_lever.objective))})
+          </li>
+        )}
+        {r.runner_up && (
+          <li>
+            Runner-up: {r.runner_up} ({money(Number(r.score_gap ?? "0"))} higher)
+          </li>
+        )}
+        {r.claim_ages && (
+          <li>
+            Claim ages:{" "}
+            {Object.entries(r.claim_ages)
+              .map(([o, a]) => `${o} ${a}`)
+              .join(", ")}
+          </li>
+        )}
+        {r.trade_off && (
+          <li>
+            <strong>Trade-off:</strong> the after-tax ending balance falls by more than the tax
+            saved. Raise the ending-value weight to weigh it.
+          </li>
+        )}
+      </ul>
+      <BeforeAfter r={r} />
+      <ConversionChart
+        real={real}
+        afterLabel="Optimized"
+        points={r.schedule.map((y) => ({
+          year: y.year,
+          deflator: y.deflator,
+          conversion: y.conversion,
+          before: y.before,
+        }))}
+      />
+      <div className="table-wrap">
+        <ScheduleTable r={r} real={real} />
+      </div>
+      <details>
+        <summary>Objective, algorithm and search space</summary>
+        <p className="small">{r.objective}</p>
+        <p className="small">{r.algorithm}</p>
+        <p className="small">{r.search_space}</p>
+      </details>
+      <div className="actions">
+        {job.applied_version ? (
+          <span className="muted">Applied as version {job.applied_version}.</span>
+        ) : (
+          <button type="button" onClick={() => apply.mutate()} disabled={apply.isPending}>
+            {apply.isPending ? "Saving…" : "Apply to plan (saves a new version)"}
+          </button>
+        )}
+      </div>
+      {apply.error && (
+        <p role="alert" className="error">
+          {apply.error.message}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Roth-conversion optimizer for a saved version: constraints, run with progress, the schedule
+ * with the math per year, before/after, and "apply to plan" as a new version. */
+export default function OptimizerPanel({
+  scenario,
+  saved,
+  real,
+  onApplied,
+}: {
+  scenario: Scenario;
+  saved: { planId: number; version: number } | null;
+  real: boolean;
+  onApplied: (n: number) => void;
+}) {
+  const [request, setRequest] = useState<OptimizerRequest>(DEFAULT_REQUEST);
+  const [jobId, setJobId] = useState<number | null>(null);
+  const start = useMutation({
+    mutationFn: () => startOptimizer(saved!.planId, saved!.version, request),
+    onSuccess: (j) => setJobId(j.id),
+  });
+  const job = useQuery({
+    queryKey: ["optimizer-job", jobId],
+    queryFn: () => getOptimizerJob(jobId!),
+    enabled: jobId !== null,
+    refetchInterval: (q) =>
+      q.state.data && (q.state.data.status === "done" || q.state.data.status === "failed")
+        ? false
+        : POLL_MS,
+  });
+  const j = job.data;
+  const running =
+    start.isPending || (j !== undefined && (j.status === "queued" || j.status === "running"));
+  return (
+    <section className="panel" aria-label="Roth conversion optimizer">
+      <h3>Roth conversion optimizer</h3>
+      <p className="help">
+        Searches a conversion amount for each year that lowers lifetime tax and cliff costs under
+        your constraints, running the full projection for every candidate. The result is checked
+        year by year; applying it saves a new version (this one is never changed).
+      </p>
+      {saved === null ? (
+        <p className="muted">Save the plan first: the optimizer runs on a saved version.</p>
+      ) : (
+        <>
+          <ConstraintForm request={request} onChange={setRequest} scenario={scenario} />
+          <div className="actions">
+            <button type="button" onClick={() => start.mutate()} disabled={running}>
+              {running ? "Optimizing…" : "Run optimizer"}
+            </button>
+            {j && running && (
+              <label className="field">
+                <span>
+                  Progress: {j.evaluations} of up to {j.max_evaluations} runs
+                  {j.best_objective ? `, best ${money(Number(j.best_objective))}` : ""}
+                </span>
+                <progress value={j.evaluations} max={j.max_evaluations} />
+              </label>
+            )}
+          </div>
+        </>
+      )}
+      {(start.error ?? job.error) && (
+        <p role="alert" className="error">
+          {(start.error ?? job.error)?.message}
+        </p>
+      )}
+      {j?.status === "failed" && (
+        <p role="alert" className="error">
+          Optimizer failed: {j.error}
+        </p>
+      )}
+      {j?.status === "done" && j.result && <Result job={j} real={real} onApplied={onApplied} />}
+    </section>
+  );
+}

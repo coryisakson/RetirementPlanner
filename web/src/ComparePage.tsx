@@ -1,0 +1,277 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  compareVersions,
+  DEFAULT_WEIGHTS,
+  exportComparison,
+  getPlan,
+  getVersion,
+  listPlans,
+  saveVersion,
+  type CompareItem,
+  type ComparisonWeights,
+  type MetricRow,
+  type VersionComparison,
+} from "./api";
+import { money } from "./format";
+
+const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
+  ["tax", "Lifetime tax"],
+  ["cliff_costs", "Cliff costs"],
+  ["after_tax_value", "After-tax value (today's $)"],
+  ["ending_net_worth", "Ending net worth (today's $)"],
+  ["shortfall_years", "Shortfall years"],
+];
+
+function cell(m: MetricRow, v: string | null): string {
+  if (v === null) return "—";
+  if (m.unit === "usd") return money(Number(v));
+  if (m.unit === "share") return `${(Number(v) * 100).toFixed(0)}%`;
+  return String(Number(v));
+}
+
+function VersionPicker({
+  item,
+  onChange,
+  onRemove,
+  index,
+}: {
+  item: CompareItem | null;
+  onChange: (i: CompareItem | null) => void;
+  onRemove: (() => void) | null;
+  index: number;
+}) {
+  const plans = useQuery({ queryKey: ["plans"], queryFn: () => listPlans() });
+  const plan = useQuery({
+    queryKey: ["plan", item?.plan_id],
+    queryFn: () => getPlan(item!.plan_id),
+    enabled: item !== null,
+  });
+  return (
+    <div className="row">
+      <label className="field">
+        <span>Scenario {index + 1}: plan</span>
+        <select
+          value={item?.plan_id ?? ""}
+          onChange={(e) => {
+            const id = Number(e.target.value);
+            const p = plans.data?.find((x) => x.id === id);
+            onChange(p && p.latest_version ? { plan_id: id, version: p.latest_version } : null);
+          }}
+        >
+          <option value="">Choose a plan</option>
+          {plans.data?.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Version</span>
+        <select
+          value={item?.version ?? ""}
+          disabled={item === null}
+          onChange={(e) => item && onChange({ ...item, version: Number(e.target.value) })}
+        >
+          {plan.data?.versions.map((v) => (
+            <option key={v.number} value={v.number}>
+              v{v.number}
+              {v.label ? ` (${v.label})` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      {onRemove && (
+        <button type="button" className="secondary" onClick={onRemove}>
+          Remove
+        </button>
+      )}
+    </div>
+  );
+}
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function ComparisonTable({ data }: { data: VersionComparison }) {
+  const c = data.comparison;
+  return (
+    <div className="table-wrap">
+      <table className="compare comparison" aria-label="Scenario comparison">
+        <thead>
+          <tr>
+            <th scope="col">Metric</th>
+            {c.columns.map((col) => (
+              <th key={col} scope="col">
+                {col}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {c.metrics.map((m) => (
+            <tr key={m.key}>
+              <th scope="row">
+                {m.label}
+                {m.better && <span className="muted small"> ({m.better} is better)</span>}
+              </th>
+              {m.values.map((v, i) => {
+                const win = m.winners.includes(i);
+                return (
+                  <td key={i} className={win ? "winner" : undefined}>
+                    {cell(m, v)}
+                    {win && <span className="visually-hidden"> (best)</span>}
+                    {win && <span aria-hidden="true"> ★</span>}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          <tr>
+            <th scope="row">Overall weighted score (lower is better)</th>
+            {c.overall.map((v, i) => (
+              <td key={i} className={i === c.overall_winner ? "winner" : undefined}>
+                {Number(v).toFixed(2)}
+                {i === c.overall_winner && <span> ★ overall winner</span>}
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Side-by-side comparison of saved plan versions with winners and user-set weights. */
+export default function ComparePage() {
+  const client = useQueryClient();
+  const [items, setItems] = useState<(CompareItem | null)[]>([null, null]);
+  const [weights, setWeights] = useState<ComparisonWeights | null>(null);
+  const chosen = items.filter((i): i is CompareItem => i !== null);
+  const first = chosen[0];
+  const firstVersion = useQuery({
+    queryKey: ["version", first?.plan_id, first?.version],
+    queryFn: () => getVersion(first!.plan_id, first!.version),
+    enabled: first !== undefined,
+    staleTime: Infinity,
+  });
+  const saved = firstVersion.data?.scenario.comparison ?? DEFAULT_WEIGHTS;
+  const w = weights ?? saved;
+  const compare = useMutation({ mutationFn: () => compareVersions(chosen, w) });
+  const exporting = useMutation({
+    mutationFn: async (format: "csv" | "json") =>
+      download(await exportComparison(chosen, w, format), `comparison.${format}`),
+  });
+  const saveWeights = useMutation({
+    mutationFn: () =>
+      saveVersion(
+        first!.plan_id,
+        { ...firstVersion.data!.scenario, comparison: w },
+        "Comparison weights changed",
+      ),
+    onSuccess: async (v) => {
+      await client.invalidateQueries({ queryKey: ["plan", v.plan_id] });
+      await client.invalidateQueries({ queryKey: ["plans"] });
+      setItems(items.map((i, n) => (n === 0 && i ? { ...i, version: v.number } : i)));
+    },
+  });
+  const changed = weights !== null && JSON.stringify(weights) !== JSON.stringify(saved);
+  return (
+    <section className="comparison" aria-label="Compare scenarios">
+      <p className="help">
+        Pick saved versions (any plans) to compare side by side. The best value of each metric is
+        marked ★; the overall winner uses the weights below, saved with the first scenario&apos;s
+        plan.
+      </p>
+      {items.map((it, i) => (
+        <VersionPicker
+          key={i}
+          index={i}
+          item={it}
+          onChange={(next) => setItems(items.map((x, n) => (n === i ? next : x)))}
+          onRemove={items.length > 2 ? () => setItems(items.filter((_, n) => n !== i)) : null}
+        />
+      ))}
+      <div className="actions">
+        <button
+          type="button"
+          className="secondary"
+          disabled={items.length >= 8}
+          onClick={() => setItems([...items, null])}
+        >
+          Add a scenario
+        </button>
+      </div>
+      <fieldset aria-label="Score weights">
+        <legend>Score weights (0 leaves a metric out)</legend>
+        <div className="row">
+          {WEIGHT_LABELS.map(([k, label]) => (
+            <label key={k} className="field">
+              <span>{label}</span>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.5}
+                value={w[k]}
+                onChange={(e) => setWeights({ ...w, [k]: e.target.value || "0" })}
+              />
+            </label>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="secondary"
+          disabled={!changed || !firstVersion.data || saveWeights.isPending}
+          onClick={() => saveWeights.mutate()}
+        >
+          Save weights with the first scenario (new version)
+        </button>
+      </fieldset>
+      <div className="actions">
+        <button
+          type="button"
+          disabled={chosen.length < 2 || compare.isPending}
+          onClick={() => compare.mutate()}
+        >
+          {compare.isPending ? "Comparing…" : "Compare"}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={chosen.length < 2}
+          onClick={() => exporting.mutate("csv")}
+        >
+          Export CSV
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={chosen.length < 2}
+          onClick={() => exporting.mutate("json")}
+        >
+          Export JSON
+        </button>
+      </div>
+      {(compare.error ?? exporting.error ?? saveWeights.error) && (
+        <p role="alert" className="error">
+          {(compare.error ?? exporting.error ?? saveWeights.error)?.message}
+        </p>
+      )}
+      {compare.data && (
+        <>
+          <p data-testid="comparison-reason">{compare.data.comparison.reason}</p>
+          <ComparisonTable data={compare.data} />
+          <p className="muted small">{compare.data.comparison.method}</p>
+        </>
+      )}
+    </section>
+  );
+}

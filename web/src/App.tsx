@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fetchHealth } from "./api";
+import ComparePage from "./ComparePage";
 import LocationsPage from "./LocationsPage";
 import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
@@ -39,19 +40,20 @@ function useHashPlan(): [number | null, (id: number | null) => void] {
   return [planId, go];
 }
 
-function useHashIsLocations(): boolean {
-  const [on, setOn] = useState(() => window.location.hash === "#/locations");
+function useHashIs(page: string): boolean {
+  const [on, setOn] = useState(() => window.location.hash === page);
   useEffect(() => {
-    const onHash = () => setOn(window.location.hash === "#/locations");
+    const onHash = () => setOn(window.location.hash === page);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [page]);
   return on;
 }
 
 export default function App() {
   const [planId, go] = useHashPlan();
-  const locations = useHashIsLocations();
+  const locations = useHashIs("#/locations");
+  const compare = useHashIs("#/compare");
   return (
     <div className="layout">
       <header>
@@ -59,7 +61,15 @@ export default function App() {
         <HealthStatus />
       </header>
       <main>
-        {locations ? (
+        {compare ? (
+          <>
+            <nav>
+              <a href="#/">← All plans</a>
+            </nav>
+            <h2 className="page-title">Compare scenarios</h2>
+            <ComparePage />
+          </>
+        ) : locations ? (
           <>
             <nav>
               <a href="#/">← All plans</a>
@@ -71,7 +81,8 @@ export default function App() {
           <>
             <h2 className="page-title">Plans</h2>
             <nav>
-              <a href="#/locations">Location profiles</a>
+              <a href="#/locations">Location profiles</a> ·{" "}
+              <a href="#/compare">Compare scenarios</a>
             </nav>
             <PlansPage onOpen={go} />
           </>

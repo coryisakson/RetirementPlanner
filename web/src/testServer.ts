@@ -1,6 +1,13 @@
 // Test-only: an in-memory stand-in for the /api routes, installed as the fetch mock.
 import { vi, type MockInstance } from "vitest";
-import type { PlanDetail, Scenario, VersionDetail, VersionDiff } from "./api";
+import type {
+  CumulativeBenefits,
+  OptimizerJob,
+  PlanDetail,
+  Scenario,
+  VersionDetail,
+  VersionDiff,
+} from "./api";
 import { LEVERS, LOCATIONS, RESULT, SAMPLE, TIMELINES } from "./testFixtures";
 
 interface FakePlan {
@@ -17,6 +24,118 @@ export interface FakeServer {
   run: () => Response;
   diff: VersionDiff | null;
   fetchMock: MockInstance<typeof fetch>;
+  jobs: Map<number, OptimizerJob>;
+  optimizerRequests: unknown[];
+  compareBodies: unknown[];
+}
+
+export const CUMULATIVE: CumulativeBenefits = {
+  series: [62, 67, 70].map((age) => ({
+    owner: "taxpayer",
+    name: "Cory",
+    claim_age: age,
+    current: age === 67,
+    years: [2030, 2031, 2032],
+    cumulative: age === 62 ? ["20000", "40000", "60000"] : ["0", "30000", "62000"],
+    cumulative_real: age === 62 ? ["20000", "40000", "60000"] : ["0", "30000", "62000"],
+    breakeven_vs_62: age === 62 ? null : 2032,
+  })),
+  note: "Own retirement benefit, gross.",
+};
+
+/** A finished optimizer job: 2026-2027 conversions under IRMAA tier 1. */
+export function optimizerJob(planId: number, version: number, request: unknown): OptimizerJob {
+  const s = RESULT.summary;
+  const year = (y: number, conversion: string, before: string) => ({
+    year: y,
+    action: conversion === "0" ? "none" : "bracket_22",
+    conversion,
+    conversion_real: conversion,
+    deflator: "1",
+    before,
+    ordinary_taxable_income: "90000",
+    taxable_income: "90000",
+    irmaa_magi: "106000",
+    aca_magi: "106000",
+    federal_tax: "12000",
+    marginal_rate: "0.22",
+    limits: { "IRMAA MAGI under tier 1 (premiums 2028)": "109000" },
+    trace: [
+      {
+        step: "roth_conversion",
+        description: "Roth conversion (schedule): largest amount keeping magi_irmaa <= 109000",
+        rules: { "irmaa.tiers.individual[1].magi_from": "109000" },
+        lines: { convertible: "500000", converted: conversion },
+      },
+    ],
+  });
+  const strategy = {
+    withdrawal: { kind: "baseline" as const },
+    roth_conversion: {
+      kind: "schedule" as const,
+      schedule: { "2026": "50000.00", "2027": "48000.00" },
+      limits: { irmaa_tier: 1 },
+    },
+    ltcg_harvest: false,
+    charitable_giving: "0.00",
+    use_qcd: false,
+    terminal_tax_rate: "0.00",
+  };
+  const cand = {
+    label: "9a: to the last dollar under IRMAA tier 1",
+    source: "lever",
+    objective: "250000",
+    score: "250000",
+    lifetime_federal_tax: "240000",
+    lifetime_cliff_costs: "10000",
+    lifetime_conversions: "90000",
+    after_tax_ending_balance: "900000",
+    shortfall_years: 0,
+    feasible: true,
+    infeasible_reason: null,
+    claim_ages: null,
+  };
+  return {
+    id: 7,
+    plan_id: planId,
+    version,
+    status: "done",
+    evaluations: 120,
+    max_evaluations: 400,
+    best_objective: "230000",
+    created_at: "2026-11-30T12:00:00Z",
+    finished_at: "2026-11-30T12:01:00Z",
+    error: null,
+    applied_version: null,
+    request: request as OptimizerJob["request"],
+    result: {
+      objective: "lifetime tax + cliff costs",
+      algorithm: "coordinate search",
+      search_space: "years 2026-2027",
+      limits_text: "under IRMAA tier 1",
+      years: [2026, 2027],
+      schedule: [year(2026, "50000.00", "0"), year(2027, "48000.00", "0"), year(2028, "0", "0")],
+      strategy,
+      claim_ages: null,
+      before: { ...s, lifetime_federal_tax: "260000", score: "260000" },
+      after: { ...s, lifetime_federal_tax: "225000", score: "230000" },
+      before_objective: "260000",
+      after_objective: "230000",
+      no_conversions: { ...cand, label: "No conversions", source: "no_conversions" },
+      best_lever: cand,
+      candidates: [cand],
+      evaluations: 120,
+      truncated: false,
+      truncated_reason: null,
+      breaches: [],
+      verified: true,
+      trade_off: false,
+      reason: "Lowest objective of 120 plans run: pass 1",
+      runner_up: cand.label,
+      score_gap: "20000",
+      input_hash: "abc",
+    },
+  };
 }
 
 export function fakeServer(): FakeServer {
@@ -63,6 +182,52 @@ export function fakeServer(): FakeServer {
     scenario: plans.get(id)!.scenarios.get(n)!,
   });
 
+  const comparison = (b: { items: { plan_id: number; version: number }[] }) => {
+    const columns = b.items.map((it) => `${plans.get(it.plan_id)!.detail.name} v${it.version}`);
+    return {
+      items: b.items.map((it, i) => ({
+        ...it,
+        plan_name: plans.get(it.plan_id)!.detail.name,
+        label: columns[i],
+        strategy: "Baseline",
+      })),
+      comparison: {
+        columns,
+        metrics: [
+          {
+            key: "lifetime_tax",
+            label: "Lifetime federal + local tax (less foreign tax credit)",
+            unit: "usd",
+            better: "lower",
+            values: b.items.map((_, i) => String(100000 - i * 10000)),
+            winners: [b.items.length - 1],
+            weight_key: "tax",
+          },
+          {
+            key: "success_rate",
+            label: "Success rate (Monte Carlo, step 12)",
+            unit: "share",
+            better: null,
+            values: b.items.map(() => null),
+            winners: [],
+            weight_key: null,
+          },
+        ],
+        weights: {
+          tax: "1",
+          cliff_costs: "1",
+          after_tax_value: "1",
+          ending_net_worth: "0",
+          shortfall_years: "1",
+        },
+        overall: b.items.map((_, i) => (i === b.items.length - 1 ? "0.0000" : "1.0000")),
+        overall_winner: b.items.length - 1,
+        reason: `${columns[columns.length - 1]} has the lowest weighted score`,
+        method: "scaled",
+      },
+    };
+  };
+
   const server: FakeServer = {
     plans,
     addPlan,
@@ -70,6 +235,9 @@ export function fakeServer(): FakeServer {
     run: () => json(RESULT),
     diff: null,
     fetchMock: undefined as unknown as MockInstance<typeof fetch>,
+    jobs: new Map(),
+    optimizerRequests: [],
+    compareBodies: [],
   };
 
   server.fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -162,6 +330,33 @@ export function fakeServer(): FakeServer {
     if (path === "/api/locations" && method === "POST")
       return json({ profile: body, builtin: false, unverified: [], assumptions: [] }, 201);
     if (path === "/api/strategies/timelines") return json(TIMELINES);
+    if (path === "/api/strategies/social-security/cumulative") return json(CUMULATIVE);
+    if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)\/optimize$/.exec(path)) && method === "POST") {
+      server.optimizerRequests.push(body);
+      const job = optimizerJob(Number(m[1]), Number(m[2]), body);
+      server.jobs.set(job.id, job);
+      return json({ ...job, status: "running", result: null }, 202);
+    }
+    if ((m = /^\/api\/optimizer\/jobs\/(\d+)$/.exec(path))) {
+      const job = server.jobs.get(Number(m[1]));
+      return job ? json(job) : json({ detail: "not found" }, 404);
+    }
+    if ((m = /^\/api\/optimizer\/jobs\/(\d+)\/apply$/.exec(path)) && method === "POST") {
+      const job = server.jobs.get(Number(m[1]))!;
+      const scenario = structuredClone(plans.get(job.plan_id)!.scenarios.get(job.version)!);
+      scenario.strategy = job.result!.strategy;
+      saveVersion(job.plan_id, scenario, `Optimizer run ${job.id}`);
+      job.applied_version = plans.get(job.plan_id)!.detail.latest_version;
+      return json(version(job.plan_id, job.applied_version!), 201);
+    }
+    if (path === "/api/compare") {
+      server.compareBodies.push(body);
+      return json(comparison(body as { items: { plan_id: number; version: number }[] }));
+    }
+    if (path === "/api/compare/export") {
+      server.compareBodies.push(body);
+      return new Response("metric,unit\n", { status: 200 });
+    }
     return json({ detail: "Not found" }, 404);
   });
 
