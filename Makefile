@@ -77,5 +77,10 @@ e2e-strategies:
 e2e-locations:
 	$(PY) tests/e2e_locations.py http://127.0.0.1:$(PORT)
 
+# Optimizer against the same server: IRMAA tier 1 on the sample, apply, compare (W = weight).
+W ?= 0
+e2e-optimizer:
+	$(PY) tests/e2e_optimizer.py http://127.0.0.1:$(PORT) $(W)
+
 clean:
 	rm -rf web/dist .pytest_cache .mypy_cache .ruff_cache
