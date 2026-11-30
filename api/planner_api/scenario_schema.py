@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -57,8 +57,25 @@ def _v2_to_v3(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v3_to_v4(data: ScenarioJson) -> ScenarioJson:
+    """Step 9b (locations, mortgage): profile copies, a location timeline, a mortgage, a home and
+    FX assumptions.
+
+    Version 3 had none; it reads as no timeline (every year uses the step 8 `location`, with no
+    local tax), no mortgage, no home and no FX rates, which is exactly how version 3 plans were
+    projected, so their numbers do not change."""
+    data.setdefault("locations", [])
+    data.setdefault("location_timeline", [])
+    data.setdefault("mortgage", None)
+    data.setdefault("home", None)
+    assumptions = data.get("assumptions")
+    if isinstance(assumptions, dict):
+        assumptions.setdefault("fx", {})
+    return data
+
+
 # from_version -> function producing from_version + 1
-MIGRATIONS: dict[int, Migration] = {1: _v1_to_v2, 2: _v2_to_v3}
+MIGRATIONS: dict[int, Migration] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4}
 
 
 class UnsupportedSchemaVersion(ValueError):

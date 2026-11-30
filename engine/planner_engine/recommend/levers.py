@@ -60,6 +60,11 @@ class LeverRow(Frozen):
     trade_off: bool = False
     strategy: StrategyPlan | None = None
     claim_ages: dict[str, int] | None = None
+    # Mortgage levers: interest paid and ending net worth (balances - mortgage left - terminal
+    # tax) against the plan; the net worth change nets interest saved against growth forgone.
+    mortgage_interest_change: Decimal | None = None
+    net_worth_change: Decimal | None = None
+    local_tax_change: Decimal | None = None
 
 
 class Recommendation(Frozen):
@@ -203,6 +208,8 @@ def _candidates(scenario: Scenario) -> list[tuple[str, str, str, Scenario | None
         )
     )
 
+    out.extend(_mortgage_candidates(scenario))
+
     for c in ("bracket_12", "bracket_22"):
         out.append(
             (
@@ -292,6 +299,62 @@ def _candidates(scenario: Scenario) -> list[tuple[str, str, str, Scenario | None
     return out
 
 
+def _mortgage_candidates(
+    scenario: Scenario,
+) -> list[tuple[str, str, str, Scenario | None, str | None]]:
+    """Keep / accelerate / pay off next year from each kind of account (BRIEF 3.3 item 3)."""
+    m = scenario.mortgage
+    if m is None or m.balance <= 0:
+        return [("mortgage", "Mortgage payoff", "", None, "no mortgage entered")]
+    out: list[tuple[str, str, str, Scenario | None, str | None]] = []
+
+    def with_mortgage(**update: Any) -> Scenario:
+        assert m is not None
+        return scenario.model_copy(update={"mortgage": m.model_copy(update=update)})
+
+    if m.policy != "keep":
+        out.append(
+            (
+                "mortgage",
+                "Keep the mortgage (contract payments)",
+                "no extra principal, no payoff",
+                with_mortgage(policy="keep", extra_monthly=ZERO, payoff_year=None),
+                None,
+            )
+        )
+    for extra in (Decimal(500), Decimal(1000)):
+        out.append(
+            (
+                "mortgage",
+                f"Prepay ${extra:,.0f}/month of principal",
+                "less interest, less interest deduction, and growth forgone on the extra",
+                with_mortgage(policy="accelerate", extra_monthly=extra),
+                None,
+            )
+        )
+    year = scenario.start_year + 1
+    sources: dict[str, str] = {}
+    for p in scenario.accounts:
+        a = p.account
+        if isinstance(a, (TraditionalIra, EmployerPlan)) and "pre-tax" not in sources:
+            sources["pre-tax"] = a.id
+        elif a.kind == "taxable" and "brokerage" not in sources:
+            sources["brokerage"] = a.id
+        elif a.kind == "cash" and "cash" not in sources:
+            sources["cash"] = a.id
+    for kind, aid in sources.items():
+        out.append(
+            (
+                "mortgage",
+                f"Pay off the mortgage in {year} from {kind} ({aid})",
+                "the withdrawal's tax, AGI and cliff effects count; the payoff money stops growing",
+                with_mortgage(policy="payoff", payoff_year=year, payoff_account_id=aid),
+                None,
+            )
+        )
+    return out
+
+
 def analyze_levers(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> LeverAnalysis:
     data, digest = snapshot(scenario)
     base_scenario = resolved(scenario, verified_rules)
@@ -338,6 +401,10 @@ def analyze_levers(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> Le
                     for o, p in cand.people.items()
                     if p.social_security is not None and p.social_security.pia_monthly is not None
                 },
+                mortgage_interest_change=s.lifetime_mortgage_interest
+                - b.lifetime_mortgage_interest,
+                net_worth_change=s.after_tax_ending_balance - b.after_tax_ending_balance,
+                local_tax_change=s.lifetime_local_tax - b.lifetime_local_tax,
             )
         )
     rows.sort(key=lambda x: (not x.feasible, -(x.savings or ZERO), x.label))

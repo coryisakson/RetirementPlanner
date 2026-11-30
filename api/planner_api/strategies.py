@@ -30,6 +30,11 @@ from planner_engine.recommend.levers import (
     snapshot,
 )
 from planner_engine.recommend.search import OBJECTIVE, SEARCH_SPACE
+from planner_engine.recommend.timelines import (
+    TimelineCandidate,
+    TimelineComparison,
+    compare_timelines,
+)
 from planner_engine.strategies.models import (
     BRACKET_CEILINGS,
     CEILING_LABELS,
@@ -41,7 +46,7 @@ from planner_engine.strategies.models import (
 router = APIRouter(prefix="/api/strategies", tags=["strategies"])
 saved_router = APIRouter(prefix="/api/plans", tags=["strategies"])
 
-AnalysisKind = Literal["levers", "social_security"]
+AnalysisKind = Literal["levers", "social_security", "timelines"]
 
 
 class Option(BaseModel):
@@ -144,6 +149,18 @@ def run_levers(body: ScenarioBody) -> LeverAnalysis:
     return call_engine(lambda: analyze_levers(body.scenario, _rules()))
 
 
+class TimelinesBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario: Scenario
+    # None: the plan's own timeline and each of its profiles for the whole horizon.
+    candidates: list[TimelineCandidate] | None = None
+
+
+@router.post("/timelines", response_model=TimelineComparison)
+def run_timelines(body: TimelinesBody) -> TimelineComparison:
+    return call_engine(lambda: compare_timelines(body.scenario, _rules(), body.candidates))
+
+
 @router.post("/social-security", response_model=ClaimingComparison)
 def run_claiming(body: ScenarioBody) -> ClaimingComparison:
     return call_engine(lambda: compare_claiming(body.scenario, _rules()))
@@ -155,6 +172,8 @@ def run_claiming(body: ScenarioBody) -> ClaimingComparison:
 def _analysis(kind: AnalysisKind, scenario: Scenario) -> str:
     if kind == "levers":
         return call_engine(lambda: analyze_levers(scenario, _rules())).model_dump_json()
+    if kind == "timelines":
+        return call_engine(lambda: compare_timelines(scenario, _rules())).model_dump_json()
     return call_engine(lambda: compare_claiming(scenario, _rules())).model_dump_json()
 
 
@@ -219,3 +238,17 @@ def store_claiming(plan_id: int, number: int, db: Db) -> Any:
 @saved_router.get("/{plan_id}/versions/{number}/social-security", response_model=ClaimingComparison)
 def get_claiming(plan_id: int, number: int, db: Db) -> Any:
     return json.loads(_latest(db, plan_id, number, "social_security"))
+
+
+@saved_router.post(
+    "/{plan_id}/versions/{number}/timelines",
+    response_model=TimelineComparison,
+    status_code=201,
+)
+def store_timelines(plan_id: int, number: int, db: Db) -> Any:
+    return json.loads(_store(db, plan_id, number, "timelines"))
+
+
+@saved_router.get("/{plan_id}/versions/{number}/timelines", response_model=TimelineComparison)
+def get_timelines(plan_id: int, number: int, db: Db) -> Any:
+    return json.loads(_latest(db, plan_id, number, "timelines"))

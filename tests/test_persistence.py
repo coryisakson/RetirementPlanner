@@ -102,7 +102,7 @@ def test_alembic_cli_config_upgrades(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "cli"))
     command.upgrade(Config(str(root / "alembic.ini")), "head")
     con = sqlite3.connect(tmp_path / "cli" / "planner.db")
-    assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0002",)
+    assert con.execute("SELECT version_num FROM alembic_version").fetchone() == ("0003",)
     con.close()
 
 
@@ -117,7 +117,7 @@ def test_entrypoint_migrate_command_uses_data_dir(
     migrate.main()
     assert "latest schema" in capsys.readouterr().out
     con = sqlite3.connect(tmp_path / "vol" / "planner.db")
-    assert con.execute("SELECT version_num FROM alembic_version").fetchall() == [("0002",)]
+    assert con.execute("SELECT version_num FROM alembic_version").fetchall() == [("0003",)]
     con.close()
 
 

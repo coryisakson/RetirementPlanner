@@ -135,6 +135,7 @@ def test_missing_fx_rate_is_a_clear_error() -> None:
     s = scenario(
         locations=[ticked(seed("it-sulmona"))],
         location_timeline=[{"location_id": "it-sulmona", "start_year": 2026}],
+        assumptions={**sample_scenario()["assumptions"], "fx": {}},
     )
     with pytest.raises(ValueError, match="no exchange rate for EUR"):
         project(s, RULES)
