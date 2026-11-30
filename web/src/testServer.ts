@@ -1,7 +1,7 @@
 // Test-only: an in-memory stand-in for the /api routes, installed as the fetch mock.
 import { vi, type MockInstance } from "vitest";
 import type { PlanDetail, Scenario, VersionDetail, VersionDiff } from "./api";
-import { LEVERS, RESULT, SAMPLE } from "./testFixtures";
+import { LEVERS, LOCATIONS, RESULT, SAMPLE, TIMELINES } from "./testFixtures";
 
 interface FakePlan {
   detail: PlanDetail;
@@ -158,6 +158,10 @@ export function fakeServer(): FakeServer {
         better: "b",
       });
     }
+    if (path === "/api/locations" && method === "GET") return json(LOCATIONS);
+    if (path === "/api/locations" && method === "POST")
+      return json({ profile: body, builtin: false, unverified: [], assumptions: [] }, 201);
+    if (path === "/api/strategies/timelines") return json(TIMELINES);
     return json({ detail: "Not found" }, 404);
   });
 

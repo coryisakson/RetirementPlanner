@@ -18,6 +18,7 @@ import {
 import BalanceChart from "./BalanceChart";
 import CliffChart from "./CliffChart";
 import { money, when } from "./format";
+import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
 import ScenarioForm from "./ScenarioForm";
 import StrategyPanel from "./StrategyPanel";
 import { ComparePanel, LeverPanel, StrategyResults } from "./StrategyViews";
@@ -210,6 +211,7 @@ function Editor({
       )}
       <ScenarioForm scenario={scenario} onChange={setScenario} />
       <StrategyPanel scenario={scenario} onChange={setScenario} />
+      <LocationPanel scenario={scenario} onChange={setScenario} />
       <form
         className="actions"
         aria-label="Save version"
@@ -315,6 +317,7 @@ function Editor({
         </section>
       )}
       <ComparePanel scenario={scenario} />
+      <TimelineComparePanel scenario={scenario} />
       <LeverPanel
         scenario={scenario}
         saved={dirty ? null : { planId: plan.id, version: version.number }}
