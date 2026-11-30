@@ -106,9 +106,12 @@ def iter_leaves(node: Any, prefix: str = "") -> Iterator[tuple[str, Leaf[Any]]]:
     elif isinstance(node, BaseModel):
         for name in type(node).model_fields:
             yield from iter_leaves(getattr(node, name), f"{prefix}.{name}" if prefix else name)
-    elif isinstance(node, list):
+    elif isinstance(node, (list, tuple)):
         for i, item in enumerate(node):
             yield from iter_leaves(item, f"{prefix}[{i}]")
+    elif isinstance(node, dict):  # location profiles: income treatments, flat groups
+        for key, item in node.items():
+            yield from iter_leaves(item, f"{prefix}.{key}" if prefix else str(key))
 
 
 def null_leaves(rules: TaxRules) -> list[tuple[str, Leaf[Any]]]:

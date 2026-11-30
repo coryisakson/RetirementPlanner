@@ -263,6 +263,9 @@ def regime_state(
     r = profile.special_regime
     if r is None:
         return False, None, ""
+    here = scenario.location_for(year)
+    if here is None or here.id != profile.id:
+        return False, None, f"{r.name}: not living at {profile.name or profile.id} in {year}"
     missing = [c.label for c in r.checklist if not c.ticked]
     if missing:
         return False, None, f"{r.name} not applied: not ticked: " + "; ".join(missing)

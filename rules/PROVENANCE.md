@@ -85,6 +85,16 @@ with the citation in the docstring:
 |---|---|---|
 | Idaho covers the Medicaid adult group (expansion, from January 2020, up to 138% FPL) | Verified 2026-11-30 | [Idaho DHW Medicaid Expansion](https://healthandwelfare.idaho.gov/services-programs/medicaid-health/medicaid-expansion) (page updated 2026-11-16). It also says work requirements under P.L. 119-21 are reviewed for coverage periods ending on or after 2027-01-01; they are not modelled. |
 
+Step 9b seed profiles (McCall, Sulmona, Stuttgart) live in `rules/locations/*.yaml`; their verified and
+null values are listed in [`rules/locations/PROVENANCE.md`](locations/PROVENANCE.md).
+
+### Schedule A (step 9b, `federal.itemized`)
+| Value | Status | Source |
+|---|---|---|
+| Mortgage acquisition debt limit $750,000 ($375,000 MFS), permanent after 2025 | Verified 2026-11-30 | Schedule A (2025) instructions (i1040sca.pdf); P.L. 119-21 sec. 70108 strikes the sunset |
+| SALT phasedown threshold $505,000 (2026), rate 30%, floor $10,000 | Verified 2026-11-30 | P.L. 119-21 sec. 70120 (govinfo) |
+| SALT limit for 2026 | **null** | Reported $40,400; the statute table was not read verbatim. Blocks only itemizers with state and local taxes over the floor. Projected years carry 2026 values (the statutory 1%/yr rise and the 2030 return to $10,000 are not applied). |
+
 ## Future years
 Years after the last verified year are produced by `planner_engine.rules.project_rules`. Leaves flagged
 `indexed: true` are scaled by the user's inflation assumption. Everything else is carried unchanged.
