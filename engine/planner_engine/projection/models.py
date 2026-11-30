@@ -480,6 +480,15 @@ class StrategySearch(Frozen):
     search_space: str
 
 
+class AccountInfo(Frozen):
+    """Display facts of each account in the run (including a Roth IRA added for conversions)."""
+
+    name: str
+    owner: OwnerId
+    kind: str
+    employer: str = ""
+
+
 class ProjectionResult(Frozen):
     scenario_name: str
     start_year: int
@@ -488,6 +497,7 @@ class ProjectionResult(Frozen):
     inflation: Decimal
     rows: tuple[YearRow, ...]
     summary: ProjectionSummary
+    account_info: dict[str, AccountInfo]
     rmd_outlook: RmdOutlook
     tax_outlook: TaxOutlook
     strategy_search: StrategySearch | None = None

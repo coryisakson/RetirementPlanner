@@ -1,0 +1,502 @@
+import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  compareStrategies,
+  runClaiming,
+  runLevers,
+  storeClaiming,
+  storeLevers,
+  type ProjectionResult,
+  type ProjectionSummary,
+  type RmdOutlook,
+  type Scenario,
+  type StrategyPlan,
+  type StrategySearch,
+  type TaxOutlook,
+  type YearRow,
+} from "./api";
+import { money } from "./format";
+import { strategyOf } from "./StrategyPanel";
+
+const m = (v: string | null | undefined) => (v == null ? "—" : money(Number(v)));
+const signed = (v: string | null | undefined) => {
+  if (v == null) return "—";
+  const n = Number(v);
+  return `${n > 0 ? "+" : ""}${money(n)}`;
+};
+
+/** Income waterfall for one year: RMD + taxable SS + other - deductions = taxable income. */
+export function WaterfallView({ rows }: { rows: YearRow[] }) {
+  const firstRmd = rows.find((r) => Number(r.rmd_required) > 0)?.year;
+  const [year, setYear] = useState<number>(firstRmd ?? rows[0]?.year);
+  const row = rows.find((r) => r.year === year) ?? rows[0];
+  if (!row) return null;
+  const w = row.waterfall;
+  const lines: [string, string, string][] = [
+    ["RMD (taxable)", "+", w.rmd],
+    [`Taxable Social Security (of ${m(w.social_security)})`, "+", w.taxable_social_security],
+    ["Roth conversions", "+", w.conversions],
+    ["Other ordinary income (wages, pensions, interest, other withdrawals)", "+", w.other_ordinary],
+    ["Qualified dividends and capital gains", "+", w.preferential],
+    ["Total income (Form 1040 line 9)", "=", w.total_income],
+    ["Adjustments", "−", w.adjustments],
+    ["AGI (line 11)", "=", w.agi],
+    ["Standard deduction incl. 65+ (line 12)", "−", w.standard_deduction],
+    ["Senior deduction (line 13b)", "−", w.senior_deduction],
+    ["Taxable income (line 15)", "=", w.taxable_income],
+  ];
+  return (
+    <section className="waterfall" aria-label="Income waterfall">
+      <h3>Why this year is taxed: the income waterfall</h3>
+      <label className="field inline">
+        <span>Year</span>
+        <select value={row.year} onChange={(e) => setYear(Number(e.target.value))}>
+          {rows.map((r) => (
+            <option key={r.year} value={r.year}>
+              {r.year}
+              {Number(r.rmd_required) > 0 ? " (RMD)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <table className="mini" aria-label={`Income waterfall ${row.year}`}>
+        <tbody>
+          {lines.map(([label, op, v]) => (
+            <tr key={label} className={op === "=" ? "total" : undefined}>
+              <td>{op}</td>
+              <th scope="row">{label}</th>
+              <td>{m(v)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p data-testid="waterfall-explanation">{w.explanation}</p>
+      <dl className="tiles">
+        <div>
+          <dt>Tax-free zone</dt>
+          <dd>{m(w.tax_free_zone)}</dd>
+        </div>
+        <div>
+          <dt>Room left in the zone</dt>
+          <dd>{m(w.zone_left)}</dd>
+        </div>
+        <div>
+          <dt>RMD alone over the zone</dt>
+          <dd>{m(w.rmd_alone_over_zone)}</dd>
+        </div>
+        <div>
+          <dt>Income tax</dt>
+          <dd>{m(w.income_tax)}</dd>
+        </div>
+      </dl>
+      <table aria-label="Thresholds near the household">
+        <caption>Thresholds near the household ({row.year})</caption>
+        <thead>
+          <tr>
+            <th>Threshold</th>
+            <th>Measured on</th>
+            <th>Household</th>
+            <th>Threshold</th>
+            <th>Room (− = over)</th>
+            <th>Rule</th>
+          </tr>
+        </thead>
+        <tbody>
+          {w.thresholds.map((t) => (
+            <tr key={t.key} aria-current={t.key === w.nearest ? "true" : undefined}>
+              <th scope="row">
+                {t.label}
+                {t.key === w.nearest && <span className="badge warn">nearest</span>}
+              </th>
+              <td>{t.measure}</td>
+              <td>{m(t.value)}</td>
+              <td>{m(t.threshold)}</td>
+              <td>{signed(t.distance)}</td>
+              <td>
+                <code>{t.rule}</code>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** The RMD tax threshold and why tax never goes away. */
+export function RmdCard({ rmd, tax }: { rmd: RmdOutlook; tax: TaxOutlook }) {
+  return (
+    <section className="rmd-card" aria-label="RMD tax threshold">
+      <h3>RMD tax threshold</h3>
+      <dl className="tiles">
+        <div>
+          <dt>First RMD</dt>
+          <dd>
+            {rmd.first_rmd_year ?? "None"}
+            {rmd.first_rmd_age != null && ` (age ${rmd.first_rmd_age})`}
+          </dd>
+        </div>
+        <div>
+          <dt>Pre-tax balance where the RMD alone is taxed</dt>
+          <dd data-testid="rmd-threshold">
+            {m(rmd.threshold_balance)}
+            {rmd.threshold_balance_real && (
+              <span className="muted"> ({m(rmd.threshold_balance_real)} today)</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Pre-tax balance now / at first RMD</dt>
+          <dd>
+            {m(rmd.pretax_balance_now)} / {m(rmd.pretax_at_first_rmd)}
+          </dd>
+        </div>
+        <div>
+          <dt>RMD alone over the zone from</dt>
+          <dd data-testid="rmd-threshold-year">{rmd.threshold_year ?? "Never"}</dd>
+        </div>
+      </dl>
+      <p>{rmd.explanation}</p>
+      <p>{tax.explanation}</p>
+      {rmd.years.length > 0 && (
+        <details>
+          <summary>Projected RMDs ({rmd.years.length} years)</summary>
+          <table className="mini" aria-label="Projected RMDs">
+            <thead>
+              <tr>
+                <th>Year</th>
+                <th>RMD</th>
+                <th>Balance (prior Dec 31)</th>
+                <th>Divisor</th>
+                <th>Tax-free zone</th>
+                <th>Threshold balance</th>
+                <th>RMD alone taxed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rmd.years.map((y) => (
+                <tr key={y.year}>
+                  <td>{y.year}</td>
+                  <td>{m(y.rmd)}</td>
+                  <td>{m(y.rmd_base)}</td>
+                  <td>{y.divisor ?? "—"}</td>
+                  <td>{m(y.tax_free_zone)}</td>
+                  <td>{m(y.threshold_balance)}</td>
+                  <td>{y.over ? "yes" : "no"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+    </section>
+  );
+}
+
+/** The candidates the tax-minimizing policy ran. */
+export function SearchTable({ search }: { search: StrategySearch }) {
+  return (
+    <section aria-label="Tax-minimizing search">
+      <h3>Tax-minimizing policy: candidates run</h3>
+      <p>{search.reason}</p>
+      <p className="muted">
+        Objective: {search.objective}. Searched: {search.search_space}
+      </p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Candidate</th>
+              <th>Score</th>
+              <th>Federal tax</th>
+              <th>Cliff costs</th>
+              <th>ACA credit</th>
+              <th>Ending balance</th>
+              <th>Shortfall years</th>
+            </tr>
+          </thead>
+          <tbody>
+            {search.candidates.map((c) => (
+              <tr key={c.label} aria-current={c.label === search.chosen ? "true" : undefined}>
+                <th scope="row">
+                  {c.label}
+                  {c.label === search.chosen && <span className="badge">chosen</span>}
+                  {c.trade_off && <span className="badge warn">trades ending balance</span>}
+                </th>
+                <td>{m(c.score)}</td>
+                <td>{m(c.lifetime_federal_tax)}</td>
+                <td>{m(c.lifetime_cliff_costs)}</td>
+                <td>{m(c.lifetime_aca_credit)}</td>
+                <td>{m(c.ending_balance)}</td>
+                <td>{c.shortfall_years}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** Lever analysis: run candidate plans and rank them against the plan as entered. */
+export function LeverPanel({
+  scenario,
+  saved,
+}: {
+  scenario: Scenario;
+  saved: { planId: number; version: number } | null; // set when the inputs are a saved version
+}) {
+  const levers = useMutation({
+    mutationFn: () => (saved ? storeLevers(saved.planId, saved.version) : runLevers(scenario)),
+  });
+  const claiming = useMutation({
+    mutationFn: () => (saved ? storeClaiming(saved.planId, saved.version) : runClaiming(scenario)),
+  });
+  const a = levers.data;
+  const c = claiming.data;
+  return (
+    <section aria-label="Lever analysis">
+      <h3>Minimize it: lever analysis</h3>
+      <div className="actions">
+        <button type="button" onClick={() => levers.mutate()} disabled={levers.isPending}>
+          {levers.isPending ? "Running candidates…" : "Analyze levers"}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => claiming.mutate()}
+          disabled={claiming.isPending}
+        >
+          {claiming.isPending ? "Running 62–70…" : "Compare Social Security claiming ages"}
+        </button>
+        <span className="muted">
+          {saved
+            ? `Runs saved version ${saved.version}; the result is stored with its inputs.`
+            : "Runs the unsaved edits; save a version to store the analysis."}
+        </span>
+      </div>
+      {(levers.error ?? claiming.error) && (
+        <p role="alert" className="error">
+          {(levers.error ?? claiming.error)?.message}
+        </p>
+      )}
+      {a && (
+        <>
+          <p data-testid="lever-recommendation">
+            <strong>{a.recommendation ? "Recommendation: " : ""}</strong>
+            {a.reason}
+            {a.recommendation?.runner_up &&
+              ` Runner-up: ${a.recommendation.runner_up} (${m(a.recommendation.score_gap)} less saved).`}
+          </p>
+          <p className="muted">
+            Against: {a.baseline_label} (score {m(a.baseline_score)}). Objective: {a.objective}.
+            Input snapshot {a.input_hash.slice(0, 12)}.
+          </p>
+          <div className="table-wrap">
+            <table aria-label="Levers ranked">
+              <thead>
+                <tr>
+                  <th>Lever</th>
+                  <th>Saves (tax + cliff)</th>
+                  <th>Federal tax</th>
+                  <th>IRMAA − ACA credit</th>
+                  <th>Ending balance</th>
+                  <th>Shortfall years</th>
+                </tr>
+              </thead>
+              <tbody>
+                {a.rows
+                  .filter((r) => r.ran)
+                  .map((r) => (
+                    <tr key={r.label}>
+                      <th scope="row">
+                        {r.label}
+                        {r.label === a.recommendation?.label && (
+                          <span className="badge">recommended</span>
+                        )}
+                        {r.trade_off && <span className="badge warn">trades ending balance</span>}
+                        {!r.feasible && <span className="badge danger">more shortfalls</span>}
+                        <div className="muted">{r.description}</div>
+                      </th>
+                      <td>{signed(r.savings)}</td>
+                      <td>{signed(r.tax_change)}</td>
+                      <td>{signed(r.cliff_change)}</td>
+                      <td>{m(r.ending_balance)}</td>
+                      <td>{r.shortfall_years}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          {a.rows.some((r) => !r.ran) && (
+            <ul className="muted" aria-label="Levers not run">
+              {a.rows
+                .filter((r) => !r.ran)
+                .map((r) => (
+                  <li key={r.label}>
+                    {r.label}: not run ({r.not_applicable})
+                  </li>
+                ))}
+            </ul>
+          )}
+        </>
+      )}
+      {c && (
+        <>
+          <p data-testid="claiming-reason">{c.reason}</p>
+          <div className="table-wrap">
+            <table aria-label="Social Security claiming ages">
+              <caption>Ranked by {c.ranked_by} (top 10)</caption>
+              <thead>
+                <tr>
+                  <th>Claim ages</th>
+                  <th>After-tax ending (today&apos;s $)</th>
+                  <th>Lifetime SS</th>
+                  <th>Federal tax</th>
+                  <th>Cliff costs</th>
+                  <th>Shortfall years</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.rows.slice(0, 10).map((r) => {
+                  const ages = Object.entries(r.claim_ages)
+                    .map(([who, age]) => `${who} ${age}`)
+                    .join(", ");
+                  const current = Object.entries(c.current).every(
+                    ([who, age]) => r.claim_ages[who] === age,
+                  );
+                  return (
+                    <tr key={ages}>
+                      <th scope="row">
+                        {ages}
+                        {current && <span className="badge">current</span>}
+                      </th>
+                      <td>{m(r.after_tax_ending_real)}</td>
+                      <td>{m(r.lifetime_social_security)}</td>
+                      <td>{m(r.lifetime_federal_tax)}</td>
+                      <td>{m(r.lifetime_cliff_costs)}</td>
+                      <td>{r.shortfall_years}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export const COMPARE_PRESETS: [string, Partial<StrategyPlan>][] = [
+  ["Baseline order", { withdrawal: { kind: "baseline" } }],
+  ["Proportional", { withdrawal: { kind: "proportional" } }],
+  ["Pre-tax first (401(k) bridge)", { withdrawal: { kind: "pretax_first" } }],
+  ["Bracket fill to the 12% top", { withdrawal: { kind: "bracket_fill", ceiling: "bracket_12" } }],
+  [
+    "Bracket fill to the 12% top, past the need",
+    { withdrawal: { kind: "bracket_fill", ceiling: "bracket_12", fill_beyond_need: true } },
+  ],
+  ["Tax-minimizing", { withdrawal: { kind: "tax_minimizing" } }],
+  [
+    "Roth conversions to IRMAA tier 1",
+    { roth_conversion: { kind: "fill_to_threshold", threshold: "irmaa_tier_1" } },
+  ],
+  [
+    "Roth conversions to the 12% top",
+    { roth_conversion: { kind: "fill_to_bracket", ceiling: "bracket_12" } },
+  ],
+  ["0% gains harvest", { ltcg_harvest: true }],
+];
+
+function SummaryCells({ s }: { s: ProjectionSummary }) {
+  return [
+    s.lifetime_federal_tax,
+    s.lifetime_cliff_costs,
+    s.lifetime_aca_credit,
+    s.score,
+    s.lifetime_conversions,
+    s.ending_balance,
+    s.after_tax_ending_balance,
+  ].map((v, i) => <td key={i}>{m(v)}</td>);
+}
+
+/** Two strategies side by side on the same inputs. */
+export function ComparePanel({ scenario }: { scenario: Scenario }) {
+  const [preset, setPreset] = useState(0);
+  const current = strategyOf(scenario);
+  const other = { ...current, ...COMPARE_PRESETS[preset][1] };
+  const cmp = useMutation({ mutationFn: () => compareStrategies(scenario, current, other) });
+  const d = cmp.data;
+  return (
+    <section aria-label="Compare strategies">
+      <h3>Compare two strategies</h3>
+      <div className="actions">
+        <label className="field inline">
+          <span>Current strategy against</span>
+          <select value={preset} onChange={(e) => setPreset(Number(e.target.value))}>
+            {COMPARE_PRESETS.map(([label], i) => (
+              <option key={label} value={i}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" onClick={() => cmp.mutate()} disabled={cmp.isPending}>
+          {cmp.isPending ? "Comparing…" : "Compare strategies"}
+        </button>
+      </div>
+      {cmp.error && (
+        <p role="alert" className="error">
+          {cmp.error.message}
+        </p>
+      )}
+      {d && (
+        <div className="table-wrap">
+          <table aria-label="Strategy comparison">
+            <thead>
+              <tr>
+                <th>Strategy</th>
+                <th>Federal tax</th>
+                <th>Cliff costs</th>
+                <th>ACA credit</th>
+                <th>Score</th>
+                <th>Roth conversions</th>
+                <th>Ending balance</th>
+                <th>After-tax ending</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">
+                  A: {d.a.summary.strategy}
+                  {d.better === "a" && <span className="badge">lower score</span>}
+                </th>
+                <SummaryCells s={d.a.summary} />
+              </tr>
+              <tr>
+                <th scope="row">
+                  B: {d.b.summary.strategy}
+                  {d.b.chosen && <div className="muted">kept: {d.b.chosen}</div>}
+                  {d.better === "b" && <span className="badge">lower score</span>}
+                </th>
+                <SummaryCells s={d.b.summary} />
+              </tr>
+            </tbody>
+          </table>
+          <p className="muted">Score difference B − A: {signed(d.score_difference)}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function StrategyResults({ result }: { result: ProjectionResult }) {
+  return (
+    <>
+      <RmdCard rmd={result.rmd_outlook} tax={result.tax_outlook} />
+      <WaterfallView rows={result.rows} />
+      {result.strategy_search && <SearchTable search={result.strategy_search} />}
+    </>
+  );
+}

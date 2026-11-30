@@ -42,6 +42,7 @@ from planner_engine.cliffs.irmaa import MagiSource
 from planner_engine.cliffs.year import HealthYear, PersonHealthYear
 from planner_engine.markets.returns import FixedReturnPath, MixReturns, ReturnPath
 from planner_engine.projection.models import (
+    AccountInfo,
     AccountPlan,
     IncomeLines,
     PersonPlan,
@@ -648,6 +649,15 @@ def project_fixed(
         inflation=a.inflation,
         rows=tuple(rows),
         summary=summary,
+        account_info={
+            x.id: AccountInfo(
+                name=x.name,
+                owner=x.owner,
+                kind=x.kind,
+                employer=x.employer if isinstance(x, EmployerPlan) else "",
+            )
+            for x in start_accounts
+        },
         rmd_outlook=rmd_outlook(
             rows,
             start_accounts,

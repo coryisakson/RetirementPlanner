@@ -19,6 +19,8 @@ import BalanceChart from "./BalanceChart";
 import CliffChart from "./CliffChart";
 import { money, when } from "./format";
 import ScenarioForm from "./ScenarioForm";
+import StrategyPanel from "./StrategyPanel";
+import { ComparePanel, LeverPanel, StrategyResults } from "./StrategyViews";
 import VersionHistory from "./VersionHistory";
 import YearTable from "./YearTable";
 
@@ -42,8 +44,28 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
   return (
     <dl className="tiles" aria-label="Projection summary">
       <div>
+        <dt>Strategy</dt>
+        <dd className="small">{s.strategy}</dd>
+      </div>
+      <div>
         <dt>Lifetime federal tax</dt>
         <dd>{money(Number(s.lifetime_federal_tax))}</dd>
+      </div>
+      <div>
+        <dt>Lifetime tax + cliff cost</dt>
+        <dd>{money(Number(s.lifetime_tax_and_cliff_cost))}</dd>
+      </div>
+      <div>
+        <dt>Strategy score (tax + IRMAA − ACA credit)</dt>
+        <dd>{money(Number(s.score))}</dd>
+      </div>
+      <div>
+        <dt>Roth conversions</dt>
+        <dd>{money(Number(s.lifetime_conversions))}</dd>
+      </div>
+      <div>
+        <dt>After-tax ending balance</dt>
+        <dd>{money(Number(s.after_tax_ending_balance))}</dd>
       </div>
       <div>
         <dt>Ending balance ({result.end_year})</dt>
@@ -187,6 +209,7 @@ function Editor({
         </p>
       )}
       <ScenarioForm scenario={scenario} onChange={setScenario} />
+      <StrategyPanel scenario={scenario} onChange={setScenario} />
       <form
         className="actions"
         aria-label="Save version"
@@ -252,7 +275,16 @@ function Editor({
             use projected (inflation-indexed) rules.
           </p>
           <Summary result={result} real={real} />
-          <BalanceChart rows={result.rows} accounts={scenario.accounts} real={real} />
+          <BalanceChart
+            rows={result.rows}
+            accounts={scenario.accounts}
+            info={result.account_info}
+            owners={{
+              taxpayer: scenario.taxpayer.name ?? "",
+              spouse: scenario.spouse?.name ?? "",
+            }}
+            real={real}
+          />
           <CliffChart rows={result.rows} real={real} />
           <div className="actions">
             <label className="field">
@@ -279,8 +311,14 @@ function Editor({
             </span>
           </div>
           <YearTable rows={result.rows} real={real} margin={margin} />
+          <StrategyResults result={result} />
         </section>
       )}
+      <ComparePanel scenario={scenario} />
+      <LeverPanel
+        scenario={scenario}
+        saved={dirty ? null : { planId: plan.id, version: version.number }}
+      />
     </div>
   );
 }
