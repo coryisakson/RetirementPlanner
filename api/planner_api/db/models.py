@@ -146,3 +146,29 @@ class AnalysisRun(Base):
     rules_hash: Mapped[str] = mapped_column(String(64))
     result_json: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class OptimizerJob(Base):
+    """A Roth-conversion optimizer run for one version (step 10). It runs in a background thread;
+    the row holds its progress, then the result (schedule, before/after, candidates with the
+    reason, runner-up and score gap, the input snapshot) or the error."""
+
+    __tablename__ = "optimizer_job"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version_id: Mapped[int] = mapped_column(
+        ForeignKey("plan_version.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[str] = mapped_column(String(20))  # queued, running, done, failed
+    request_json: Mapped[str] = mapped_column(Text)
+    evaluations: Mapped[int] = mapped_column(Integer, default=0)
+    max_evaluations: Mapped[int] = mapped_column(Integer, default=0)
+    best_objective: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    input_hash: Mapped[str] = mapped_column(String(64))
+    engine_version: Mapped[str] = mapped_column(String(50))
+    rules_hash: Mapped[str] = mapped_column(String(64))
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    applied_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

@@ -16,6 +16,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from planner_api.db.engine import database_path, make_engine
 from planner_api.db.migrate import upgrade
 from planner_api.locations import router as locations_router
+from planner_api.optimizer import router as optimizer_router
 from planner_api.plans import router as plans_router
 from planner_api.projection import router as projection_router
 from planner_api.strategies import router as strategies_router
@@ -74,6 +75,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     app.include_router(locations_router)
     app.include_router(strategies_router)
     app.include_router(saved_strategies_router)
+    app.include_router(optimizer_router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str) -> None:

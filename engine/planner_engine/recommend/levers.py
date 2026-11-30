@@ -23,7 +23,8 @@ from typing import Any
 
 from planner_engine.accounts.models import EmployerPlan, TraditionalIra
 from planner_engine.projection.models import ProjectionResult, Scenario
-from planner_engine.projection.run import project_fixed
+from planner_engine.projection.run import RuleBook, project_fixed
+from planner_engine.projection.social_security import benefit_for_year
 from planner_engine.projection.strategy import describe
 from planner_engine.recommend.search import OBJECTIVE, resolved
 from planner_engine.rules.models import TaxRules
@@ -506,13 +507,96 @@ def compare_claiming(
     )
 
 
+class CumulativeSeries(Frozen):
+    owner: str
+    name: str
+    claim_age: int
+    current: bool  # the plan's own claim age
+    years: tuple[int, ...]
+    cumulative: tuple[Decimal, ...]  # nominal, benefits received to the end of each year
+    cumulative_real: tuple[Decimal, ...]  # start-year dollars
+    breakeven_vs_62: int | None  # first year this age's total passes claiming at 62
+
+
+class CumulativeBenefits(Frozen):
+    series: tuple[CumulativeSeries, ...]
+    note: str
+
+
+def cumulative_social_security(
+    scenario: Scenario, verified_rules: Sequence[TaxRules], ages: Sequence[int] = CLAIM_AGES
+) -> CumulativeBenefits:
+    """Each person's Social Security received to date for every whole claim age (own benefit,
+    gross, before tax; no survivor or spousal benefits). Pure; no projection runs."""
+    a = scenario.assumptions
+    book = RuleBook(verified_rules, a.inflation)
+    years = tuple(range(scenario.start_year, scenario.horizon_end + 1))
+    deflators = [(Decimal(1) + a.inflation) ** (y - scenario.start_year) for y in years]
+    out: list[CumulativeSeries] = []
+    for owner, p in scenario.people.items():
+        ss = p.social_security
+        if ss is None or ss.pia_monthly is None:
+            continue
+        by_age: dict[int, tuple[Decimal, ...]] = {}
+        for age in ages:
+            total = ZERO
+            running: list[Decimal] = []
+            for y in years:
+                b = benefit_for_year(
+                    owner,
+                    y,
+                    scenario.start_year,
+                    a.inflation,
+                    birth_date=p.birth_date,
+                    pia_monthly=ss.pia_monthly,
+                    claim_years=age,
+                    claim_months=0,
+                    current_monthly_benefit=None,
+                    rules=book.for_year(y),
+                )
+                total += b.annual
+                running.append(total)
+            by_age[age] = tuple(running)
+        early = by_age.get(min(ages))
+        for age, totals in by_age.items():
+            breakeven = None
+            if early is not None and age != min(ages):
+                breakeven = next(
+                    (y for y, t, e in zip(years, totals, early, strict=True) if t > e > 0), None
+                )
+            out.append(
+                CumulativeSeries(
+                    owner=owner,
+                    name=p.name or owner,
+                    claim_age=age,
+                    current=age == ss.claim_age_years,
+                    years=years,
+                    cumulative=totals,
+                    cumulative_real=tuple(
+                        (t / d).quantize(Decimal("0.01"))
+                        for t, d in zip(totals, deflators, strict=True)
+                    ),
+                    breakeven_vs_62=breakeven,
+                )
+            )
+    return CumulativeBenefits(
+        series=tuple(out),
+        note="Own retirement benefit, gross (before tax), cost-of-living adjusted with the "
+        "inflation assumption; no spousal or survivor benefits and no earnings test. Break-even: "
+        f"the first year a later claim's total passes claiming at {min(ages)}.",
+    )
+
+
 __all__ = [
     "ClaimingComparison",
     "ClaimingRow",
+    "CumulativeBenefits",
+    "CumulativeSeries",
     "LeverAnalysis",
     "LeverRow",
     "Recommendation",
     "analyze_levers",
     "compare_claiming",
+    "cumulative_social_security",
     "snapshot",
 ]
