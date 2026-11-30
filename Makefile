@@ -57,9 +57,17 @@ format:
 	$(PY) -m ruff check --fix .
 	cd web && $(NPM) run format
 
-# Production-like local run of the built shell on :8080.
+# Production-like local run of the built shell on :8080 (override: make run DATA_DIR=... PORT=...).
+DATA_DIR ?= ./data
+PORT     ?= 8080
 run: build
-	DATA_DIR=./data $(PY) -m uvicorn planner_api.main:app --host 127.0.0.1 --port 8080
+	DATA_DIR=$(DATA_DIR) $(PY) -m uvicorn planner_api.main:app --host 127.0.0.1 --port $(PORT)
+
+# Persistence check against a server started with `make run DATA_DIR=<tmp> PORT=8765`:
+# E2E=create before restarting it, E2E=check after restarting on the same DATA_DIR.
+E2E ?= create
+e2e-persistence:
+	$(PY) tests/e2e_persistence.py http://127.0.0.1:$(PORT) $(E2E)
 
 clean:
 	rm -rf web/dist .pytest_cache .mypy_cache .ruff_cache

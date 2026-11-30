@@ -105,6 +105,21 @@ def test_alembic_cli_config_upgrades(tmp_path: Path, monkeypatch: pytest.MonkeyP
     con.close()
 
 
+def test_entrypoint_migrate_command_uses_data_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`python -m planner_api.db.migrate` (run by docker/entrypoint.sh), twice."""
+    from planner_api.db import migrate
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "vol"))
+    migrate.main()
+    migrate.main()
+    assert "latest schema" in capsys.readouterr().out
+    con = sqlite3.connect(tmp_path / "vol" / "planner.db")
+    assert con.execute("SELECT version_num FROM alembic_version").fetchall() == [("0001",)]
+    con.close()
+
+
 def test_money_is_stored_as_decimal_strings(client: TestClient, db_path: Path) -> None:
     _create(client)
     con = sqlite3.connect(db_path)
