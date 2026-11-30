@@ -30,6 +30,8 @@ deduction base raised, $6,000 enhanced senior deduction for 2025-2028, premium t
 | 2025 poverty guidelines used for 2026 ACA coverage (`aca.poverty_guidelines_used`) | Verified | [90 FR 5917, 2025-01-17](https://www.govinfo.gov/content/pkg/FR-2025-01-17/html/2025-01377.htm); prior-year rule from [IRS PTC Q&A](https://www.irs.gov/affordable-care-act/individuals-and-families/questions-and-answers-on-the-premium-tax-credit) Q7 |
 | ACA applicable-percentage table 2.10%-9.96%, required contribution 9.96% (`aca.applicable_percentage`, `aca.required_contribution_pct`) | Verified | [Rev. Proc. 2025-25](https://www.irs.gov/pub/irs-drop/rp-25-25.pdf) §3.01-3.02 (read via [IRB 2025-32](https://www.irs.gov/irb/2025-32_IRB)) |
 | ACA cliff on at 400% FPL, lower limit 100%, no repayment cap (`aca.subsidy_cliff`, `aca.*_limit_fpl`, `aca.excess_aptc_repayment_capped`) | Verified | IRS PTC Q&A (Q1, Q4, Q7); no extension of the enhanced credits had been enacted as of 2026-11-29 |
+| Medicaid adult group 133% FPL, ages 19 to under 65 (`medicaid.adult_group_fpl`, `medicaid.adult_group_min_age`, `medicaid.adult_group_age_under`) | Verified 2026-11-30 | [42 CFR 435.119(b)](https://www.govinfo.gov/content/pkg/CFR-2024-title42-vol4/xml/CFR-2024-title42-vol4-sec435-119.xml) (2024 edition) |
+| Medicaid 5-percentage-point FPL disregard, giving the 138% line (`medicaid.income_disregard_fpl`) | Verified 2026-11-30 | [42 CFR 435.603(d)(4)](https://www.govinfo.gov/content/pkg/CFR-2024-title42-vol4/xml/CFR-2024-title42-vol4-sec435-603.xml) (2024 edition) |
 | Part B premium $202.90, deductible $283, IRMAA tiers for Part B and Part D (individual, joint, MFS) (`irmaa`) | Verified | [CMS 2026 premiums fact sheet](https://www.cms.gov/newsroom/fact-sheets/2026-medicare-parts-b-premiums-deductibles) |
 | IRMAA 2-year MAGI lookback (`irmaa.magi_lookback_years`) | Verified | [CMS Marketplace-to-Medicare webinar](https://www.cms.gov/marketplace/agents-brokers/files/marketplace-medicare-webinar.pdf), slide 7 |
 | RMD Uniform Lifetime Table (`rmd.uniform_lifetime_table`) | Verified | [Pub. 590-B](https://www.irs.gov/publications/p590b) Appendix B, Table III |
@@ -62,6 +64,26 @@ deduction base raised, $6,000 enhanced senior deduction for 2025-2028, premium t
 - Form 2555 (2026) and its instructions were published when this was checked; the Form 1040
   worksheets (FEITW, QDCG) and Form 8960 instructions used are the 2025 editions.
 - Not in this file: state or local tax, which comes from location profiles.
+
+### Cliff methods (engine code, checked 2026-11-30)
+These are definitions and form methods, not rule values, so they live in `engine/planner_engine/cliffs/`
+with the citation in the docstring:
+- ACA MAGI: [Form 8962 instructions (2025)](https://www.irs.gov/pub/irs-pdf/i8962.pdf) Worksheet 1-1
+  (AGI + line 2a tax-exempt interest + Form 2555 lines 45 and 50 + line 6a minus 6b). Line 5 drops the
+  decimals and enters 401 above 400%; line 8a/8b round to whole dollars; Table 2 applicable figures are
+  reproduced by linear interpolation rounded half up to 4 decimals (tested against printed 2025 rows).
+  The 2026 edition of the instructions was not yet published on 2026-11-30.
+- Medicaid MAGI: 42 CFR 435.603(e) (the 36B MAGI with exceptions) and (h) (monthly budget period).
+- IRMAA MAGI: [20 CFR 418.1010(b)(6)](https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec418-1010.xml)
+  (AGI + tax-exempt interest + education savings-bond interest + foreign earned income + territory income).
+  Judgment call: "foreign earned income" is read as the Form 2555 line 45 exclusion; the line 50 housing
+  deduction is not added back. Re-check against SSA POMS HI 01101.010 (ssa.gov refuses automated fetches).
+- PTC and Medicaid: someone eligible for Medicaid is not in the coverage family (26 CFR 1.36B-2(c)(2)).
+
+### Location profile data (seeded in `api/planner_api/sample.py`, user-editable)
+| Value | Status | Source |
+|---|---|---|
+| Idaho covers the Medicaid adult group (expansion, from January 2020, up to 138% FPL) | Verified 2026-11-30 | [Idaho DHW Medicaid Expansion](https://healthandwelfare.idaho.gov/services-programs/medicaid-health/medicaid-expansion) (page updated 2026-11-16). It also says work requirements under P.L. 119-21 are reviewed for coverage periods ending on or after 2027-01-01; they are not modelled. |
 
 ## Future years
 Years after the last verified year are produced by `planner_engine.rules.project_rules`. Leaves flagged
