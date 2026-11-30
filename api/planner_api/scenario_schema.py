@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -99,8 +99,27 @@ def _v4_to_v5(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v5_to_v6(data: ScenarioJson) -> ScenarioJson:
+    """User-supplied location values: a profile value may carry `estimate`, `cross_check` and
+    `cross_check_url` and a "Provided by ..." source; a health component may have a childless
+    rate and age (health `childless` flag); asset taxes may hold a multiplier (Hebesatz) and a
+    base amount (Grundsteuermessbetrag).
+
+    All are optional with defaults that mean "not used" (not estimated, no cross-check, not
+    childless, no multiplier), so version 5 profile copies read and project exactly as saved;
+    nothing is rewritten. A v5 Stuttgart copy keeps its null care rate and still blocks until
+    the user fills it in or copies the updated seed."""
+    return data
+
+
 # from_version -> function producing from_version + 1
-MIGRATIONS: dict[int, Migration] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4, 4: _v4_to_v5}
+MIGRATIONS: dict[int, Migration] = {
+    1: _v1_to_v2,
+    2: _v2_to_v3,
+    3: _v3_to_v4,
+    4: _v4_to_v5,
+    5: _v5_to_v6,
+}
 
 
 class UnsupportedSchemaVersion(ValueError):

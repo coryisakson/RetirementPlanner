@@ -194,7 +194,7 @@ def test_social_security_cumulative(client: TestClient) -> None:
 def test_schema_v4_plan_loads_unchanged() -> None:
     """A step 9b (schema 4) scenario has no comparison weights or conversion schedule: v5 adds
     the defaults and the projection is exactly the 9b one."""
-    assert SCHEMA_VERSION == 5
+    assert SCHEMA_VERSION >= 5  # 6 (location values, 2026-11-30) adds only optional fields
     v4: dict[str, Any] = copy.deepcopy(sample_scenario())
     v4.pop("comparison", None)
     v5 = upgrade_scenario(v4, 4)

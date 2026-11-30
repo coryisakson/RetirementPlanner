@@ -20,6 +20,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from decimal import ROUND_FLOOR, Decimal
 
+from pydantic import Field
+
 from planner_engine.accounts.growth import GrowthRecord
 from planner_engine.accounts.money import ZERO, cents
 from planner_engine.accounts.withdrawals import TaxTreatment, WithdrawalRecord
@@ -260,6 +262,9 @@ class LocalYearResult(Frozen):
     # Cash the year costs beyond US federal tax: local tax + asset taxes + health - credit.
     net_cost: Decimal
     trace: list[TraceEntry]
+    # Costs that could not be computed from the inputs (e.g. a blank Grundsteuermessbetrag):
+    # left out of net_cost and flagged, never silently counted as zero.
+    unknown: list[str] = Field(default_factory=list)
 
 
 def _allowance(v: PerHousehold, joint: bool) -> Decimal:
@@ -523,8 +528,10 @@ def local_year(
             )
         )
 
-    # Asset taxes (rates x US-dollar values: no currency conversion needed).
+    # Asset taxes (rates x US-dollar values: no currency conversion needed; a Messbetrag is in
+    # local currency and converted).
     at = p.asset_taxes
+    unknown: list[str] = []
     regime_exempt = bool(
         inp.regime_active and p.special_regime is not None and p.special_regime.exempts_asset_taxes
     )
@@ -554,6 +561,37 @@ def local_year(
                     need(at.home_exemption_cap, p, "asset_taxes.home_exemption_cap", year, ""),
                 )
         assets["home_property"] = cents(max(inp.home_value - exempt, ZERO) * r)
+    if inp.home_value > 0 and inp.home_here and at.home_multiplier is not None:
+        hebesatz = need(at.home_multiplier, p, "asset_taxes.home_multiplier", year, "property tax")
+        if at.home_base_amount is None:
+            unknown.append(
+                "home_property: property tax UNKNOWN - enter the Grundsteuermessbetrag "
+                "(asset_taxes.home_base_amount); not counted (not treated as zero tax)"
+            )
+            trace.append(
+                TraceEntry(
+                    step="home_property_unknown",
+                    description="Property tax = Messbetrag x Hebesatz, but the Messbetrag is "
+                    "blank: the property tax is unknown and left out of this year's costs",
+                    rules={f"location:{p.id}.asset_taxes.home_multiplier": show(hebesatz)},
+                )
+            )
+        else:
+            local_amt = cents(at.home_base_amount * hebesatz)
+            assets["home_property"] = cents(local_amt * fx)
+            trace.append(
+                TraceEntry(
+                    step="home_property",
+                    description="Property tax (Grundsteuer) = Messbetrag x Hebesatz, local "
+                    "currency, then at the year's FX rate",
+                    rules={f"location:{p.id}.asset_taxes.home_multiplier": show(hebesatz)},
+                    lines={
+                        "messbetrag": at.home_base_amount,
+                        "property_tax_local": local_amt,
+                        "property_tax": assets["home_property"],
+                    },
+                )
+            )
     if assets or regime_exempt:
         trace.append(
             TraceEntry(
@@ -593,15 +631,39 @@ def local_year(
         )
         each = sum((income_local[t] for t in h.income_types), ZERO) / n
         counted = min(each, income_cap) if income_cap is not None else each
-        per = max(counted * rate, minimum)
-        health_l = cents(per * n)
+        # Each person's rate: a childless household pays a component's childless rate from
+        # its age threshold on (only then are those values needed).
+        rates: dict[str, Decimal] = {}
+        for person in inp.people or (PersonFacts(owner="person", age=0),):
+            r_p = rate
+            for i, c in enumerate(h.components):
+                if not h.childless or c.childless_rate is None:
+                    continue
+                path = f"health.components[{i}]"
+                from_age = need(
+                    c.childless_from_age, p, f"{path}.childless_from_age", year, c.label
+                )
+                if person.age >= from_age:
+                    r_p += need(
+                        c.childless_rate, p, f"{path}.childless_rate", year, c.label
+                    ) - need(c.rate, p, f"{path}.rate", year, c.label)
+            rates[person.owner] = r_p
+        per_person = [max(counted * r, minimum) for r in rates.values()]
+        health_l = cents(sum(per_person, ZERO))  # one entry per person (n of them)
+        per = sum(per_person, ZERO) / n
         trace.append(
             TraceEntry(
                 step="local_health",
                 description="Health contribution: rate x each person's share of the counted "
-                "income (capped), at least the minimum; per person",
+                "income (capped), at least the minimum; per person"
+                + (
+                    "; childless household: childless rates from the age threshold"
+                    if h.childless
+                    else ""
+                ),
                 lines={
                     "rate": rate,
+                    **{f"rate_{o}": r for o, r in rates.items() if r != rate},
                     "income_each": cents(each),
                     "counted": cents(counted),
                     "per_person": cents(per),
@@ -658,6 +720,7 @@ def local_year(
         health_cost=health,
         net_cost=income_tax + asset_tax + health - credit,
         trace=trace,
+        unknown=unknown,
     )
 
 

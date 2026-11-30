@@ -24,10 +24,39 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, Field, model_validator
 
-from planner_engine.rules.models import Leaf
+from planner_engine.rules.models import Leaf, SourceUrl
 from planner_engine.tax.common import Frozen
+
+# A value the user supplied rather than read from an official page: its `source` says who
+# provided it and when (e.g. "Provided by <name> 2026-11-30 (not independently verified)").
+USER_SOURCE_PREFIX = "Provided by "
+
+
+def _check_profile_source(v: str) -> str:
+    if not (v.startswith("https://") or v.startswith(USER_SOURCE_PREFIX)):
+        raise ValueError(f"source must be an https:// URL or start with {USER_SOURCE_PREFIX!r}")
+    return v
+
+
+class ProfileLeaf[T](Leaf[T]):
+    """A sourced location-profile value: a rules `Leaf` whose `source` may also be a user-provided
+    statement, plus what the value is and how it was cross-checked.
+
+    estimate: an editable default (e.g. a typical surcharge rate), not a rule value.
+    cross_check / cross_check_url: the result of checking the value against an official page;
+    a non-null value whose `todo` says TODO(verify) runs, but the disagreement is shown."""
+
+    source: Annotated[str, AfterValidator(_check_profile_source)] | None = None
+    estimate: bool = False
+    cross_check: str | None = None
+    cross_check_url: SourceUrl | None = None
+
+    @property
+    def user_provided(self) -> bool:
+        return self.source is not None and self.source.startswith(USER_SOURCE_PREFIX)
+
 
 # Which HHS poverty-guideline table applies (`poverty_guidelines.<area>` in the rules).
 FplArea = Literal["contiguous_48_and_dc", "alaska", "hawaii"]
@@ -69,6 +98,7 @@ INCOME_LABELS: dict[IncomeType, str] = {
 
 Money = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 RateValue = Annotated[Decimal, Field(ge=0, le=1, allow_inf_nan=False)]
+Multiplier = Annotated[Decimal, Field(ge=0, le=50, allow_inf_nan=False)]  # e.g. Hebesatz 1.60
 
 
 class PerHousehold(Frozen):
@@ -126,9 +156,9 @@ class TaxTable(Frozen):
     """
 
     tax_year: int
-    schedule: Leaf[Schedule]
+    schedule: ProfileLeaf[Schedule]
     joint: Literal["splitting", "joint_schedule", "individual"] = "splitting"
-    joint_schedule: Leaf[Schedule] | None = None
+    joint_schedule: ProfileLeaf[Schedule] | None = None
     # Base rounded down to the whole currency unit, and tax rounded down (section 32a(1) EStG).
     round_down: bool = False
     # Money amounts in the schedule follow inflation in projected years (indexed by law).
@@ -145,8 +175,8 @@ class FlatGroup(Frozen):
     """Income taxed apart from the progressive tariff at one rate (e.g. Abgeltungsteuer)."""
 
     label: str
-    rate: Leaf[RateValue]
-    allowance: Leaf[PerHousehold] | None = None  # deducted from the group's income first
+    rate: ProfileLeaf[RateValue]
+    allowance: ProfileLeaf[PerHousehold] | None = None  # deducted from the group's income first
 
 
 class YearShare(Frozen):
@@ -168,8 +198,8 @@ class IncomeTreatment(Frozen):
 
     method: Literal["schedule", "flat", "exempt"]
     flat_group: str | None = None
-    taxable_share: Leaf[RateValue] | None = None  # None: the whole amount
-    share_by_start_year: Leaf[tuple[YearShare, ...]] | None = None
+    taxable_share: ProfileLeaf[RateValue] | None = None  # None: the whole amount
+    share_by_start_year: ProfileLeaf[tuple[YearShare, ...]] | None = None
     us_taxes: bool = True
     credit: Literal["full", "none"] = "full"
     treaty_note: str | None = None
@@ -195,9 +225,9 @@ class Surcharge(Frozen):
     label: str
     kind: Literal["on_tax", "on_base"]
     applies_to: str = "schedule"
-    rate: Leaf[RateValue]
-    exemption: Leaf[PerHousehold] | None = None
-    phase_in_rate: Leaf[RateValue] | None = None
+    rate: ProfileLeaf[RateValue]
+    exemption: ProfileLeaf[PerHousehold] | None = None
+    phase_in_rate: ProfileLeaf[RateValue] | None = None
     note: str | None = None
 
 
@@ -257,9 +287,9 @@ class SpecialRegime(Frozen):
     (post-regime). `exempts_asset_taxes` waives the foreign-asset and foreign-property taxes."""
 
     name: str
-    rate: Leaf[RateValue]
+    rate: ProfileLeaf[RateValue]
     covers: tuple[IncomeType, ...]  # income types taxed at the regime rate
-    duration_years: Leaf[int]
+    duration_years: ProfileLeaf[int]
     start_year: int | None = None
     checklist: tuple[EligibilityItem, ...] = ()
     exempts_asset_taxes: bool = False
@@ -274,17 +304,41 @@ class AssetTaxes(Frozen):
     home_property_rate: on a home in this location (e.g. Valley County levy), after the
     homeowner's exemption (share of the value, up to the cap)."""
 
-    financial_assets_rate: Leaf[RateValue] | None = None
-    foreign_property_rate: Leaf[RateValue] | None = None
-    home_property_rate: Leaf[RateValue] | None = None
-    home_exemption_share: Leaf[RateValue] | None = None
-    home_exemption_cap: Leaf[Money] | None = None
+    financial_assets_rate: ProfileLeaf[RateValue] | None = None
+    foreign_property_rate: ProfileLeaf[RateValue] | None = None
+    home_property_rate: ProfileLeaf[RateValue] | None = None
+    home_exemption_share: ProfileLeaf[RateValue] | None = None
+    home_exemption_cap: ProfileLeaf[Money] | None = None
+    # German Grundsteuer: tax = home_base_amount (the Grundsteuermessbetrag from the
+    # Grundsteuermessbescheid: Grundsteuerwert x Steuermesszahl, local currency a year) x
+    # home_multiplier (the municipal Hebesatz, 1.60 for 160%). Not a percentage of the value.
+    # A blank base amount leaves the property tax unknown: flagged, never counted as zero.
+    home_multiplier: ProfileLeaf[Multiplier] | None = None
+    home_base_amount: Money | None = None  # user input per home, not a rule value
     note: str | None = None
+
+    @model_validator(mode="after")
+    def _one_home_method(self) -> Self:
+        if self.home_property_rate is not None and self.home_multiplier is not None:
+            raise ValueError("home property tax: a rate or a multiplier (Hebesatz), not both")
+        return self
 
 
 class RateComponent(Frozen):
+    """One contribution rate. `childless_rate` replaces `rate` for a person aged
+    `childless_from_age` or more when the household is marked childless (German care insurance,
+    section 55(3) SGB XI)."""
+
     label: str
-    rate: Leaf[RateValue]
+    rate: ProfileLeaf[RateValue]
+    childless_rate: ProfileLeaf[RateValue] | None = None
+    childless_from_age: ProfileLeaf[int] | None = None
+
+    @model_validator(mode="after")
+    def _childless(self) -> Self:
+        if (self.childless_rate is None) != (self.childless_from_age is None):
+            raise ValueError(f"{self.label}: childless_rate and childless_from_age go together")
+        return self
 
 
 class AgePremium(Frozen):
@@ -301,13 +355,16 @@ class LocalHealth(Frozen):
     the household's each), capped at `income_cap` per person, at least `minimum_annual`.
     fixed_annual: `minimum_annual` per person. premium_by_age: `premiums` per person by age.
     Local-currency amounts; `minimum_annual` and premiums are start-year amounts, inflation-indexed.
+    `childless`: the household has no children (a household fact the user ticks); components
+    with a `childless_rate` then use it for each person from `childless_from_age`.
     """
 
     kind: Literal["us_cliffs", "percent_of_income", "fixed_annual", "premium_by_age", "none"]
     components: tuple[RateComponent, ...] = ()
+    childless: bool = False
     income_types: tuple[IncomeType, ...] = ()
-    income_cap: Leaf[Money] | None = None
-    minimum_annual: Leaf[Money] | None = None
+    income_cap: ProfileLeaf[Money] | None = None
+    minimum_annual: ProfileLeaf[Money] | None = None
     premiums: tuple[AgePremium, ...] = ()
     note: str | None = None
 
@@ -323,7 +380,7 @@ class LivingCost(Frozen):
 
 class InheritanceClass(Frozen):
     relationship: str  # spouse, child, grandchild, other
-    exemption: Leaf[Money]
+    exemption: ProfileLeaf[Money]
 
 
 class InheritanceBand(Frozen):
@@ -335,7 +392,7 @@ class InheritanceTax(Frozen):
     """Stub for step 11 (inheritance): shown, not used by the projection yet."""
 
     exemptions: tuple[InheritanceClass, ...] = ()
-    bands: Leaf[tuple[InheritanceBand, ...]] | None = None
+    bands: ProfileLeaf[tuple[InheritanceBand, ...]] | None = None
     note: str | None = None
 
 
@@ -352,7 +409,7 @@ class LocationProfile(Frozen):
     # True: the state covers the ACA adult group (42 CFR 435.119), so adults 19-64 qualify up to
     # 133% FPL plus the 5% disregard. False: no adult-group coverage. Null: unknown, Medicaid is
     # not evaluated (nothing else is blocked).
-    medicaid_expansion: Leaf[bool]
+    medicaid_expansion: ProfileLeaf[bool]
     local_tax: LocalTax | None = None
     special_regime: SpecialRegime | None = None
     asset_taxes: AssetTaxes = AssetTaxes()
@@ -365,6 +422,7 @@ class LocationProfile(Frozen):
 __all__ = [
     "INCOME_LABELS",
     "INCOME_TYPES",
+    "USER_SOURCE_PREFIX",
     "AgePremium",
     "AssetTaxes",
     "EligibilityItem",
@@ -380,7 +438,9 @@ __all__ = [
     "LocalHealth",
     "LocalTax",
     "LocationProfile",
+    "Multiplier",
     "PerHousehold",
+    "ProfileLeaf",
     "RateComponent",
     "Schedule",
     "SpecialRegime",
