@@ -125,6 +125,20 @@ legend {
   font-weight: 500;
 }
 
+.help {
+  margin: -0.2rem 0 0.5rem;
+  font-size: 0.8rem;
+}
+
+.advanced {
+  margin-bottom: 0.5rem;
+}
+
+.advanced summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
 button {
   font: inherit;
   padding: 0.45rem 0.9rem;

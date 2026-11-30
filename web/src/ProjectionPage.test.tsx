@@ -149,8 +149,86 @@ test("removing and adding accounts", async () => {
   await screen.findByRole("form", { name: "Scenario" });
   fireEvent.click(screen.getByRole("button", { name: "Remove Savings" }));
   expect(screen.queryByRole("button", { name: "Remove Savings" })).toBeNull();
+  // New accounts are numbered per kind: the first Roth IRA is "Roth IRA 1".
   fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "roth_ira" } });
-  expect(screen.getByRole("group", { name: /Roth IRA 2/ })).toBeInTheDocument();
+  expect(screen.getByRole("group", { name: /Roth IRA 1/ })).toBeInTheDocument();
+});
+
+test("several 401(k)s: add, edit employer, separation and Roth share, remove", async () => {
+  const server = setup();
+  renderPage();
+  await screen.findByRole("form", { name: "Scenario" });
+  const add = () =>
+    fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
+  add();
+  add();
+  const first = screen.getByRole("group", { name: /^401\(k\) 1/ });
+  const second = screen.getByRole("group", { name: /^401\(k\) 2/ });
+  // A new plan is at the current employer: separation blank.
+  expect(within(second).getByLabelText(/Separation year/)).toHaveValue(null);
+  expect(within(second).getByLabelText("Roth share of my contributions (%)")).toHaveValue(0);
+  expect(within(second).getByText(/the rest goes in pre-tax/)).toBeInTheDocument();
+  expect(within(second).getByLabelText("Pre-tax")).toBeInTheDocument();
+  expect(within(second).getByLabelText("Roth contributions")).toBeInTheDocument();
+
+  fireEvent.change(within(second).getByLabelText("Employer name"), {
+    target: { value: "Old Co" },
+  });
+  fireEvent.change(within(second).getByLabelText("Plan type"), { target: { value: "403b" } });
+  fireEvent.change(within(second).getByLabelText(/Separation year/), {
+    target: { value: "2020" },
+  });
+  fireEvent.change(within(second).getByLabelText("Roth share of my contributions (%)"), {
+    target: { value: "30" },
+  });
+  fireEvent.change(within(first).getByLabelText("Roth share of my contributions (%)"), {
+    target: { value: "100" },
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove 401(k) 1" }));
+  expect(screen.queryByRole("group", { name: /^401\(k\) 1/ })).toBeNull();
+  add(); // numbering skips the name and id still in use
+  expect(screen.getByRole("group", { name: /^401\(k\) 3/ })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  const [call] = calls(server, "/api/projection/run", "POST");
+  const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
+  const plans = sent.accounts.filter((p) => p.account.kind === "employer_plan");
+  expect(plans.map((p) => p.account.id)).toEqual(["employer-plan-2", "employer-plan-3"]);
+  expect(plans[0].account).toMatchObject({
+    name: "401(k) 2",
+    employer: "Old Co",
+    plan_type: "403b",
+    separation_year: 2020,
+    roth_percentage: "0.3",
+  });
+  expect(plans[0].current_employer).toBe(false);
+  expect(plans[1].current_employer).toBe(true);
+  expect(plans[1].asset_mix).toEqual({ stocks: "0.60", bonds: "0.40" });
+});
+
+test("asset mix sits in a collapsed advanced section and saved mixes are kept", async () => {
+  const server = setup();
+  renderPage();
+  const form = await screen.findByRole("form", { name: "Scenario" });
+  const brokerage = within(form).getByRole("group", { name: /Joint brokerage/ });
+  const summary = within(brokerage).getByText("Advanced: asset mix");
+  const details = summary.closest("details")!;
+  expect(details).not.toHaveAttribute("open");
+  expect(within(details).getByLabelText("Stocks (%), rest bonds")).toHaveValue(70);
+  // Cash has no mix to set.
+  const cash = within(form).getByRole("group", { name: /Savings/ });
+  expect(within(cash).queryByText("Advanced: asset mix")).toBeNull();
+
+  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+    target: { value: "90000" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  const [call] = calls(server, "/api/projection/run", "POST");
+  const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
+  expect(sent.accounts).toEqual(SAMPLE.accounts);
 });
 
 test("cliff columns, near-cliff badges follow the margin, and the cliff chart", async () => {

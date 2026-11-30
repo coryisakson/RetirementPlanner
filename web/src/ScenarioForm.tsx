@@ -185,10 +185,28 @@ function PersonFields({
   );
 }
 
+// Prefix for new account names: "401(k) 2", "Roth IRA 1".
+const NAME_PREFIX: Record<string, string> = { ...KIND_LABELS, employer_plan: "401(k)" };
+
+const PLAN_TYPES: [string, string][] = [
+  ["401k", "401(k)"],
+  ["403b", "403(b)"],
+  ["457b", "457(b)"],
+];
+
+// Mix given to new accounts (cash accounts are all cash).
+const DEFAULT_MIX = { stocks: "0.60", bonds: "0.40" };
+
 function newAccount(kind: string, scenario: Scenario): AccountPlan {
-  const n = scenario.accounts.length + 1;
-  const id = `${kind.replace("_", "-")}-${n}`;
-  const base = { kind, id, name: `${KIND_LABELS[kind]} ${n}`, owner: "taxpayer" };
+  // Number per kind, skipping ids and names already in the plan (after a removal, or in a saved
+  // plan), so a second 401(k) is "401(k) 2" with a fresh id.
+  const ids = new Set(scenario.accounts.map((p) => p.account.id));
+  const names = new Set(scenario.accounts.map((p) => p.account.name));
+  const prefix = NAME_PREFIX[kind] ?? kind;
+  const slug = kind.split("_").join("-");
+  let n = scenario.accounts.filter((p) => p.account.kind === kind).length + 1;
+  while (ids.has(`${slug}-${n}`) || names.has(`${prefix} ${n}`)) n += 1;
+  const base = { kind, id: `${slug}-${n}`, name: `${prefix} ${n}`, owner: "taxpayer" };
   const account =
     kind === "roth_ira"
       ? {
@@ -199,11 +217,80 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
         }
       : kind === "taxable"
         ? { ...base, balance: "0", cost_basis: "0" }
-        : { ...base, balance: "0" };
-  return {
+        : kind === "employer_plan"
+          ? {
+              ...base,
+              plan_type: "401k",
+              employer: "",
+              pre_tax: "0",
+              roth_contributions: "0",
+              roth_earnings: "0",
+              roth_percentage: "0",
+              separation_year: null,
+            }
+          : { ...base, balance: "0" };
+  const plan: AccountPlan = {
     account,
-    asset_mix: kind === "cash" ? null : { stocks: "0.60", bonds: "0.40" },
+    asset_mix: kind === "cash" ? null : { ...DEFAULT_MIX },
   };
+  // Blank separation year: still working there, so the plan's separation is the retirement year.
+  if (kind === "employer_plan") plan.current_employer = true;
+  return plan;
+}
+
+function EmployerPlanFields({
+  plan,
+  setAccount,
+  onChange,
+}: {
+  plan: AccountPlan;
+  setAccount: (patch: Record<string, unknown>) => void;
+  onChange: (p: AccountPlan) => void;
+}) {
+  const a = plan.account;
+  const separation = plan.current_employer ? "" : ((a.separation_year as number | null) ?? "");
+  return (
+    <>
+      <Field label="Employer name">
+        <input
+          value={(a.employer as string | undefined) ?? ""}
+          onChange={(e) => setAccount({ employer: e.target.value })}
+        />
+      </Field>
+      <Field label="Plan type">
+        <select
+          value={(a.plan_type as string | undefined) ?? "401k"}
+          onChange={(e) => setAccount({ plan_type: e.target.value })}
+        >
+          {PLAN_TYPES.map(([v, label]) => (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Separation year (blank = still working there)">
+        <input
+          type="number"
+          min={1900}
+          max={9999}
+          value={separation}
+          onChange={(e) => {
+            const year = e.target.value ? Number(e.target.value) : null;
+            // Still working there: the engine uses the owner's retirement year.
+            onChange({
+              ...plan,
+              account: { ...a, separation_year: year },
+              current_employer: year === null,
+            });
+          }}
+        />
+      </Field>
+      <p className="muted help">
+        Rule of 55 and the still-working RMD delay apply to this plan only.
+      </p>
+    </>
+  );
 }
 
 function AccountFields({
@@ -254,6 +341,9 @@ function AccountFields({
           ))}
         </select>
       </Field>
+      {a.kind === "employer_plan" && (
+        <EmployerPlanFields plan={plan} setAccount={setAccount} onChange={onChange} />
+      )}
       {(BALANCE_FIELDS[a.kind] ?? []).map(([field, label]) => (
         <MoneyInput
           key={field}
@@ -262,23 +352,19 @@ function AccountFields({
           onChange={(v) => setAccount({ [field]: v })}
         />
       ))}
-      {stocks !== null && (
-        <Field label="Stocks (%), rest bonds">
-          <input
-            type="number"
+      {a.kind === "employer_plan" && (
+        <>
+          <PercentInput
+            label="Roth share of my contributions"
             min={0}
-            max={100}
-            step={5}
-            value={stocks}
-            onChange={(e) => {
-              const s = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
-              onChange({
-                ...plan,
-                asset_mix: { stocks: (s / 100).toFixed(2), bonds: ((100 - s) / 100).toFixed(2) },
-              });
-            }}
+            value={(a.roth_percentage as string | undefined) ?? "0"}
+            onChange={(v) => setAccount({ roth_percentage: v })}
           />
-        </Field>
+          <p className="muted help">
+            Share of your own deferrals made as designated Roth; the rest goes in pre-tax. Employer
+            match stays pre-tax.
+          </p>
+        </>
       )}
       {a.kind !== "cash" && (
         <MoneyInput
@@ -299,6 +385,30 @@ function AccountFields({
           value={contributions.employer ?? "0"}
           onChange={(v) => onChange({ ...plan, contributions: { ...contributions, employer: v } })}
         />
+      )}
+      {stocks !== null && (
+        <details className="advanced">
+          <summary>Advanced: asset mix</summary>
+          <p className="muted help">
+            Growth uses the plan-wide stock and bond returns at this mix.
+          </p>
+          <Field label="Stocks (%), rest bonds">
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step={5}
+              value={stocks}
+              onChange={(e) => {
+                const s = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
+                onChange({
+                  ...plan,
+                  asset_mix: { stocks: (s / 100).toFixed(2), bonds: ((100 - s) / 100).toFixed(2) },
+                });
+              }}
+            />
+          </Field>
+        </details>
       )}
       <button type="button" className="secondary" onClick={onRemove}>
         Remove {name}
@@ -661,7 +771,7 @@ export default function ScenarioForm({
             }}
           >
             <option value="">Choose a type…</option>
-            {["cash", "taxable", "traditional_ira", "roth_ira"].map((k) => (
+            {["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan"].map((k) => (
               <option key={k} value={k}>
                 {KIND_LABELS[k]}
               </option>
