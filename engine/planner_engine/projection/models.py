@@ -486,6 +486,8 @@ class YearRow(Frozen):
     foreign_tax_credit: Decimal = Decimal(0)  # against US income tax (simplified)
     us_tax: Decimal = Decimal(0)  # federal tax - foreign tax credit
     asset_tax: Decimal = Decimal(0)
+    # Costs left out because an input is blank (e.g. no Grundsteuermessbetrag): flagged, not zero.
+    unknown_costs: list[str] = Field(default_factory=list)
     local_health_cost: Decimal = Decimal(0)  # statutory/private health abroad (USD)
     local: LocalYearResult | None = None
     mortgage: MortgageYear | None = None

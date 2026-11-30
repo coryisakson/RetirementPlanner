@@ -59,11 +59,14 @@ def run(
     people: int = 2,
     account_value: Decimal = ZERO,
     ss_start: int | None = None,
+    age: int = 70,
+    home_value: Decimal = ZERO,
+    home_here: bool = False,
 ) -> LocalYearResult:
     persons = tuple(
         PersonFacts(
             owner=o,
-            age=70,
+            age=age,
             social_security=inc.gross["social_security"] / people,
             social_security_start=ss_start,
         )
@@ -81,6 +84,8 @@ def run(
             regime_active=regime,
             regime_year=1 if regime else None,
             account_value=account_value,
+            home_value=home_value,
+            home_here=home_here,
         ),
         inc,
         us_income_tax,
@@ -107,22 +112,56 @@ def _nulls(p: LocationProfile) -> list[str]:
 
 
 def test_null_values_are_the_documented_ones() -> None:
-    # rules/locations/PROVENANCE.md lists these as unverified.
+    # rules/locations/PROVENANCE.md lists these as unverified. The IRPEF table, surcharges,
+    # IVAFE/IVIE, care-insurance rate and Stuttgart Grundsteuer (now Hebesatz x Messbetrag) were
+    # filled with user-provided values on 2026-11-30, so they no longer appear here.
     assert _nulls(MCCALL) == ["inheritance.bands"]
-    assert _nulls(STUTTGART) == [
-        "medicaid_expansion",
-        "asset_taxes.home_property_rate",
-        "health.components[2].rate",
-    ]
-    assert _nulls(SULMONA) == [
-        "medicaid_expansion",
+    assert _nulls(STUTTGART) == ["medicaid_expansion"]
+    assert _nulls(SULMONA) == ["medicaid_expansion", "inheritance.bands"]
+
+
+USER_FILLED = {
+    "it-sulmona": [
         "local_tax.tables[0].schedule",
         "local_tax.surcharges[0].rate",
         "local_tax.surcharges[1].rate",
         "asset_taxes.financial_assets_rate",
         "asset_taxes.foreign_property_rate",
-        "inheritance.bands",
-    ]
+    ],
+    "de-stuttgart": [
+        "asset_taxes.home_multiplier",
+        "health.components[2].rate",
+        "health.components[2].childless_rate",
+        "health.components[2].childless_from_age",
+    ],
+}
+
+
+def test_user_provided_values_carry_provenance_and_cross_check() -> None:
+    for pid, paths in USER_FILLED.items():
+        leaves = dict(iter_leaves(SEEDS[pid]))
+        user = [p for p, leaf in leaves.items() if getattr(leaf, "user_provided", False)]
+        assert user == paths, pid
+        for path in paths:
+            leaf = leaves[path]
+            assert leaf.source == (
+                "Provided by Cory Isakson 2026-11-30 (not independently verified)"
+            )
+            assert leaf.verified is not None and leaf.cross_check, path
+    # The two estimates an official page disagrees with keep the user's value, run, and say so.
+    sul = dict(iter_leaves(SULMONA))
+    for path in ("local_tax.surcharges[0].rate", "local_tax.surcharges[1].rate"):
+        leaf = sul[path]
+        assert leaf.estimate and leaf.todo and "TODO(verify) official source says" in leaf.todo
+    assert sul["local_tax.surcharges[0].rate"].value == D("0.017")
+    assert sul["local_tax.surcharges[1].rate"].value == D("0.008")
+
+
+def test_profile_source_must_be_a_url_or_a_user_statement() -> None:
+    data = STUTTGART.model_dump(mode="json")
+    data["asset_taxes"]["home_multiplier"]["source"] = "my neighbour"
+    with pytest.raises(ValueError, match="Provided by"):
+        LocationProfile.model_validate(data)
 
 
 # --- Idaho ---------------------------------------------------------------------------------------
@@ -193,17 +232,82 @@ def test_germany_household_year() -> None:
     #   (173.10 z + 2,397) z + 1,034.87 = 13,620.38 -> 13,620; x2 = 27,240.
     # Soli: 27,240 <= Freigrenze 40,700 -> 0.
     # Abgeltungsteuer: (10,000 - 2,000) x 25% = 2,000; Soli on it 5.5% = 110.
-    # Health needs the care-insurance rate (null): blocked, naming it.
+    # Health used to be blocked by the null care-insurance rate; with the user-provided 3.6% it
+    # runs (see test_care_insurance_rate_with_and_without_children for the health figure).
     inc = income(pretax_distributions=100000, social_security=20000, interest_dividends=10000)
-    with pytest.raises(RulesBlockedError, match=r"de-stuttgart\.health\.components\[2\]\.rate"):
-        run(STUTTGART, inc, ss_start=2026)
-    filled = _with_care_rate(STUTTGART, D(0))  # test fixture only: mechanics, not a tax fact
-    r = run(filled, inc, ss_start=2026)
+    r = run(STUTTGART, inc, ss_start=2026)
     assert r.base_local == D(116800)
     assert r.schedule_tax_local == D(27240)
     assert r.surcharges_local == {"soli": D(0), "soli_capital": D("110.00")}
     assert r.flat_tax_local == {"capital": D("2000.00")}
     assert r.income_tax_local == D("29350.00")  # 27,240 + 2,000 + 110
+
+
+def test_old_profile_copy_with_null_care_rate_still_blocks() -> None:
+    # A plan saved before the values were loaded keeps its null; remaining nulls still block.
+    data = STUTTGART.model_dump(mode="json")
+    data["health"]["components"][2]["rate"] = {"value": None, "todo": "TODO(verify) care rate"}
+    old = LocationProfile.model_validate(data)
+    with pytest.raises(RulesBlockedError, match=r"de-stuttgart\.health\.components\[2\]\.rate"):
+        run(old, income(pretax_distributions=100000))
+
+
+def _childless(p: LocationProfile) -> LocationProfile:
+    return p.model_copy(update={"health": p.health.model_copy(update={"childless": True})})
+
+
+def test_care_insurance_rate_with_and_without_children() -> None:
+    # Couple, FX 1. Counted income: 401(k) 100,000 + Social Security 20,000 + interest 10,000
+    # = 130,000; half per person 65,000 (below the Beitragsbemessungsgrenze 69,750).
+    # With children: 14.6% + 3.13% + 3.6% = 21.33%: 65,000 x 0.2133 = 13,864.50 per person,
+    #   x 2 = 27,729.00.
+    # Childless (both 70, >= 23): 14.6% + 3.13% + 4.2% = 21.93%: 65,000 x 0.2193 = 14,254.50,
+    #   x 2 = 28,509.00. The difference is 0.6% x 130,000 = 780.00.
+    inc = income(pretax_distributions=100000, social_security=20000, interest_dividends=10000)
+    assert run(STUTTGART, inc, ss_start=2026).health_cost_local == D("27729.00")
+    assert run(_childless(STUTTGART), inc, ss_start=2026).health_cost_local == D("28509.00")
+    # Age threshold (section 55(3) SGB XI: from 23): a childless person aged 22 pays 3.6%.
+    one = income(wages=40000)  # single person, 40,000 counted
+    # 40,000 x 0.2133 = 8,532.00; x 0.2193 = 8,772.00.
+    assert run(_childless(STUTTGART), one, people=1, age=22).health_cost_local == D("8532.00")
+    assert run(_childless(STUTTGART), one, people=1, age=23).health_cost_local == D("8772.00")
+    assert run(STUTTGART, one, people=1, age=23).health_cost_local == D("8532.00")
+
+
+def _messbetrag(p: LocationProfile, amount: Decimal | None) -> LocationProfile:
+    at = p.asset_taxes.model_copy(update={"home_base_amount": amount})
+    return p.model_copy(update={"asset_taxes": at})
+
+
+def test_stuttgart_grundsteuer_is_messbetrag_times_hebesatz() -> None:
+    # Grundsteuermessbetrag 312.50 EUR (from the Messbescheid) x Hebesatz 160%:
+    # 312.50 x 1.60 = 500.00 EUR; at 1.0957 USD/EUR = 547.85 USD. The home value does not
+    # enter the formula (only that the home exists and is here).
+    p = _messbetrag(STUTTGART, D("312.50"))
+    for value in (D(400000), D(900000)):
+        r = run(p, income(), fx=EUR, home_value=value, home_here=True)
+        assert r.asset_taxes == {"home_property": D("547.85")}
+        assert r.unknown == []
+    step = next(t for t in r.trace if t.step == "home_property")
+    assert step.lines["property_tax_local"] == D("500.00")
+
+
+def test_blank_messbetrag_is_flagged_not_zero_filled() -> None:
+    r = run(STUTTGART, income(), fx=EUR, home_value=D(500000), home_here=True)
+    assert "home_property" not in r.asset_taxes  # not counted as a zero tax
+    assert len(r.unknown) == 1 and "Grundsteuermessbetrag" in r.unknown[0]
+    assert any(t.step == "home_property_unknown" for t in r.trace)
+    # No home in Stuttgart: nothing to flag.
+    assert run(STUTTGART, income(), fx=EUR, home_value=D(500000)).unknown == []
+
+
+def test_a_home_tax_is_a_rate_or_a_multiplier_not_both() -> None:
+    data = STUTTGART.model_dump(mode="json")
+    data["asset_taxes"]["home_property_rate"] = data["asset_taxes"]["home_multiplier"] | {
+        "value": "0.01"
+    }
+    with pytest.raises(ValueError, match="not both"):
+        LocationProfile.model_validate(data)
 
 
 def _with_care_rate(p: LocationProfile, rate: Decimal) -> LocationProfile:
@@ -253,12 +357,41 @@ def test_italy_seven_percent_regime_year_with_foreign_tax_credit() -> None:
     assert low.foreign_tax_credit == D("6000.00")
 
 
-def test_italy_without_regime_is_blocked_by_the_null_irpef_table() -> None:
-    inc = income(pretax_distributions=80000)
-    with pytest.raises(RulesBlockedError, match=r"it-sulmona\.local_tax\.tables\[0\]\.schedule"):
-        run(SULMONA, inc, fx=EUR)
-    # ... but a year with no Italian income needs no table (only health).
-    assert run(SULMONA, income(), fx=EUR).income_tax == 0
+def test_italy_retiree_year_irpef_with_surcharges_golden() -> None:
+    # Hand calculation (values provided by Cory Isakson 2026-11-30, see PROVENANCE.md).
+    # Single retiree in Sulmona, 2026, no 7% regime, FX 1 for readable numbers:
+    # 401(k) 40,000 + US Social Security 20,000 on the tariff -> base 60,000.
+    # IRPEF: 28,000 x 23% = 6,440; (50,000 - 28,000) x 33% = 7,260; (60,000 - 50,000) x 43%
+    #   = 4,300; total 18,000.
+    # Addizionale regionale (estimate 1.7%): 60,000 x 0.017 = 1,020.
+    # Addizionale comunale (estimate 0.8%): 60,000 x 0.008 = 480.
+    # Interest 5,000 at the 26% substitute tax: 1,300.
+    # Income tax 18,000 + 1,020 + 480 + 1,300 = 20,800.
+    # IVAFE 0.2% x accounts 500,000 = 1,000; IVIE 1.06% x US home 300,000 = 3,180.
+    # Health: SSN 2,000 (start year, not yet indexed). Net cost 20,800 + 4,180 + 2,000 = 26,980.
+    inc = income(pretax_distributions=40000, social_security=20000, interest_dividends=5000)
+    r = run(SULMONA, inc, people=1, account_value=D(500000), home_value=D(300000), home_here=False)
+    assert r.table_status == "verified" and r.base_local == D(60000)
+    assert r.schedule_tax_local == D(18000)
+    assert r.surcharges_local == {
+        "addizionale_regionale": D("1020.00"),
+        "addizionale_comunale": D("480.00"),
+    }
+    assert r.flat_tax_local == {"capital": D("1300.00")}
+    assert r.income_tax_local == D("20800.00")
+    assert r.asset_taxes == {"financial_assets": D("1000.00"), "foreign_property": D("3180.00")}
+    assert r.health_cost == D("2000.00")
+    assert r.net_cost == D("26980.00")
+    # Bracket boundaries: 28,000 -> 6,440; 28,001 -> 6,440.33; 50,000 -> 13,700; 50,001
+    # -> 13,700.43.
+    table = SULMONA.local_tax.tables[0]  # type: ignore[union-attr]
+    for x, tax in ((28000, "6440"), (28001, "6440.33"), (50000, "13700"), (50001, "13700.43")):
+        assert tariff(table, D(x), False, ONE, SULMONA, "t", 2026)[0] == D(tax), x
+    # Couple: IRPEF is individual, so a joint base of 120,000 is two halves of 60,000:
+    # 2 x 18,000 = 36,000; surcharges on the whole base: 120,000 x 2.5% = 3,000.
+    two = run(SULMONA, income(pretax_distributions=80000, social_security=40000))
+    assert two.schedule_tax_local == D(36000)
+    assert sum(two.surcharges_local.values(), ZERO) == D("3000.00")
 
 
 # --- properties ----------------------------------------------------------------------------------

@@ -7,6 +7,39 @@ with a `TODO(verify)` note. A null blocks only a run that reaches it (the 409 er
 
 Not tax advice: these are parameter models, not the Italian or German tax codes (BRIEF section 4).
 
+## User-provided values (2026-11-30)
+
+Cory Isakson supplied these values on 2026-11-30. Each one is stored with
+`source: "Provided by Cory Isakson 2026-11-30 (not independently verified)"`, `verified: 2026-11-30`,
+a `cross_check` note and a `cross_check_url`. `estimate: true` marks an editable default. Where an
+official page disagrees, the user's value is **kept** (it runs) and the leaf carries a
+`todo: "TODO(verify) official source says ..."`; the API lists such values as `disputed` and the
+UI shows them with a warning badge.
+
+| Profile | Value (path) | Loaded | Cross-check (2026-11-30) |
+|---|---|---|---|
+| Sulmona | IRPEF 2026 (`local_tax.tables[0].schedule`) | 23% to 28,000; 33% to 50,000; 43% above | **Partly confirmed**: the 35% -> 33% change is read in L. 199/2025 art. 1 c. 3 (normattiva); 23% / 43% and the thresholds agree with secondary sources (ecnews.it, fiscomania.com, diritto.it); the consolidated art. 11 TUIR was not read on an official page |
+| Sulmona | Addizionale regionale (`local_tax.surcharges[0].rate`) | 1.7% flat, **estimate** | **DISAGREES**: MEF table for Regione Abruzzo (published 28-GEN-26; L.R. 9/2025) is progressive: 1.67% to 28,000, 2.87% to 50,000, 3.33% above. TODO(verify) note on the leaf |
+| Sulmona | Addizionale comunale (`local_tax.surcharges[1].rate`) | 0.8%, **estimate** | **DISAGREES**: MEF table for Sulmona (I804), 2025: 0.5% single rate, exempt up to 4,000 EUR of taxable income (entered "d'ufficio", not sent by the comune); no 2026 entry. TODO(verify) note on the leaf |
+| Sulmona | IVAFE (`asset_taxes.financial_assets_rate`) | 0.2% | Agrees with secondary sources (2 per mille ordinary rate); the official text (DL 201/2011 art. 19 c. 20, since moved) was not read. Not modelled: 4 per mille for privileged-tax states |
+| Sulmona | IVIE (`asset_taxes.foreign_property_rate`) | 1.06% | Agrees with secondary sources (0.76% -> 1.06% from 2024); official text (art. 19 c. 13, since moved) not read. Not modelled: the reduced main-home rate |
+| Stuttgart | Pflegeversicherung (`health.components[2].rate`) | 3.6% | **Confirmed**: BMG (Stand 14 Sep 2026) "Seit dem 1. Januar 2025 betraegt der Beitragssatz 3,6 Prozent" |
+| Stuttgart | Childless rate and age (`.childless_rate`, `.childless_from_age`) | 4.2% from age 23 | **Confirmed**: same BMG page (4,2 Prozent for Kinderlose; exempt "bis zur Vollendung des 23. Lebensjahres") |
+| Stuttgart | Grundsteuer Hebesatz B (`asset_taxes.home_multiplier`) | 160% (1.60) | **Confirmed**: stuttgart.de FAQ (Stand 17.06.2026) "Seit 2025 gilt der neue Hebesatz von 160 Prozent" |
+
+Model changes that came with these values:
+
+- **Care insurance**: the profile's health section has a `childless` flag (a household fact the user
+  ticks); a component's `childless_rate` replaces its rate for each person from
+  `childless_from_age`.
+- **Grundsteuer** is modelled the German way, not as a percentage of the value:
+  tax = `home_base_amount` (the Grundsteuermessbetrag from the Finanzamt's Grundsteuermessbescheid,
+  Grundsteuerwert x Steuermesszahl, EUR a year) x `home_multiplier` (Hebesatz). The Messbetrag is a
+  user input per home; blank leaves the property tax **unknown**: the year row lists it in
+  `unknown_costs` and it is left out of costs (never silently zero).
+- Scenario `schema_version` 6: all new fields are optional; v5 plans read and project unchanged
+  (their old Stuttgart copies keep the null care rate and still block until edited).
+
 ## McCall, Idaho (`us-id-mccall.yaml`)
 
 | Value | Status | Source |
@@ -35,8 +68,8 @@ Not tax advice: these are parameter models, not the Italian or German tax codes 
 | GKV general rate 14.6% | verified | section 241 SGB V |
 | Average additional rate 3.13% (charged average, 1 April 2026) | verified (BMG statement; not the announced durchschnittlicher Zusatzbeitragssatz) | BMG Finanzierung GKV |
 | Beitragsbemessungsgrenze 2026: 69,750/year | verified | BMG Finanzierung GKV |
-| Pflegeversicherung rate | **null** (section 55(1) text reads 3.4% but may be changed by ordinance; current rate not confirmed) — blocks Stuttgart runs until entered | |
-| Grundsteuer on a home in Stuttgart | **null** (only needed if the home is there) | |
+| Pflegeversicherung rate 3.6% / childless 4.2% from 23 | **user-provided** 2026-11-30, confirmed by BMG (see above); was null and blocked every Stuttgart run | BMG |
+| Grundsteuer on a home in Stuttgart | **user-provided** Hebesatz 160% (confirmed, stuttgart.de) x the user's Messbetrag; blank Messbetrag = unknown, flagged | stuttgart.de |
 | Inheritance tax exemptions (16(1)) and rate table (19(1)) | verified (stub, used in step 11) | ErbStG |
 | Not modelled | Werbungskosten-Pauschbetrag, Sonderausgaben (contributions deductible), Kirchensteuer, Progressionsvorbehalt, KVdR eligibility | |
 
@@ -49,10 +82,10 @@ Not tax advice: these are parameter models, not the Italian or German tax codes 
 | Conditions (foreign pension, 5 years non-resident, cooperation country, town <= 20,000 in listed regions, option in the return) | verified as **checklist items** (unticked by default) | same |
 | Sulmona's population vs the 20,000 limit | **not verified** (ISTAT data only in a ZIP); a reported raise to 30,000 from 2026 not verified. BRIEF says Sulmona qualifies: tick the item once confirmed | |
 | IVIE/IVAFE waived under the regime | from BRIEF 3.2c; comma not read verbatim (TODO) | |
-| IRPEF 2026 brackets | **null**: only the 35% -> 33% change (L. 199/2025 art. 1 c. 3) was read; 23%/43% and 28k/50k not read verbatim | |
-| Regional (Abruzzo) and municipal (Sulmona) IRPEF surcharges | **null** (MEF pages 404) | |
+| IRPEF 2026 brackets | **user-provided** 2026-11-30 (23/33/43%, 28k/50k); 33% read in L. 199/2025 art. 1 c. 3 | see above |
+| Regional (Abruzzo) and municipal (Sulmona) IRPEF surcharges | **user-provided estimates** 1.7% / 0.8%; **official MEF tables disagree** (Abruzzo 1.67/2.87/3.33% by bracket; Sulmona 0.5% with 4,000 EUR exemption) | MEF fiscalita locale |
 | 26% on financial income | verified (DL 66/2014 art. 3 c. 1); applying it to foreign interest/dividends is an **assumption** | normattiva |
-| IVIE / IVAFE rates | **null**: DL 201/2011 art. 19 c. 13 and 20 are marked abrogated (moved); current text not read | |
+| IVIE 1.06% / IVAFE 0.2% | **user-provided** 2026-11-30; agree with secondary sources; DL 201/2011 art. 19 c. 13 and 20 are marked abrogated (moved), current text not read | see above |
 | SSN voluntary registration 2,000 EUR/year per person | verified | L. 213/2023 art. 1 c. 240 (Gazzetta Ufficiale) |
 | Treaty: art. 18(1) private pensions and 18(2) social security taxable only in Italy; US still taxes citizens (saving-clause exceptions 1(3)(a) list only 18(5)-(6)) | verified | US-Italy convention 1999 (treasury.gov PDF) |
 | Roth distributions / conversions | **assumption** (taxable like a pension / not taxed) | |

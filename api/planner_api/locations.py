@@ -13,13 +13,14 @@ from functools import cache
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from planner_api.db.models import LocationProfileRow, utcnow
 from planner_api.plans import Db
 from planner_api.projection import rules_dir
 from planner_engine.locations import LocationProfile, load_location_dir
+from planner_engine.rules.models import TODO_MARKER
 from planner_engine.rules.requirements import iter_leaves
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
@@ -45,19 +46,29 @@ class LocationEntry(BaseModel):
     unverified: list[Unverified]  # null values (they block only runs that need them)
     assumptions: list[str]  # treatments marked as modelling assumptions
     updated_at: datetime | None = None
+    # Values that are set (so they run) but carry a TODO(verify) note, e.g. a user-provided
+    # value an official source disagrees with.
+    disputed: list[Unverified] = Field(default_factory=list)
 
 
 def _entry(p: LocationProfile, builtin: bool, updated: datetime | None = None) -> LocationEntry:
-    nulls = [
-        Unverified(path=path, todo=leaf.todo or "")
-        for path, leaf in iter_leaves(p)
-        if leaf.value is None
+    leaves = list(iter_leaves(p))
+    nulls = [Unverified(path=path, todo=leaf.todo or "") for path, leaf in leaves if leaf.is_null]
+    disputed = [
+        Unverified(path=path, todo=leaf.todo)
+        for path, leaf in leaves
+        if not leaf.is_null and leaf.todo and TODO_MARKER in leaf.todo
     ]
     notes: list[str] = []
     if p.local_tax is not None:
         notes = [f"{t}: {r.assumption}" for t, r in p.local_tax.income.items() if r.assumption]
     return LocationEntry(
-        profile=p, builtin=builtin, unverified=nulls, assumptions=notes, updated_at=updated
+        profile=p,
+        builtin=builtin,
+        unverified=nulls,
+        assumptions=notes,
+        updated_at=updated,
+        disputed=disputed,
     )
 
 

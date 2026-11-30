@@ -483,6 +483,7 @@ def _row(
         foreign_tax_credit=credit,
         us_tax=tax.total_tax - credit,
         asset_tax=loc.asset_tax if loc is not None else ZERO,
+        unknown_costs=list(loc.unknown) if loc is not None else [],
         local_health_cost=loc.health_cost if loc is not None else ZERO,
         local=loc,
         mortgage=mortgage,

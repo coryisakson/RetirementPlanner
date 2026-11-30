@@ -31,7 +31,16 @@ def test_library_lists_seeds_with_unverified_values(client: TestClient) -> None:
     assert set(by_id) == {"us-id-mccall", "it-sulmona", "de-stuttgart"}
     assert all(e["builtin"] for e in by_id.values())
     sul = by_id["it-sulmona"]
-    assert any(u["path"] == "local_tax.tables[0].schedule" for u in sul["unverified"])
+    # The IRPEF table is filled (user-provided 2026-11-30); the inheritance stub is still null.
+    assert [u["path"] for u in sul["unverified"]] == ["medicaid_expansion", "inheritance.bands"]
+    schedule = sul["profile"]["local_tax"]["tables"][0]["schedule"]
+    assert schedule["source"].startswith("Provided by Cory Isakson") and schedule["cross_check"]
+    # Estimates an official source disagrees with run, but are listed as disputed.
+    assert [d["path"] for d in sul["disputed"]] == [
+        "local_tax.surcharges[0].rate",
+        "local_tax.surcharges[1].rate",
+    ]
+    assert by_id["de-stuttgart"]["disputed"] == []
     assert any("Roth" in a for a in by_id["de-stuttgart"]["assumptions"])
     rate = by_id["us-id-mccall"]["profile"]["local_tax"]["tables"][0]["schedule"]
     assert rate["source"].startswith("https://tax.idaho.gov/")
@@ -99,6 +108,12 @@ def test_create_edit_delete_a_profile_from_scratch(client: TestClient) -> None:
 
 def test_timeline_comparison_lists_blocked_timelines(client: TestClient) -> None:
     s = sample_scenario()
+    # The Stuttgart seed no longer blocks (care rate filled 2026-11-30); an older plan copy with
+    # the null rate still does, so the blocked listing is exercised with such a copy.
+    old = copy.deepcopy(next(p for p in s["locations"] if p["id"] == "de-stuttgart"))
+    old["id"] = "de-stuttgart-old"
+    old["health"]["components"][2]["rate"] = {"value": None, "todo": "TODO(verify) care rate"}
+    s["locations"].append(old)
     body = {
         "scenario": s,
         "candidates": [
@@ -113,6 +128,13 @@ def test_timeline_comparison_lists_blocked_timelines(client: TestClient) -> None
                     {"location_id": "de-stuttgart", "start_year": 2036},
                 ],
             },
+            {
+                "label": "McCall to 2035, then old Stuttgart copy",
+                "timeline": [
+                    {"location_id": "us-id-mccall", "start_year": 2026},
+                    {"location_id": "de-stuttgart-old", "start_year": 2036},
+                ],
+            },
         ],
     }
     r = client.post("/api/strategies/timelines", json=body)
@@ -120,10 +142,10 @@ def test_timeline_comparison_lists_blocked_timelines(client: TestClient) -> None
     rows = {x["label"]: x for x in r.json()["rows"]}
     assert rows["McCall forever"]["ran"] is True
     assert float(rows["McCall forever"]["lifetime_local_tax"]) > 0
-    blocked = rows["McCall to 2035, then Stuttgart"]
+    assert rows["McCall to 2035, then Stuttgart"]["ran"] is True  # was blocked before
+    blocked = rows["McCall to 2035, then old Stuttgart copy"]
     assert blocked["ran"] is False
-    assert any("de-stuttgart.health.components[2].rate" in p for p in blocked["blocked_paths"])
-    assert r.json()["best"] == "McCall forever"
+    assert any("de-stuttgart-old.health.components[2].rate" in p for p in blocked["blocked_paths"])
 
 
 def test_stored_timeline_comparison_and_mortgage_levers(client: TestClient) -> None:
@@ -179,3 +201,58 @@ def test_schema_v3_plan_loads_unchanged(client: TestClient) -> None:
     run = client.post(f"/api/plans/{pid}/versions/1/run").json()
     assert run["summary"]["lifetime_federal_tax"] == "403189.00"
     assert run["summary"]["lifetime_local_tax"] == "0.00"
+
+
+_V6_KEYS = {
+    "estimate",
+    "cross_check",
+    "cross_check_url",
+    "childless",
+    "childless_rate",
+    "childless_from_age",
+    "home_multiplier",
+    "home_base_amount",
+}
+
+
+def _v5_shape(node: Any) -> Any:
+    """JSON without the keys schema 6 added (the shape a step 10 plan was saved in)."""
+    if isinstance(node, dict):
+        return {k: _v5_shape(v) for k, v in node.items() if k not in _V6_KEYS}
+    if isinstance(node, list):
+        return [_v5_shape(x) for x in node]
+    return node
+
+
+def test_schema_v5_plan_with_old_stuttgart_copy_loads_unchanged(client: TestClient) -> None:
+    """A schema 5 plan saved before the location values were loaded: its Stuttgart copy has the
+    null care rate and a null home_property_rate. It reads unchanged (v6 adds only optional
+    fields) and still blocks on its own null; only the library seed was filled."""
+    v5: dict[str, Any] = _v5_shape(copy.deepcopy(sample_scenario()))
+    stut = next(p for p in v5["locations"] if p["id"] == "de-stuttgart")
+    stut["health"]["components"][2]["rate"] = {"value": None, "todo": "TODO(verify) care rate"}
+    stut["asset_taxes"] = {
+        "home_property_rate": {"value": None, "todo": "TODO(verify) Grundsteuer"},
+        "note": "old",
+    }
+    v5["location_timeline"] = [{"location_id": "de-stuttgart", "start_year": 2026}]
+    v5["assumptions"]["fx"] = {"EUR": "1.0957"}
+    assert upgrade_scenario(v5, 5) == v5
+    export = {
+        "format": "retirement-planner.plan",
+        "export_version": 1,
+        "plan": {"name": "Step 10 file"},
+        "versions": [
+            {"number": 1, "schema_version": 5, "created_at": "2026-11-30T00:00:00Z", "scenario": v5}
+        ],
+    }
+    r = client.post("/api/plans/import", json=export)
+    assert r.status_code == 201, r.text
+    pid = r.json()["id"]
+    stored = client.get(f"/api/plans/{pid}/versions/1").json()
+    assert stored["schema_version"] == SCHEMA_VERSION
+    got = next(p for p in stored["scenario"]["locations"] if p["id"] == "de-stuttgart")
+    assert got["health"]["components"][2]["rate"]["value"] is None
+    run = client.post(f"/api/plans/{pid}/versions/1/run")
+    assert run.status_code == 409, run.text
+    assert "de-stuttgart.health.components[2].rate" in run.text

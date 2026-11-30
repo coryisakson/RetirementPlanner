@@ -68,10 +68,15 @@ export interface HealthPlan {
 
 export interface SourcedValue<T> {
   value: T | null;
+  /** An https URL, or "Provided by …" for a value the user supplied. */
   source?: string | null;
   verified?: string | null;
   todo?: string | null;
   note?: string | null;
+  /** Location profiles: an editable default estimate, and the check against an official page. */
+  estimate?: boolean;
+  cross_check?: string | null;
+  cross_check_url?: string | null;
 }
 
 /** A location profile: user-editable data (step 9b). Nested tax settings are kept as JSON. */
@@ -136,6 +141,8 @@ export interface LocationEntry {
   unverified: { path: string; todo: string }[];
   assumptions: string[];
   updated_at: string | null;
+  /** Values that run but an official source disagrees with (TODO(verify) on a set value). */
+  disputed?: { path: string; todo: string }[];
 }
 
 export interface Scenario {
@@ -462,6 +469,8 @@ export interface YearRow {
   foreign_tax_credit?: Dec;
   us_tax?: Dec;
   asset_tax?: Dec;
+  /** Costs left out because an input is blank (e.g. no Grundsteuermessbetrag): not zero. */
+  unknown_costs?: string[];
   local_health_cost?: Dec;
   mortgage?: {
     interest: Dec;
