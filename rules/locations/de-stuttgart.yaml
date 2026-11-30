@@ -1,5 +1,6 @@
 # Seed location profile: Stuttgart, Baden-Wuerttemberg, Germany.
-# A parameter model, not the German tax code (BRIEF section 4). Every value is sourced or null with
+# A parameter model, not the German tax code (BRIEF section 4). Every value is sourced (an official
+# URL, or "Provided by ..." for a user-supplied value with its cross_check) or null with
 # TODO(verify). Treatments marked `assumption` are modelling choices to check with an adviser.
 id: de-stuttgart
 name: Stuttgart, Germany
@@ -169,14 +170,20 @@ local_tax:
   foreign_tax_credit: true
 
 asset_taxes:
-  note: "No wealth tax modelled. Grundsteuer on a home in Stuttgart is left null."
-  home_property_rate:
-    value: null
-    todo: "TODO(verify) Grundsteuer for a home in Stuttgart (Hebesatz x Messbetrag); only needed when the home is in Stuttgart."
+  note: "No wealth tax modelled. Grundsteuer on a home in Stuttgart = Grundsteuermessbetrag x Hebesatz (not a percentage of the value). Enter the Messbetrag as home_base_amount (EUR a year) from the Grundsteuermessbescheid of the Finanzamt; blank leaves the property tax unknown (flagged, not zero). The Messbetrag is fixed until the next revaluation (1 January 2029) and is not indexed."
+  home_multiplier:
+    value: 1.60
+    source: &cory "Provided by Cory Isakson 2026-11-30 (not independently verified)"
+    verified: 2026-11-30
+    note: "Hebesatz Grundsteuer B 160%."
+    cross_check: "Confirmed. Stuttgart FAQ (Stand 17.06.2026): 'Seit 2025 gilt der neue Hebesatz von 160 Prozent fuer ... (Grundsteuer A) und alle anderen (Grundsteuer B). Zuvor lag der Hebesatz bei 520 Prozent'; 'Die Stadtkaemmerei Stuttgart multipliziert den Grundsteuermessbetrag mit dem ... Hebesatz von 160 Prozent.'"
+    cross_check_url: https://www.stuttgart.de/rathaus/finanzen/steuern-und-abgaben/fragen-zur-grundsteuer.php
+  home_base_amount: null
 
 health:
   kind: percent_of_income
-  note: "Assumption: voluntary statutory insurance (freiwillig versichert, all income counts) at the general rate + average additional rate + care insurance, half the household income per person, capped at the Beitragsbemessungsgrenze. KVdR eligibility and private insurance (premium_by_age) are alternatives to edit in."
+  note: "Assumption: voluntary statutory insurance (freiwillig versichert, all income counts) at the general rate + average additional rate + care insurance, half the household income per person, capped at the Beitragsbemessungsgrenze. KVdR eligibility and private insurance (premium_by_age) are alternatives to edit in. Tick `childless` for the care-insurance surcharge."
+  childless: false
   income_types: [wages, pensions, pretax_distributions, roth_distributions, social_security, interest_dividends, capital_gains]
   components:
     - label: GKV general rate (section 241 SGB V)
@@ -193,8 +200,26 @@ health:
         note: "BMG (Stand 26 May 2026): 'Im Durchschnitt liegt der derzeit von den Krankenkassen erhobene Zusatzbeitragssatz bei 3,13 Prozent (Stand 1. April 2026).' This is the average actually charged, not the announced durchschnittlicher Zusatzbeitragssatz; each Krankenkasse sets its own."
     - label: Care insurance (soziale Pflegeversicherung)
       rate:
-        value: null
-        todo: "TODO(verify) the 2026 Pflegeversicherung rate. Section 55(1) SGB XI as fetched reads 3,4 Prozent (+0,6 childless, para. 3), but para. 1a allows changes by ordinance and the current rate could not be confirmed on a BMG page."
+        value: 0.036
+        source: *cory
+        verified: 2026-11-30
+        note: "3.6% of contributory income (with children). A voluntarily insured retiree pays the whole rate; the reduction for several children under 25 is not modelled."
+        cross_check: &bmgpv "Confirmed. BMG (Stand 14 September 2026): 'Seit dem 1. Januar 2025 betraegt der Beitragssatz 3,6 Prozent der beitragspflichtigen Einnahmen, bei Kinderlosen sind es 4,2 Prozent'; the 0.6% surcharge does not apply 'bis zur Vollendung des 23. Lebensjahres' or to those born before 1940. (Section 55(1) SGB XI as fetched in step 9b still read 3,4 Prozent.)"
+        cross_check_url: &bmgpvurl https://www.bundesgesundheitsministerium.de/service/begriffe-von-a-z/b/beitragszuschlag-fuer-kinderlose
+      childless_rate:
+        value: 0.042
+        source: *cory
+        verified: 2026-11-30
+        note: "4.2% (3.6% + 0.6% Beitragszuschlag fuer Kinderlose, section 55(3) SGB XI) when the household is marked childless. Not modelled: the exemption for people born before 1940."
+        cross_check: *bmgpv
+        cross_check_url: *bmgpvurl
+      childless_from_age:
+        value: 23
+        source: *cory
+        verified: 2026-11-30
+        note: "The childless surcharge applies from age 23."
+        cross_check: *bmgpv
+        cross_check_url: *bmgpvurl
   income_cap:
     value: 69750
     source: *bmgfin

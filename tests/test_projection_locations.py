@@ -11,7 +11,7 @@ import pytest
 
 from planner_api.projection import DEFAULT_RULES_DIR, verified_rules
 from planner_api.sample import MCCALL_IDAHO, sample_scenario
-from planner_engine.locations import load_location_dir
+from planner_engine.locations import LocationProfile, load_location_dir
 from planner_engine.projection import Scenario, project
 from planner_engine.projection.run import regime_state
 from planner_engine.rules.requirements import RulesBlockedError
@@ -116,9 +116,37 @@ def test_regime_runs_ten_years_then_switches_to_normal_settings() -> None:
     assert rows[2035].currency == "EUR" and rows[2035].usd_per_unit == D("1.0957")
     assert rows[2035].asset_tax == 0  # waived under the regime
     assert rows[2031].cliffs.aca is None  # no ACA abroad
-    # ... and 2041 needs the normal IRPEF settings, still null: blocked, naming the value.
-    with pytest.raises(RulesBlockedError, match=r"it-sulmona\.local_tax\.tables\[0\]"):
-        project(s.model_copy(update={"end_year": 2041}), RULES)
+    # ... and 2041 uses the normal IRPEF settings. They were null (the run was blocked, naming
+    # local_tax.tables[0]); with the user-provided brackets and surcharges it now runs.
+    r41 = project(s.model_copy(update={"end_year": 2041}), RULES)
+    row = {x.year: x for x in r41.rows}[2041]
+    assert row.regime is None and row.local is not None
+    assert row.local.schedule_tax_local > 0
+    assert set(row.local.surcharges_local) == {"addizionale_regionale", "addizionale_comunale"}
+    assert row.local.asset_taxes.get("financial_assets", D(0)) > 0  # IVAFE after the regime
+
+
+def test_previously_blocked_stuttgart_seed_now_runs() -> None:
+    # Before 2026-11-30 the null care-insurance rate blocked every Stuttgart run.
+    s = scenario(
+        locations=[seed("de-stuttgart")],
+        location_timeline=[{"location_id": "de-stuttgart", "start_year": 2026}],
+        assumptions={**sample_scenario()["assumptions"], "fx": {"EUR": "1.0957"}},
+        home={"value": "600000.00", "location_id": "de-stuttgart"},
+        end_year=2030,
+    )
+    r = project(s, RULES)
+    assert all(x.local_health_cost > 0 for x in r.rows)
+    # No Messbetrag entered: the Grundsteuer is flagged unknown in every year, not zero-filled.
+    assert all(x.unknown_costs and "Grundsteuermessbetrag" in x.unknown_costs[0] for x in r.rows)
+    data = seed("de-stuttgart")
+    data["asset_taxes"]["home_base_amount"] = "312.50"
+    s2 = s.model_copy(update={"locations": (LocationProfile.model_validate(data),)})
+    r2 = project(s2, RULES)
+    # 312.50 x 1.60 = 500.00 EUR x 1.0957 = 547.85 USD each year.
+    assert all(x.local is not None for x in r2.rows)
+    assert [x.local.asset_taxes["home_property"] for x in r2.rows if x.local] == [D("547.85")] * 5
+    assert all(not x.unknown_costs for x in r2.rows)
 
 
 def test_unticked_checklist_means_normal_settings() -> None:
