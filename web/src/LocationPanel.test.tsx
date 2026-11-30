@@ -110,7 +110,7 @@ test("library shows user-provided and disputed values and asks for the Messbetra
 test("plan profile copy edits the Messbetrag", () => {
   fakeServer();
   let last: Scenario = PLAN;
-  const plan = { ...PLAN, locations: [...PLAN.locations!, STUTTGART] };
+  const plan: Scenario = { ...PLAN, locations: [...PLAN.locations!, STUTTGART] };
   function H() {
     const [s, setS] = useState(plan);
     return (
