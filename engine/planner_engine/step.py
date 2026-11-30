@@ -205,7 +205,13 @@ class ConversionSpec(Frozen):
     """One year's Roth conversion, resolved by the projection from `RothConversionPlan`.
 
     `amount` (fixed) or a ceiling: `ceiling` directly, or with `cliff` the threshold of that
-    cliff's headroom when it applies this year, else `fallback`."""
+    cliff's headroom when it applies this year, else `fallback`; with both, the ceiling amount
+    capped at `amount`. `fill_max`: everything convertible (up to `amount`).
+
+    Limits then cap the amount found: each of `limits` (largest amount keeping its metric at or
+    under its limit), each cliff in `cliff_limits` that applies this year (its headroom
+    threshold), and with `tax_from_taxable` no more withdrawals from retirement accounts for
+    spending and tax than without the conversion."""
 
     source_ids: tuple[str, ...]  # pre-tax accounts, drawn in this order
     target_ids: dict[str, str]  # owner -> that owner's Roth IRA
@@ -213,6 +219,10 @@ class ConversionSpec(Frozen):
     ceiling: Ceiling | None = None
     cliff: Literal["aca", "medicaid"] | None = None
     fallback: Ceiling | None = None
+    fill_max: bool = False
+    limits: tuple[Ceiling, ...] = ()
+    cliff_limits: tuple[Literal["aca", "medicaid"], ...] = ()
+    tax_from_taxable: bool = False
     label: str = ""
 
 
@@ -710,56 +720,111 @@ def step_year(
                 for s in spec.source_ids
             ]
         )
-        if spec.amount is not None:
-            conversion = min(spec.amount, capacity)
+        hi = min(spec.amount, capacity) if spec.amount is not None else capacity
+
+        def cliff_ceiling(cliff: Literal["aca", "medicaid"]) -> Ceiling | None:
+            """The cliff's headroom threshold this year (from the year without a conversion),
+            or None when the cliff does not apply."""
+            base_cliffs = cliffs_of(solve(ZERO)[0])
+            room_h = next(
+                (
+                    h
+                    for h in (base_cliffs.headroom if base_cliffs else ())
+                    if h.cliff == cliff and h.threshold is not None
+                ),
+                None,
+            )
+            if room_h is None or room_h.threshold is None:
+                return None
+            return Ceiling(
+                metric="magi_aca" if cliff == "aca" else "magi_medicaid",
+                limit=room_h.threshold,
+                label=room_h.label,
+                rule=f"cliffs.{cliff} headroom",
+            )
+
+        def within(c: Ceiling, top: Decimal) -> Decimal:
+            def conv_value(x: int) -> Decimal:
+                a = solve(Decimal(x))[0]
+                return metric_value(c.metric, a.tax_input, a.tax)
+
+            return Decimal(largest_within(conv_value, c.limit, top))
+
+        targeted = spec.ceiling is not None or spec.cliff is not None
+        if not targeted:
+            conversion = hi if (spec.amount is not None or spec.fill_max) else ZERO
         else:
             conversion_ceiling = spec.ceiling
             if spec.cliff is not None:
-                conversion_ceiling = spec.fallback
-                base_cliffs = cliffs_of(solve(ZERO)[0])
-                room_h = next(
-                    (
-                        h
-                        for h in (base_cliffs.headroom if base_cliffs else ())
-                        if h.cliff == spec.cliff and h.threshold is not None
-                    ),
-                    None,
-                )
-                if room_h is not None:
-                    assert room_h.threshold is not None
-                    conversion_ceiling = Ceiling(
-                        metric="magi_aca" if spec.cliff == "aca" else "magi_medicaid",
-                        limit=room_h.threshold,
-                        label=room_h.label,
-                        rule=f"cliffs.{spec.cliff} headroom",
-                    )
+                conversion_ceiling = cliff_ceiling(spec.cliff) or spec.fallback
             if conversion_ceiling is not None:
-                c = conversion_ceiling
+                conversion = within(conversion_ceiling, hi)
+        description = (
+            (
+                f"largest amount keeping {conversion_ceiling.metric} <= "
+                f"{conversion_ceiling.limit} ({conversion_ceiling.label})"
+                if conversion_ceiling is not None
+                else "the threshold does not apply this year and there is no fallback"
+            )
+            if targeted
+            else (
+                "fixed amount, capped at the pre-tax money there"
+                if spec.amount is not None
+                else "everything convertible"
+            )
+        )
+        rules_shown: dict[str, str] = (
+            {conversion_ceiling.rule: show(conversion_ceiling.limit)}
+            if conversion_ceiling is not None
+            else {}
+        )
+        lines: dict[str, Decimal] = {"convertible": capacity, "before_limits": conversion}
+        limit_ceilings = list(spec.limits)
+        for cl in spec.cliff_limits:
+            found = cliff_ceiling(cl)
+            if found is not None:
+                limit_ceilings.append(found)
+        for c in limit_ceilings:
+            if conversion <= 0:
+                break
+            capped = within(c, conversion)
+            rules_shown[c.rule] = show(c.limit)
+            if capped < conversion:
+                description += f"; capped to keep {c.metric} <= {c.limit} ({c.label})"
+                lines[f"cap_{c.metric}"] = capped
+            conversion = capped
+        if spec.tax_from_taxable and conversion > 0:
 
-                def conv_value(x: int) -> Decimal:
-                    a = solve(Decimal(x))[0]
-                    return metric_value(c.metric, a.tax_input, a.tax)
+            def from_retirement(a: _Attempt) -> Decimal:
+                return _sum(
+                    [
+                        r.amount
+                        for r in a.work.records
+                        if r.purpose == "spending"
+                        and a.work.accounts[r.account_id].kind in RETIREMENT_KINDS
+                    ]
+                )
 
-                conversion = Decimal(largest_within(conv_value, c.limit, capacity))
+            base_attempt, _, _, base_gap = solve(ZERO)
+            base_retire = from_retirement(base_attempt)
+
+            def taxable_pays(x: int) -> bool:
+                a, _, _, gap = solve(Decimal(x))
+                return from_retirement(a) <= base_retire and gap <= max(base_gap, ZERO)
+
+            capped = Decimal(largest_ok(taxable_pays, conversion))
+            if capped < conversion:
+                description += "; capped so its tax is paid from cash and taxable accounts only"
+                lines["cap_tax_from_taxable"] = capped
+            conversion = capped
+        lines["converted"] = conversion
         trace.append(
             TraceEntry(
                 step="roth_conversion",
-                description=f"Roth conversion ({spec.label or 'strategy'}): "
-                + (
-                    "fixed amount, capped at the pre-tax money there"
-                    if spec.amount is not None
-                    else (
-                        f"largest amount keeping {conversion_ceiling.metric} <= "
-                        f"{conversion_ceiling.limit} ({conversion_ceiling.label})"
-                        if conversion_ceiling is not None
-                        else "the threshold does not apply this year and there is no fallback"
-                    )
-                )
+                description=f"Roth conversion ({spec.label or 'strategy'}): {description}"
                 + "; ordinary income, no 10% additional tax, a new 5-year conversion layer",
-                rules={conversion_ceiling.rule: show(conversion_ceiling.limit)}
-                if conversion_ceiling is not None
-                else {},
-                lines={"convertible": capacity, "converted": conversion},
+                rules=rules_shown,
+                lines=lines,
             )
         )
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
+from typing import Literal
 
 from planner_engine.accounts.ages import year_reaching
 from planner_engine.accounts.models import Account, EmployerPlan, RothIra, TraditionalIra
@@ -23,11 +24,12 @@ from planner_engine.projection.models import Scenario
 from planner_engine.rules.models import TaxRules
 from planner_engine.rules.requirements import rmd_applicable_age
 from planner_engine.step import ConversionSpec
-from planner_engine.strategies.ceilings import bracket_ceiling, irmaa_ceiling
+from planner_engine.strategies.ceilings import Ceiling, bracket_ceiling, irmaa_ceiling
 from planner_engine.strategies.models import (
     CEILING_LABELS,
     THRESHOLD_LABELS,
     WITHDRAWAL_LABELS,
+    ConversionLimits,
     StrategyPlan,
 )
 from planner_engine.strategies.withdrawal_order import (
@@ -51,11 +53,34 @@ def describe(strategy: StrategyPlan) -> str:
         out += f"; Roth conversions to {CEILING_LABELS[c.ceiling]}"
     elif c.kind == "fill_to_threshold":
         out += f"; Roth conversions to {THRESHOLD_LABELS[c.threshold]}"
+    elif c.kind == "schedule":
+        years = sorted({*c.schedule, *c.fill})
+        span = f"{years[0]}-{years[-1]}" if years else "no years"
+        out += f"; Roth conversion schedule ({len(years)} years, {span})"
+    if c.kind != "none" and c.limits.active:
+        out += f"; limits: {describe_limits(c.limits)}"
     if strategy.ltcg_harvest:
         out += "; 0% gains harvest"
     if strategy.use_qcd and strategy.charitable_giving:
         out += "; giving as QCDs"
     return out
+
+
+def describe_limits(limits: ConversionLimits) -> str:
+    parts: list[str] = []
+    if limits.bracket is not None:
+        parts.append(f"under {CEILING_LABELS[limits.bracket]}")
+    if limits.irmaa_tier is not None:
+        parts.append(f"under IRMAA tier {limits.irmaa_tier}")
+    if limits.aca_cliff:
+        parts.append("under the ACA cliff")
+    if limits.medicaid:
+        parts.append("under the Medicaid line")
+    if limits.max_per_year is not None:
+        parts.append(f"at most {limits.max_per_year}/yr (today's $)")
+    if limits.tax_from_taxable:
+        parts.append("tax paid from taxable")
+    return ", ".join(parts)
 
 
 def add_conversion_targets(
@@ -117,18 +142,26 @@ def year_conversion(
     rules_for: Callable[[int], TaxRules],
     accounts: list[Account],
     rmd_years: dict[str, int],
+    irmaa_premium_rules: TaxRules | None = None,
 ) -> ConversionSpec | None:
+    """The year's conversion spec. `irmaa_premium_rules`: the rules of the premium year this
+    year's MAGI sets, when someone is on Medicare then (an IRMAA-tier limit applies only then)."""
     plan = scenario.strategy.roth_conversion
     if plan.kind == "none":
         return None
-    start = plan.start_year if plan.start_year is not None else scenario.start_year
-    if year < start:
-        return None
-    owners = {
-        o
-        for o in scenario.people
-        if year <= (plan.end_year if plan.end_year is not None else rmd_years[o] - 1)
-    }
+    if plan.kind == "schedule":
+        if year not in plan.schedule and year not in plan.fill:
+            return None
+        owners = set(scenario.people)
+    else:
+        start = plan.start_year if plan.start_year is not None else scenario.start_year
+        if year < start:
+            return None
+        owners = {
+            o
+            for o in scenario.people
+            if year <= (plan.end_year if plan.end_year is not None else rmd_years[o] - 1)
+        }
     targets: dict[str, str] = {
         o: next(a.id for a in accounts if isinstance(a, RothIra) and a.owner == o)
         for o in owners
@@ -148,21 +181,62 @@ def year_conversion(
         return None
     status = scenario.filing_status
     label = plan.kind.replace("_", " ")
+    index = (Decimal(1) + scenario.assumptions.inflation) ** (year - scenario.start_year)
+    lim = plan.limits
+    limits: list[Ceiling] = []
+    if lim.bracket is not None:
+        limits.append(bracket_ceiling(lim.bracket, rules, status))
+    if lim.irmaa_tier is not None and irmaa_premium_rules is not None:
+        limits.append(irmaa_ceiling(lim.irmaa_tier, irmaa_premium_rules, status))
+    cliff_limits: list[Literal["aca", "medicaid"]] = []
+    if lim.aca_cliff:
+        cliff_limits.append("aca")
+    if lim.medicaid:
+        cliff_limits.append("medicaid")
+    cap = cents(lim.max_per_year * index) if lim.max_per_year is not None else None
+
+    def spec(
+        amount: Decimal | None = None,
+        *,
+        ceiling: Ceiling | None = None,
+        cliff: Literal["aca", "medicaid"] | None = None,
+        fallback: Ceiling | None = None,
+        fill_max: bool = False,
+        label: str = label,
+    ) -> ConversionSpec:
+        if cap is not None:
+            amount = cap if amount is None else min(amount, cap)
+            fill_max = fill_max or (ceiling is None and cliff is None)
+        return ConversionSpec(
+            source_ids=tuple(sources),
+            target_ids=targets,
+            amount=amount,
+            ceiling=ceiling,
+            cliff=cliff,
+            fallback=fallback,
+            fill_max=fill_max,
+            limits=tuple(limits),
+            cliff_limits=tuple(cliff_limits),
+            tax_from_taxable=lim.tax_from_taxable,
+            label=label,
+        )
+
+    if plan.kind == "schedule":
+        level = plan.fill.get(year)
+        fixed = plan.schedule.get(year)
+        if level is None:
+            return spec(fixed)
+        if level == "max":
+            return spec(fixed, fill_max=True, label=f"{label}: as much as the limits allow")
+        return spec(
+            fixed,
+            ceiling=bracket_ceiling(level, rules, status),
+            label=f"{label}: to {CEILING_LABELS[level]}",
+        )
     if plan.kind == "fixed":
-        index = (Decimal(1) + scenario.assumptions.inflation) ** (year - scenario.start_year)
-        return ConversionSpec(
-            source_ids=tuple(sources),
-            target_ids=targets,
-            amount=cents(plan.amount * index),
-            label=label,
-        )
+        return spec(cents(plan.amount * index))
     if plan.kind == "fill_to_bracket":
-        return ConversionSpec(
-            source_ids=tuple(sources),
-            target_ids=targets,
-            ceiling=bracket_ceiling(plan.ceiling, rules, status),
-            label=label,
-        )
+        return spec(ceiling=bracket_ceiling(plan.ceiling, rules, status))
     fallback = (
         bracket_ceiling(plan.fallback_ceiling, rules, status)
         if plan.fallback_ceiling is not None
@@ -171,15 +245,11 @@ def year_conversion(
     if plan.threshold in ("irmaa_tier_1", "irmaa_tier_2"):
         lookback = rules.irmaa.magi_lookback_years.value or 0
         tier = 1 if plan.threshold == "irmaa_tier_1" else 2
-        return ConversionSpec(
-            source_ids=tuple(sources),
-            target_ids=targets,
+        return spec(
             ceiling=irmaa_ceiling(tier, rules_for(year + lookback), status),
             label=f"{label}: {THRESHOLD_LABELS[plan.threshold]}",
         )
-    return ConversionSpec(
-        source_ids=tuple(sources),
-        target_ids=targets,
+    return spec(
         cliff="aca" if plan.threshold == "aca_cliff" else "medicaid",
         fallback=fallback,
         label=f"{label}: {THRESHOLD_LABELS[plan.threshold]}",
@@ -204,6 +274,7 @@ def year_qcds(scenario: Scenario, year: int, rules: TaxRules) -> dict[str, Decim
 __all__ = [
     "add_conversion_targets",
     "describe",
+    "describe_limits",
     "first_rmd_years",
     "year_conversion",
     "year_policy",
