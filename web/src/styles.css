@@ -492,3 +492,28 @@ section[aria-label="Lever analysis"],
 section[aria-label="Compare strategies"] {
   margin-top: 1.5rem;
 }
+
+/* Step 10: optimizer panel and scenario comparison */
+.panel {
+  margin-top: 1.5rem;
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+td.winner {
+  font-weight: 600;
+  background: #eef6f0;
+}
+
+.comparison td.metric,
+.comparison th[scope="row"] {
+  text-align: left;
+  white-space: normal;
+}
+
+.comparison select,
+.comparison input[type="number"] {
+  max-width: 10rem;
+}

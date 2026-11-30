@@ -35,8 +35,11 @@ BRACKET_CEILINGS: tuple[BracketCeiling, ...] = (
     "bracket_32",
     "bracket_35",
 )
-ConversionKind = Literal["none", "fixed", "fill_to_bracket", "fill_to_threshold"]
+ConversionKind = Literal["none", "fixed", "fill_to_bracket", "fill_to_threshold", "schedule"]
 Threshold = Literal["irmaa_tier_1", "irmaa_tier_2", "aca_cliff", "medicaid"]
+# A schedule year's fill level: to a bracket top, or "max" (as much as the limits allow).
+FillLevel = BracketCeiling | Literal["max"]
+FILL_LEVELS: tuple[FillLevel, ...] = (*BRACKET_CEILINGS, "max")
 
 WITHDRAWAL_LABELS: dict[WithdrawalKind, str] = {
     "baseline": "Baseline order: cash, taxable, pre-tax, Roth",
@@ -73,6 +76,35 @@ class WithdrawalStrategy(Frozen):
     fill_beyond_need: bool = False
 
 
+class ConversionLimits(Frozen):
+    """Constraints every year's conversion must meet, whatever the conversion kind. Each one
+    caps the year's amount at the largest whole dollar that keeps it (the step re-runs the year
+    for each trial amount, so the withdrawals paying the conversion's tax count too).
+
+    - bracket: ordinary taxable income at or under the top of this bracket.
+    - irmaa_tier: IRMAA MAGI at or under the last dollar below this tier (1 = no surcharge), in
+      the tier table of the premium year the MAGI sets (lookback, 2 years); only in years whose
+      premium year has someone on Medicare.
+    - aca_cliff / medicaid: MAGI at or under the ACA subsidy cliff / the Medicaid line, in years
+      the cliff applies.
+    - max_per_year: start-year dollars, inflation-indexed.
+    - tax_from_taxable: the conversion may not raise the year's withdrawals from retirement
+      accounts (IRAs and plans), nor the year's shortfall: its tax is paid from cash and
+      taxable accounts only.
+    """
+
+    bracket: BracketCeiling | None = None
+    irmaa_tier: Annotated[int, Field(ge=1, le=5)] | None = None
+    aca_cliff: bool = False
+    medicaid: bool = False
+    max_per_year: Cents | None = None
+    tax_from_taxable: bool = False
+
+    @property
+    def active(self) -> bool:
+        return self != ConversionLimits()
+
+
 class RothConversionPlan(Frozen):
     """Roth conversions from pre-tax money (traditional IRAs, and the pre-tax part of a plan the
     owner has left) into the owner's Roth IRA, after the year's RMDs.
@@ -82,8 +114,13 @@ class RothConversionPlan(Frozen):
     - fill_to_threshold: convert until the MAGI for `threshold` reaches its last dollar; in years
       the threshold does not apply (no ACA coverage, no Medicaid test) convert to
       `fallback_ceiling`, or nothing when it is None.
+    - schedule: `schedule` nominal dollars in each listed year (the optimizer's output, "apply to
+      plan"); a year in `fill` converts to that level instead (capped by `schedule` when listed
+      in both). Years in neither convert nothing.
     Years: `start_year` to `end_year` inclusive; by default from the scenario start to the year
-    before each owner's first RMD year (the owner's own RMD age from the rules table).
+    before each owner's first RMD year (the owner's own RMD age from the rules table). A schedule
+    runs in exactly its listed years.
+    `limits` cap every year's conversion, for any kind.
     """
 
     kind: ConversionKind = "none"
@@ -93,6 +130,9 @@ class RothConversionPlan(Frozen):
     fallback_ceiling: BracketCeiling | None = None
     start_year: int | None = None
     end_year: int | None = None
+    schedule: dict[int, Cents] = Field(default_factory=dict)
+    fill: dict[int, FillLevel] = Field(default_factory=dict)
+    limits: ConversionLimits = ConversionLimits()
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -127,10 +167,13 @@ class StrategyPlan(Frozen):
 __all__ = [
     "BRACKET_CEILINGS",
     "CEILING_LABELS",
+    "FILL_LEVELS",
     "THRESHOLD_LABELS",
     "WITHDRAWAL_LABELS",
     "BracketCeiling",
     "ConversionKind",
+    "ConversionLimits",
+    "FillLevel",
     "RothConversionPlan",
     "StrategyPlan",
     "Threshold",

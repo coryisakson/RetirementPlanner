@@ -152,7 +152,7 @@ def test_stored_timeline_comparison_and_mortgage_levers(client: TestClient) -> N
 def test_schema_v3_plan_loads_unchanged(client: TestClient) -> None:
     """A step 9a (schema 3) scenario has no locations, timeline, mortgage, home or FX: v4 adds
     empty ones and the projection is exactly the 9a one."""
-    assert SCHEMA_VERSION == 4
+    assert SCHEMA_VERSION >= 4  # step 10 bumped it to 5 (comparison weights); v3 upgrades
     v3: dict[str, Any] = copy.deepcopy(sample_scenario())
     for key in ("locations", "location_timeline", "mortgage", "home"):
         v3.pop(key)

@@ -6,7 +6,7 @@ export function display(row: YearRow, value: string, real: boolean): number {
   return real ? Number(value) / Number(row.deflator) : Number(value);
 }
 
-function Trace({
+export function Trace({
   entries,
   rulesLabel = "Rule values used",
 }: {

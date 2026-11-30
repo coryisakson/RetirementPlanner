@@ -156,6 +156,7 @@ export interface Scenario {
   location_timeline?: LocationSegment[];
   mortgage?: MortgagePlan | null;
   home?: HomePlan | null;
+  comparison?: ComparisonWeights;
 }
 
 export type WithdrawalKind =
@@ -168,7 +169,9 @@ export type BracketCeiling =
   | "bracket_24"
   | "bracket_32"
   | "bracket_35";
-export type ConversionKind = "none" | "fixed" | "fill_to_bracket" | "fill_to_threshold";
+export type ConversionKind =
+  "none" | "fixed" | "fill_to_bracket" | "fill_to_threshold" | "schedule";
+export type FillLevel = BracketCeiling | "max";
 export type Threshold = "irmaa_tier_1" | "irmaa_tier_2" | "aca_cliff" | "medicaid";
 
 export interface StrategyPlan {
@@ -181,12 +184,41 @@ export interface StrategyPlan {
     fallback_ceiling?: BracketCeiling | null;
     start_year?: number | null;
     end_year?: number | null;
+    schedule?: Record<string, Dec>; // year -> nominal dollars (kind "schedule")
+    fill?: Record<string, FillLevel>;
+    limits?: ConversionLimits;
   };
   ltcg_harvest: boolean;
   charitable_giving: Dec;
   use_qcd: boolean;
   terminal_tax_rate: Dec;
 }
+
+/** Constraints every year's Roth conversion must meet (step 10). */
+export interface ConversionLimits {
+  bracket?: BracketCeiling | null;
+  irmaa_tier?: number | null;
+  aca_cliff?: boolean;
+  medicaid?: boolean;
+  max_per_year?: Dec | null; // today's dollars, indexed
+  tax_from_taxable?: boolean;
+}
+
+export interface ComparisonWeights {
+  tax: Dec;
+  cliff_costs: Dec;
+  after_tax_value: Dec;
+  ending_net_worth: Dec;
+  shortfall_years: Dec;
+}
+
+export const DEFAULT_WEIGHTS: ComparisonWeights = {
+  tax: "1",
+  cliff_costs: "1",
+  after_tax_value: "1",
+  ending_net_worth: "0",
+  shortfall_years: "1",
+};
 
 export const DEFAULT_STRATEGY: StrategyPlan = {
   withdrawal: { kind: "baseline", ceiling: "bracket_12", fill_beyond_need: false },
@@ -872,5 +904,196 @@ export async function compareTimelines(
 ): Promise<TimelineComparison> {
   return parse<TimelineComparison>(
     await fetch("/api/strategies/timelines", send("POST", { scenario, candidates })),
+  );
+}
+
+// --- Optimizer, scenario comparison, Social Security cumulative (step 10) ------------------------
+
+export interface OptimizerRequest {
+  limits: ConversionLimits;
+  start_year?: number | null;
+  end_year?: number | null;
+  ending_value_weight: Dec;
+  levels?: FillLevel[];
+  optimize_claiming: boolean;
+  claim_ages?: number[];
+  optimize_withdrawal: boolean;
+  max_evaluations: number;
+  max_passes: number;
+}
+
+export interface OptimizerBreach {
+  year: number;
+  constraint: string;
+  label: string;
+  value: Dec;
+  limit: Dec;
+  conversion: Dec;
+  unavoidable: boolean;
+}
+
+export interface OptimizerCandidate {
+  label: string;
+  source: string;
+  objective: Dec;
+  score: Dec;
+  lifetime_federal_tax: Dec;
+  lifetime_cliff_costs: Dec;
+  lifetime_conversions: Dec;
+  after_tax_ending_balance: Dec;
+  shortfall_years: number;
+  feasible: boolean;
+  infeasible_reason: string | null;
+  claim_ages: Record<string, number> | null;
+}
+
+export interface ScheduleYear {
+  year: number;
+  action: string;
+  conversion: Dec;
+  conversion_real: Dec;
+  deflator: Dec;
+  before: Dec;
+  ordinary_taxable_income: Dec;
+  taxable_income: Dec;
+  irmaa_magi: Dec;
+  aca_magi: Dec;
+  federal_tax: Dec;
+  marginal_rate: Dec;
+  limits: Record<string, Dec>;
+  trace: TraceEntry[];
+}
+
+export interface OptimizerResult {
+  objective: string;
+  algorithm: string;
+  search_space: string;
+  limits_text: string;
+  years: number[];
+  schedule: ScheduleYear[];
+  strategy: StrategyPlan;
+  claim_ages: Record<string, number> | null;
+  before: ProjectionSummary;
+  after: ProjectionSummary;
+  before_objective: Dec;
+  after_objective: Dec;
+  no_conversions: OptimizerCandidate;
+  best_lever: OptimizerCandidate | null;
+  candidates: OptimizerCandidate[];
+  evaluations: number;
+  truncated: boolean;
+  truncated_reason: string | null;
+  breaches: OptimizerBreach[];
+  verified: boolean;
+  trade_off: boolean;
+  reason: string;
+  runner_up: string | null;
+  score_gap: Dec | null;
+  input_hash: string;
+}
+
+export interface OptimizerJob {
+  id: number;
+  plan_id: number;
+  version: number;
+  status: "queued" | "running" | "done" | "failed";
+  evaluations: number;
+  max_evaluations: number;
+  best_objective: Dec | null;
+  created_at: string;
+  finished_at: string | null;
+  error: string | null;
+  applied_version: number | null;
+  request: OptimizerRequest;
+  result: OptimizerResult | null;
+}
+
+export async function startOptimizer(
+  id: number,
+  n: number,
+  request: OptimizerRequest,
+): Promise<OptimizerJob> {
+  return parse<OptimizerJob>(
+    await fetch(`/api/plans/${id}/versions/${n}/optimize`, send("POST", request)),
+  );
+}
+
+export async function getOptimizerJob(jobId: number): Promise<OptimizerJob> {
+  return parse<OptimizerJob>(await fetch(`/api/optimizer/jobs/${jobId}`));
+}
+
+/** Save the optimized schedule as a new version of the plan (the old one is untouched). */
+export async function applyOptimizerJob(jobId: number, label = ""): Promise<VersionDetail> {
+  return parse<VersionDetail>(
+    await fetch(`/api/optimizer/jobs/${jobId}/apply`, send("POST", { label })),
+  );
+}
+
+export interface CompareItem {
+  plan_id: number;
+  version: number;
+}
+
+export interface MetricRow {
+  key: string;
+  label: string;
+  unit: "usd" | "count" | "year" | "share";
+  better: "lower" | "higher" | null;
+  values: (Dec | null)[];
+  winners: number[];
+  weight_key: keyof ComparisonWeights | null;
+}
+
+export interface VersionComparison {
+  items: { plan_id: number; version: number; plan_name: string; label: string; strategy: string }[];
+  comparison: {
+    columns: string[];
+    metrics: MetricRow[];
+    weights: ComparisonWeights;
+    overall: Dec[];
+    overall_winner: number | null;
+    reason: string;
+    method: string;
+  };
+}
+
+export async function compareVersions(
+  items: CompareItem[],
+  weights: ComparisonWeights | null,
+): Promise<VersionComparison> {
+  return parse<VersionComparison>(await fetch("/api/compare", send("POST", { items, weights })));
+}
+
+export async function exportComparison(
+  items: CompareItem[],
+  weights: ComparisonWeights | null,
+  format: "csv" | "json",
+): Promise<Blob> {
+  const res = await fetch(`/api/compare/export?format=${format}`, send("POST", { items, weights }));
+  if (!res.ok) await parse<unknown>(res);
+  return res.blob();
+}
+
+export interface CumulativeSeries {
+  owner: string;
+  name: string;
+  claim_age: number;
+  current: boolean;
+  years: number[];
+  cumulative: Dec[];
+  cumulative_real: Dec[];
+  breakeven_vs_62: number | null;
+}
+
+export interface CumulativeBenefits {
+  series: CumulativeSeries[];
+  note: string;
+}
+
+export async function fetchCumulativeSocialSecurity(
+  scenario: Scenario,
+): Promise<CumulativeBenefits> {
+  return parse<CumulativeBenefits>(
+    await fetch("/api/strategies/social-security/cumulative", send("POST", { scenario })),
   );
 }

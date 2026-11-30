@@ -816,7 +816,7 @@ def project_fixed(
                     near_cliff_margin=health.near_cliff_margin,
                 ),
                 conversion=year_conversion(
-                    scenario, year, rules, book.for_year, accounts, rmd_years or {}
+                    scenario, year, rules, book.for_year, accounts, rmd_years or {}, headroom_rules
                 ),
                 harvest_gains=strategy.ltcg_harvest,
                 surplus_account_id=surplus_target,

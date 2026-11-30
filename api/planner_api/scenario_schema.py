@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -74,8 +74,33 @@ def _v3_to_v4(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v4_to_v5(data: ScenarioJson) -> ScenarioJson:
+    """Step 10 (optimizer, comparison): comparison weights, and a Roth conversion plan may hold
+    a fixed schedule, fill levels and limits.
+
+    Version 4 had none; it reads as the default weights, an empty schedule and no limits, which
+    is exactly how version 4 plans were projected, so their numbers do not change."""
+    data.setdefault(
+        "comparison",
+        {
+            "tax": "1",
+            "cliff_costs": "1",
+            "after_tax_value": "1",
+            "ending_net_worth": "0",
+            "shortfall_years": "1",
+        },
+    )
+    strategy = data.get("strategy")
+    conv = strategy.get("roth_conversion") if isinstance(strategy, dict) else None
+    if isinstance(conv, dict):
+        conv.setdefault("schedule", {})
+        conv.setdefault("fill", {})
+        conv.setdefault("limits", {})
+    return data
+
+
 # from_version -> function producing from_version + 1
-MIGRATIONS: dict[int, Migration] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4}
+MIGRATIONS: dict[int, Migration] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4, 4: _v4_to_v5}
 
 
 class UnsupportedSchemaVersion(ValueError):

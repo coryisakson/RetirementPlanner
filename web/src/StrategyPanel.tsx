@@ -7,7 +7,7 @@ import {
   type Threshold,
   type WithdrawalKind,
 } from "./api";
-import { fromPercent, toPercent } from "./format";
+import { fromPercent, money, toPercent } from "./format";
 
 export const WITHDRAWAL_OPTIONS: [WithdrawalKind, string][] = [
   ["baseline", "Baseline order: cash, taxable, pre-tax, Roth"],
@@ -30,6 +30,7 @@ const CONVERSION_OPTIONS: [ConversionKind, string][] = [
   ["fixed", "Fixed amount a year"],
   ["fill_to_bracket", "Fill to a bracket"],
   ["fill_to_threshold", "Fill to a threshold"],
+  ["schedule", "Fixed schedule (from the optimizer)"],
 ];
 const THRESHOLD_OPTIONS: [Threshold, string][] = [
   ["irmaa_tier_1", "Stay under IRMAA tier 1"],
@@ -44,6 +45,32 @@ export function strategyOf(s: Scenario): StrategyPlan {
 
 function year(v: string): number | null {
   return v === "" ? null : Number(v);
+}
+
+/** A fixed conversion schedule (the optimizer's "apply to plan"): the amounts per year and the
+ * limits kept as a safety cap. Run the optimizer again to change it. */
+function ScheduleSummary({ c }: { c: StrategyPlan["roth_conversion"] }) {
+  const years = Object.entries(c.schedule ?? {}).sort(([a], [b]) => Number(a) - Number(b));
+  const l = c.limits ?? {};
+  const limits = [
+    l.irmaa_tier ? `under IRMAA tier ${l.irmaa_tier}` : "",
+    l.bracket ? `under the ${l.bracket.replace("bracket_", "")}% bracket top` : "",
+    l.aca_cliff ? "under the ACA cliff" : "",
+    l.medicaid ? "under the Medicaid line" : "",
+    l.max_per_year ? `at most ${money(Number(l.max_per_year))}/yr (today's $)` : "",
+    l.tax_from_taxable ? "tax paid from taxable" : "",
+  ].filter(Boolean);
+  return (
+    <div className="field" data-testid="conversion-schedule">
+      <span>
+        {years.length} year{years.length === 1 ? "" : "s"} (nominal $)
+        {limits.length > 0 && `; capped: ${limits.join(", ")}`}
+      </span>
+      <span className="small">
+        {years.map(([y, v]) => `${y}: ${money(Number(v))}`).join(" · ") || "no conversions"}
+      </span>
+    </div>
+  );
 }
 
 export default function StrategyPanel({
@@ -184,7 +211,8 @@ export default function StrategyPanel({
             </label>
           </>
         )}
-        {c.kind !== "none" && (
+        {c.kind === "schedule" && <ScheduleSummary c={c} />}
+        {c.kind !== "none" && c.kind !== "schedule" && (
           <>
             <label className="field">
               <span>From year</span>
