@@ -1,10 +1,37 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { fetchSample, runProjection, type ProjectionResult, type Scenario } from "./api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import {
+  discardDraft,
+  getPlan,
+  getVersion,
+  planExportUrl,
+  restoreVersion,
+  runProjection,
+  runVersion,
+  saveDraft,
+  saveVersion,
+  type PlanDetail,
+  type ProjectionResult,
+  type Scenario,
+  type VersionDetail,
+} from "./api";
 import BalanceChart from "./BalanceChart";
-import { money } from "./format";
+import { money, when } from "./format";
 import ScenarioForm from "./ScenarioForm";
+import VersionHistory from "./VersionHistory";
 import YearTable from "./YearTable";
+
+/** Edits are autosaved to the server as the plan's draft after this pause (ms). */
+export const DRAFT_DELAY_MS = 600;
+
+/** JSON with sorted keys, so two scenarios compare equal regardless of key order. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)))
+      : v,
+  );
+}
 
 function Summary({ result, real }: { result: ProjectionResult; real: boolean }) {
   const s = result.summary;
@@ -41,21 +68,128 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
   );
 }
 
-function Editor({ initial }: { initial: Scenario }) {
+function Editor({
+  plan,
+  version,
+  initial,
+  draftAt,
+  onSaved,
+  onDiscarded,
+}: {
+  plan: PlanDetail;
+  version: VersionDetail;
+  initial: Scenario;
+  draftAt: string | null;
+  onSaved: (n: number) => void;
+  onDiscarded: () => void;
+}) {
+  const client = useQueryClient();
   const [scenario, setScenario] = useState<Scenario>(initial);
   const [real, setReal] = useState(false);
-  const run = useMutation({ mutationFn: runProjection });
+  const [note, setNote] = useState("");
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(draftAt);
+  const [reopenedDraft] = useState(draftAt); // the draft found when this version was opened
+  const dirty = canonical(scenario) !== canonical(version.scenario);
+  const latest = plan.latest_version ?? version.number;
+
+  // Autosave the work in progress to the server (not the browser), so it survives a closed tab.
+  const draft = useMutation({
+    mutationFn: (s: Scenario) => saveDraft(plan.id, s, version.number),
+    onSuccess: (p) => {
+      setDraftSavedAt(p.draft?.updated_at ?? null);
+      client.setQueryData(["plan", plan.id], p);
+    },
+  });
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    if (!dirty) return;
+    const t = setTimeout(() => draft.mutate(scenario), DRAFT_DELAY_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm only when the inputs change
+  }, [scenario]);
+
+  const save = useMutation({
+    mutationFn: () => saveVersion(plan.id, scenario, note),
+    onSuccess: async (v) => {
+      await client.invalidateQueries({ queryKey: ["plan", plan.id] });
+      await client.invalidateQueries({ queryKey: ["plans"] });
+      onSaved(v.number);
+    },
+  });
+  const discard = useMutation({
+    mutationFn: () => discardDraft(plan.id),
+    onSuccess: (p) => {
+      client.setQueryData(["plan", plan.id], p);
+      onDiscarded();
+    },
+  });
+  const run = useMutation({
+    mutationFn: () => (dirty ? runProjection(scenario) : runVersion(plan.id, version.number)),
+  });
   const result = run.data;
+
+  let status: string;
+  if (dirty) {
+    status = draftSavedAt
+      ? `Unsaved changes to version ${version.number}; draft kept on the server (${when(draftSavedAt)}).`
+      : `Unsaved changes to version ${version.number}.`;
+  } else if (version.number !== latest) {
+    status = `Viewing version ${version.number} (latest is ${latest}). Save or restore to make it the latest.`;
+  } else {
+    status = `Saved as version ${version.number}.`;
+  }
 
   return (
     <div className="projection">
+      {reopenedDraft && dirty && (
+        <p className="notice">
+          Reopened your unsaved edits from {when(reopenedDraft)} (based on version {version.number}
+          ).
+        </p>
+      )}
       <ScenarioForm scenario={scenario} onChange={setScenario} />
-      <div className="actions">
-        <button type="button" onClick={() => run.mutate(scenario)} disabled={run.isPending}>
-          {run.isPending ? "Running…" : "Run projection"}
+      <form
+        className="actions"
+        aria-label="Save version"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <input
+          aria-label="Version note"
+          placeholder="Note for this version (optional)"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <button type="submit" disabled={!dirty || save.isPending}>
+          {save.isPending ? "Saving…" : "Save version"}
         </button>
-        <button type="button" className="secondary" onClick={() => setScenario(initial)}>
-          Reset to sample
+        {(dirty || draftSavedAt) && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => (draftSavedAt ? discard.mutate() : setScenario(version.scenario))}
+          >
+            Discard changes
+          </button>
+        )}
+      </form>
+      <p className="muted" role="status">
+        {status}
+      </p>
+      {(save.error ?? draft.error ?? discard.error) && (
+        <p role="alert" className="error">
+          {(save.error ?? draft.error ?? discard.error)?.message}
+        </p>
+      )}
+      <div className="actions">
+        <button type="button" onClick={() => run.mutate()} disabled={run.isPending}>
+          {run.isPending ? "Running…" : "Run projection"}
         </button>
         <fieldset className="toggle">
           <legend className="visually-hidden">Dollars</legend>
@@ -69,9 +203,6 @@ function Editor({ initial }: { initial: Scenario }) {
           </label>
         </fieldset>
       </div>
-      <p className="muted">
-        Inputs are not saved yet (saving and snapshots come in a later build step).
-      </p>
       {run.error && (
         <p role="alert" className="error">
           {run.error.message}
@@ -94,9 +225,70 @@ function Editor({ initial }: { initial: Scenario }) {
   );
 }
 
-export default function ProjectionPage() {
-  const sample = useQuery({ queryKey: ["projection-sample"], queryFn: fetchSample });
-  if (sample.isPending) return <p>Loading the sample scenario…</p>;
-  if (sample.error) return <p role="alert">Could not load the sample: {sample.error.message}</p>;
-  return <Editor initial={sample.data} />;
+export default function ProjectionPage({ planId }: { planId: number }) {
+  const client = useQueryClient();
+  const [opened, setOpened] = useState<number | null>(null);
+  const [epoch, setEpoch] = useState(0);
+  const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => getPlan(planId) });
+  const number = opened ?? plan.data?.latest_version ?? null;
+  const version = useQuery({
+    queryKey: ["version", planId, number],
+    queryFn: () => getVersion(planId, number!),
+    enabled: number !== null,
+    staleTime: Infinity, // versions are immutable
+  });
+  const restore = useMutation({
+    mutationFn: (n: number) => restoreVersion(planId, n),
+    onSuccess: async (v) => {
+      await client.invalidateQueries({ queryKey: ["plan", planId] });
+      setOpened(v.number);
+    },
+  });
+
+  if (plan.isPending) return <p>Loading the plan…</p>;
+  if (plan.error) return <p role="alert">Could not load the plan: {plan.error.message}</p>;
+  const p = plan.data;
+  if (number === null) return <p role="alert">This plan has no saved versions.</p>;
+  if (version.isPending) return <p>Loading version {number}…</p>;
+  if (version.error) return <p role="alert">Could not load version: {version.error.message}</p>;
+
+  // The server-side draft belongs to the version it was based on.
+  const draft = p.draft && p.draft.base_version === number ? p.draft : null;
+  return (
+    <div className="plan">
+      <div className="plan-head">
+        <h2 className="page-title">{p.name}</h2>
+        <a className="button secondary" href={planExportUrl(p.id)} download>
+          Export plan
+        </a>
+      </div>
+      <Editor
+        key={`${number}:${epoch}`}
+        plan={p}
+        version={version.data}
+        initial={draft ? draft.scenario : version.data.scenario}
+        draftAt={draft?.updated_at ?? null}
+        onSaved={(n) => {
+          setOpened(n);
+          setEpoch((e) => e + 1);
+        }}
+        onDiscarded={() => setEpoch((e) => e + 1)}
+      />
+      {restore.error && (
+        <p role="alert" className="error">
+          {restore.error.message}
+        </p>
+      )}
+      <VersionHistory
+        planId={p.id}
+        versions={p.versions}
+        current={number}
+        onOpen={(n) => {
+          setOpened(n);
+          setEpoch((e) => e + 1);
+        }}
+        onRestore={(n) => restore.mutate(n)}
+      />
+    </div>
+  );
 }

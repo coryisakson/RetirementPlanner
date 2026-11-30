@@ -176,6 +176,7 @@ export function describeError(status: number, body: unknown): string {
       .map((d) => `${d.loc.filter((p) => p !== "body").join(".") || "input"}: ${d.msg}`)
       .join("; ");
   }
+  if (typeof detail === "string") return detail;
   return `Request failed (${status})`;
 }
 
@@ -198,3 +199,156 @@ export async function runProjection(scenario: Scenario): Promise<ProjectionResul
     }),
   );
 }
+
+// --- Plans and versions (persistence) -------------------------------------------------------------
+
+export interface VersionInfo {
+  number: number;
+  label: string;
+  note: string;
+  schema_version: number;
+  created_at: string;
+}
+
+export interface VersionDetail extends VersionInfo {
+  plan_id: number;
+  scenario: Scenario;
+}
+
+export interface Draft {
+  scenario: Scenario;
+  base_version: number | null;
+  updated_at: string;
+}
+
+export interface PlanSummary {
+  id: number;
+  name: string;
+  notes: string;
+  archived: boolean;
+  created_at: string;
+  updated_at: string;
+  version_count: number;
+  latest_version: number | null;
+  has_draft: boolean;
+}
+
+export interface PlanDetail extends PlanSummary {
+  versions: VersionInfo[];
+  draft: Draft | null;
+}
+
+export interface FieldChange {
+  path: string;
+  kind: "added" | "removed" | "changed";
+  a: unknown;
+  b: unknown;
+}
+
+export interface Headline {
+  lifetime_federal_tax: Dec;
+  lifetime_additional_tax: Dec;
+  ending_balance: Dec;
+  ending_balance_real: Dec;
+  end_year: number;
+  first_shortfall_year: number | null;
+  shortfall_years: number;
+}
+
+export interface HeadlineOrError {
+  headline: Headline | null;
+  error: string | null;
+}
+
+export interface VersionDiff {
+  a: VersionInfo;
+  b: VersionInfo;
+  changes: FieldChange[];
+  results: { a: HeadlineOrError; b: HeadlineOrError } | null;
+}
+
+function send(method: string, body?: unknown): RequestInit {
+  if (body === undefined) return { method };
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+export async function listPlans(includeArchived = false): Promise<PlanSummary[]> {
+  const q = includeArchived ? "?include_archived=true" : "";
+  return parse<PlanSummary[]>(await fetch(`/api/plans${q}`));
+}
+
+export async function createPlan(name: string, scenario: Scenario): Promise<PlanDetail> {
+  return parse<PlanDetail>(await fetch("/api/plans", send("POST", { name, scenario })));
+}
+
+export async function getPlan(id: number): Promise<PlanDetail> {
+  return parse<PlanDetail>(await fetch(`/api/plans/${id}`));
+}
+
+export async function updatePlan(
+  id: number,
+  changes: { name?: string; notes?: string; archived?: boolean },
+): Promise<PlanDetail> {
+  return parse<PlanDetail>(await fetch(`/api/plans/${id}`, send("PATCH", changes)));
+}
+
+export async function deletePlan(id: number): Promise<void> {
+  const res = await fetch(`/api/plans/${id}`, send("DELETE"));
+  if (!res.ok) throw new ApiError(`Delete failed (${res.status})`, res.status);
+}
+
+export async function getVersion(id: number, n: number): Promise<VersionDetail> {
+  return parse<VersionDetail>(await fetch(`/api/plans/${id}/versions/${n}`));
+}
+
+export async function saveVersion(
+  id: number,
+  scenario: Scenario,
+  note: string,
+): Promise<VersionDetail> {
+  return parse<VersionDetail>(
+    await fetch(`/api/plans/${id}/versions`, send("POST", { scenario, note })),
+  );
+}
+
+export async function restoreVersion(id: number, n: number): Promise<VersionDetail> {
+  return parse<VersionDetail>(await fetch(`/api/plans/${id}/versions/${n}/restore`, send("POST")));
+}
+
+export async function runVersion(id: number, n: number): Promise<ProjectionResult> {
+  return parse<ProjectionResult>(await fetch(`/api/plans/${id}/versions/${n}/run`, send("POST")));
+}
+
+export async function diffVersions(id: number, a: number, b: number): Promise<VersionDiff> {
+  return parse<VersionDiff>(await fetch(`/api/plans/${id}/diff?a=${a}&b=${b}&results=true`));
+}
+
+export async function saveDraft(
+  id: number,
+  scenario: Scenario,
+  baseVersion: number | null,
+): Promise<PlanDetail> {
+  const body = { scenario, base_version: baseVersion };
+  return parse<PlanDetail>(await fetch(`/api/plans/${id}/draft`, send("PUT", body)));
+}
+
+export async function discardDraft(id: number): Promise<PlanDetail> {
+  return parse<PlanDetail>(await fetch(`/api/plans/${id}/draft`, send("DELETE")));
+}
+
+export async function importPlan(fileText: string): Promise<PlanDetail> {
+  let data: unknown;
+  try {
+    data = JSON.parse(fileText);
+  } catch {
+    throw new ApiError("That file is not valid JSON.", 400);
+  }
+  return parse<PlanDetail>(await fetch("/api/plans/import", send("POST", data)));
+}
+
+export const planExportUrl = (id: number) => `/api/plans/${id}/export`;
+export const versionExportUrl = (id: number, n: number) => `/api/plans/${id}/versions/${n}/export`;

@@ -1,0 +1,218 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  diffVersions,
+  versionExportUrl,
+  type HeadlineOrError,
+  type VersionDiff,
+  type VersionInfo,
+} from "./api";
+import { money, when } from "./format";
+
+function versionName(v: VersionInfo): string {
+  return v.label ? `v${v.number} · ${v.label}` : `v${v.number}`;
+}
+
+function show(value: unknown): string {
+  if (value === undefined) return "—";
+  if (value === null) return "null";
+  if (typeof value === "string") return value;
+  return JSON.stringify(value);
+}
+
+function HeadlineCell({ side }: { side: HeadlineOrError }) {
+  if (side.error) return <span className="error">{side.error}</span>;
+  return null;
+}
+
+function Headlines({ diff }: { diff: VersionDiff }) {
+  const r = diff.results;
+  if (!r) return null;
+  const rows: [string, (s: HeadlineOrError) => string][] = [
+    ["Lifetime federal tax", (s) => money(Number(s.headline?.lifetime_federal_tax))],
+    ["Lifetime additional tax", (s) => money(Number(s.headline?.lifetime_additional_tax))],
+    [
+      "Ending balance",
+      (s) => `${money(Number(s.headline?.ending_balance))} (${s.headline?.end_year})`,
+    ],
+    ["Ending balance (real)", (s) => money(Number(s.headline?.ending_balance_real))],
+    [
+      "First shortfall year",
+      (s) =>
+        s.headline?.first_shortfall_year == null
+          ? "None"
+          : `${s.headline.first_shortfall_year} (${s.headline.shortfall_years} years)`,
+    ],
+  ];
+  return (
+    <table aria-label="Headline results">
+      <thead>
+        <tr>
+          <th scope="col">Result</th>
+          <th scope="col">{versionName(diff.a)}</th>
+          <th scope="col">{versionName(diff.b)}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, get]) => (
+          <tr key={label}>
+            <th scope="row">{label}</th>
+            {[r.a, r.b].map((side, i) => (
+              <td key={i}>{side.headline ? get(side) : <HeadlineCell side={side} />}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Compare({ planId, a, b }: { planId: number; a: number; b: number }) {
+  const diff = useQuery({
+    queryKey: ["diff", planId, a, b],
+    queryFn: () => diffVersions(planId, a, b),
+  });
+  if (diff.isPending) return <p>Comparing…</p>;
+  if (diff.error) return <p role="alert">Compare failed: {diff.error.message}</p>;
+  const d = diff.data;
+  return (
+    <section aria-label="Version comparison" className="compare">
+      <Headlines diff={d} />
+      {d.changes.length === 0 ? (
+        <p>No input differences between these versions.</p>
+      ) : (
+        <table aria-label="Input changes">
+          <thead>
+            <tr>
+              <th scope="col">Field</th>
+              <th scope="col">Change</th>
+              <th scope="col">{versionName(d.a)}</th>
+              <th scope="col">{versionName(d.b)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.changes.map((c) => (
+              <tr key={c.path}>
+                <th scope="row">
+                  <code>{c.path}</code>
+                </th>
+                <td>{c.kind}</td>
+                <td>{show(c.a)}</td>
+                <td>{show(c.b)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+export default function VersionHistory({
+  planId,
+  versions,
+  current,
+  onOpen,
+  onRestore,
+}: {
+  planId: number;
+  versions: VersionInfo[];
+  current: number;
+  onOpen: (n: number) => void;
+  onRestore: (n: number) => void;
+}) {
+  const latest = versions[versions.length - 1]?.number ?? 1;
+  const [a, setA] = useState(Math.max(1, latest - 1));
+  const [b, setB] = useState(latest);
+  const [comparing, setComparing] = useState<[number, number] | null>(null);
+  const newestFirst = [...versions].reverse();
+
+  return (
+    <section aria-label="Version history" className="history">
+      <h3>Version history</h3>
+      <table aria-label="Versions">
+        <thead>
+          <tr>
+            <th scope="col">Version</th>
+            <th scope="col">Saved</th>
+            <th scope="col">Note</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {newestFirst.map((v) => (
+            <tr key={v.number} aria-current={v.number === current ? "true" : undefined}>
+              <th scope="row">
+                {versionName(v)}
+                {v.number === current && <span className="badge">open</span>}
+              </th>
+              <td>{when(v.created_at)}</td>
+              <td>{v.note}</td>
+              <td className="row-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => onOpen(v.number)}
+                  aria-label={`Open version ${v.number}`}
+                >
+                  Open
+                </button>
+                {v.number !== latest && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => onRestore(v.number)}
+                    aria-label={`Restore version ${v.number}`}
+                  >
+                    Restore
+                  </button>
+                )}
+                <a
+                  className="button secondary"
+                  href={versionExportUrl(planId, v.number)}
+                  download
+                  aria-label={`Export version ${v.number}`}
+                >
+                  Export
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {versions.length > 1 && (
+        <form
+          className="inline"
+          aria-label="Compare versions"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setComparing([a, b]);
+          }}
+        >
+          <label>
+            Compare{" "}
+            <select aria-label="Version A" value={a} onChange={(e) => setA(Number(e.target.value))}>
+              {versions.map((v) => (
+                <option key={v.number} value={v.number}>
+                  {versionName(v)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            with{" "}
+            <select aria-label="Version B" value={b} onChange={(e) => setB(Number(e.target.value))}>
+              {versions.map((v) => (
+                <option key={v.number} value={v.number}>
+                  {versionName(v)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit">Compare</button>
+        </form>
+      )}
+      {comparing && <Compare planId={planId} a={comparing[0]} b={comparing[1]} />}
+    </section>
+  );
+}

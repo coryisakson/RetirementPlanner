@@ -1,9 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App, { DISCLAIMER } from "./App";
-import { SAMPLE } from "./testFixtures";
+import { fakeServer } from "./testServer";
 
+beforeEach(() => {
+  window.location.hash = "";
+});
 afterEach(() => vi.restoreAllMocks());
 
 function renderApp() {
@@ -15,17 +18,29 @@ function renderApp() {
   );
 }
 
-test("shows health status and the disclaimer footer", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
-    String(input) === "/api/health"
-      ? new Response(JSON.stringify({ status: "ok", engine_version: "0.0.1" }), { status: 200 })
-      : new Response(JSON.stringify(SAMPLE), { status: 200 }),
-  );
+test("shows health status, the disclaimer footer and the plans list", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
   renderApp();
   expect(screen.getByText(DISCLAIMER)).toBeInTheDocument();
   expect(await screen.findByText("Server: ok (engine 0.0.1)")).toBeInTheDocument();
   expect(fetch).toHaveBeenCalledWith("/api/health");
+  expect(await screen.findByRole("table", { name: "Plans" })).toBeInTheDocument();
+});
+
+test("opening a plan puts it in the URL hash, and the hash reopens it", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
+  const first = renderApp();
+  fireEvent.click(await screen.findByRole("button", { name: "Baseline" }));
   expect(await screen.findByRole("form", { name: "Scenario" })).toBeInTheDocument();
+  expect(window.location.hash).toBe("#/plans/1");
+
+  first.unmount();
+  renderApp(); // reload with the same hash
+  expect(await screen.findByRole("form", { name: "Scenario" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", { name: "← All plans" }));
+  expect(await screen.findByRole("table", { name: "Plans" })).toBeInTheDocument();
 });
 
 test("reports an unreachable server", async () => {
