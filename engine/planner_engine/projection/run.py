@@ -92,10 +92,18 @@ def _index(rate: Decimal, years: int) -> Decimal:
 
 
 def _contribution(
-    plan: AccountPlan, year: int, scenario: Scenario, fraction: Decimal
+    plan: AccountPlan, account: Account, year: int, scenario: Scenario, fraction: Decimal
 ) -> ContributionInput | None:
     c = plan.contributions
     if c is None or (c.end_year is not None and year > c.end_year):
+        return None
+    # No deferrals or match into the plan of an employer the owner has left (each plan has its
+    # own separation year; an old employer's plan stops while the current one continues).
+    if (
+        isinstance(account, EmployerPlan)
+        and account.separation_year is not None
+        and year > account.separation_year
+    ):
         return None
     scale = _index(scenario.assumptions.inflation, year - scenario.start_year) if c.indexed else 1
     if c.while_working:
@@ -448,7 +456,9 @@ def project(
         contributions = tuple(
             c
             for c in (
-                _contribution(plans[acct.id], year, scenario, fractions.get(acct.owner, ZERO))
+                _contribution(
+                    plans[acct.id], acct, year, scenario, fractions.get(acct.owner, ZERO)
+                )
                 for acct in accounts
             )
             if c is not None
