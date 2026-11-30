@@ -232,6 +232,19 @@ class HomePlan(Frozen):
     sold_year: int | None = None  # no property taxes from this year on
 
 
+class ComparisonWeights(Frozen):
+    """Weights of the overall winner in a scenario comparison (step 10), saved with the version.
+
+    Each metric is scaled across the scenarios compared, 0 for the best and 1 for the worst; the
+    overall score is the weighted sum and the lowest wins. 0 leaves a metric out."""
+
+    tax: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(1)  # lifetime federal + local tax
+    cliff_costs: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(1)  # lost subsidy + IRMAA
+    after_tax_value: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(1)  # real, to heirs
+    ending_net_worth: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(0)  # real
+    shortfall_years: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(1)
+
+
 class Scenario(Frozen):
     name: str = ""
     start_year: int
@@ -253,6 +266,8 @@ class Scenario(Frozen):
     location_timeline: tuple[LocationSegment, ...] = ()
     mortgage: MortgagePlan | None = None
     home: HomePlan | None = None
+    # Step 10: weights for the scenario comparison's overall winner.
+    comparison: ComparisonWeights = ComparisonWeights()
 
     @model_validator(mode="after")
     def _locations(self) -> Self:
