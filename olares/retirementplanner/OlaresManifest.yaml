@@ -8,7 +8,7 @@ metadata:
   title: Retirement Planner
   description: Year-by-year retirement and tax projections. Results are estimates; check with a tax professional.
   icon: https://app.cdn.olares.com/appstore/default/defaulticon.webp
-  version: 0.0.9
+  version: 0.0.10
   categories:
   - Utilities
 
@@ -22,7 +22,7 @@ entrances:
   invisible: false
 
 spec:
-  versionName: '0.0.9'
+  versionName: '0.0.10'
   runAsUser: true
   supportArch:
   - amd64
