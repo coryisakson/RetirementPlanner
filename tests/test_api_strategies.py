@@ -166,7 +166,7 @@ def test_saved_version_levers_are_stored(client: TestClient) -> None:
 def test_schema_v2_plan_loads_unchanged_with_baseline_strategy(client: TestClient) -> None:
     """A step 8 (schema 2) scenario has no strategy and no names: v3 adds the baseline order,
     and the projection is exactly that of the scenario before step 9a."""
-    assert SCHEMA_VERSION == 3
+    assert SCHEMA_VERSION >= 3  # step 9b bumped it to 4 (locations); v2 files still upgrade
     v2 = copy.deepcopy(sample_scenario())
     v2.pop("strategy")
     for who in ("taxpayer", "spouse"):
@@ -196,7 +196,7 @@ def test_schema_v2_plan_loads_unchanged_with_baseline_strategy(client: TestClien
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
     stored = client.get(f"/api/plans/{pid}/versions/1").json()
-    assert stored["schema_version"] == 3
+    assert stored["schema_version"] == SCHEMA_VERSION
     run = client.post(f"/api/plans/{pid}/versions/1/run").json()
     assert run["summary"]["strategy"].startswith("Baseline order")
     base = project(Scenario.model_validate(sample_scenario()), rules)

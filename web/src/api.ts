@@ -74,14 +74,68 @@ export interface SourcedValue<T> {
   note?: string | null;
 }
 
+/** A location profile: user-editable data (step 9b). Nested tax settings are kept as JSON. */
 export interface LocationProfile {
   id: string;
   name: string;
   country: string;
   region?: string | null;
+  currency?: string;
   us_resident: boolean;
   fpl_area: string;
   medicaid_expansion: SourcedValue<boolean>;
+  local_tax?: Record<string, unknown> | null;
+  special_regime?: {
+    name: string;
+    rate: SourcedValue<Dec>;
+    duration_years: SourcedValue<number>;
+    start_year?: number | null;
+    checklist: { key: string; label: string; ticked: boolean; source?: string | null }[];
+    exempts_asset_taxes?: boolean;
+    note?: string | null;
+  } | null;
+  asset_taxes?: Record<string, unknown>;
+  health?: { kind: string; note?: string | null } & Record<string, unknown>;
+  living_cost?: { multiplier: Dec; extra_annual: Dec; note?: string | null };
+  inheritance?: Record<string, unknown> | null;
+  notes?: string | null;
+}
+
+export interface LocationSegment {
+  location_id: string;
+  start_year: number;
+}
+
+export type MortgagePolicy = "keep" | "accelerate" | "payoff";
+
+export interface MortgagePlan {
+  balance: Dec;
+  annual_rate: Dec;
+  monthly_payment: Dec;
+  remaining_months: number;
+  escrow_annual?: Dec;
+  escrow_property_tax?: Dec;
+  escrow_indexed?: boolean;
+  deductible?: boolean;
+  policy: MortgagePolicy;
+  extra_monthly?: Dec;
+  payoff_year?: number | null;
+  payoff_account_id?: string | null;
+}
+
+export interface HomePlan {
+  value: Dec;
+  location_id: string;
+  growth?: Dec | null;
+  sold_year?: number | null;
+}
+
+export interface LocationEntry {
+  profile: LocationProfile;
+  builtin: boolean;
+  unverified: { path: string; todo: string }[];
+  assumptions: string[];
+  updated_at: string | null;
 }
 
 export interface Scenario {
@@ -93,11 +147,15 @@ export interface Scenario {
   spouse: PersonPlan | null;
   accounts: AccountPlan[];
   spending: { annual: Dec; indexed: boolean; one_off: unknown[] };
-  assumptions: { inflation: Dec; returns: Record<string, Dec> };
+  assumptions: { inflation: Dec; returns: Record<string, Dec>; fx?: Record<string, Dec> };
   health?: HealthPlan;
   location?: LocationProfile | null;
   law?: { aca_subsidy_cliff: boolean | null };
   strategy?: StrategyPlan;
+  locations?: LocationProfile[];
+  location_timeline?: LocationSegment[];
+  mortgage?: MortgagePlan | null;
+  home?: HomePlan | null;
 }
 
 export type WithdrawalKind =
@@ -362,6 +420,26 @@ export interface YearRow {
   pretax_room: Dec | null;
   rmd_base: Dec;
   waterfall: IncomeWaterfall;
+  location_id?: string | null;
+  location_name?: string;
+  currency?: string;
+  usd_per_unit?: Dec;
+  regime?: string | null;
+  local_tax?: Dec;
+  local_tax_local?: Dec;
+  foreign_tax_credit?: Dec;
+  us_tax?: Dec;
+  asset_tax?: Dec;
+  local_health_cost?: Dec;
+  mortgage?: {
+    interest: Dec;
+    principal: Dec;
+    payoff: Dec;
+    end_balance: Dec;
+  } | null;
+  housing_cost?: Dec;
+  itemized_deductions?: Dec | null;
+  deduction_kind?: string;
   trace: TraceEntry[];
 }
 
@@ -400,6 +478,17 @@ export interface ProjectionResult {
     ending_pretax_balance: Dec;
     after_tax_ending_balance: Dec;
     score: Dec;
+    lifetime_local_tax?: Dec;
+    lifetime_foreign_tax_credit?: Dec;
+    lifetime_us_tax?: Dec;
+    lifetime_us_and_local_tax?: Dec;
+    lifetime_asset_tax?: Dec;
+    lifetime_local_health_cost?: Dec;
+    lifetime_mortgage_interest?: Dec;
+    lifetime_housing_cost?: Dec;
+    mortgage_paid_off_year?: number | null;
+    mortgage_end_balance?: Dec;
+    locations_used?: string[];
   };
   account_info: Record<string, AccountInfo>;
   rmd_outlook: RmdOutlook;
@@ -424,6 +513,37 @@ export interface LeverRow {
   shortfall_years: number | null;
   feasible: boolean;
   trade_off: boolean;
+  mortgage_interest_change?: Dec | null;
+  net_worth_change?: Dec | null;
+  local_tax_change?: Dec | null;
+}
+
+export interface TimelineRow {
+  label: string;
+  timeline: LocationSegment[];
+  ran: boolean;
+  blocked: string | null;
+  blocked_paths: string[];
+  lifetime_us_tax: Dec | null;
+  lifetime_local_tax: Dec | null;
+  lifetime_foreign_tax_credit: Dec | null;
+  lifetime_us_and_local_tax: Dec | null;
+  lifetime_local_health_cost: Dec | null;
+  lifetime_asset_tax: Dec | null;
+  lifetime_spending: Dec | null;
+  lifetime_aca_credit: Dec | null;
+  lifetime_irmaa_surcharge: Dec | null;
+  ending_balance: Dec | null;
+  ending_balance_real: Dec | null;
+  after_tax_ending_balance: Dec | null;
+  shortfall_years: number | null;
+  score: Dec | null;
+}
+
+export interface TimelineComparison {
+  rows: TimelineRow[];
+  best: string | null;
+  reason: string;
 }
 
 export interface LeverAnalysis {
@@ -716,5 +836,41 @@ export async function runClaiming(scenario: Scenario): Promise<ClaimingCompariso
 export async function storeClaiming(id: number, n: number): Promise<ClaimingComparison> {
   return parse<ClaimingComparison>(
     await fetch(`/api/plans/${id}/versions/${n}/social-security`, send("POST")),
+  );
+}
+
+// --- Locations (step 9b) -------------------------------------------------------------------------
+
+export async function listLocations(): Promise<LocationEntry[]> {
+  return parse<LocationEntry[]>(await fetch("/api/locations"));
+}
+
+export async function createLocation(profile: LocationProfile): Promise<LocationEntry> {
+  return parse<LocationEntry>(await fetch("/api/locations", send("POST", profile)));
+}
+
+export async function updateLocation(profile: LocationProfile): Promise<LocationEntry> {
+  return parse<LocationEntry>(
+    await fetch(`/api/locations/${encodeURIComponent(profile.id)}`, send("PUT", profile)),
+  );
+}
+
+export async function deleteLocation(id: string): Promise<void> {
+  const r = await fetch(`/api/locations/${encodeURIComponent(id)}`, send("DELETE"));
+  if (!r.ok) await parse<unknown>(r);
+}
+
+export interface TimelineCandidate {
+  label: string;
+  timeline: LocationSegment[];
+}
+
+/** Compare location timelines on unsaved inputs (null: the plan's own and each profile alone). */
+export async function compareTimelines(
+  scenario: Scenario,
+  candidates: TimelineCandidate[] | null = null,
+): Promise<TimelineComparison> {
+  return parse<TimelineComparison>(
+    await fetch("/api/strategies/timelines", send("POST", { scenario, candidates })),
   );
 }

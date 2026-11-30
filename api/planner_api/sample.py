@@ -14,7 +14,27 @@ ones for the household's ages and county on HealthCare.gov and enter them per ye
 
 from __future__ import annotations
 
+import os
+from functools import cache
+from pathlib import Path
 from typing import Any
+
+from planner_engine.locations import load_location_dir
+
+SEED_DIR = Path(__file__).resolve().parents[2] / "rules" / "locations"
+
+
+@cache
+def _seed_dicts(directory: Path) -> tuple[dict[str, Any], ...]:
+    return tuple(p.model_dump(mode="json") for p in load_location_dir(directory))
+
+
+def seed_locations() -> list[dict[str, Any]]:
+    """Copies of the seeded profiles (rules/locations), for a new plan to use and edit."""
+    rules = os.environ.get("RULES_DIR")
+    directory = Path(rules) / "locations" if rules else SEED_DIR
+    return [dict(d) for d in _seed_dicts(directory)] if directory.is_dir() else []
+
 
 # Seed location profile. The Medicaid setting is data with its source, editable in the UI.
 MCCALL_IDAHO: dict[str, Any] = {
@@ -143,6 +163,8 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
                 "cash": "0.02",
                 "real_estate": "0.04",
             },
+            # ECB euro reference rate, 2026-11-27 (USD per EUR): an assumption, held fixed.
+            "fx": {"EUR": "1.0957"},
         },
         "health": {
             "coverage": [
@@ -179,6 +201,13 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
         },
         "location": MCCALL_IDAHO,
         "law": {"aca_subsidy_cliff": None},
+        # Step 9b: the seeded profiles are copied in (editable, versioned with the plan). With no
+        # timeline every year uses `location` above, so the sample numbers are those of 9a. Add
+        # segments on the Projection page to move (e.g. McCall to 2035, then Sulmona).
+        "locations": seed_locations(),
+        "location_timeline": [],
+        "mortgage": None,
+        "home": None,
         # Baseline order: the sample's numbers are those of the plain projection. Pick another
         # strategy on the Projection page, or run the lever analysis.
         "strategy": {

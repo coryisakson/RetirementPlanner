@@ -1,4 +1,13 @@
-import type { CliffYear, LeverAnalysis, ProjectionResult, Scenario, YearRow } from "./api";
+import type {
+  CliffYear,
+  LeverAnalysis,
+  LocationEntry,
+  LocationProfile,
+  ProjectionResult,
+  Scenario,
+  TimelineComparison,
+  YearRow,
+} from "./api";
 
 export const SAMPLE: Scenario = {
   name: "Test couple",
@@ -334,4 +343,108 @@ export const LEVERS: LeverAnalysis = {
   },
   reason: LEVER_REASON,
   input_hash: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+};
+
+export const MCCALL: LocationProfile = {
+  id: "us-id-mccall",
+  name: "McCall, Idaho",
+  country: "US",
+  currency: "USD",
+  us_resident: true,
+  fpl_area: "contiguous_48_and_dc",
+  medicaid_expansion: { value: true, source: "official-source-x", verified: "2026-11-30" },
+  local_tax: {
+    tables: [
+      {
+        tax_year: 2025,
+        schedule: {
+          value: { kind: "brackets" },
+          source: "official-source-rates",
+          verified: "2026-11-30",
+        },
+      },
+    ],
+  },
+  health: { kind: "us_cliffs" },
+  living_cost: { multiplier: "1", extra_annual: "0" },
+};
+
+export const SULMONA: LocationProfile = {
+  id: "it-sulmona",
+  name: "Sulmona, Italy",
+  country: "IT",
+  currency: "EUR",
+  us_resident: false,
+  fpl_area: "contiguous_48_and_dc",
+  medicaid_expansion: { value: null, todo: "TODO(verify) n/a" },
+  special_regime: {
+    name: "Art. 24-ter TUIR 7% regime",
+    rate: { value: "0.07", source: "official-source-r", verified: "2026-11-30" },
+    duration_years: { value: 10, source: "official-source-r", verified: "2026-11-30" },
+    checklist: [
+      { key: "town_population", label: "Town population not over 20,000", ticked: false },
+    ],
+  },
+  health: { kind: "fixed_annual" },
+  living_cost: { multiplier: "1", extra_annual: "0" },
+};
+
+export const LOCATIONS: LocationEntry[] = [
+  { profile: MCCALL, builtin: true, unverified: [], assumptions: [], updated_at: null },
+  {
+    profile: SULMONA,
+    builtin: true,
+    unverified: [{ path: "local_tax.tables[0].schedule", todo: "TODO(verify) IRPEF" }],
+    assumptions: ["roth_distributions: taxable like a pension"],
+    updated_at: null,
+  },
+];
+
+export const TIMELINES: TimelineComparison = {
+  best: "McCall, Idaho throughout",
+  reason: "McCall, Idaho throughout: largest after-tax ending balance without shortfall.",
+  rows: [
+    {
+      label: "McCall, Idaho throughout",
+      timeline: [{ location_id: "us-id-mccall", start_year: 2026 }],
+      ran: true,
+      blocked: null,
+      blocked_paths: [],
+      lifetime_us_tax: "400000",
+      lifetime_local_tax: "61000",
+      lifetime_foreign_tax_credit: "0",
+      lifetime_us_and_local_tax: "461000",
+      lifetime_local_health_cost: "0",
+      lifetime_asset_tax: "0",
+      lifetime_spending: "6000000",
+      lifetime_aca_credit: "58000",
+      lifetime_irmaa_surcharge: "0",
+      ending_balance: "900000",
+      ending_balance_real: "340000",
+      after_tax_ending_balance: "900000",
+      shortfall_years: 0,
+      score: "350000",
+    },
+    {
+      label: "Sulmona, Italy throughout",
+      timeline: [{ location_id: "it-sulmona", start_year: 2026 }],
+      ran: false,
+      blocked: "Run blocked",
+      blocked_paths: ["location:it-sulmona.local_tax.tables[0].schedule (2026)"],
+      lifetime_us_tax: null,
+      lifetime_local_tax: null,
+      lifetime_foreign_tax_credit: null,
+      lifetime_us_and_local_tax: null,
+      lifetime_local_health_cost: null,
+      lifetime_asset_tax: null,
+      lifetime_spending: null,
+      lifetime_aca_credit: null,
+      lifetime_irmaa_surcharge: null,
+      ending_balance: null,
+      ending_balance_real: null,
+      after_tax_ending_balance: null,
+      shortfall_years: null,
+      score: null,
+    },
+  ],
 };

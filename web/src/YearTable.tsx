@@ -116,6 +116,45 @@ function CliffDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
   );
 }
 
+function LocationDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
+  if (!row.location_id && !row.mortgage && !row.itemized_deductions) return null;
+  const lines: [string, string][] = [];
+  if (row.location_id) {
+    lines.push(["location", `${row.location_name} (${row.currency})`]);
+    if (row.currency !== "USD") lines.push(["FX (USD per unit)", String(row.usd_per_unit)]);
+    if (row.regime) lines.push(["special regime", row.regime]);
+    lines.push(["local income tax", m(row.local_tax ?? "0")]);
+    if (row.currency !== "USD")
+      lines.push([`local income tax (${row.currency})`, String(row.local_tax_local)]);
+    lines.push(["foreign tax credit (simplified)", m(row.foreign_tax_credit ?? "0")]);
+    lines.push(["US tax after credit", m(row.us_tax ?? row.federal_tax)]);
+    lines.push(["asset taxes", m(row.asset_tax ?? "0")]);
+    lines.push(["health cost abroad", m(row.local_health_cost ?? "0")]);
+  }
+  if (row.mortgage) {
+    lines.push(["mortgage interest", m(row.mortgage.interest)]);
+    lines.push(["mortgage principal", m(row.mortgage.principal)]);
+    if (Number(row.mortgage.payoff) > 0) lines.push(["mortgage payoff", m(row.mortgage.payoff)]);
+    lines.push(["mortgage balance (Dec 31)", m(row.mortgage.end_balance)]);
+    lines.push(["housing cost in spending", m(row.housing_cost ?? "0")]);
+  }
+  if (row.itemized_deductions)
+    lines.push([`Schedule A offered (${row.deduction_kind} used)`, m(row.itemized_deductions)]);
+  return (
+    <section>
+      <h4>Location, local tax and mortgage</h4>
+      <dl className="lines">
+        {lines.map(([k, v]) => (
+          <Fragment key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 function Detail({ row, real }: { row: YearRow; real: boolean }) {
   const m = (v: string) => money(display(row, v, real));
   return (
@@ -178,6 +217,7 @@ function Detail({ row, real }: { row: YearRow; real: boolean }) {
           </dl>
         </section>
         <CliffDetail row={row} m={m} />
+        <LocationDetail row={row} m={m} />
       </div>
       <h4>Show the math (nominal dollars)</h4>
       <Trace entries={row.trace} />
@@ -196,6 +236,8 @@ const COLUMNS = [
   "RMD",
   "Taxable income",
   "Federal tax",
+  "Location",
+  "Local tax",
   "Effective rate",
   "Marginal rate",
   "Penalties",
@@ -267,6 +309,22 @@ export default function YearTable({
                   <td>{m(row.rmd_required)}</td>
                   <td>{m(row.taxable_income)}</td>
                   <td>{m(row.federal_tax)}</td>
+                  <td>
+                    {row.location_name || "—"}
+                    {row.regime && <span className="badge">{row.regime}</span>}
+                  </td>
+                  <td>
+                    {m(row.local_tax ?? "0")}
+                    {row.currency && row.currency !== "USD" && (
+                      <span className="muted">
+                        {" "}
+                        ({row.currency} {Number(row.local_tax_local ?? 0).toLocaleString()})
+                      </span>
+                    )}
+                    {Number(row.foreign_tax_credit ?? 0) > 0 && (
+                      <span className="muted"> credit {m(row.foreign_tax_credit!)}</span>
+                    )}
+                  </td>
                   <td>{percent(row.effective_rate)}</td>
                   <td>{percent(row.marginal_rate, 0)}</td>
                   <td>{money(real ? penalties / Number(row.deflator) : penalties)}</td>

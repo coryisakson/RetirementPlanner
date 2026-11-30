@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fetchHealth } from "./api";
+import LocationsPage from "./LocationsPage";
 import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
 
@@ -38,8 +39,19 @@ function useHashPlan(): [number | null, (id: number | null) => void] {
   return [planId, go];
 }
 
+function useHashIsLocations(): boolean {
+  const [on, setOn] = useState(() => window.location.hash === "#/locations");
+  useEffect(() => {
+    const onHash = () => setOn(window.location.hash === "#/locations");
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  return on;
+}
+
 export default function App() {
   const [planId, go] = useHashPlan();
+  const locations = useHashIsLocations();
   return (
     <div className="layout">
       <header>
@@ -47,9 +59,20 @@ export default function App() {
         <HealthStatus />
       </header>
       <main>
-        {planId === null ? (
+        {locations ? (
+          <>
+            <nav>
+              <a href="#/">← All plans</a>
+            </nav>
+            <h2 className="page-title">Location profiles</h2>
+            <LocationsPage />
+          </>
+        ) : planId === null ? (
           <>
             <h2 className="page-title">Plans</h2>
+            <nav>
+              <a href="#/locations">Location profiles</a>
+            </nav>
             <PlansPage onOpen={go} />
           </>
         ) : (

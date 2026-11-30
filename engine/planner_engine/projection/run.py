@@ -18,8 +18,17 @@ the 0% gains harvest and QCDs for each year (`projection.strategy`); "tax_minimi
 candidate search in `planner_engine.recommend.search` and returns the best run with the search
 attached.
 
+Locations and mortgage (step 9b): each year uses the location profile in force
+(`Scenario.location_for`). A timeline profile adds the local income tax, asset taxes and health
+abroad (`planner_engine.locations.tax`) to the cash need the withdrawals gross up for, scales the
+baseline spending by its living-cost multiplier, applies the special regime in its years and
+the treaty's Social Security exemption from US tax, and converts with the fixed FX path. Without
+a timeline the step 8 `location` is used exactly as before (no local tax). A mortgage adds its
+payments, escrow and any payoff (a strategy withdrawal from the chosen account) to spending,
+and its interest and the prior year's US state and property taxes go on Schedule A.
+
 Not modelled yet (later build steps): deaths and survivor years (both people are treated as
-living to the end of the horizon), state tax, mortgage payoff.
+living to the end of the horizon).
 """
 
 from __future__ import annotations
@@ -30,6 +39,7 @@ from datetime import date
 from decimal import Decimal
 
 from planner_engine.accounts.contributions import ContributionInput
+from planner_engine.accounts.growth import GrowthRecord
 from planner_engine.accounts.models import (
     Account,
     CashAccount,
@@ -38,8 +48,19 @@ from planner_engine.accounts.models import (
     TraditionalIra,
 )
 from planner_engine.accounts.money import ZERO, cents
+from planner_engine.accounts.withdrawals import WithdrawalRecord
 from planner_engine.cliffs.irmaa import MagiSource
 from planner_engine.cliffs.year import HealthYear, PersonHealthYear
+from planner_engine.locations.models import LocationProfile
+from planner_engine.locations.tax import (
+    LocalYearInput,
+    LocalYearResult,
+    PersonFacts,
+    income_by_type,
+    local_year,
+    need,
+)
+from planner_engine.markets.fx import FixedFxPath, FxPath
 from planner_engine.markets.returns import FixedReturnPath, MixReturns, ReturnPath
 from planner_engine.projection.models import (
     AccountInfo,
@@ -71,8 +92,20 @@ from planner_engine.projection.strategy import (
 from planner_engine.rules.models import TaxRules
 from planner_engine.rules.projection import project_rules
 from planner_engine.rules.requirements import Feature, RulesBlockedError, check_runnable
-from planner_engine.step import Household, PersonYear, YearInput, YearResult, step_year
+from planner_engine.step import (
+    Household,
+    LocalHook,
+    PersonYear,
+    YearInput,
+    YearResult,
+    step_year,
+)
+from planner_engine.strategies.mortgage import MortgageYear, amortize
+from planner_engine.strategies.withdrawal_order import WithdrawalRequest
 from planner_engine.tax.common import TraceEntry, show
+from planner_engine.tax.federal import TaxResult
+from planner_engine.tax.inputs import TaxInput
+from planner_engine.tax.itemized import ItemizedFacts
 
 
 class RuleBook:
@@ -219,6 +252,76 @@ def _person_health(
     return PersonHealthYear(owner=owner, age=age, part_d=part_d, coverage=kind)
 
 
+def regime_state(
+    scenario: Scenario, profile: LocationProfile, year: int
+) -> tuple[bool, int | None, str]:
+    """(active, regime year 1.., why) of the profile's special regime in `year`.
+
+    The regime runs `duration_years` from its `start_year`, or from the first year of the
+    unbroken timeline run at this profile; it applies only when every checklist item is ticked.
+    After it ends the profile's normal (post-regime) settings apply."""
+    r = profile.special_regime
+    if r is None:
+        return False, None, ""
+    here = scenario.location_for(year)
+    if here is None or here.id != profile.id:
+        return False, None, f"{r.name}: not living at {profile.name or profile.id} in {year}"
+    missing = [c.label for c in r.checklist if not c.ticked]
+    if missing:
+        return False, None, f"{r.name} not applied: not ticked: " + "; ".join(missing)
+    start = r.start_year or scenario.segment_start(year) or scenario.start_year
+    if year < start:
+        return False, None, f"{r.name} starts in {start}"
+    duration = need(r.duration_years, profile, "special_regime.duration_years", year, r.name)
+    n = year - start + 1
+    if n > duration:
+        return False, None, f"{r.name} ended after {duration} years ({start + duration - 1})"
+    return True, n, f"{r.name}: year {n} of {duration} (from {start})"
+
+
+def _local_hook(
+    scenario: Scenario,
+    profile: LocationProfile,
+    year: int,
+    fx: FxPath,
+    people_facts: tuple[PersonFacts, ...],
+    pensions: Decimal,
+    social_security: Decimal,
+    account_value: Decimal,
+    home_value: Decimal,
+    home_here: bool,
+) -> LocalHook:
+    active, n, why = regime_state(scenario, profile, year)
+    inp = LocalYearInput(
+        year=year,
+        profile=profile,
+        joint=scenario.spouse is not None,
+        people=people_facts,
+        usd_per_unit=fx.usd_per_unit(year, profile.currency),
+        inflation=scenario.assumptions.inflation,
+        start_year=scenario.start_year,
+        regime_active=active,
+        regime_year=n,
+        regime_note=why,
+        account_value=account_value,
+        home_value=home_value,
+        home_here=home_here,
+    )
+
+    def hook(
+        tax_input: TaxInput,
+        tax: TaxResult,
+        records: Sequence[WithdrawalRecord],
+        growth: Sequence[GrowthRecord],
+    ) -> LocalYearResult:
+        income = income_by_type(
+            tax_input, tax, records, growth, pensions=pensions, social_security=social_security
+        )
+        return local_year(inp, income, tax.income_tax, tax.total_income, tax.taxable_income)
+
+    return hook
+
+
 def _thresholds(scenario: Scenario, rules: TaxRules, res: YearResult) -> tuple[ThresholdLine, ...]:
     """Bracket edges (taxable income) and the cliff lines (MAGI) for the chart."""
     out: list[ThresholdLine] = []
@@ -263,6 +366,9 @@ def _row(
     working: dict[str, bool],
     wages: Decimal,
     extra_trace: list[TraceEntry],
+    profile: LocationProfile | None = None,
+    mortgage: MortgageYear | None = None,
+    housing: Decimal = ZERO,
 ) -> YearRow:
     lines: dict[tuple[str, str, str], list[Decimal]] = {}
     by_treatment: dict[str, Decimal] = {}
@@ -309,6 +415,8 @@ def _row(
     ]
     cf = res.cash_flow
     assert res.cliffs is not None
+    loc = res.local
+    credit = loc.foreign_tax_credit if loc is not None else ZERO
     return YearRow(
         year=year,
         ages={o: year - p.birth_date.year for o, p in scenario.people.items()},
@@ -365,6 +473,22 @@ def _row(
         pretax_room=res.pretax_room,
         rmd_base=sum((r.prior_balance for r in res.rmds), ZERO),
         waterfall=income_waterfall(res, rules, scenario.filing_status),
+        location_id=profile.id if profile is not None else None,
+        location_name=(profile.name or profile.id) if profile is not None else "",
+        currency=loc.currency if loc is not None else "USD",
+        usd_per_unit=loc.usd_per_unit if loc is not None else Decimal(1),
+        regime=loc.regime if loc is not None else None,
+        local_tax=loc.income_tax if loc is not None else ZERO,
+        local_tax_local=loc.income_tax_local if loc is not None else ZERO,
+        foreign_tax_credit=credit,
+        us_tax=tax.total_tax - credit,
+        asset_tax=loc.asset_tax if loc is not None else ZERO,
+        local_health_cost=loc.health_cost if loc is not None else ZERO,
+        local=loc,
+        mortgage=mortgage,
+        housing_cost=housing,
+        itemized_deductions=res.itemized.total if res.itemized is not None else None,
+        deduction_kind=tax.deduction_kind,
         trace=trace,
     )
 
@@ -419,6 +543,13 @@ def project_fixed(
     health = scenario.health
     household_size = health.household_size or len(people)
     irmaa_magi: dict[int, Decimal] = {}  # IRMAA MAGI by tax year, from this projection
+    fx = FixedFxPath(dict(a.fx))
+    mortgage_years = (
+        {y.year: y for y in amortize(scenario.mortgage, scenario.start_year, scenario.horizon_end)}
+        if scenario.mortgage is not None
+        else {}
+    )
+    prior_us_salt = ZERO
 
     for year in range(scenario.start_year, scenario.horizon_end + 1):
         rules = book.for_year(year)
@@ -517,6 +648,81 @@ def project_fixed(
                 },
             )
         )
+        profile = scenario.location_for(year)
+        in_timeline = any(s.start_year <= year for s in scenario.location_timeline)
+        if in_timeline and profile is not None:
+            lc = profile.living_cost
+            rate = fx.usd_per_unit(year, profile.currency)
+            living = cents(base_spend * lc.multiplier) - base_spend
+            extra = cents(lc.extra_annual * _index(a.inflation, years_in) * rate)
+            spending += living + extra
+            if living or extra:
+                trace.append(
+                    TraceEntry(
+                        step="living_cost",
+                        description=f"Living costs at {profile.name or profile.id}: baseline x "
+                        "multiplier, plus extra yearly costs (local currency, indexed, at FX)",
+                        lines={
+                            "multiplier": lc.multiplier,
+                            "baseline_change": living,
+                            "extra": extra,
+                            "usd_per_unit": rate,
+                            "spending": spending,
+                        },
+                    )
+                )
+        my = mortgage_years.get(year)
+        housing = ZERO
+        withdrawals_for_payoff: tuple[WithdrawalRequest, ...] = ()
+        m = scenario.mortgage
+        if m is not None:
+            escrow = cents(
+                m.escrow_annual * (_index(a.inflation, years_in) if m.escrow_indexed else 1)
+            )
+            housing = escrow + (my.payments + my.payoff if my is not None else ZERO)
+            spending += housing
+            if my is not None and my.payoff and m.payoff_account_id:
+                withdrawals_for_payoff = (
+                    WithdrawalRequest(
+                        account_id=m.payoff_account_id, amount=my.payoff, reason="mortgage payoff"
+                    ),
+                )
+            if my is not None:
+                trace.append(
+                    TraceEntry(
+                        step="mortgage",
+                        description=f"Mortgage ({m.policy}): monthly amortization at "
+                        f"{m.annual_rate} a year; payments, escrow and any payoff are added to "
+                        "spending",
+                        lines={
+                            "start_balance": my.start_balance,
+                            "interest": my.interest,
+                            "principal": my.principal,
+                            "extra_principal": my.extra_principal,
+                            "payoff": my.payoff,
+                            "end_balance": my.end_balance,
+                            "escrow": escrow,
+                            "housing_cost": housing,
+                        },
+                    )
+                )
+        itemized: ItemizedFacts | None = None
+        if m is not None or in_timeline:
+            us_here = profile is None or profile.us_resident
+            escrow_tax = (
+                cents(
+                    m.escrow_property_tax
+                    * (_index(a.inflation, years_in) if m.escrow_indexed else 1)
+                )
+                if m is not None and us_here
+                else ZERO
+            )
+            interest = my.interest if m is not None and my is not None and m.deductible else ZERO
+            itemized = ItemizedFacts(
+                mortgage_interest=interest,
+                mortgage_average_balance=my.average_balance if my is not None else ZERO,
+                salt_taxes=escrow_tax + prior_us_salt,
+            )
 
         contributions = tuple(
             c
@@ -559,6 +765,36 @@ def project_fixed(
             and any(medicare_start(p.birth_date)[0] <= year + lookback for p in people.values())
             else None
         )
+        hook: LocalHook | None = None
+        treaty_ss = False
+        if in_timeline and profile is not None:
+            home = scenario.home
+            home_value = ZERO
+            if home is not None and (home.sold_year is None or year < home.sold_year):
+                g = home.growth if home.growth is not None else a.inflation
+                home_value = cents(home.value * _index(g, years_in))
+            hook = _local_hook(
+                scenario,
+                profile,
+                year,
+                fx,
+                tuple(
+                    PersonFacts(
+                        owner=o,
+                        age=year - py.birth_date.year,
+                        social_security=py.social_security_benefits,
+                        social_security_start=ss_start[o],
+                    )
+                    for o, py in person_years.items()
+                ),
+                sum((py.pension for py in person_years.values()), ZERO),
+                sum((py.social_security_benefits for py in person_years.values()), ZERO),
+                sum((x.total for x in accounts), ZERO),
+                home_value,
+                home is not None and home.location_id == profile.id,
+            )
+            lt = profile.local_tax
+            treaty_ss = lt is not None and not lt.income["social_security"].us_taxes
         result = step_year(
             YearInput(
                 year=year,
@@ -566,9 +802,12 @@ def project_fixed(
                 accounts=tuple(accounts),
                 spending=spending,
                 contributions=contributions,
+                strategy_withdrawals=withdrawals_for_payoff,
+                itemized=itemized,
+                treaty_exempt_social_security=treaty_ss,
                 health=HealthYear(
                     household_size=household_size,
-                    location=scenario.location,
+                    location=profile,
                     people=person_health,
                     aca_subsidy_cliff=scenario.law.aca_subsidy_cliff,
                     irmaa_lookback_year=lookback_year,
@@ -587,11 +826,34 @@ def project_fixed(
             account_returns,
             year_policy(strategy, rules, scenario),
             irmaa_headroom_rules=headroom_rules,
+            local=hook,
         )
         assert result.cliffs is not None
         irmaa_magi[year] = result.cliffs.magi["irmaa"]
-        rows.append(_row(scenario, year, rules, result, start, working, wages_total, trace))
+        rows.append(
+            _row(
+                scenario,
+                year,
+                rules,
+                result,
+                start,
+                working,
+                wages_total,
+                trace,
+                profile if in_timeline else None,
+                my,
+                housing,
+            )
+        )
         accounts = list(result.accounts)
+        # Cash basis: state income and home property taxes paid in a US-resident year are
+        # deducted (SALT) the next year.
+        loc = result.local
+        prior_us_salt = (
+            loc.income_tax + loc.asset_taxes.get("home_property", ZERO)
+            if loc is not None and loc.us_resident
+            else ZERO
+        )
 
     last = rows[-1]
     first_rmd = next((r.year for r in rows if r.rmd_required > 0), None)
@@ -608,6 +870,10 @@ def project_fixed(
         ZERO,
     )
     terminal = cents(pretax_left * strategy.terminal_tax_rate)
+    local_tax = sum((r.local_tax for r in rows), ZERO)
+    credit = sum((r.foreign_tax_credit for r in rows), ZERO)
+    local_net = sum((r.local.net_cost for r in rows if r.local is not None), ZERO)
+    mortgage_left = last.mortgage.end_balance if last.mortgage is not None else ZERO
     summary = ProjectionSummary(
         years=len(rows),
         lifetime_federal_tax=lifetime_tax,
@@ -638,8 +904,24 @@ def project_fixed(
         lifetime_qcds=sum((r.qcds for r in rows), ZERO),
         lifetime_tax_and_cliff_cost=lifetime_tax + lifetime_cliff,
         ending_pretax_balance=pretax_left,
-        after_tax_ending_balance=last.end_total - terminal,
-        score=lifetime_tax + irmaa_total - aca_credit + terminal,
+        after_tax_ending_balance=last.end_total - terminal - mortgage_left,
+        score=lifetime_tax + irmaa_total - aca_credit + terminal + local_net,
+        lifetime_local_tax=local_tax,
+        lifetime_foreign_tax_credit=credit,
+        lifetime_us_tax=lifetime_tax - credit,
+        lifetime_us_and_local_tax=lifetime_tax - credit + local_tax,
+        lifetime_asset_tax=sum((r.asset_tax for r in rows), ZERO),
+        lifetime_local_health_cost=sum((r.local_health_cost for r in rows), ZERO),
+        lifetime_mortgage_interest=sum(
+            (r.mortgage.interest for r in rows if r.mortgage is not None), ZERO
+        ),
+        lifetime_housing_cost=sum((r.housing_cost for r in rows), ZERO),
+        mortgage_paid_off_year=next(
+            (r.year for r in rows if r.mortgage is not None and r.mortgage.end_balance == 0),
+            None,
+        ),
+        mortgage_end_balance=mortgage_left,
+        locations_used=tuple(dict.fromkeys(r.location_id for r in rows if r.location_id)),
     )
     return ProjectionResult(
         scenario_name=scenario.name,

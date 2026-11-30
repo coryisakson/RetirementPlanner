@@ -1,0 +1,91 @@
+# Seed location profile: McCall, Valley County, Idaho (US-resident rules on).
+# Every value is {value, source, verified} or null with a TODO(verify) note (blocks only runs that
+# need it). Copy this profile into a plan and edit it there; see rules/locations/PROVENANCE.md.
+id: us-id-mccall
+name: McCall, Idaho
+country: US
+region: ID
+currency: USD
+us_resident: true
+fpl_area: contiguous_48_and_dc
+medicaid_expansion:
+  value: true
+  source: https://healthandwelfare.idaho.gov/services-programs/medicaid-health/medicaid-expansion
+  verified: 2026-11-30
+  note: "Idaho DHW: expansion approved in 2018, implemented January 2020, adults 19-64 up to 138% FPL. Work requirements (P.L. 119-21) reviewed from 2027; not modelled."
+
+local_tax:
+  # Idaho Code 63-3022: adjustments "applied ... in computing Idaho taxable income"; (j) the
+  # federal standard or itemized deduction. Modelled as US taxable income (Form 1040 line 15) less
+  # the federally taxed Social Security (63-3022(l)).
+  base: federal_taxable_income
+  note: "Assumption: Idaho taxable income = federal taxable income less taxable Social Security. Idaho conformity to the OBBBA senior deduction (Form 1040 line 13b) and other Idaho adjustments (e.g. the retirement-benefits deduction for some public pensions) are not modelled. TODO(verify)."
+  tables:
+    - tax_year: 2025
+      joint: joint_schedule
+      indexed: true # Idaho Code 63-3024(3): thresholds indexed each year
+      schedule:
+        value:
+          kind: brackets
+          brackets:
+            - {over: 0, rate: 0}
+            - {over: 4811, rate: 0.053}
+        source: &idrates https://tax.idaho.gov/taxes/income-tax/individual-income/individual-income-tax-rate-schedule/
+        verified: 2026-11-30
+        note: "Rate schedule, Year 2025, Single: '$1 / $4,811 / 0.0%' and '$4,812 / 5.3%'. Idaho Code 63-3024(2)(a): '5.3% of taxable income over two thousand five hundred dollars ($2,500)' (indexed). No 2026 schedule was published when checked: 2026+ are projected from 2025 by the inflation assumption."
+      joint_schedule:
+        value:
+          kind: brackets
+          brackets:
+            - {over: 0, rate: 0}
+            - {over: 9622, rate: 0.053}
+        source: *idrates
+        verified: 2026-11-30
+        note: "Rate schedule, Year 2025, Married: '$1 / $9,622 / 0.0%' and '$9,623 / 5.3%'. 63-3024(2)(b)."
+  income:
+    wages: {method: schedule, credit: none}
+    pensions: {method: schedule, credit: none}
+    pretax_distributions: {method: schedule, credit: none}
+    roth_distributions: {method: schedule, credit: none, treaty_note: "Only the federally taxable part (nonqualified earnings) is in the base."}
+    roth_conversions: {method: schedule, credit: none}
+    social_security:
+      method: exempt
+      credit: none
+      treaty_note: "Idaho Code 63-3022(l): 'Deduct any amounts included in gross income under the provisions of section 86 of the Internal Revenue Code relating to certain social security and railroad benefits.'"
+      treaty_source: https://legislature.idaho.gov/statutesrules/idstat/Title63/T63CH30/SECT63-3022/
+    interest_dividends: {method: schedule, credit: none}
+    capital_gains: {method: schedule, credit: none, treaty_note: "Idaho taxes capital gains as ordinary income (the Idaho capital gains deduction for Idaho real property and some business assets is not modelled)."}
+  foreign_tax_credit: false
+
+asset_taxes:
+  home_property_rate:
+    value: 0.0047
+    source: https://tax.idaho.gov/wp-content/uploads/reports/EPB00129/EPB00129_12-04-2025.pdf
+    verified: 2026-11-30
+    note: "Idaho State Tax Commission, 2025 Average Property Tax Rates (based on levied amounts): VALLEY average urban 0.470%, rural 0.245%, overall 0.320%. The urban average is used for McCall; the actual tax-code-area levy differs. Edit to your levy."
+  home_exemption_share:
+    value: 0.5
+    source: &homeowner https://tax.idaho.gov/taxes/property/homeowners/exemption/
+    verified: 2026-11-30
+    note: "'The homeowner's exemption will exempt 50% of the value of your home and up to one acre of land (maximum: $125,000)'. Primary residence only."
+  home_exemption_cap:
+    value: 125000
+    source: *homeowner
+    verified: 2026-11-30
+    note: "History table row '2021-2025 / $125,000'. No 2026 row when checked: the 2025 cap is carried."
+
+health:
+  kind: us_cliffs
+  note: ACA marketplace, Medicaid and Medicare/IRMAA through the cliff module (premiums are reported, not charged).
+
+living_cost:
+  multiplier: 1
+  extra_annual: 0
+  note: Baseline spending is entered for McCall.
+
+inheritance:
+  note: Stub for step 11. Idaho state inheritance or estate tax not checked.
+  exemptions: []
+  bands:
+    value: null
+    todo: "TODO(verify) Idaho inheritance/estate tax for heirs (step 11)."

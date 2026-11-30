@@ -1,0 +1,235 @@
+# Seed location profile: Stuttgart, Baden-Wuerttemberg, Germany.
+# A parameter model, not the German tax code (BRIEF section 4). Every value is sourced or null with
+# TODO(verify). Treatments marked `assumption` are modelling choices to check with an adviser.
+id: de-stuttgart
+name: Stuttgart, Germany
+country: DE
+region: BW
+currency: EUR
+us_resident: false
+fpl_area: contiguous_48_and_dc
+medicaid_expansion:
+  value: null
+  todo: "TODO(verify) not applicable: Medicaid is evaluated only in US-resident years."
+
+local_tax:
+  base: local_income
+  note: "Simplified: no Werbungskosten-Pauschbetrag (102 EUR for section 22 income, section 9a Satz 1 Nr. 3 EStG), no Sonderausgaben (health and care contributions, section 10 EStG), no Kirchensteuer, no Progressionsvorbehalt. Overstates German tax slightly."
+  tables:
+    - tax_year: 2026
+      joint: splitting # section 32a(5) EStG
+      round_down: true # 32a(1): base rounded down to whole euro; tax rounded down
+      indexed: false # the tariff is changed by law, not indexed: later years carry 2026
+      schedule:
+        value:
+          kind: zones
+          zones:
+            - {start: 0}
+            - {start: 12349, base: 12348, divisor: 10000, a: 914.51, b: 1400}
+            - {start: 17800, base: 17799, divisor: 10000, a: 173.10, b: 2397, c: 1034.87}
+            - {start: 69879, b: 0.42, c: -11135.63}
+            - {start: 277826, b: 0.45, c: -19470.38}
+        source: https://www.gesetze-im-internet.de/estg/__32a.html
+        verified: 2026-11-30
+        note: "Section 32a(1) EStG 'ab dem Veranlagungszeitraum 2026': 1. bis 12 348 Euro: 0; 2. von 12 349 bis 17 799: (914,51 * y + 1 400) * y; 3. von 17 800 bis 69 878: (173,10 * z + 2 397) * z + 1 034,87; 4. von 69 879 bis 277 825: 0,42 * x - 11 135,63; 5. ab 277 826: 0,45 * x - 19 470,38. y = (x - 12 348)/10 000, z = (x - 17 799)/10 000."
+  income:
+    wages:
+      method: schedule
+      treaty_note: "Employment exercised in Germany: taxable in Germany (art. 15)."
+    pensions:
+      method: schedule
+      treaty_note: "US-Germany treaty art. 18(1): pensions 'in consideration of past employment shall be taxable only in' the residence state. The US still taxes its citizens (saving clause art. 1(4)(a), 2006 Protocol)."
+      treaty_source: &detreaty https://www.irs.gov/pub/irs-trty/germany.pdf
+      assumption: "Fully taxable (section 22 Nr. 5 EStG treatment of a US private pension not verified). TODO(verify)."
+    pretax_distributions:
+      method: schedule
+      treaty_note: "Art. 18(1): taxable only in Germany as residence state; the US taxes citizens anyway (saving clause), with a credit for German tax (art. 23)."
+      treaty_source: *detreaty
+      assumption: "401(k)/IRA pre-tax payouts fully taxable in Germany (section 22 Nr. 5 Satz 1 EStG: 'Leistungen aus Altersvorsorgevertraegen, Pensionsfonds, Pensionskassen und Direktversicherungen'); the share for contributions not tax-favoured in Germany is not modelled. TODO(verify)."
+    roth_distributions:
+      method: schedule
+      treaty_note: "2006 Protocol para. 16(b)(aa): Germany recognizes the listed US plans 'other than Roth IRAs' as corresponding to German pension plans."
+      treaty_source: &deprot https://www.irs.gov/pub/irs-trty/germanprot06.pdf
+      assumption: "German treatment of Roth distributions is NOT verified. Conservative assumption: the whole distribution is taxable on the tariff. TODO(verify)."
+    roth_conversions:
+      method: exempt
+      assumption: "A conversion pays out no cash; German treatment not verified (assumed not taxed). TODO(verify)."
+    social_security:
+      method: schedule
+      us_taxes: false
+      credit: none
+      share_by_start_year:
+        value:
+          - {from_year: 2005, share: 0.50}
+          - {from_year: 2006, share: 0.52}
+          - {from_year: 2007, share: 0.54}
+          - {from_year: 2008, share: 0.56}
+          - {from_year: 2009, share: 0.58}
+          - {from_year: 2010, share: 0.60}
+          - {from_year: 2011, share: 0.62}
+          - {from_year: 2012, share: 0.64}
+          - {from_year: 2013, share: 0.66}
+          - {from_year: 2014, share: 0.68}
+          - {from_year: 2015, share: 0.70}
+          - {from_year: 2016, share: 0.72}
+          - {from_year: 2017, share: 0.74}
+          - {from_year: 2018, share: 0.76}
+          - {from_year: 2019, share: 0.78}
+          - {from_year: 2020, share: 0.80}
+          - {from_year: 2021, share: 0.81}
+          - {from_year: 2022, share: 0.82}
+          - {from_year: 2023, share: 0.825}
+          - {from_year: 2024, share: 0.83}
+          - {from_year: 2025, share: 0.835}
+          - {from_year: 2026, share: 0.84}
+          - {from_year: 2027, share: 0.845}
+          - {from_year: 2028, share: 0.85}
+          - {from_year: 2029, share: 0.855}
+          - {from_year: 2030, share: 0.86}
+          - {from_year: 2031, share: 0.865}
+          - {from_year: 2032, share: 0.87}
+          - {from_year: 2033, share: 0.875}
+          - {from_year: 2034, share: 0.88}
+          - {from_year: 2035, share: 0.885}
+          - {from_year: 2036, share: 0.89}
+          - {from_year: 2037, share: 0.895}
+          - {from_year: 2038, share: 0.90}
+          - {from_year: 2039, share: 0.905}
+          - {from_year: 2040, share: 0.91}
+          - {from_year: 2041, share: 0.915}
+          - {from_year: 2042, share: 0.92}
+          - {from_year: 2043, share: 0.925}
+          - {from_year: 2044, share: 0.93}
+          - {from_year: 2045, share: 0.935}
+          - {from_year: 2046, share: 0.94}
+          - {from_year: 2047, share: 0.945}
+          - {from_year: 2048, share: 0.95}
+          - {from_year: 2049, share: 0.955}
+          - {from_year: 2050, share: 0.96}
+          - {from_year: 2051, share: 0.965}
+          - {from_year: 2052, share: 0.97}
+          - {from_year: 2053, share: 0.975}
+          - {from_year: 2054, share: 0.98}
+          - {from_year: 2055, share: 0.985}
+          - {from_year: 2056, share: 0.99}
+          - {from_year: 2057, share: 0.995}
+          - {from_year: 2058, share: 1.00}
+        source: https://www.gesetze-im-internet.de/estg/__22.html
+        verified: 2026-11-30
+        note: "Section 22 Nr. 1 Satz 3 a aa EStG, Besteuerungsanteil by Jahr des Rentenbeginns ('bis 2005' 50,0 ... 2058 100,0). Simplified: the share is applied to each year's benefit; by law the tax-free euro amount is fixed from the year after the start (Saetze 4-5), so later increases are fully taxable."
+      treaty_note: "2006 Protocol art. VIII adds art. 18(5): US social security paid to a resident of Germany 'shall be taxable only in' Germany, treated as German social security. The saving-clause exception art. 1(5)(a) lists 'paragraphs 3, 4 and 5 of Article 18', so the US does not tax it even for citizens (treaty position, Form 8833)."
+      treaty_source: *deprot
+    interest_dividends:
+      method: flat
+      flat_group: capital
+      treaty_note: "US tax on US-source dividends and interest of a citizen is credited by the US only on re-sourced income (art. 23); the simplified credit here treats it as creditable."
+      treaty_source: *detreaty
+    capital_gains:
+      method: flat
+      flat_group: capital
+  flat_groups:
+    capital:
+      label: Abgeltungsteuer on capital income (section 32d EStG)
+      rate:
+        value: 0.25
+        source: https://www.gesetze-im-internet.de/estg/__32d.html
+        verified: 2026-11-30
+        note: "Section 32d(1) Satz 1: 'Die Einkommensteuer fuer Einkuenfte aus Kapitalvermoegen ... betraegt 25 Prozent.'"
+      allowance:
+        value: {single: 1000, joint: 2000}
+        source: https://www.gesetze-im-internet.de/estg/__20.html
+        verified: 2026-11-30
+        note: "Section 20(9): Sparer-Pauschbetrag 1 000 Euro; 2 000 Euro for spouses assessed jointly."
+  surcharges:
+    - key: soli
+      label: Solidaritaetszuschlag on income tax (SolzG sections 3-4)
+      kind: on_tax
+      applies_to: schedule
+      rate: &soli
+        value: 0.055
+        source: https://www.gesetze-im-internet.de/solzg_1995/__4.html
+        verified: 2026-11-30
+        note: "Section 4: 'Der Solidaritaetszuschlag betraegt 5,5 Prozent der Bemessungsgrundlage.' Page shows no Stand date."
+      exemption:
+        value: {single: 20350, joint: 40700}
+        source: https://www.gesetze-im-internet.de/solzg_1995/__3.html
+        verified: 2026-11-30
+        note: "Section 3(3): Freigrenze 40 700 Euro (section 32a(5) cases) / 20 350 Euro. Page shows no Stand date; amounts as fetched 2026-11-30."
+      phase_in_rate:
+        value: 0.119
+        source: https://www.gesetze-im-internet.de/solzg_1995/__4.html
+        verified: 2026-11-30
+        note: "Section 4 Satz 2: not more than 11,9 Prozent of the difference over the Freigrenze."
+    - key: soli_capital
+      label: Solidaritaetszuschlag on Abgeltungsteuer (no Freigrenze)
+      kind: on_tax
+      applies_to: capital
+      rate: *soli
+      note: "Section 3(3) last sentence: the surcharge is levied on section 32d(3)-(4) tax regardless of the Freigrenze."
+  foreign_tax_credit: true
+
+asset_taxes:
+  note: "No wealth tax modelled. Grundsteuer on a home in Stuttgart is left null."
+  home_property_rate:
+    value: null
+    todo: "TODO(verify) Grundsteuer for a home in Stuttgart (Hebesatz x Messbetrag); only needed when the home is in Stuttgart."
+
+health:
+  kind: percent_of_income
+  note: "Assumption: voluntary statutory insurance (freiwillig versichert, all income counts) at the general rate + average additional rate + care insurance, half the household income per person, capped at the Beitragsbemessungsgrenze. KVdR eligibility and private insurance (premium_by_age) are alternatives to edit in."
+  income_types: [wages, pensions, pretax_distributions, roth_distributions, social_security, interest_dividends, capital_gains]
+  components:
+    - label: GKV general rate (section 241 SGB V)
+      rate:
+        value: 0.146
+        source: https://www.gesetze-im-internet.de/sgb_5/__241.html
+        verified: 2026-11-30
+        note: "'Der allgemeine Beitragssatz betraegt 14,6 Prozent der beitragspflichtigen Einnahmen der Mitglieder.'"
+    - label: Average additional rate (Zusatzbeitrag)
+      rate:
+        value: 0.0313
+        source: &bmgfin https://www.bundesgesundheitsministerium.de/finanzierung-gkv
+        verified: 2026-11-30
+        note: "BMG (Stand 26 May 2026): 'Im Durchschnitt liegt der derzeit von den Krankenkassen erhobene Zusatzbeitragssatz bei 3,13 Prozent (Stand 1. April 2026).' This is the average actually charged, not the announced durchschnittlicher Zusatzbeitragssatz; each Krankenkasse sets its own."
+    - label: Care insurance (soziale Pflegeversicherung)
+      rate:
+        value: null
+        todo: "TODO(verify) the 2026 Pflegeversicherung rate. Section 55(1) SGB XI as fetched reads 3,4 Prozent (+0,6 childless, para. 3), but para. 1a allows changes by ordinance and the current rate could not be confirmed on a BMG page."
+  income_cap:
+    value: 69750
+    source: *bmgfin
+    verified: 2026-11-30
+    note: "BMG: Beitragsbemessungsgrenze '(2026: 69.750 Euro jaehrlich, 5.812,50 Euro monatlich)'. Per person."
+
+living_cost:
+  multiplier: 1
+  extra_annual: 0
+  note: "Edit the multiplier against the McCall baseline, and add rent as extra_annual (EUR) if not buying."
+
+inheritance:
+  note: "Stub for step 11. Unlimited tax liability (section 2(1) Nr. 1 ErbStG) applies when the decedent or heir is resident, reaching worldwide assets. Tax classes: I = spouse, children, grandchildren; II/III others."
+  exemptions:
+    - relationship: spouse
+      exemption: &erb16 {value: 500000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 1"}
+    - relationship: child
+      exemption: {value: 400000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 2"}
+    - relationship: grandchild
+      exemption: {value: 200000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 3"}
+    - relationship: other class I
+      exemption: {value: 100000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 4"}
+    - relationship: class II
+      exemption: {value: 20000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 5"}
+    - relationship: class III
+      exemption: {value: 20000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 7"}
+  bands:
+    value:
+      - {up_to: 75000, rates: {I: 0.07, II: 0.15, III: 0.30}}
+      - {up_to: 300000, rates: {I: 0.11, II: 0.20, III: 0.30}}
+      - {up_to: 600000, rates: {I: 0.15, II: 0.25, III: 0.30}}
+      - {up_to: 6000000, rates: {I: 0.19, II: 0.30, III: 0.30}}
+      - {up_to: 13000000, rates: {I: 0.23, II: 0.35, III: 0.50}}
+      - {up_to: 26000000, rates: {I: 0.27, II: 0.40, III: 0.50}}
+      - {up_to: null, rates: {I: 0.30, II: 0.43, III: 0.50}}
+    source: https://www.gesetze-im-internet.de/erbstg_1974/__19.html
+    verified: 2026-11-30
+    note: "Section 19(1) ErbStG rate table by Steuerklasse. The Haertefall rule of 19(3) is not modelled."

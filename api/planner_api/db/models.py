@@ -114,6 +114,21 @@ class ResultCache(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class LocationProfileRow(Base):
+    """A user-created or edited location profile in the library (the seeds come from
+    rules/locations/*.yaml and are read-only). Plans keep their own copies in the scenario JSON,
+    so editing a library profile never changes a saved version."""
+
+    __tablename__ = "location_profile"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    profile_id: Mapped[str] = mapped_column(String(80), unique=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    profile_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class AnalysisRun(Base):
     """A stored lever analysis (or Social Security claiming comparison) for one version: the
     ranked candidates, the recommendation with its reason, runner-up and score gap, and the input

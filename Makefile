@@ -73,5 +73,9 @@ e2e-persistence:
 e2e-strategies:
 	$(PY) tests/e2e_strategies.py http://127.0.0.1:$(PORT)
 
+# Location timelines against the same server: McCall vs Sulmona vs Stuttgart on the sample.
+e2e-locations:
+	$(PY) tests/e2e_locations.py http://127.0.0.1:$(PORT)
+
 clean:
 	rm -rf web/dist .pytest_cache .mypy_cache .ruff_cache

@@ -31,7 +31,7 @@ choice for the 59½ / 70½ tests in the year those ages are reached). Pure: no I
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -59,7 +59,7 @@ from planner_engine.accounts.models import (
     TaxableAccount,
     TraditionalIra,
 )
-from planner_engine.accounts.money import ZERO, Cents, cents_up, split_pro_rata
+from planner_engine.accounts.money import ZERO, Cents, SignedCents, cents_up, split_pro_rata
 from planner_engine.accounts.rmd import RmdGroup, RmdRequirement, rmd_groups, rmd_requirements
 from planner_engine.accounts.sepp import (
     SeppPayment,
@@ -79,6 +79,7 @@ from planner_engine.accounts.withdrawals import (
     withdraw,
 )
 from planner_engine.cliffs.year import CliffYear, HealthYear, evaluate_cliffs
+from planner_engine.locations.tax import LocalYearResult
 from planner_engine.markets.returns import AccountReturns
 from planner_engine.rules.models import FilingStatus, TaxRules
 from planner_engine.rules.requirements import Feature, check_runnable
@@ -99,6 +100,13 @@ from planner_engine.strategies.withdrawal_order import (
 from planner_engine.tax.common import Frozen, TraceEntry, show
 from planner_engine.tax.federal import TaxResult, compute_federal_tax
 from planner_engine.tax.inputs import Person, TaxInput
+from planner_engine.tax.itemized import ItemizedFacts, ItemizedResult, itemized_deductions
+
+# Local tax and costs of the year at its location, from the federal return and the withdrawals
+# (built by the projection for the location profile in force).
+LocalHook = Callable[
+    [TaxInput, TaxResult, Sequence[WithdrawalRecord], Sequence[GrowthRecord]], LocalYearResult
+]
 
 MAX_GROSS_UP_ROUNDS = 100
 SEPP_EXCEPTION_PREFIX = "substantially equal periodic payments"
@@ -141,6 +149,12 @@ class YearInput(Frozen):
     distribution_date: date | None = None
     surplus_account_id: str | None = None  # default: first cash, else first taxable account
     itemized_deductions: Cents | None = None
+    # Schedule A facts (mortgage interest, state and local taxes): the itemized total is computed
+    # each gross-up round from the year's MAGI (SALT phasedown). Replaces `itemized_deductions`.
+    itemized: ItemizedFacts | None = None
+    # Treaty: Social Security left out of US income (taxable only in the residence country even
+    # for US citizens, e.g. US-Germany treaty art. 18(5) with art. 1(5)(a)).
+    treaty_exempt_social_security: bool = False
     health: HealthYear | None = None  # coverage and cliff inputs; None skips the cliffs
     conversion: ConversionSpec | None = None  # Roth conversion for the year
     harvest_gains: bool = False  # realize gains in the 0% bracket (see `step_year`)
@@ -156,6 +170,8 @@ class YearInput(Frozen):
         for a in self.accounts:
             if a.owner not in people:
                 raise ValueError(f"{a.id}: owner {a.owner} is not in the household")
+        if self.itemized is not None and self.itemized_deductions is not None:
+            raise ValueError("give itemized facts or an itemized total, not both")
         if self.medical_expenses > self.spending:
             raise ValueError("medical expenses are part of, so cannot exceed, spending")
         by_id = {a.id: a for a in self.accounts}
@@ -215,6 +231,13 @@ class _Attempt:
     converted: Decimal
     harvested: Decimal
     room: Decimal | None
+    local: LocalYearResult | None = None
+    itemized: ItemizedResult | None = None
+
+    @property
+    def cost(self) -> Decimal:
+        """Federal tax plus the local net cost: what the withdrawals must also pay for."""
+        return self.tax.total_tax + (self.local.net_cost if self.local is not None else ZERO)
 
 
 class PenaltyLine(Frozen):
@@ -239,6 +262,7 @@ class CashFlow(Frozen):
     tax: Cents
     surplus: Cents
     shortfall: Cents
+    local_cost: SignedCents = ZERO  # local tax + asset taxes + health - foreign tax credit
 
 
 class YearResult(Frozen):
@@ -263,6 +287,8 @@ class YearResult(Frozen):
     conversion_ceiling: Ceiling | None = None
     harvested_gains: Cents = ZERO  # gains realized by the 0% harvest
     pretax_room: Cents | None = None  # bracket fill: pre-tax room under the ceiling
+    local: LocalYearResult | None = None  # local tax and costs (location profile in force)
+    itemized: ItemizedResult | None = None
     trace: list[TraceEntry]
 
 
@@ -332,11 +358,13 @@ def step_year(
     policy: WithdrawalPolicy | None = None,
     *,
     irmaa_headroom_rules: TaxRules | None = None,
+    local: LocalHook | None = None,
 ) -> YearResult:
     """Run one year. `rules` must be the rule set for `inp.year` (verified or projected).
 
     `irmaa_headroom_rules` is the rule set of the premium year this year's MAGI sets (IRMAA
-    lookback); give it to get the IRMAA headroom."""
+    lookback); give it to get the IRMAA headroom. `local` computes the year's local tax and costs
+    (location profile); its net cost is part of the need the withdrawals gross up for."""
     policy = policy or BaselineOrder()
     year = inp.year
     if rules.tax_year != year:
@@ -583,7 +611,7 @@ def step_year(
             retirement_distributions=_sum([r.ordinary_income for r in records])
             + pension
             + _sum([c.taxable_income for c in contributions]),
-            social_security_benefits=ss,
+            social_security_benefits=ZERO if inp.treaty_exempt_social_security else ss,
             adjustments=_sum([c.adjustment for c in contributions]),
             itemized_deductions=inp.itemized_deductions,
             early_distributions_subject_to_additional_tax=_sum(
@@ -592,6 +620,16 @@ def step_year(
             sepp_recapture_tax=recapture,
         )
         tax = compute_federal_tax(tax_input, rules)
+        itemized: ItemizedResult | None = None
+        facts = inp.itemized
+        if facts is not None and (
+            facts.mortgage_interest + facts.salt_taxes + facts.other > tax.standard_deduction.amount
+        ):
+            # Itemizing can win only above the standard deduction; the SALT limit reads MAGI.
+            itemized = itemized_deductions(facts, tax.magi, hh.filing_status, rules)
+            tax_input = tax_input.model_copy(update={"itemized_deductions": itemized.total})
+            tax = compute_federal_tax(tax_input, rules)
+        local_year = local(tax_input, tax, records, growth) if local is not None else None
         return _Attempt(
             work=work,
             growth=growth,
@@ -603,6 +641,8 @@ def step_year(
             converted=converted,
             harvested=harvested,
             room=room,
+            local=local_year,
+            itemized=itemized,
         )
 
     def cliffs_of(a: _Attempt) -> CliffYear | None:
@@ -648,7 +688,7 @@ def step_year(
         while True:
             rounds += 1
             a = run(need_from_policy, conversion, room=room)
-            gap = inp.spending + a.tax.total_tax - (base_cash + a.supplied)
+            gap = inp.spending + a.cost - (base_cash + a.supplied)
             ran_out = a.supplied < need_from_policy
             if gap <= 0 or ran_out or rounds >= MAX_GROSS_UP_ROUNDS:
                 break
@@ -740,7 +780,7 @@ def step_year(
 
         def no_worse(h: int) -> bool:
             a = run(base.amount, conversion, Decimal(h), base.room)
-            if a.tax.total_tax > base.tax.total_tax or a.tax.taxable_income > top.limit:
+            if a.cost > base.cost or a.tax.taxable_income > top.limit:
                 return False
             if base_cliffs is None:
                 return True
@@ -796,6 +836,7 @@ def step_year(
                 "rounds": Decimal(rounds),
                 "spending": inp.spending,
                 "tax": tax.total_tax,
+                **({"local_cost": attempt.local.net_cost} if attempt.local is not None else {}),
                 "base_cash": base_cash,
                 "policy_withdrawals": supplied,
                 "surplus": surplus,
@@ -803,6 +844,10 @@ def step_year(
             },
         )
     )
+    if attempt.itemized is not None:
+        trace.append(attempt.itemized.trace)
+    if attempt.local is not None:
+        trace.extend(attempt.local.trace)
 
     # --- 6. cliffs --------------------------------------------------------------------------------
     cliffs = (
@@ -878,6 +923,7 @@ def step_year(
         tax=tax.total_tax,
         surplus=surplus,
         shortfall=shortfall,
+        local_cost=attempt.local.net_cost if attempt.local is not None else ZERO,
     )
     return YearResult(
         year=year,
@@ -904,6 +950,8 @@ def step_year(
         conversion_ceiling=conversion_ceiling,
         harvested_gains=attempt.harvested,
         pretax_room=attempt.room,
+        local=attempt.local,
+        itemized=attempt.itemized,
         trace=trace,
     )
 
@@ -939,6 +987,7 @@ def _deposit(account: Account, amount: Decimal) -> Account:
 __all__ = [
     "CashFlow",
     "Household",
+    "LocalHook",
     "PenaltyLine",
     "PersonYear",
     "YearInput",

@@ -1,0 +1,137 @@
+# Seed location profile: Sulmona (AQ), Abruzzo, Italy, with the art. 24-ter TUIR 7% regime.
+# A parameter model, not the Italian tax code. Every value is sourced or null with TODO(verify).
+# The regime applies only after every checklist item is ticked; until then the normal settings
+# apply (and their null values block the run, naming what to fill in).
+id: it-sulmona
+name: Sulmona, Abruzzo, Italy
+country: IT
+region: Abruzzo
+currency: EUR
+us_resident: false
+fpl_area: contiguous_48_and_dc
+medicaid_expansion:
+  value: null
+  todo: "TODO(verify) not applicable: Medicaid is evaluated only in US-resident years."
+notes: "D.Lgs. 19 giugno 2026 n. 117 (new Testo unico imposte sui redditi, applying from 2027) recodifies the TUIR, including art. 24-ter; the new article text could not be read. Re-check the regime and the rates for 2027 on."
+
+local_tax:
+  base: local_income
+  note: "Simplified: no detrazioni (art. 13 TUIR pension credits), no deductions; Italian IRPEF is individual: a couple's base is split evenly."
+  tables:
+    - tax_year: 2026
+      joint: individual
+      schedule:
+        value: null
+        todo: "TODO(verify) IRPEF brackets 2026 (art. 11 c. 1 TUIR). Verified: legge 30 dicembre 2025 n. 199 art. 1 c. 3 replaces '35 per cento' with '33 per cento' in art. 11 c. 1 lett. b). Not read verbatim: the 23% and 43% rates and the 28,000 / 50,000 thresholds."
+  income:
+    wages: {method: schedule}
+    pensions:
+      method: schedule
+      treaty_note: "US-Italy treaty (1999) art. 18(1): private pensions 'taxable only in' the residence state; the US keeps taxing citizens (saving clause art. 1(2)(b)), with relief under art. 23."
+      treaty_source: &ittreaty https://home.treasury.gov/system/files/131/Treaty-Italy-8-24-1999.pdf
+    pretax_distributions:
+      method: schedule
+      treaty_note: "Art. 18(1) as for pensions; the US taxes citizens (art. 1(2)(b))."
+      treaty_source: *ittreaty
+      assumption: "401(k)/IRA payouts taxed like pensions (art. 49 c. 2 lett. a) TUIR). TODO(verify)."
+    roth_distributions:
+      method: schedule
+      assumption: "Italian treatment of Roth distributions NOT verified; conservative assumption: taxable like a pension. TODO(verify)."
+    roth_conversions:
+      method: exempt
+      assumption: "A conversion pays out no cash; Italian treatment not verified (assumed not taxed). TODO(verify)."
+    social_security:
+      method: schedule
+      treaty_note: "Art. 18(2): US social security paid to a resident of Italy 'shall be taxable only in' Italy. The saving-clause exceptions of art. 1(3)(a) list only paragraphs 5 and 6 of art. 18, so the US still taxes a citizen's benefits; Italian tax is credited (art. 23)."
+      treaty_source: *ittreaty
+    interest_dividends:
+      method: flat
+      flat_group: capital
+      assumption: "Foreign interest and dividends taxed at the 26% substitute rate (route of art. 18 TUIR for foreign income not read). TODO(verify)."
+    capital_gains:
+      method: flat
+      flat_group: capital
+  flat_groups:
+    capital:
+      label: 26% substitute tax on financial income
+      rate:
+        value: 0.26
+        source: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2014-04-24;66~art3
+        verified: 2026-11-30
+        note: "DL 66/2014 art. 3 c. 1: withholdings and substitute taxes on art. 44 TUIR income and on art. 67 c. 1 lett. c-bis)-c-quinquies) income 'sono stabilite nella misura del 26 per cento'."
+  surcharges:
+    - key: addizionale_regionale
+      label: Addizionale regionale IRPEF (Abruzzo)
+      kind: on_base
+      rate:
+        value: null
+        todo: "TODO(verify) Abruzzo regional IRPEF surcharge rate(s) (MEF fiscalita locale pages returned 404). Editable."
+    - key: addizionale_comunale
+      label: Addizionale comunale IRPEF (Sulmona)
+      kind: on_base
+      rate:
+        value: null
+        todo: "TODO(verify) Sulmona municipal IRPEF surcharge rate. Editable."
+  foreign_tax_credit: true
+
+special_regime:
+  name: Art. 24-ter TUIR 7% regime
+  rate:
+    value: 0.07
+    source: &r559 https://www.agenziaentrate.gov.it/portale/documents/20143/2794483/Risposta+n.+559+del+24+novembre+2020.pdf
+    verified: 2026-11-30
+    note: "Agenzia delle Entrate, Risposta n. 559/2020, quoting art. 24-ter c. 1 TUIR: income 'di qualunque categoria, prodotti all'estero' taxed by 'un'imposta sostitutiva, calcolata in via forfettaria, con aliquota del 7 per cento'."
+  duration_years:
+    value: 10
+    source: *r559
+    verified: 2026-11-30
+    note: "Risposta 559/2020: valid 'per i primi nove periodi d'imposta successivi' to the year of transfer (comma 4), i.e. 'complessivamente 10 anni'; effective from the year residence is transferred (comma 5)."
+  covers: [pensions, pretax_distributions, roth_distributions, roth_conversions, social_security, interest_dividends, capital_gains]
+  exempts_asset_taxes: true
+  note: "Foreign-source income of any category at 7% in place of IRPEF and its surcharges. The waiver of IVIE/IVAFE under the regime follows BRIEF 3.2c; the comma of art. 24-ter was not read verbatim (TODO(verify)). Italian-source income (wages earned in Italy) stays on IRPEF."
+  checklist:
+    - key: foreign_pension
+      label: "Holds pension income (art. 49 c. 2 lett. a) TUIR) paid by a foreign payer"
+      source: *r559
+    - key: not_resident_5_years
+      label: Not Italian tax-resident in the five tax years before the option takes effect
+      source: *r559
+    - key: cooperation_country
+      label: Moving from a country with administrative cooperation in tax matters (the US qualifies via the treaty)
+      source: *r559
+    - key: town_population
+      label: "Residence in a municipality of Sicilia, Calabria, Sardegna, Campania, Basilicata, Abruzzo, Molise or Puglia with population not over 20,000 (or a listed earthquake-area town up to 3,000). Sulmona's ISTAT population was NOT verified; press reports a limit change to 30,000 from 2026 that was not verified either"
+      source: *r559
+    - key: option_in_return
+      label: Option exercised in the return for the year residence is transferred
+      source: *r559
+
+asset_taxes:
+  note: "Waived during the 7% regime. After it, IVAFE on the accounts and IVIE on a home abroad apply."
+  financial_assets_rate:
+    value: null
+    todo: "TODO(verify) IVAFE rate (reported 2 per mille). DL 201/2011 art. 19 c. 20 is marked abrogated on normattiva (moved by D.Lgs. 123/2025 / DL 200/2025); the current text was not read."
+  foreign_property_rate:
+    value: null
+    todo: "TODO(verify) IVIE rate (reported 1.06%). DL 201/2011 art. 19 c. 13 is marked abrogated on normattiva (moved by D.Lgs. 174/2024 / DL 200/2025); the current text was not read."
+
+health:
+  kind: fixed_annual
+  note: "Voluntary registration with the Servizio sanitario nazionale (art. 34 c. 3 D.Lgs. 286/1998) at the minimum contribution, per person. Assumption: the household registers voluntarily; the ministry may index the minimum (c. 6-bis)."
+  minimum_annual:
+    value: 2000
+    source: https://www.gazzettaufficiale.it/atto/serie_generale/caricaArticolo?art.versione=1&art.idGruppo=1&art.flagTipoArticolo=0&art.codiceRedazionale=23G00223&art.idArticolo=1&art.idSottoArticolo=1&art.idSottoArticolo1=10&art.dataPubblicazioneGazzetta=2023-12-30&art.progressivo=3
+    verified: 2026-11-30
+    note: "Legge 213/2023 art. 1 c. 240 lett. a): in art. 34 c. 3 D.Lgs. 286/1998 'al contributo minimo previsto dalle norme vigenti' becomes 'a euro 2.000 annui'."
+
+living_cost:
+  multiplier: 1
+  extra_annual: 0
+  note: Edit the multiplier against the McCall baseline, and add rent (EUR) as extra_annual.
+
+inheritance:
+  note: Stub for step 11.
+  exemptions: []
+  bands:
+    value: null
+    todo: "TODO(verify) Italian imposta sulle successioni (D.Lgs. 346/1990) rates and franchigie for heirs (step 11)."
