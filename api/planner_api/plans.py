@@ -1,0 +1,604 @@
+"""Plans and their version snapshots: CRUD, restore, run, diff, draft, JSON export and import.
+
+Saving a plan always writes a new immutable `PlanVersion`; nothing edits a saved scenario. Restore
+copies an old version into a new one. Import always creates a new plan, never overwrites one.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from datetime import datetime
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from planner_api.db.models import Plan, PlanVersion, ResultCache, utcnow
+from planner_api.diff import FieldChange, diff_json
+from planner_api.projection import rules_dir, rules_hash, run_projection
+from planner_api.scenario_schema import SCHEMA_VERSION, UnsupportedSchemaVersion, upgrade_scenario
+from planner_engine import engine_version
+from planner_engine.projection import ProjectionResult, Scenario
+
+router = APIRouter(prefix="/api/plans", tags=["plans"])
+
+EXPORT_FORMAT = "retirement-planner.plan"
+EXPORT_VERSION = 1
+
+Name = Annotated[str, Field(min_length=1, max_length=200)]
+Label = Annotated[str, Field(max_length=200)]
+
+
+def get_db(request: Request) -> Iterator[Session]:
+    # Handlers commit explicitly (`with db.begin()`), so a 2xx always means the write is durable.
+    with request.app.state.sessions() as session:
+        yield session
+
+
+Db = Annotated[Session, Depends(get_db)]
+
+
+# --- request and response bodies ------------------------------------------------------------------
+
+
+class VersionInfo(BaseModel):
+    number: int
+    label: str
+    note: str
+    schema_version: int
+    created_at: datetime
+
+
+class VersionDetail(VersionInfo):
+    plan_id: int
+    scenario: dict[str, Any]
+
+
+class DraftOut(BaseModel):
+    scenario: dict[str, Any]
+    base_version: int | None
+    updated_at: datetime
+
+
+class PlanSummary(BaseModel):
+    id: int
+    name: str
+    notes: str
+    archived: bool
+    created_at: datetime
+    updated_at: datetime
+    version_count: int
+    latest_version: int | None
+    has_draft: bool
+
+
+class PlanDetail(PlanSummary):
+    versions: list[VersionInfo]
+    draft: DraftOut | None
+
+
+class PlanCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Name
+    notes: str = ""
+    scenario: Scenario
+    note: str = ""
+
+
+class PlanUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Name | None = None
+    notes: str | None = None
+    archived: bool | None = None
+
+
+class VersionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario: Scenario
+    note: str = ""
+    label: Label = ""
+
+
+class VersionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Label | None = None
+    note: str | None = None
+
+
+class RestoreBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note: str | None = None
+
+
+class DraftIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario: dict[str, Any]
+    base_version: int | None = None
+
+
+class Headline(BaseModel):
+    lifetime_federal_tax: str
+    lifetime_additional_tax: str
+    ending_balance: str
+    ending_balance_real: str
+    end_year: int
+    first_shortfall_year: int | None
+    shortfall_years: int
+
+
+class HeadlineOrError(BaseModel):
+    headline: Headline | None = None
+    error: str | None = None
+
+
+class DiffOut(BaseModel):
+    a: VersionInfo
+    b: VersionInfo
+    changes: list[FieldChange]
+    results: dict[Literal["a", "b"], HeadlineOrError] | None = None
+
+
+class ExportVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    number: int = Field(ge=1)
+    schema_version: Any
+    label: Label = ""
+    note: str = ""
+    created_at: datetime
+    scenario: dict[str, Any]
+
+
+class ExportPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Name
+    notes: str = ""
+    created_at: datetime | None = None
+
+
+class ExportFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    format: str
+    export_version: int
+    kind: Literal["plan", "version"] = "plan"
+    exported_at: datetime | None = None
+    engine_version: str | None = None
+    plan: ExportPlan
+    versions: list[ExportVersion] = Field(min_length=1)
+
+
+# --- helpers --------------------------------------------------------------------------------------
+
+
+def _dump(data: Any) -> str:
+    return json.dumps(data, sort_keys=True, separators=(",", ":"))
+
+
+def _scenario_json(scenario: Scenario) -> str:
+    return _dump(scenario.model_dump(mode="json"))
+
+
+def _version_info(v: PlanVersion) -> VersionInfo:
+    return VersionInfo(
+        number=v.number,
+        label=v.label,
+        note=v.note,
+        schema_version=v.schema_version,
+        created_at=v.created_at,
+    )
+
+
+def _stored_scenario(v: PlanVersion) -> dict[str, Any]:
+    """The version's scenario JSON, upgraded to the current schema if it is older."""
+    data: dict[str, Any] = json.loads(v.scenario_json)
+    return upgrade_scenario(data, v.schema_version)
+
+
+def _summary_fields(p: Plan) -> dict[str, Any]:
+    return {
+        "id": p.id,
+        "name": p.name,
+        "notes": p.notes,
+        "archived": p.archived,
+        "created_at": p.created_at,
+        "updated_at": p.updated_at,
+        "version_count": len(p.versions),
+        "latest_version": p.versions[-1].number if p.versions else None,
+        "has_draft": p.draft_json is not None,
+    }
+
+
+def _detail(p: Plan) -> PlanDetail:
+    draft = None
+    if p.draft_json is not None and p.draft_updated_at is not None:
+        draft = DraftOut(
+            scenario=json.loads(p.draft_json),
+            base_version=p.draft_base_version,
+            updated_at=p.draft_updated_at,
+        )
+    return PlanDetail(
+        **_summary_fields(p), versions=[_version_info(v) for v in p.versions], draft=draft
+    )
+
+
+def _plan(db: Session, plan_id: int) -> Plan:
+    plan = db.get(Plan, plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail=f"plan {plan_id} not found")
+    return plan
+
+
+def _version(db: Session, plan_id: int, number: int) -> PlanVersion:
+    v = db.scalar(
+        select(PlanVersion).where(PlanVersion.plan_id == plan_id, PlanVersion.number == number)
+    )
+    if v is None:
+        _plan(db, plan_id)
+        raise HTTPException(status_code=404, detail=f"plan {plan_id} has no version {number}")
+    return v
+
+
+def add_version(
+    db: Session,
+    plan: Plan,
+    scenario_json: str,
+    *,
+    note: str = "",
+    label: str = "",
+    number: int | None = None,
+    created_at: datetime | None = None,
+) -> PlanVersion:
+    """Append a version. Call inside a write transaction: with BEGIN IMMEDIATE (db/engine.py) the
+    max-number read and the insert cannot interleave with another save."""
+    if number is None:
+        last = db.scalar(select(func.max(PlanVersion.number)).where(PlanVersion.plan_id == plan.id))
+        number = (last or 0) + 1
+    now = utcnow()
+    v = PlanVersion(
+        plan=plan,
+        number=number,
+        schema_version=SCHEMA_VERSION,
+        scenario_json=scenario_json,
+        label=label,
+        note=note,
+        created_at=created_at or now,
+    )
+    db.add(v)
+    plan.updated_at = now
+    plan.draft_json = None
+    plan.draft_base_version = None
+    plan.draft_updated_at = None
+    db.flush()
+    return v
+
+
+def _result_json(db: Session, v: PlanVersion) -> str:
+    """Projection result for a saved version, from the cache when engine and rules match."""
+    ev, rh = engine_version(), rules_hash(rules_dir())
+    hit = db.scalar(
+        select(ResultCache.result_json).where(
+            ResultCache.version_id == v.id,
+            ResultCache.engine_version == ev,
+            ResultCache.rules_hash == rh,
+        )
+    )
+    if hit is not None:
+        return hit
+    scenario = Scenario.model_validate(_stored_scenario(v))
+    text = run_projection(scenario).model_dump_json()
+    db.add(ResultCache(version_id=v.id, engine_version=ev, rules_hash=rh, result_json=text))
+    return text
+
+
+def _headline(result_json: str) -> Headline:
+    r = ProjectionResult.model_validate_json(result_json)
+    s = r.summary
+    return Headline(
+        lifetime_federal_tax=str(s.lifetime_federal_tax),
+        lifetime_additional_tax=str(s.lifetime_additional_tax),
+        ending_balance=str(s.ending_balance),
+        ending_balance_real=str(s.ending_balance_real),
+        end_year=r.end_year,
+        first_shortfall_year=s.shortfall_years[0] if s.shortfall_years else None,
+        shortfall_years=len(s.shortfall_years),
+    )
+
+
+def _error_text(err: HTTPException) -> str:
+    d = err.detail
+    if isinstance(d, dict) and "message" in d:
+        return str(d["message"])
+    if isinstance(d, list) and d and isinstance(d[0], dict):
+        return "; ".join(str(e.get("msg", "")) for e in d)
+    return str(d)
+
+
+def _export_version(v: PlanVersion) -> dict[str, Any]:
+    return {
+        "number": v.number,
+        "schema_version": SCHEMA_VERSION,
+        "label": v.label,
+        "note": v.note,
+        "created_at": v.created_at.isoformat(),
+        "scenario": _stored_scenario(v),
+    }
+
+
+def _export(plan: Plan, versions: list[PlanVersion], kind: str) -> dict[str, Any]:
+    return {
+        "format": EXPORT_FORMAT,
+        "export_version": EXPORT_VERSION,
+        "kind": kind,
+        "exported_at": utcnow().isoformat(),
+        "engine_version": engine_version(),
+        "plan": {
+            "name": plan.name,
+            "notes": plan.notes,
+            "created_at": plan.created_at.isoformat(),
+        },
+        "versions": [_export_version(v) for v in versions],
+    }
+
+
+def _download(data: dict[str, Any], filename: str) -> Response:
+    return Response(
+        content=json.dumps(data, indent=2, sort_keys=False),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _slug(name: str) -> str:
+    s = "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-")
+    return "-".join(p for p in s.split("-") if p)[:60] or "plan"
+
+
+def _invalid(errors: list[dict[str, Any]]) -> HTTPException:
+    return HTTPException(status_code=422, detail=errors)
+
+
+# --- routes ---------------------------------------------------------------------------------------
+
+
+@router.get("", response_model=list[PlanSummary])
+def list_plans(db: Db, include_archived: bool = False) -> list[PlanSummary]:
+    q = select(Plan).order_by(Plan.updated_at.desc(), Plan.id.desc())
+    if not include_archived:
+        q = q.where(Plan.archived.is_(False))
+    return [PlanSummary(**_summary_fields(p)) for p in db.scalars(q)]
+
+
+@router.post("", response_model=PlanDetail, status_code=201)
+def create_plan(body: PlanCreate, db: Db) -> PlanDetail:
+    with db.begin():
+        plan = Plan(name=body.name, notes=body.notes)
+        db.add(plan)
+        db.flush()
+        add_version(db, plan, _scenario_json(body.scenario), note=body.note)
+        out = _detail(plan)
+    return out
+
+
+@router.post("/import", response_model=PlanDetail, status_code=201)
+def import_plan(db: Db, payload: Annotated[Any, Body()]) -> PlanDetail:
+    if not isinstance(payload, dict) or payload.get("format") != EXPORT_FORMAT:
+        raise _invalid(
+            [
+                {
+                    "loc": ["body", "format"],
+                    "msg": f"not a plan export (expected format {EXPORT_FORMAT!r})",
+                    "type": "value_error",
+                }
+            ]
+        )
+    if payload.get("export_version") != EXPORT_VERSION:
+        raise _invalid(
+            [
+                {
+                    "loc": ["body", "export_version"],
+                    "msg": f"unsupported export_version {payload.get('export_version')!r}; "
+                    f"this app reads {EXPORT_VERSION}",
+                    "type": "value_error",
+                }
+            ]
+        )
+    try:
+        file = ExportFile.model_validate(payload)
+    except ValidationError as err:
+        raise _invalid(
+            [
+                {"loc": ["body", *e["loc"]], "msg": e["msg"], "type": e["type"]}
+                for e in err.errors(include_url=False, include_context=False)
+            ]
+        ) from None
+    numbers = [v.number for v in file.versions]
+    if len(set(numbers)) != len(numbers):
+        raise _invalid(
+            [
+                {
+                    "loc": ["body", "versions"],
+                    "msg": "duplicate version numbers",
+                    "type": "value_error",
+                }
+            ]
+        )
+    errors: list[dict[str, Any]] = []
+    scenarios: list[str] = []
+    for i, v in enumerate(file.versions):
+        loc: list[str | int] = ["body", "versions", i]
+        try:
+            data = upgrade_scenario(v.scenario, v.schema_version)
+        except UnsupportedSchemaVersion as err:
+            errors.append({"loc": [*loc, "schema_version"], "msg": str(err), "type": "value_error"})
+            continue
+        try:
+            scenarios.append(_scenario_json(Scenario.model_validate(data)))
+        except ValidationError as err:
+            errors.extend(
+                {"loc": [*loc, "scenario", *e["loc"]], "msg": e["msg"], "type": e["type"]}
+                for e in err.errors(include_url=False, include_context=False)
+            )
+    if errors:
+        raise _invalid(errors)
+    with db.begin():
+        plan = Plan(name=file.plan.name, notes=file.plan.notes)
+        db.add(plan)
+        db.flush()
+        pairs = sorted(zip(file.versions, scenarios, strict=True), key=lambda p: p[0].number)
+        for v, text in pairs:
+            add_version(
+                db,
+                plan,
+                text,
+                note=v.note,
+                label=v.label,
+                number=v.number,
+                created_at=v.created_at,
+            )
+        out = _detail(plan)
+    return out
+
+
+@router.get("/{plan_id}", response_model=PlanDetail)
+def get_plan(plan_id: int, db: Db) -> PlanDetail:
+    return _detail(_plan(db, plan_id))
+
+
+@router.patch("/{plan_id}", response_model=PlanDetail)
+def update_plan(plan_id: int, body: PlanUpdate, db: Db) -> PlanDetail:
+    with db.begin():
+        plan = _plan(db, plan_id)
+        for field in ("name", "notes", "archived"):
+            value = getattr(body, field)
+            if value is not None:
+                setattr(plan, field, value)
+        plan.updated_at = utcnow()
+        out = _detail(plan)
+    return out
+
+
+@router.delete("/{plan_id}", status_code=204)
+def delete_plan(plan_id: int, db: Db) -> Response:
+    with db.begin():
+        db.delete(_plan(db, plan_id))
+    return Response(status_code=204)
+
+
+@router.put("/{plan_id}/draft", response_model=PlanDetail)
+def save_draft(plan_id: int, body: DraftIn, db: Db) -> PlanDetail:
+    with db.begin():
+        plan = _plan(db, plan_id)
+        plan.draft_json = _dump(body.scenario)
+        plan.draft_base_version = body.base_version
+        plan.draft_updated_at = utcnow()
+        out = _detail(plan)
+    return out
+
+
+@router.delete("/{plan_id}/draft", response_model=PlanDetail)
+def discard_draft(plan_id: int, db: Db) -> PlanDetail:
+    with db.begin():
+        plan = _plan(db, plan_id)
+        plan.draft_json = None
+        plan.draft_base_version = None
+        plan.draft_updated_at = None
+        out = _detail(plan)
+    return out
+
+
+@router.get("/{plan_id}/versions", response_model=list[VersionInfo])
+def list_versions(plan_id: int, db: Db) -> list[VersionInfo]:
+    return [_version_info(v) for v in _plan(db, plan_id).versions]
+
+
+@router.post("/{plan_id}/versions", response_model=VersionDetail, status_code=201)
+def save_version(plan_id: int, body: VersionCreate, db: Db) -> VersionDetail:
+    with db.begin():
+        plan = _plan(db, plan_id)
+        v = add_version(db, plan, _scenario_json(body.scenario), note=body.note, label=body.label)
+        out = _version_detail(v)
+    return out
+
+
+def _version_detail(v: PlanVersion) -> VersionDetail:
+    return VersionDetail(
+        **_version_info(v).model_dump(), plan_id=v.plan_id, scenario=_stored_scenario(v)
+    )
+
+
+@router.get("/{plan_id}/versions/{number}", response_model=VersionDetail)
+def get_version(plan_id: int, number: int, db: Db) -> VersionDetail:
+    return _version_detail(_version(db, plan_id, number))
+
+
+@router.patch("/{plan_id}/versions/{number}", response_model=VersionDetail)
+def update_version(plan_id: int, number: int, body: VersionUpdate, db: Db) -> VersionDetail:
+    with db.begin():
+        v = _version(db, plan_id, number)
+        if body.label is not None:
+            v.label = body.label
+        if body.note is not None:
+            v.note = body.note
+        out = _version_detail(v)
+    return out
+
+
+@router.post("/{plan_id}/versions/{number}/restore", response_model=VersionDetail, status_code=201)
+def restore_version(
+    plan_id: int, number: int, db: Db, body: RestoreBody | None = None
+) -> VersionDetail:
+    with db.begin():
+        old = _version(db, plan_id, number)
+        text = _dump(_stored_scenario(old))
+        note = body.note if body and body.note is not None else f"Restored from version {number}"
+        v = add_version(db, old.plan, text, note=note, label=old.label)
+        out = _version_detail(v)
+    return out
+
+
+@router.post("/{plan_id}/versions/{number}/run", response_model=ProjectionResult)
+def run_version(plan_id: int, number: int, db: Db) -> Response:
+    with db.begin():
+        text = _result_json(db, _version(db, plan_id, number))
+    return Response(content=text, media_type="application/json")
+
+
+@router.get("/{plan_id}/versions/{number}/export")
+def export_version(plan_id: int, number: int, db: Db) -> Response:
+    v = _version(db, plan_id, number)
+    return _download(_export(v.plan, [v], "version"), f"{_slug(v.plan.name)}-v{number}.json")
+
+
+@router.get("/{plan_id}/export")
+def export_plan(plan_id: int, db: Db) -> Response:
+    plan = _plan(db, plan_id)
+    return _download(_export(plan, list(plan.versions), "plan"), f"{_slug(plan.name)}.json")
+
+
+@router.get("/{plan_id}/diff", response_model=DiffOut)
+def diff_versions(
+    plan_id: int,
+    db: Db,
+    a: Annotated[int, Query(ge=1)],
+    b: Annotated[int, Query(ge=1)],
+    results: bool = False,
+) -> DiffOut:
+    with db.begin():
+        va, vb = _version(db, plan_id, a), _version(db, plan_id, b)
+        out = DiffOut(
+            a=_version_info(va),
+            b=_version_info(vb),
+            changes=diff_json(_stored_scenario(va), _stored_scenario(vb)),
+        )
+        if results:
+            out.results = {"a": _headline_or_error(db, va), "b": _headline_or_error(db, vb)}
+    return out
+
+
+def _headline_or_error(db: Session, v: PlanVersion) -> HeadlineOrError:
+    try:
+        return HeadlineOrError(headline=_headline(_result_json(db, v)))
+    except HTTPException as err:
+        return HeadlineOrError(error=_error_text(err))

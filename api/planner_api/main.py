@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import sessionmaker
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from planner_api.db.engine import database_path, make_engine
+from planner_api.db.migrate import upgrade
+from planner_api.plans import router as plans_router
 from planner_api.projection import router as projection_router
 from planner_engine import engine_version
 
@@ -32,11 +38,28 @@ class SecurityHeaders(BaseHTTPMiddleware):
         return response
 
 
-def create_app(static_dir: Path | None = None) -> FastAPI:
+def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> FastAPI:
+    """Build the app. The database (`$DATA_DIR/planner.db` unless `db_path` is given) is opened
+    lazily and migrated to the latest schema on startup (idempotent)."""
     static_dir = static_dir or Path(os.environ.get("STATIC_DIR", DEFAULT_STATIC_DIR))
+    db_path = db_path or database_path()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        upgrade(app.state.engine)
+        yield
+        app.state.engine.dispose()
+
     app = FastAPI(
-        title="Retirement & Tax Planner", docs_url="/api/docs", openapi_url="/api/openapi.json"
+        title="Retirement & Tax Planner",
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
+    # create_engine does not open the file; the first connection does (startup migration).
+    app.state.engine = make_engine(db_path)
+    app.state.sessions = sessionmaker(app.state.engine, expire_on_commit=False)
     app.add_middleware(SecurityHeaders)
 
     @app.get("/api/health")
@@ -44,6 +67,7 @@ def create_app(static_dir: Path | None = None) -> FastAPI:
         return {"status": "ok", "engine_version": engine_version()}
 
     app.include_router(projection_router)
+    app.include_router(plans_router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str) -> None:
