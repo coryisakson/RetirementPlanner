@@ -45,6 +45,44 @@ export interface AccountPlan {
   current_employer?: boolean;
 }
 
+export type CoverageKind = "employer" | "aca" | "medicare" | "other";
+
+export interface CoveragePeriod {
+  person: string;
+  kind: CoverageKind;
+  start_year: number;
+  end_year?: number | null;
+  slcsp_annual?: Dec | null;
+  premium_annual?: Dec | null;
+  indexed?: boolean;
+  part_d?: boolean;
+}
+
+export interface HealthPlan {
+  coverage: CoveragePeriod[];
+  household_size?: number | null;
+  prior_magi: Record<string, Dec>;
+  near_cliff_margin: Dec;
+}
+
+export interface SourcedValue<T> {
+  value: T | null;
+  source?: string | null;
+  verified?: string | null;
+  todo?: string | null;
+  note?: string | null;
+}
+
+export interface LocationProfile {
+  id: string;
+  name: string;
+  country: string;
+  region?: string | null;
+  us_resident: boolean;
+  fpl_area: string;
+  medicaid_expansion: SourcedValue<boolean>;
+}
+
 export interface Scenario {
   name: string;
   start_year: number;
@@ -55,6 +93,61 @@ export interface Scenario {
   accounts: AccountPlan[];
   spending: { annual: Dec; indexed: boolean; one_off: unknown[] };
   assumptions: { inflation: Dec; returns: Record<string, Dec> };
+  health?: HealthPlan;
+  location?: LocationProfile | null;
+  law?: { aca_subsidy_cliff: boolean | null };
+}
+
+export interface Headroom {
+  cliff: "aca" | "medicaid" | "irmaa";
+  label: string;
+  magi: Dec;
+  threshold: Dec | null;
+  headroom: Dec | null;
+  over_by: Dec | null;
+  near: boolean;
+  applies_to_year: number;
+}
+
+export interface CliffYear {
+  magi: Record<string, Dec>;
+  coverage: Record<string, string>;
+  aca: {
+    status: string;
+    fpl_percent: number;
+    applicable_figure: Dec;
+    annual_contribution: Dec;
+    benchmark: Dec;
+    credit: Dec;
+    cliff_loss: Dec;
+    cliff_on: boolean;
+  } | null;
+  medicaid: {
+    income_limit: Dec;
+    people: { owner: string; status: string }[];
+  } | null;
+  irmaa: {
+    lookback_year: number;
+    lookback_magi: Dec | null;
+    magi_source: "projection" | "prior_input" | "missing";
+    tier: number;
+    total_surcharge: Dec;
+  } | null;
+  aca_credit: Dec;
+  aca_cliff_loss: Dec;
+  irmaa_surcharge: Dec;
+  cliff_cost: Dec;
+  medicaid_eligible: string[];
+  headroom: Headroom[];
+  near: string[];
+  trace: TraceEntry[];
+}
+
+export interface ThresholdLine {
+  key: string;
+  label: string;
+  basis: "taxable_income" | "magi";
+  amount: Dec;
 }
 
 export interface TraceEntry {
@@ -125,6 +218,8 @@ export interface YearRow {
   start_balances: Record<string, Dec>;
   end_balances: Record<string, Dec>;
   end_total: Dec;
+  cliffs: CliffYear;
+  thresholds: ThresholdLine[];
   trace: TraceEntry[];
 }
 
@@ -144,6 +239,15 @@ export interface ProjectionResult {
     social_security_start: Record<string, number | null>;
     ending_balance: Dec;
     ending_balance_real: Dec;
+    lifetime_aca_credit: Dec;
+    lifetime_aca_cliff_loss: Dec;
+    lifetime_irmaa_surcharge: Dec;
+    lifetime_cliff_costs: Dec;
+    near_cliff_years: number[];
+    over_aca_cliff_years: number[];
+    medicaid_years: number[];
+    irmaa_years: number[];
+    irmaa_missing_lookback_years: number[];
   };
 }
 
@@ -248,6 +352,11 @@ export interface FieldChange {
 export interface Headline {
   lifetime_federal_tax: Dec;
   lifetime_additional_tax: Dec;
+  lifetime_cliff_costs: Dec;
+  lifetime_aca_cliff_loss: Dec;
+  lifetime_irmaa_surcharge: Dec;
+  lifetime_aca_credit: Dec;
+  near_cliff_years: number;
   ending_balance: Dec;
   ending_balance_real: Dec;
   end_year: number;

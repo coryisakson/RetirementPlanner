@@ -153,6 +153,82 @@ test("removing and adding accounts", async () => {
   expect(screen.getByRole("group", { name: /Roth IRA 2/ })).toBeInTheDocument();
 });
 
+test("cliff columns, near-cliff badges follow the margin, and the cliff chart", async () => {
+  const server = setup();
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Run projection" }));
+  const table = await screen.findByRole("table", { name: /nominal dollars/ });
+  const row2026 = within(table).getByRole("rowheader", { name: "2026" }).closest("tr")!;
+  const row2027 = within(table).getByRole("rowheader", { name: "2027" }).closest("tr")!;
+  expect(row2026).toHaveTextContent("$12,833"); // ACA credit
+  expect(row2026).toHaveTextContent("$2,600 to ACA cliff");
+  expect(within(row2026).getByText("Near ACA cliff")).toBeInTheDocument();
+  expect(row2027).toHaveTextContent("Over ACA cliff: lost $12,036");
+  expect(screen.getByLabelText("Projection summary")).toHaveTextContent("$12,036");
+  expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("1 year within $5,000");
+  expect(
+    screen.getByRole("figure", { name: /Taxable income and MAGI against bracket and cliff/ }),
+  ).toBeInTheDocument();
+
+  // A $2,000 margin: 2026 is $2,600 under the cliff, no longer "near". The margin is an input
+  // and goes to the server with the draft.
+  fireEvent.change(screen.getByLabelText(/Near-cliff warning margin/), {
+    target: { value: "2000" },
+  });
+  expect(within(row2026).queryByText("Near ACA cliff")).toBeNull();
+  expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("0 years within $2,000");
+  await waitFor(() => expect(calls(server, "/api/plans/1/draft", "PUT")).toHaveLength(1));
+  const [draft] = calls(server, "/api/plans/1/draft", "PUT");
+  const body = JSON.parse(String((draft[1] as RequestInit).body)) as { scenario: Scenario };
+  expect(body.scenario.health?.near_cliff_margin).toBe("2000");
+});
+
+test("the math expander shows the cliff trace", () => {
+  render(<YearTable rows={RESULT.rows} real={false} margin={5000} />);
+  fireEvent.click(screen.getByRole("button", { name: "Show math for 2027" }));
+  const detail = document.getElementById("detail-2027")!;
+  expect(detail).toHaveTextContent("Cliff math");
+  expect(detail).toHaveTextContent("Form 8962 line 7: applicable figure");
+  expect(detail).toHaveTextContent("aca.upper_limit_fpl = 4.00");
+  expect(detail).toHaveTextContent("line 5 401% FPL");
+  expect(detail).toHaveTextContent("over by $5,400");
+});
+
+test("health coverage inputs go into the run request", async () => {
+  const server = setup();
+  renderPage();
+  const form = await screen.findByRole("form", { name: "Scenario" });
+  fireEvent.click(within(form).getByRole("button", { name: "Add coverage" }));
+  const group = within(form).getByRole("group", { name: "Coverage taxpayer from 2026" });
+  fireEvent.change(within(group).getByLabelText("To year (blank: end)"), {
+    target: { value: "2027" },
+  });
+  fireEvent.change(within(group).getByLabelText("Benchmark SLCSP premium, yearly (today's $)"), {
+    target: { value: "11000" },
+  });
+  fireEvent.change(within(form).getByLabelText("IRMAA MAGI for 2024 (sets 2026 premiums)"), {
+    target: { value: "150000" },
+  });
+  fireEvent.change(within(form).getByLabelText("ACA 400% FPL subsidy cliff (law scenario)"), {
+    target: { value: "off" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  const [call] = calls(server, "/api/projection/run", "POST");
+  const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
+  expect(sent.health?.coverage).toEqual([
+    {
+      person: "taxpayer",
+      kind: "aca",
+      start_year: 2026,
+      end_year: 2027,
+      slcsp_annual: "11000",
+    },
+  ]);
+  expect(sent.health?.prior_magi).toEqual({ "2024": "150000" });
+  expect(sent.law).toEqual({ aca_subsidy_cliff: false });
+});
+
 // --- persistence ----------------------------------------------------------------------------------
 
 test("save creates a new version with the note and shows it in the history", async () => {
@@ -238,6 +314,11 @@ test("compare two versions shows field changes and headline results side by side
     headline: {
       lifetime_federal_tax: tax,
       lifetime_additional_tax: "0",
+      lifetime_cliff_costs: "1200",
+      lifetime_aca_cliff_loss: "1000",
+      lifetime_irmaa_surcharge: "200",
+      lifetime_aca_credit: "5000",
+      near_cliff_years: 2,
       ending_balance: end,
       ending_balance_real: end,
       end_year: 2065,
@@ -271,5 +352,9 @@ test("compare two versions shows field changes and headline results side by side
     .closest("tr")!;
   expect(shortfall).toHaveTextContent("2060 (3 years)");
   expect(shortfall).toHaveTextContent("None");
+  const cliffRow = within(heads)
+    .getByRole("rowheader", { name: "Lifetime cliff costs" })
+    .closest("tr")!;
+  expect(cliffRow).toHaveTextContent("$1,200 (lost subsidy $1,000, IRMAA $200)");
   expect(calls(server, "/api/plans/1/diff?a=1&b=2&results=true")).toHaveLength(1);
 });

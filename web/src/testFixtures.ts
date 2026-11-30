@@ -1,4 +1,4 @@
-import type { ProjectionResult, Scenario, YearRow } from "./api";
+import type { CliffYear, ProjectionResult, Scenario, YearRow } from "./api";
 
 export const SAMPLE: Scenario = {
   name: "Test couple",
@@ -46,6 +46,53 @@ export const SAMPLE: Scenario = {
     returns: { stocks: "0.06", bonds: "0.035", cash: "0.02", real_estate: "0.04" },
   },
 };
+
+// 2026: ACA credit, $2,600 under the cliff (near with a $5,000 margin). 2027: over the cliff.
+function cliffs(year: number): CliffYear {
+  const over = year === 2027;
+  return {
+    magi: { aca: over ? "90000" : "82000", medicaid: over ? "90000" : "82000", irmaa: "82000" },
+    coverage: { taxpayer: "aca", spouse: "aca" },
+    aca: {
+      status: over ? "over_cliff" : "credit",
+      fpl_percent: over ? 401 : 387,
+      applicable_figure: "0.0996",
+      annual_contribution: "8167",
+      benchmark: "21000",
+      credit: over ? "0" : "12833",
+      cliff_loss: over ? "12036" : "0",
+      cliff_on: true,
+    },
+    medicaid: null,
+    irmaa: null,
+    aca_credit: over ? "0" : "12833",
+    aca_cliff_loss: over ? "12036" : "0",
+    irmaa_surcharge: "0",
+    cliff_cost: over ? "12036" : "0",
+    medicaid_eligible: [],
+    headroom: [
+      {
+        cliff: "aca",
+        label: "ACA 400% FPL subsidy cliff",
+        magi: over ? "90000" : "82000",
+        threshold: "84600",
+        headroom: over ? null : "2600",
+        over_by: over ? "5400" : null,
+        near: !over,
+        applies_to_year: year,
+      },
+    ],
+    near: over ? [] : ["ACA 400% FPL subsidy cliff"],
+    trace: [
+      {
+        step: "aca_contribution",
+        description: "Form 8962 line 7: applicable figure",
+        rules: { "aca.upper_limit_fpl": "4.00" },
+        lines: { "7_applicable_figure": "0.0996" },
+      },
+    ],
+  };
+}
 
 function row(year: number, deflator: string, shortfall = "0.00"): YearRow {
   return {
@@ -101,6 +148,11 @@ function row(year: number, deflator: string, shortfall = "0.00"): YearRow {
     start_balances: { brokerage: "380000.00", cash: "40000.00" },
     end_balances: { brokerage: "400000.00", cash: "20500.00" },
     end_total: "420500.00",
+    cliffs: cliffs(year),
+    thresholds: [
+      { key: "bracket_22", label: "22% bracket starts", basis: "taxable_income", amount: "100800" },
+      { key: "aca", label: "ACA 400% FPL subsidy cliff", basis: "magi", amount: "84600" },
+    ],
     trace: [
       {
         step: "rules",
@@ -134,5 +186,14 @@ export const RESULT: ProjectionResult = {
     social_security_start: { taxpayer: null, spouse: null },
     ending_balance: "420500.00",
     ending_balance_real: "410243.90",
+    lifetime_aca_credit: "12833",
+    lifetime_aca_cliff_loss: "12036",
+    lifetime_irmaa_surcharge: "0",
+    lifetime_cliff_costs: "12036",
+    near_cliff_years: [2026],
+    over_aca_cliff_years: [2027],
+    medicaid_years: [],
+    irmaa_years: [],
+    irmaa_missing_lookback_years: [],
   },
 };

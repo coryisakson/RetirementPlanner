@@ -3,11 +3,33 @@
 Married couple filing jointly. Alex (born 1968) still works and retires mid-2030 at 62; Sam
 (born 1970) is not working. Alex has a 401(k) at the current employer (20% Roth deferrals) and the
 couple has a brokerage account, Sam's Roth IRA and cash. Amounts are illustrative, not anyone's.
+
+They live in McCall, Idaho (seed location profile below). Both are on Alex's employer plan through
+2030, then on an ACA marketplace plan until Medicare at 65 (Alex from March 2033, Sam from
+September 2035). The benchmark (SLCSP) premiums are illustrative placeholders: look up the real
+ones for the household's ages and county on HealthCare.gov and enter them per year.
 """
 
 from __future__ import annotations
 
 from typing import Any
+
+# Seed location profile. The Medicaid setting is data with its source, editable in the UI.
+MCCALL_IDAHO: dict[str, Any] = {
+    "id": "us-id-mccall",
+    "name": "McCall, Idaho",
+    "country": "US",
+    "region": "ID",
+    "us_resident": True,
+    "fpl_area": "contiguous_48_and_dc",
+    "medicaid_expansion": {
+        "value": True,
+        "source": "https://healthandwelfare.idaho.gov/services-programs/medicaid-health/medicaid-expansion",
+        "verified": "2026-11-30",
+        "note": "Idaho DHW: expansion approved in 2018, implemented January 2020, adults 19-64 "
+        "up to 138% FPL. Work requirements (P.L. 119-21) reviewed from 2027; not modelled.",
+    },
+}
 
 
 def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
@@ -100,4 +122,39 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
                 "real_estate": "0.04",
             },
         },
+        "health": {
+            "coverage": [
+                {
+                    "person": "taxpayer",
+                    "kind": "employer",
+                    "start_year": start_year,
+                    "end_year": 2030,
+                },
+                {
+                    "person": "spouse",
+                    "kind": "employer",
+                    "start_year": start_year,
+                    "end_year": 2030,
+                },
+                {
+                    "person": "taxpayer",
+                    "kind": "aca",
+                    "start_year": 2031,
+                    "end_year": 2033,
+                    "slcsp_annual": "11000.00",
+                },
+                {
+                    "person": "spouse",
+                    "kind": "aca",
+                    "start_year": 2031,
+                    "end_year": 2035,
+                    "slcsp_annual": "10000.00",
+                },
+            ],
+            "household_size": None,
+            "prior_magi": {},
+            "near_cliff_margin": "5000.00",
+        },
+        "location": MCCALL_IDAHO,
+        "law": {"aca_subsidy_cliff": None},
     }

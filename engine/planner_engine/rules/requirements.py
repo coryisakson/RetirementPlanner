@@ -57,7 +57,7 @@ FEATURE_PATHS: Mapping[Feature, tuple[str, ...]] = {
         "federal.feie.housing_max_pct_of_exclusion",
         "federal.feie.physical_presence_min_full_days",
     ),
-    Feature.MEDICAID: ("poverty_guidelines",),
+    Feature.MEDICAID: ("poverty_guidelines", "medicaid"),
     Feature.ACA: ("aca",),
     Feature.IRMAA: ("irmaa",),
     # Cohort ages are checked per owner birth date, see `check_runnable(birth_dates=...)`.

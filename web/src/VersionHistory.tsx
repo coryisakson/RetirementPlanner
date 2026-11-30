@@ -32,6 +32,14 @@ function Headlines({ diff }: { diff: VersionDiff }) {
     ["Lifetime federal tax", (s) => money(Number(s.headline?.lifetime_federal_tax))],
     ["Lifetime additional tax", (s) => money(Number(s.headline?.lifetime_additional_tax))],
     [
+      "Lifetime cliff costs",
+      (s) =>
+        `${money(Number(s.headline?.lifetime_cliff_costs))} (lost subsidy ${money(
+          Number(s.headline?.lifetime_aca_cliff_loss),
+        )}, IRMAA ${money(Number(s.headline?.lifetime_irmaa_surcharge))})`,
+    ],
+    ["Years near a cliff", (s) => String(s.headline?.near_cliff_years ?? 0)],
+    [
       "Ending balance",
       (s) => `${money(Number(s.headline?.ending_balance))} (${s.headline?.end_year})`,
     ],

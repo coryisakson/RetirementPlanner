@@ -274,6 +274,21 @@ tr.shortfall {
   color: #a40e26;
 }
 
+/* Warning status: text + icon-free label, never color alone (the badge names the cliff). */
+.badge.warn {
+  border-color: #9a6700;
+  color: #7d4e00;
+  background: #fff8c5;
+}
+
+.health-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+  margin-bottom: 0.5rem;
+}
+
 .detail {
   text-align: left;
   white-space: normal;

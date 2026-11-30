@@ -1,5 +1,12 @@
 import type { ReactNode } from "react";
-import type { AccountPlan, PersonPlan, Scenario } from "./api";
+import type {
+  AccountPlan,
+  CoverageKind,
+  CoveragePeriod,
+  HealthPlan,
+  PersonPlan,
+  Scenario,
+} from "./api";
 import { fromPercent, toPercent } from "./format";
 
 type Owner = "taxpayer" | "spouse";
@@ -300,6 +307,223 @@ function AccountFields({
   );
 }
 
+const COVERAGE_LABELS: Record<CoverageKind, string> = {
+  employer: "Employer plan",
+  aca: "ACA marketplace",
+  medicare: "Medicare",
+  other: "Other / none",
+};
+
+const EMPTY_HEALTH: HealthPlan = {
+  coverage: [],
+  household_size: null,
+  prior_magi: {},
+  near_cliff_margin: "5000",
+};
+
+function CoverageFields({
+  period,
+  owners,
+  onChange,
+  onRemove,
+}: {
+  period: CoveragePeriod;
+  owners: Owner[];
+  onChange: (p: CoveragePeriod) => void;
+  onRemove: () => void;
+}) {
+  const set = (patch: Partial<CoveragePeriod>) => onChange({ ...period, ...patch });
+  return (
+    <div
+      className="health-row"
+      role="group"
+      aria-label={`Coverage ${period.person} from ${period.start_year}`}
+    >
+      <Field label="Person">
+        <select value={period.person} onChange={(e) => set({ person: e.target.value })}>
+          {owners.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Coverage">
+        <select
+          value={period.kind}
+          onChange={(e) => {
+            const kind = e.target.value as CoverageKind;
+            set(
+              kind === "aca"
+                ? { kind, slcsp_annual: period.slcsp_annual ?? "0" }
+                : { kind, slcsp_annual: null, premium_annual: null },
+            );
+          }}
+        >
+          {(Object.keys(COVERAGE_LABELS) as CoverageKind[]).map((k) => (
+            <option key={k} value={k}>
+              {COVERAGE_LABELS[k]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="From year">
+        <input
+          type="number"
+          value={period.start_year}
+          onChange={(e) => set({ start_year: Number(e.target.value) })}
+        />
+      </Field>
+      <Field label="To year (blank: end)">
+        <input
+          type="number"
+          value={period.end_year ?? ""}
+          onChange={(e) => set({ end_year: e.target.value ? Number(e.target.value) : null })}
+        />
+      </Field>
+      {period.kind === "aca" && (
+        <>
+          <MoneyInput
+            label="Benchmark SLCSP premium, yearly (today's $)"
+            value={period.slcsp_annual ?? "0"}
+            onChange={(v) => set({ slcsp_annual: v })}
+          />
+          <MoneyInput
+            label="Plan premium, yearly (blank: benchmark)"
+            value={period.premium_annual ?? ""}
+            onChange={(v) => set({ premium_annual: Number(v) > 0 ? v : null })}
+          />
+        </>
+      )}
+      {period.kind === "medicare" && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={period.part_d ?? true}
+            onChange={(e) => set({ part_d: e.target.checked })}
+          />
+          Part D
+        </label>
+      )}
+      <button type="button" className="secondary" onClick={onRemove}>
+        Remove coverage
+      </button>
+    </div>
+  );
+}
+
+function HealthFields({
+  scenario,
+  owners,
+  onChange,
+}: {
+  scenario: Scenario;
+  owners: Owner[];
+  onChange: (patch: Partial<Scenario>) => void;
+}) {
+  const health = { ...EMPTY_HEALTH, ...scenario.health };
+  const setHealth = (patch: Partial<HealthPlan>) => onChange({ health: { ...health, ...patch } });
+  const priorYears = [scenario.start_year - 2, scenario.start_year - 1];
+  const cliff = scenario.law?.aca_subsidy_cliff ?? null;
+  const loc = scenario.location;
+  const expansion = loc?.medicaid_expansion.value;
+  return (
+    <fieldset>
+      <legend>Health coverage and cliffs</legend>
+      <p className="muted">
+        Years without a row: employer plan while working, Medicare from 65, otherwise other/none.
+        Enter the benchmark (second-lowest-cost silver) premium from HealthCare.gov for each ACA
+        year range.
+      </p>
+      {health.coverage.map((c, i) => (
+        <CoverageFields
+          key={i}
+          period={c}
+          owners={owners}
+          onChange={(p) =>
+            setHealth({ coverage: health.coverage.map((x, j) => (j === i ? p : x)) })
+          }
+          onRemove={() => setHealth({ coverage: health.coverage.filter((_, j) => j !== i) })}
+        />
+      ))}
+      <button
+        type="button"
+        className="secondary"
+        onClick={() =>
+          setHealth({
+            coverage: [
+              ...health.coverage,
+              {
+                person: "taxpayer",
+                kind: "aca",
+                start_year: scenario.start_year,
+                slcsp_annual: "0",
+              },
+            ],
+          })
+        }
+      >
+        Add coverage
+      </button>
+      <div className="row">
+        <Field label="Household size for FPL (blank: the people in the plan)">
+          <input
+            type="number"
+            min={1}
+            max={20}
+            value={health.household_size ?? ""}
+            onChange={(e) =>
+              setHealth({ household_size: e.target.value ? Number(e.target.value) : null })
+            }
+          />
+        </Field>
+        {priorYears.map((y) => (
+          <MoneyInput
+            key={y}
+            label={`IRMAA MAGI for ${y} (sets ${y + 2} premiums)`}
+            value={health.prior_magi[String(y)] ?? ""}
+            onChange={(v) => {
+              const next = { ...health.prior_magi };
+              if (Number(v) > 0) next[String(y)] = v;
+              else delete next[String(y)];
+              setHealth({ prior_magi: next });
+            }}
+          />
+        ))}
+      </div>
+      <Field label="ACA 400% FPL subsidy cliff (law scenario)">
+        <select
+          value={cliff === null ? "rules" : cliff ? "on" : "off"}
+          onChange={(e) =>
+            onChange({
+              law: {
+                aca_subsidy_cliff: e.target.value === "rules" ? null : e.target.value === "on",
+              },
+            })
+          }
+        >
+          <option value="rules">As in the tax rules</option>
+          <option value="on">On (no credit above 400% FPL)</option>
+          <option value="off">Off (credit continues above 400%)</option>
+        </select>
+      </Field>
+      <p className="muted">
+        Location:{" "}
+        {loc ? `${loc.name || loc.id}${loc.us_resident ? "" : " (not US-resident)"}` : "none"}.
+        Medicaid adult group:{" "}
+        {expansion === true
+          ? "covered (expansion state)"
+          : expansion === false
+            ? "not covered"
+            : "unknown, not evaluated"}
+        {loc?.medicaid_expansion.source &&
+          ` (source: ${loc.medicaid_expansion.source}, verified ${loc.medicaid_expansion.verified})`}
+        .
+      </p>
+    </fieldset>
+  );
+}
+
 export default function ScenarioForm({
   scenario,
   onChange,
@@ -409,6 +633,8 @@ export default function ScenarioForm({
           onChange={(v) => setReturn("real_estate", v)}
         />
       </fieldset>
+
+      <HealthFields scenario={scenario} owners={owners} onChange={set} />
 
       <fieldset className="accounts">
         <legend>Accounts (balances at December 31 before the start year)</legend>

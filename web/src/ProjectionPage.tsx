@@ -16,6 +16,7 @@ import {
   type VersionDetail,
 } from "./api";
 import BalanceChart from "./BalanceChart";
+import CliffChart from "./CliffChart";
 import { money, when } from "./format";
 import ScenarioForm from "./ScenarioForm";
 import VersionHistory from "./VersionHistory";
@@ -55,6 +56,29 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
             ? "None"
             : `${s.shortfall_years.length} (from ${s.shortfall_years[0]})`}
         </dd>
+      </div>
+      <div>
+        <dt>Lifetime cliff costs</dt>
+        <dd>
+          {money(Number(s.lifetime_cliff_costs))}
+          <span className="muted">
+            {" "}
+            (lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, IRMAA{" "}
+            {money(Number(s.lifetime_irmaa_surcharge))})
+          </span>
+        </dd>
+      </div>
+      <div>
+        <dt>ACA credits</dt>
+        <dd>{money(Number(s.lifetime_aca_credit))}</dd>
+      </div>
+      <div>
+        <dt>Years over the ACA cliff</dt>
+        <dd>{s.over_aca_cliff_years.length === 0 ? "None" : s.over_aca_cliff_years.join(", ")}</dd>
+      </div>
+      <div>
+        <dt>Medicaid-eligible years</dt>
+        <dd>{s.medicaid_years.length === 0 ? "None" : s.medicaid_years.join(", ")}</dd>
       </div>
       <div>
         <dt>First RMD year</dt>
@@ -131,6 +155,17 @@ function Editor({
     mutationFn: () => (dirty ? runProjection(scenario) : runVersion(plan.id, version.number)),
   });
   const result = run.data;
+  const margin = Number(scenario.health?.near_cliff_margin ?? "5000");
+  const setMargin = (v: string) =>
+    setScenario({
+      ...scenario,
+      health: {
+        coverage: [],
+        prior_magi: {},
+        ...scenario.health,
+        near_cliff_margin: v === "" ? "0" : v,
+      },
+    });
 
   let status: string;
   if (dirty) {
@@ -218,7 +253,32 @@ function Editor({
           </p>
           <Summary result={result} real={real} />
           <BalanceChart rows={result.rows} accounts={scenario.accounts} real={real} />
-          <YearTable rows={result.rows} real={real} />
+          <CliffChart rows={result.rows} real={real} />
+          <div className="actions">
+            <label className="field">
+              <span>Near-cliff warning margin ($ of MAGI below a threshold)</span>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={margin}
+                onChange={(e) => setMargin(e.target.value)}
+              />
+            </label>
+            <span className="muted" aria-live="polite" data-testid="near-cliff-count">
+              {(() => {
+                const years = result.rows.filter((r) =>
+                  r.cliffs.headroom.some(
+                    (h) => h.headroom !== null && Number(h.headroom) <= margin,
+                  ),
+                ).length;
+                return `${years} year${years === 1 ? "" : "s"} within ${money(margin)} of a cliff`;
+              })()}
+              {result.summary.irmaa_missing_lookback_years.length > 0 &&
+                `; IRMAA lookback MAGI missing for ${result.summary.irmaa_missing_lookback_years.join(", ")} (enter prior-year MAGI)`}
+            </span>
+          </div>
+          <YearTable rows={result.rows} real={real} margin={margin} />
         </section>
       )}
     </div>

@@ -8,19 +8,27 @@ year.
 Rule tables: a year with a verified `rules/<year>.yaml` uses it; a later year is projected from
 the latest verified year before it by the inflation assumption and marked "projected".
 
+Cliffs (step 8): each year's coverage is resolved per person (`CoveragePeriod`, defaulting to
+employer while working and Medicare from 65), and the step evaluates the ACA credit, Medicaid and
+IRMAA. IRMAA for premium year Y reads the IRMAA MAGI of Y - 2 from this projection, or from
+`health.prior_magi` for years before the start.
+
 Not modelled yet (later build steps): deaths and survivor years (both people are treated as
-living to the end of the horizon), state tax, cliffs, Roth conversions and other strategies.
+living to the end of the horizon), state tax, Roth conversions and other strategies.
 """
 
 from __future__ import annotations
 
 import calendar
 from collections.abc import Sequence
+from datetime import date
 from decimal import Decimal
 
 from planner_engine.accounts.contributions import ContributionInput
 from planner_engine.accounts.models import Account, CashAccount, EmployerPlan, TaxableAccount
 from planner_engine.accounts.money import ZERO, cents
+from planner_engine.cliffs.irmaa import MagiSource
+from planner_engine.cliffs.year import HealthYear, PersonHealthYear
 from planner_engine.markets.returns import FixedReturnPath, MixReturns, ReturnPath
 from planner_engine.projection.models import (
     AccountPlan,
@@ -29,12 +37,14 @@ from planner_engine.projection.models import (
     ProjectionResult,
     ProjectionSummary,
     Scenario,
+    ThresholdLine,
     WithdrawalLine,
     YearRow,
 )
 from planner_engine.projection.social_security import benefit_for_year
 from planner_engine.rules.models import TaxRules
 from planner_engine.rules.projection import project_rules
+from planner_engine.rules.requirements import Feature, check_runnable
 from planner_engine.step import Household, PersonYear, YearInput, YearResult, step_year
 from planner_engine.tax.common import TraceEntry, show
 
@@ -116,6 +126,100 @@ def _initial_accounts(scenario: Scenario) -> list[Account]:
     return out
 
 
+def medicare_start(birth_date: date) -> tuple[int, int]:
+    """(year, month) Medicare starts at 65: the birthday month, or the month before when the
+    birthday is on the 1st."""
+    year, month = birth_date.year + 65, birth_date.month
+    if birth_date.day == 1:
+        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+    return year, month
+
+
+def _medicare_months(birth_date: date, year: int) -> int:
+    start_year, start_month = medicare_start(birth_date)
+    if year < start_year:
+        return 0
+    return 12 if year > start_year else 13 - start_month
+
+
+def _person_health(
+    scenario: Scenario, owner: str, person: PersonPlan, year: int, working: bool
+) -> PersonHealthYear:
+    period = next(
+        (c for c in scenario.health.coverage if c.person == owner and c.covers(year)), None
+    )
+    eligible_months = _medicare_months(person.birth_date, year)
+    if period is not None:
+        kind = period.kind
+    elif eligible_months:
+        kind = "medicare"
+    else:
+        kind = "employer" if working else "other"
+    age = year - person.birth_date.year
+    part_d = period.part_d if period is not None else True
+    if kind == "medicare":
+        months = eligible_months or 12  # before 65 only when entered (e.g. disability)
+        return PersonHealthYear(
+            owner=owner, age=age, part_d=part_d, coverage="medicare", medicare_months=months
+        )
+    if kind == "aca":
+        assert period is not None and period.slcsp_annual is not None
+        aca_months = tuple(range(1, 13 - eligible_months))
+        index = (
+            _index(scenario.assumptions.inflation, year - scenario.start_year)
+            if period.indexed
+            else Decimal(1)
+        )
+        premium = period.premium_annual
+        label = "aca" if not eligible_months else ("aca -> medicare" if aca_months else "medicare")
+        return PersonHealthYear(
+            owner=owner,
+            age=age,
+            part_d=part_d,
+            coverage=label,
+            aca_months=aca_months,
+            slcsp_annual=cents(period.slcsp_annual * index),
+            premium_annual=cents(premium * index) if premium is not None else None,
+            medicare_months=eligible_months,
+        )
+    return PersonHealthYear(owner=owner, age=age, part_d=part_d, coverage=kind)
+
+
+def _thresholds(scenario: Scenario, rules: TaxRules, res: YearResult) -> tuple[ThresholdLine, ...]:
+    """Bracket edges (taxable income) and the cliff lines (MAGI) for the chart."""
+    out: list[ThresholdLine] = []
+    brackets = rules.federal.ordinary_brackets.value
+    if brackets is not None:
+        for b in brackets.get(scenario.filing_status)[1:]:
+            out.append(
+                ThresholdLine(
+                    key=f"bracket_{b.rate * 100:.0f}",
+                    label=f"{b.rate * 100:.0f}% bracket starts",
+                    basis="taxable_income",
+                    amount=b.over,
+                )
+            )
+    gains = rules.federal.ltcg_qd_brackets.value
+    if gains is not None:
+        table = gains.get(scenario.filing_status)
+        if len(table) > 1:
+            out.append(
+                ThresholdLine(
+                    key="ltcg_0_top",
+                    label="0% gains bracket ends",
+                    basis="taxable_income",
+                    amount=table[1].over,
+                )
+            )
+    if res.cliffs is not None:
+        for h in res.cliffs.headroom:
+            if h.threshold is not None:
+                out.append(
+                    ThresholdLine(key=h.cliff, label=h.label, basis="magi", amount=h.threshold)
+                )
+    return tuple(out)
+
+
 def _row(
     scenario: Scenario,
     year: int,
@@ -170,6 +274,7 @@ def _row(
         *tax.trace,
     ]
     cf = res.cash_flow
+    assert res.cliffs is not None
     return YearRow(
         year=year,
         ages={o: year - p.birth_date.year for o, p in scenario.people.items()},
@@ -217,6 +322,8 @@ def _row(
         start_balances={a.id: a.total for a in start},
         end_balances=end,
         end_total=sum(end.values(), ZERO),
+        cliffs=res.cliffs,
+        thresholds=_thresholds(scenario, rules, res),
         trace=trace,
     )
 
@@ -239,6 +346,9 @@ def project(
     prior_wages: dict[str, Decimal | None] = {o: None for o in people}
     rows: list[YearRow] = []
     ss_start: dict[str, int | None] = {o: None for o in people}
+    health = scenario.health
+    household_size = health.household_size or len(people)
+    irmaa_magi: dict[int, Decimal] = {}  # IRMAA MAGI by tax year, from this projection
 
     for year in range(scenario.start_year, scenario.horizon_end + 1):
         rules = book.for_year(year)
@@ -350,6 +460,31 @@ def project(
             spouse=spouse,
         )
         start = list(accounts)
+        working: dict[str, bool] = {o: fractions[o] > 0 for o in people}
+        person_health = tuple(
+            _person_health(scenario, o, p, year, working[o]) for o, p in people.items()
+        )
+        on_medicare = any(h.medicare_months for h in person_health)
+        lookback = rules.irmaa.magi_lookback_years.value
+        if lookback is None:
+            if on_medicare:
+                check_runnable(rules, [Feature.IRMAA])  # raises: the lookback is unverified
+            lookback = 0
+        lookback_year = year - lookback if on_medicare else None
+        lookback_magi: Decimal | None = None
+        source: MagiSource = "missing"
+        if lookback_year is not None:
+            if lookback_year in irmaa_magi:
+                lookback_magi, source = irmaa_magi[lookback_year], "projection"
+            elif lookback_year in health.prior_magi:
+                lookback_magi, source = health.prior_magi[lookback_year], "prior_input"
+        # This year's MAGI sets the premiums `lookback` years on: headroom against those tiers.
+        headroom_rules = (
+            book.for_year(year + lookback)
+            if lookback
+            and any(medicare_start(p.birth_date)[0] <= year + lookback for p in people.values())
+            else None
+        )
         result = step_year(
             YearInput(
                 year=year,
@@ -357,11 +492,23 @@ def project(
                 accounts=tuple(accounts),
                 spending=spending,
                 contributions=contributions,
+                health=HealthYear(
+                    household_size=household_size,
+                    location=scenario.location,
+                    people=person_health,
+                    aca_subsidy_cliff=scenario.law.aca_subsidy_cliff,
+                    irmaa_lookback_year=lookback_year,
+                    irmaa_lookback_magi=lookback_magi,
+                    irmaa_magi_source=source,
+                    near_cliff_margin=health.near_cliff_margin,
+                ),
             ),
             rules,
             account_returns,
+            irmaa_headroom_rules=headroom_rules,
         )
-        working: dict[str, bool] = {o: fractions[o] > 0 for o in people}
+        assert result.cliffs is not None
+        irmaa_magi[year] = result.cliffs.magi["irmaa"]
         rows.append(_row(scenario, year, rules, result, start, working, wages_total, trace))
         accounts = list(result.accounts)
 
@@ -376,6 +523,21 @@ def project(
         social_security_start=ss_start,
         ending_balance=last.end_total,
         ending_balance_real=cents(last.end_total / last.deflator),
+        lifetime_aca_credit=sum((r.cliffs.aca_credit for r in rows), ZERO),
+        lifetime_aca_cliff_loss=sum((r.cliffs.aca_cliff_loss for r in rows), ZERO),
+        lifetime_irmaa_surcharge=sum((r.cliffs.irmaa_surcharge for r in rows), ZERO),
+        lifetime_cliff_costs=sum((r.cliffs.cliff_cost for r in rows), ZERO),
+        near_cliff_years=tuple(r.year for r in rows if r.cliffs.near),
+        over_aca_cliff_years=tuple(
+            r.year for r in rows if r.cliffs.aca is not None and r.cliffs.aca.status == "over_cliff"
+        ),
+        medicaid_years=tuple(r.year for r in rows if r.cliffs.medicaid_eligible),
+        irmaa_years=tuple(r.year for r in rows if r.cliffs.irmaa_surcharge > 0),
+        irmaa_missing_lookback_years=tuple(
+            r.year
+            for r in rows
+            if r.cliffs.irmaa is not None and r.cliffs.irmaa.magi_source == "missing"
+        ),
     )
     return ProjectionResult(
         scenario_name=scenario.name,

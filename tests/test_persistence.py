@@ -31,6 +31,7 @@ from planner_api.scenario_schema import (
     UnsupportedSchemaVersion,
     upgrade_scenario,
 )
+from planner_engine.projection import Scenario
 
 
 @pytest.fixture
@@ -408,3 +409,46 @@ def test_scenario_schema_migration_hook() -> None:
     for bad in (0, SCHEMA_VERSION + 1, "1", True, None):
         with pytest.raises(UnsupportedSchemaVersion):
             upgrade_scenario(v1, bad)  # type: ignore[arg-type]
+
+
+def test_schema_v1_scenario_upgrades_to_v2_with_cliff_defaults() -> None:
+    """A step 7 (schema 1) scenario has no health, location or law; v2 fills the defaults and the
+    result validates and runs exactly as the same scenario with those defaults would."""
+    assert SCHEMA_VERSION == 2
+    v1 = sample_scenario()
+    for key in ("health", "location", "law"):
+        v1.pop(key, None)
+    v2 = upgrade_scenario(v1, 1)
+    assert v2["health"]["coverage"] == [] and v2["health"]["prior_magi"] == {}
+    assert v2["location"] is None and v2["law"] == {"aca_subsidy_cliff": None}
+    assert "health" not in v1  # input untouched
+    upgraded = Scenario.model_validate(v2)
+    assert upgraded == Scenario.model_validate(v1)
+
+
+def test_v1_version_in_db_and_v1_import_are_upgraded(client: TestClient) -> None:
+    v1 = sample_scenario()
+    for key in ("health", "location", "law"):
+        v1.pop(key, None)
+    export = {
+        "format": "retirement-planner.plan",
+        "export_version": 1,
+        "plan": {"name": "Old file"},
+        "versions": [
+            {
+                "number": 1,
+                "schema_version": 1,
+                "created_at": "2026-11-01T00:00:00Z",
+                "scenario": v1,
+            }
+        ],
+    }
+    r = client.post("/api/plans/import", json=export)
+    assert r.status_code == 201, r.text
+    pid = r.json()["id"]
+    stored = client.get(f"/api/plans/{pid}/versions/1").json()
+    assert stored["schema_version"] == 2
+    assert stored["scenario"]["health"]["coverage"] == []
+    run = client.post(f"/api/plans/{pid}/versions/1/run")
+    assert run.status_code == 200, run.text
+    assert "lifetime_cliff_costs" in run.json()["summary"]

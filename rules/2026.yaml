@@ -369,6 +369,27 @@ aca:
       verified: 2026-11-29
       indexed: true
 
+# Medicaid adult (expansion) group. Federal floor only: whether a state covers the group is a
+# location-profile setting, and other groups (parents, aged/blind/disabled) are state-specific.
+medicaid:
+  adult_group_fpl: # 42 CFR 435.119(b)(5): "at or below 133 percent FPL for the applicable family size"
+    value: 1.33
+    source: https://www.govinfo.gov/content/pkg/CFR-2024-title42-vol4/xml/CFR-2024-title42-vol4-sec435-119.xml
+    verified: 2026-11-30
+  income_disregard_fpl: # 42 CFR 435.603(d)(4): subtract "5 percentage points of the Federal poverty level"
+    value: 0.05
+    source: https://www.govinfo.gov/content/pkg/CFR-2024-title42-vol4/xml/CFR-2024-title42-vol4-sec435-603.xml
+    verified: 2026-11-30
+    note: Applied for the group with the highest MAGI standard, so 133% + 5% = the 138% line.
+  adult_group_min_age: # 42 CFR 435.119(b)(1): "age 19 or older and under age 65"
+    value: 19
+    source: https://www.govinfo.gov/content/pkg/CFR-2024-title42-vol4/xml/CFR-2024-title42-vol4-sec435-119.xml
+    verified: 2026-11-30
+  adult_group_age_under:
+    value: 65
+    source: https://www.govinfo.gov/content/pkg/CFR-2024-title42-vol4/xml/CFR-2024-title42-vol4-sec435-119.xml
+    verified: 2026-11-30
+
 irmaa: # CMS fact sheet "2026 Medicare Parts A & B Premiums and Deductibles" (Nov 14, 2025)
   part_b_standard_premium_monthly:
     value: 202.90

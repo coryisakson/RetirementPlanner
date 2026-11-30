@@ -314,6 +314,15 @@ class Aca(Strict):
     poverty_guidelines_used: PovertyGuidelines
 
 
+class Medicaid(Strict):
+    """Federal floor of the Medicaid adult group (42 CFR 435.119) and the MAGI disregard."""
+
+    adult_group_fpl: Leaf[Decimal]  # fraction of FPL, 1.33 = 133%
+    income_disregard_fpl: Leaf[Decimal]  # 0.05 = 5 percentage points of FPL
+    adult_group_min_age: Leaf[int]
+    adult_group_age_under: Leaf[int]
+
+
 # --- Medicare IRMAA ------------------------------------------------------------------------------
 
 
@@ -535,6 +544,7 @@ class TaxRules(Strict):
     federal: Federal
     poverty_guidelines: PovertyGuidelines
     aca: Aca
+    medicaid: Medicaid
     irmaa: Irmaa
     rmd: Rmd
     distributions: Distributions
