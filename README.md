@@ -73,6 +73,108 @@ the current schema. Migrations are idempotent, only ever add or reshape, and nev
 Saved scenario JSON carries a `schema_version`; older versions are upgraded when read, while the
 stored rows stay exactly as saved. Take an export or a DB copy before a major upgrade anyway.
 
+## Using the app
+
+Everything is typed in by hand and saved on the server. Results are planning estimates, not
+personalised financial or tax advice.
+
+**Pages.**
+- **Plans** (home): create, open, rename, archive, import and export plans. A new plan starts from
+  the sample household (an MFJ couple in McCall, Idaho).
+- **Location profiles**: the library of places (seeded: McCall, Sulmona, Stuttgart). Edit or add a
+  profile from scratch: local tax by income type, special regime, treaty credits, asset taxes,
+  health cost, living costs, inheritance tax, FX. Unverified values are flagged on each profile.
+- **Compare scenarios**: saved versions of any plans side by side (lifetime tax, cliff costs, net
+  worth, value to heirs, shortfall years, Monte Carlo success rate) with an overall winner by
+  weights; CSV/JSON export.
+- **A plan** (one long page, top to bottom):
+  - *Inputs*: household, accounts (with 401(k) Roth split and plan-feature checkboxes), income,
+    Social Security, health coverage, spending, mortgage and home, location timeline, estate and
+    heirs, strategy settings. *Save version* stores an immutable snapshot; unsaved edits are a
+    server-side draft. *Version history* reopens, compares (field-level diff) and restores versions.
+  - *Run projection*: the year-by-year table (every number expands to its formula and rule values),
+    balance, cliff, conversion and Social Security charts, near-cliff warnings, inheritance.
+  - *Strategy results*: income waterfall, RMD tax threshold, the tax-minimizing search.
+  - *Compare strategies*, *Compare locations* (timelines) and the *Lever analysis*.
+  - *Monte Carlo*: the spending strategy (4% rule, guardrails, buckets, VPW, ...) and market model
+    (lognormal Monte Carlo, bootstrap, historical replay, stress tests), with a seed.
+  - *Roth conversion optimizer*: a per-year schedule under constraints (bracket, IRMAA tier, ACA
+    cliff, Medicaid line); *Apply* saves a new version.
+  - *Recommendations* (step 12b): a working-years recommendation and a retirement recommendation for
+    each location in the timeline (see below).
+
+**The full flow.**
+1. Create a plan (or import one), fill in the inputs, *Save version*.
+2. *Run projection* and read the year table; open "show the math" on any figure you doubt.
+3. If a run is blocked, the message lists the null rule or profile values it needs
+   (`rules/PROVENANCE.md`, `rules/locations/PROVENANCE.md`); fill them only from an official source.
+4. Try strategies and locations, run the optimizer, and compare saved versions.
+5. Pick a market model and spending strategy and run the Monte Carlo.
+6. Set the recommendation weights (or a preset), save, *Run recommendations*, read each card, then
+   *Apply as new version* if you agree. Re-run after any change; earlier runs stay listed.
+
+**Recommendations.** Each decision has a bounded candidate grid (documented in
+`engine/planner_engine/recommend/candidates.py`): working years — stock/bond mix and glide path,
+asset location, each 401(k)'s Roth share, after-tax (mega-backdoor) contributions where the plan's
+checkboxes allow them, IRA/HSA vs brokerage savings, mortgage; retirement — spending strategy, Social
+Security claiming age per person, and per location the withdrawal order and Roth conversions, plus
+QCDs where giving is entered. Every candidate runs the full projection on the **same** set of return
+paths (seed stored; a "fixed" market model runs the lognormal Monte Carlo), so comparisons are paired.
+Scores weigh lifetime after-tax spending, success rate, spending stability, value to heirs and the
+10th-percentile ending balance; dollar metrics are divided by the plan's own lifetime spending so the
+weights are comparable. The search is coordinate-wise (one decision at a time in a fixed order, not a
+full cross product) and stops at `RECOMMEND_MAX_SECONDS` (default 300) with a "search truncated"
+flag. Each card shows the chosen setting, the reason, the runner-up, the score gap (absolute and
+relative), a close-call badge when the gap is under 0.005, and the ranked candidates. Derived figures
+(brokerage needed for the bridge to 59½, cliff targets per location, spending settings in the
+location's currency) come from the fixed-return projection of the recommended plan.
+
+**Assumptions and unverified values.** Tax law is data: `rules/2026.yaml` (federal, ACA, Medicaid,
+IRMAA, RMD, contributions, Social Security) and `rules/locations/*.yaml` (location profiles). Every
+value has a source and a verified date; anything not confirmed from an official source is `null`
+with `TODO(verify)` and blocks only the runs that need it. See [rules/PROVENANCE.md](rules/PROVENANCE.md)
+and [rules/locations/PROVENANCE.md](rules/locations/PROVENANCE.md) for what is verified, what is
+user-provided and what is disputed. Future years are inflation-indexed from 2026 and marked
+"projected rule". Market parameters are assumptions from the bundled JST Macrohistory dataset
+([data/historical/SOURCE.md](data/historical/SOURCE.md), CC BY-NC-SA 4.0), not forecasts.
+
+## Known gaps
+
+Open items collected from steps 2-12. None of them is silently assumed; each is flagged in the
+trace, blocked by a null, or listed here.
+
+- **Rules (null or to re-check):** the RMD applicable age for owners born in 1959 (final regs
+  reserve it); the 2026 SALT limit; the SEPP fixed-annuitization mortality table; the Tax Table uses
+  the 2025 layout until the 2026 Pub. 1040 is out; FEIE housing limits hold only the German rows.
+- **Tax core not modelled:** the OBBBA IRC 68 itemized limit (flagged only), capital loss carryover,
+  the dependent standard deduction, Form 8606 nondeductible IRA basis, Roth IRA income and IRA
+  deduction phase-outs, the Joint and Last Survivor table, the April-1 first-RMD delay and the
+  missed-RMD excise, SEPP recapture interest, the SS earnings test and family maximum.
+- **Cliffs:** cliff costs are reported, not charged to spending; IRMAA MAGI adds Form 2555 line 45
+  but not line 50; a missing prior-year IRMAA MAGI is assumed tier 0 (flagged); Medicaid
+  non-expansion parent groups and work requirements are not modelled.
+- **Locations:** the Abruzzo and Sulmona surcharges are user-provided flat rates that disagree with
+  the MEF tables (kept, marked TODO(verify)); Sulmona's population vs the 7% regime limit, Roth
+  treatment abroad and the 2027 TUIR recodification are open; the Italian succession tax is null;
+  the foreign tax credit is one pro-rata limit.
+- **Inheritance:** heirs' state tax, estate tax treaties and 691(c) relief are not modelled;
+  overlapping inheritance events are taxed per heir independently.
+- **Optimizer and comparison:** objectives are in nominal dollars (no discounting); the joint search
+  seeds other settings with uniform levels only; there is no "cancel job" endpoint for the
+  optimizer, Monte Carlo or recommendation runs.
+- **Monte Carlo:** tax rules stay indexed at the inflation assumption, not each path's inflation;
+  FX before 1951 is flat; VPW defaults are unverified assumptions; the MC parameter matrix has no UI
+  editor (API only); a full result is about 3 MB.
+- **Recommendations (12b):** coordinate search can miss interactions between decisions (more passes
+  help); the in-plan Roth conversion of after-tax 401(k) money is not modelled (the after-tax basis
+  stays tax-free, earnings ordinary); traditional IRA contributions are not offered (deduction limits
+  are not modelled); one allocation and one spending strategy apply to the whole plan (the spending
+  settings are shown per location in its currency); per-location conversion candidates use bracket
+  fill levels only, and the optimizer is not run inside the search (refine with it afterwards);
+  success rate on 100 paths has a sampling error of a few points, which is why close calls are
+  flagged.
+- **Deploy:** the Docker image build is checked by CI, not in every development session.
+
 ## Development
 
 Requires Python 3.12+ and Node 22+.
