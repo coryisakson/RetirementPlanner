@@ -53,6 +53,17 @@ def test_image_ships_rule_tables() -> None:
     assert any(d.lower().startswith("pyyaml") for d in deps)
 
 
+def test_image_ships_historical_dataset() -> None:
+    """Historical replay reads the bundled dataset; nothing is downloaded at runtime."""
+    text = DOCKERFILE.read_text()
+    assert "COPY data/historical/ /app/data/historical/" in text
+    assert "HISTORICAL_DIR=/app/data/historical" in text
+    ignored = (ROOT / ".dockerignore").read_text().split()
+    assert "!data/historical" in ignored
+    for name in ("jst_usa_annual.csv", "SOURCE.md", "LICENCE.md"):
+        assert (ROOT / "data" / "historical" / name).is_file()
+
+
 def test_compose_builds_from_repo_root() -> None:
     svc = _load(ROOT / "compose.yaml")["services"]["planner"]
     assert (ROOT / svc["build"]["context"] / svc["build"]["dockerfile"]).is_file()
