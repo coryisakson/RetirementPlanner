@@ -1,0 +1,81 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, expect, test, vi } from "vitest";
+import type { RecommendRequest } from "./api";
+import ProjectionPage from "./ProjectionPage";
+import { PRESETS } from "./testRecommend";
+import { fakeServer } from "./testServer";
+
+afterEach(() => vi.restoreAllMocks());
+
+function wrap(ui: React.ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+test("recommendations: weights saved with the plan, run, cards, history diff and apply", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  wrap(<ProjectionPage planId={1} />);
+  const panel = await screen.findByRole("region", { name: "Recommendations panel" });
+  expect(
+    within(panel).getByText(/Planning estimates, not personalised financial advice/),
+  ).toBeInTheDocument();
+
+  // A preset fills the weights; the edit is a plan input, saved with the next version.
+  const weights = await within(panel).findByRole("group", { name: "Recommendation weights" });
+  fireEvent.change(within(weights).getByLabelText("Preset"), {
+    target: { value: "safety_first" },
+  });
+  expect(within(weights).getByLabelText("Success rate")).toHaveValue(3);
+  expect(within(panel).getByText(/Save the plan first/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save version" }));
+  await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
+  expect(server.plans.get(1)!.scenarios.get(2)!.recommendation).toMatchObject({
+    preset: "safety_first",
+    weights: PRESETS.safety_first,
+  });
+
+  const again = await screen.findByRole("region", { name: "Recommendations panel" });
+  fireEvent.click(within(again).getByRole("button", { name: "Run recommendations" }));
+  const result = await within(again).findByRole("region", { name: "Recommendations" });
+  expect((server.recRequests[0] as RecommendRequest).weights).toEqual(PRESETS.safety_first);
+
+  // Working years: the chosen setting, runner-up, gap and the math.
+  const roth = within(result).getByRole("article", {
+    name: "Alex 401(k): pre-tax vs Roth share of the employee deferral",
+  });
+  expect(roth).toHaveTextContent("100% Roth, 0% pre-tax");
+  expect(roth).toHaveTextContent("Runner-up: 20% Roth; score gap 0.020000 (2.25%)");
+  expect(within(roth).getByRole("table", { name: /Candidates:/ })).toHaveTextContent("95.0%");
+  expect(
+    within(result).getByRole("article", {
+      name: "Alex 401(k): after-tax contributions (mega-backdoor)",
+    }),
+  ).toHaveTextContent("Not applicable: the plan does not allow after-tax contributions");
+  expect(
+    within(result).getByRole("article", { name: "Early-retirement bridge" }),
+  ).toHaveTextContent("No bridge needed");
+
+  // Retirement: one card per location with its decisions, spending in its currency and cliffs.
+  const card = within(result).getByRole("region", { name: "Retirement at McCall, Idaho" });
+  const ss = within(card).getByRole("article", { name: "Alex: Social Security claiming age" });
+  expect(ss).toHaveTextContent("Close call");
+  expect(card).toHaveTextContent("cash bucket: 2 years of spending: 220,000 USD");
+  expect(card).toHaveTextContent("ACA subsidy cliff");
+
+  // A second run: both stay listed; the diff shows decision-level changes.
+  fireEvent.click(within(again).getByRole("button", { name: "Run recommendations" }));
+  const history = await within(again).findByRole("list", { name: "Recommendation history" });
+  await waitFor(() => expect(within(history).getAllByRole("listitem")).toHaveLength(2));
+  const newest = within(history).getAllByRole("listitem")[0];
+  fireEvent.click(within(newest).getByRole("button", { name: "Diff vs previous" }));
+  const diff = await within(again).findByRole("table", { name: "Recommendation diff" });
+  expect(diff).toHaveTextContent("fixed spending");
+  expect(diff).toHaveTextContent("guardrails");
+
+  // Apply (the second run, now shown) saves a new version.
+  const shown = within(again).getByRole("region", { name: "Recommendations" });
+  fireEvent.click(await within(shown).findByRole("button", { name: "Apply as new version" }));
+  await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(3));
+});

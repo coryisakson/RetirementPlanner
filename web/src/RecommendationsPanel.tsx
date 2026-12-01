@@ -1,0 +1,522 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  applyRecommendation,
+  diffRecommendation,
+  fetchRecommendationPresets,
+  getRecommendation,
+  listRecommendations,
+  startRecommendation,
+  type LocationRecommendation,
+  type RecDecision,
+  type RecMetrics,
+  type RecommendationRun,
+  type RecommendationSettings,
+  type RecommendationWeights,
+  type Scenario,
+  type WeightKey,
+} from "./api";
+import { fromPercent, money, percent, toPercent, when } from "./format";
+import { POLL_MS } from "./OptimizerPanel";
+
+export const REC_DISCLAIMER = "Planning estimates, not personalised financial advice.";
+
+export const PRESET_LABELS: Record<string, string> = {
+  balanced: "Balanced",
+  max_spending: "Max spending",
+  safety_first: "Safety first",
+  heirs: "Leave most to heirs",
+};
+
+const WEIGHT_LABELS: [WeightKey, string][] = [
+  ["spending", "Lifetime after-tax spending"],
+  ["success", "Success rate"],
+  ["stability", "Spending stability"],
+  ["heirs", "Value to heirs"],
+  ["worst_case", "Worst case (10th-percentile ending balance)"],
+];
+
+export const DEFAULT_SETTINGS: RecommendationSettings = {
+  weights: { spending: "1", success: "1", stability: "1", heirs: "1", worst_case: "1" },
+  preset: "balanced",
+  min_success_rate: null,
+  paths: 100,
+};
+
+function metricText(key: WeightKey, m: RecMetrics): string {
+  if (key === "success") return percent(m.success);
+  if (key === "stability") return percent(m.stability);
+  return money(Number(m[key]));
+}
+
+/** Weights (with presets), the success-rate floor and the path count, saved with the plan. */
+function WeightsEditor({
+  value,
+  presets,
+  onChange,
+}: {
+  value: RecommendationSettings;
+  presets: Record<string, RecommendationWeights>;
+  onChange: (s: RecommendationSettings) => void;
+}) {
+  return (
+    <fieldset aria-label="Recommendation weights">
+      <legend>What matters (weights)</legend>
+      <div className="row">
+        <label className="field">
+          <span>Preset</span>
+          <select
+            value={value.preset ?? ""}
+            onChange={(e) => {
+              const p = e.target.value;
+              if (p && presets[p]) onChange({ ...value, preset: p, weights: { ...presets[p] } });
+            }}
+          >
+            <option value="">Custom</option>
+            {Object.keys(presets).map((k) => (
+              <option key={k} value={k}>
+                {PRESET_LABELS[k] ?? k}
+              </option>
+            ))}
+          </select>
+        </label>
+        {WEIGHT_LABELS.map(([k, label]) => (
+          <label className="field" key={k}>
+            <span>{label}</span>
+            <input
+              type="number"
+              min={0}
+              max={10}
+              step={0.5}
+              value={value.weights[k]}
+              onChange={(e) =>
+                onChange({
+                  ...value,
+                  preset: null,
+                  weights: { ...value.weights, [k]: e.target.value || "0" },
+                })
+              }
+            />
+          </label>
+        ))}
+      </div>
+      <div className="row">
+        <label className="field">
+          <span>Success-rate floor (%; blank: none)</span>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            value={toPercent(value.min_success_rate ?? null)}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                min_success_rate: e.target.value === "" ? null : fromPercent(e.target.value),
+              })
+            }
+          />
+        </label>
+        <label className="field">
+          <span>Return paths per candidate</span>
+          <input
+            type="number"
+            min={1}
+            max={2000}
+            step={10}
+            value={value.paths ?? 100}
+            onChange={(e) => onChange({ ...value, paths: Number(e.target.value) || 1 })}
+          />
+        </label>
+      </div>
+    </fieldset>
+  );
+}
+
+function DecisionCard({ d }: { d: RecDecision }) {
+  return (
+    <article className="card" aria-label={d.title}>
+      <h5>
+        {d.title}
+        {d.close_call && <span className="badge"> Close call</span>}
+        {d.status === "not_searched" && <span className="badge"> Not searched</span>}
+      </h5>
+      {d.status === "not_applicable" ? (
+        <p className="muted">Not applicable: {d.not_applicable}</p>
+      ) : (
+        <>
+          <p>
+            <strong>{d.chosen_label}</strong>
+            {d.changed ? (
+              <span className="muted"> (as entered: {d.as_entered})</span>
+            ) : (
+              <span className="muted"> (keep as entered)</span>
+            )}
+          </p>
+          {d.runner_up_label && (
+            <p className="small">
+              Runner-up: {d.runner_up_label}; score gap {d.score_gap}
+              {d.relative_gap !== null && ` (${percent(d.relative_gap, 2)})`}
+            </p>
+          )}
+          <p className="small">{d.reason}</p>
+          <details>
+            <summary>Show the math ({d.candidates.length} candidates ranked)</summary>
+            <p className="small">Grid: {d.grid}</p>
+            <div className="table-wrap">
+              <table className="compare" aria-label={`Candidates: ${d.title}`}>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Candidate</th>
+                    <th>Score</th>
+                    {WEIGHT_LABELS.map(([k, label]) => (
+                      <th key={k}>{label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.candidates.map((c) => (
+                    <tr key={c.key}>
+                      <td>{c.rank}</td>
+                      <td>
+                        {c.label}
+                        {c.as_entered && " (as entered)"}
+                        {!c.feasible && " (below the success floor)"}
+                      </td>
+                      <td>{c.score}</td>
+                      {WEIGHT_LABELS.map(([k]) => (
+                        <td key={k} title={`scaled ${c.normalised[k]} → ${c.contributions[k]}`}>
+                          {metricText(k, c.metrics)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
+      )}
+    </article>
+  );
+}
+
+function LocationCard({ loc }: { loc: LocationRecommendation }) {
+  return (
+    <section className="card" aria-label={`Retirement at ${loc.name}`}>
+      <h4>
+        {loc.name} ({loc.first_year}–{loc.last_year}, {loc.currency})
+      </h4>
+      {loc.notes.map((n) => (
+        <p className="small" key={n}>
+          {n}
+        </p>
+      ))}
+      {loc.decisions.map((d) => (
+        <DecisionCard key={d.key} d={d} />
+      ))}
+      {loc.spending_settings.length > 0 && (
+        <>
+          <h5>Spending settings in {loc.currency}</h5>
+          <ul className="small">
+            {loc.spending_settings.map((t) => (
+              <li key={t.key}>
+                {t.label}: {t.value !== null ? Number(t.value).toLocaleString("en-US") : "—"}{" "}
+                {t.note}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {loc.cliff_targets.length > 0 && (
+        <>
+          <h5>Cliff targets</h5>
+          <ul className="small">
+            {loc.cliff_targets.map((c) => (
+              <li key={c.key}>
+                <strong>{c.label}</strong> ({c.years[0]}–{c.years[c.years.length - 1]}):{" "}
+                {c.limit_note}
+                {c.min_headroom !== null && `; smallest headroom ${money(Number(c.min_headroom))}`}
+                {c.over_years.length > 0 && `; over in ${c.over_years.join(", ")}`}
+                {c.amount !== null && `; ${money(Number(c.amount))} over these years`}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function RunResult({ run, onApplied }: { run: RecommendationRun; onApplied: (n: number) => void }) {
+  const client = useQueryClient();
+  const r = run.result!;
+  const apply = useMutation({
+    mutationFn: () => applyRecommendation(run.id),
+    onSuccess: async (v) => {
+      await client.invalidateQueries({ queryKey: ["recommendations", run.plan_id] });
+      onApplied(v.number);
+    },
+  });
+  const b = r.working.bridge;
+  return (
+    <section aria-label="Recommendations">
+      <p className="help">
+        <strong>{r.disclaimer}</strong>
+      </p>
+      <p className="small">
+        Run {run.id} on version {run.version}: {r.evaluations} candidates × {r.snapshot.paths} paths
+        (seed {r.snapshot.seed}, {r.snapshot.market_model}), score {r.reference_score} as entered →{" "}
+        {r.recommended_score} recommended
+        {r.runtime_seconds !== null && `, ${r.runtime_seconds} s`}.
+      </p>
+      {r.truncated && (
+        <p role="alert" className="error">
+          Search truncated: {r.truncated_reason}
+        </p>
+      )}
+      {r.changes.length > 0 ? (
+        <ul className="small" aria-label="Recommended changes">
+          {r.changes.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small">Every setting as entered is already the best candidate.</p>
+      )}
+      <div className="actions">
+        {run.applied_version ? (
+          <span className="muted">Applied as version {run.applied_version}.</span>
+        ) : (
+          <button type="button" onClick={() => apply.mutate()} disabled={apply.isPending}>
+            {apply.isPending ? "Saving…" : "Apply as new version"}
+          </button>
+        )}
+      </div>
+      {apply.error && (
+        <p role="alert" className="error">
+          {apply.error.message}
+        </p>
+      )}
+      <h4>While working (accumulation)</h4>
+      {r.working.decisions.map((d) => (
+        <DecisionCard key={d.key} d={d} />
+      ))}
+      <article className="card" aria-label="Early-retirement bridge">
+        <h5>Brokerage needed for the bridge to 59½</h5>
+        <p className="small">{b.explanation}</p>
+        {b.needed && (
+          <details>
+            <summary>Show the math</summary>
+            <ul className="small">
+              {b.trace.map((t) => (
+                <li key={t.key}>
+                  {t.label}: {money(Number(t.value ?? 0))}
+                </li>
+              ))}
+              <li>
+                Need {money(Number(b.need_real))}, available {money(Number(b.available_real))}
+                {Number(b.shortfall_real) > 0 && `, short ${money(Number(b.shortfall_real))}`}
+              </li>
+            </ul>
+          </details>
+        )}
+      </article>
+      <h4>While not working (decumulation), per location</h4>
+      {r.retirement.map((loc) => (
+        <LocationCard key={loc.location_id ?? "us"} loc={loc} />
+      ))}
+      <details>
+        <summary>Method and algorithm</summary>
+        <p className="small">{r.method}</p>
+        <p className="small">{r.algorithm}</p>
+        <p className="small">
+          Score scale: {money(Number(r.scale))} lifetime spending; rules{" "}
+          {r.snapshot.rules_years.join(", ")}; inputs {r.snapshot.scenario_hash.slice(0, 12)}; paths{" "}
+          {r.snapshot.paths_hash.slice(0, 12)}.
+        </p>
+      </details>
+    </section>
+  );
+}
+
+function History({
+  planId,
+  open,
+  onOpen,
+}: {
+  planId: number;
+  open: number | null;
+  onOpen: (id: number) => void;
+}) {
+  const runs = useQuery({
+    queryKey: ["recommendations", planId],
+    queryFn: () => listRecommendations(planId),
+  });
+  const [diffFor, setDiffFor] = useState<number | null>(null);
+  const diff = useQuery({
+    queryKey: ["recommendation-diff", diffFor],
+    queryFn: () => diffRecommendation(diffFor!),
+    enabled: diffFor !== null,
+    retry: false,
+  });
+  if (!runs.data || runs.data.length === 0) return null;
+  return (
+    <details open>
+      <summary>History ({runs.data.length} runs)</summary>
+      <ul className="small" aria-label="Recommendation history">
+        {runs.data.map((x) => (
+          <li key={x.id}>
+            Run {x.id} · version {x.version} · {when(x.created_at)} · {x.status}
+            {x.score && ` · score ${x.score}`}
+            {x.truncated && " · truncated"}
+            {x.applied_version && ` · applied as v${x.applied_version}`} · weights{" "}
+            {WEIGHT_LABELS.map(([k]) => x.weights[k]).join("/")}{" "}
+            {x.status === "done" && x.id !== open && (
+              <button type="button" className="link" onClick={() => onOpen(x.id)}>
+                Open
+              </button>
+            )}{" "}
+            {x.status === "done" && (
+              <button type="button" className="link" onClick={() => setDiffFor(x.id)}>
+                Diff vs previous
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {diffFor !== null && diff.error && <p className="muted">{diff.error.message}</p>}
+      {diff.data && (
+        <div className="table-wrap">
+          <p className="small">
+            {diff.data.older} → {diff.data.newer}: {diff.data.summary}; score change{" "}
+            {diff.data.score_change}
+          </p>
+          <table className="compare" aria-label="Recommendation diff">
+            <thead>
+              <tr>
+                <th>Decision</th>
+                <th>Before</th>
+                <th>After</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              {diff.data.decisions
+                .filter((c) => c.old !== null || c.new !== null)
+                .map((c) => (
+                  <tr key={c.key} className={c.changed ? "changed" : undefined}>
+                    <td>{c.title}</td>
+                    <td>{c.old ?? "—"}</td>
+                    <td>{c.new ?? "—"}</td>
+                    <td>
+                      {c.old_score ?? "—"} → {c.new_score ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
+  );
+}
+
+/** Recommendations for a saved version: weights (saved with the plan), run with progress, the
+ * working-years and per-location retirement recommendations with reason, runner-up, score gap
+ * and the math, the history of earlier runs with a diff, and "apply as new version". */
+export default function RecommendationsPanel({
+  scenario,
+  onChange,
+  saved,
+  onApplied,
+}: {
+  scenario: Scenario;
+  onChange: (s: Scenario) => void;
+  saved: { planId: number; version: number } | null;
+  onApplied: (n: number) => void;
+}) {
+  const settings = scenario.recommendation ?? DEFAULT_SETTINGS;
+  const presets = useQuery({
+    queryKey: ["recommend-presets"],
+    queryFn: fetchRecommendationPresets,
+    staleTime: Infinity,
+  });
+  const client = useQueryClient();
+  const [runId, setRunId] = useState<number | null>(null);
+  const start = useMutation({
+    mutationFn: () =>
+      startRecommendation(saved!.planId, saved!.version, {
+        weights: settings.weights,
+        min_success_rate: settings.min_success_rate ?? null,
+        paths: settings.paths ?? null,
+      }),
+    onSuccess: (r) => setRunId(r.id),
+  });
+  const run = useQuery({
+    queryKey: ["recommendation", runId],
+    queryFn: () => getRecommendation(runId!),
+    enabled: runId !== null,
+    refetchInterval: (q) => {
+      const s = q.state.data?.status;
+      if (s === "done" || s === "failed") {
+        void client.invalidateQueries({ queryKey: ["recommendations", saved?.planId] });
+        return false;
+      }
+      return POLL_MS;
+    },
+  });
+  const r = run.data;
+  const running =
+    start.isPending || (r !== undefined && (r.status === "queued" || r.status === "running"));
+  return (
+    <section className="panel" aria-label="Recommendations panel">
+      <h3>Recommendations</h3>
+      <p className="help">
+        Two recommendations per scenario: one for the working years and one for each location in
+        retirement. Every candidate runs the full projection on the same return paths (one seed),
+        and is ranked by your weights. {REC_DISCLAIMER}
+      </p>
+      {presets.data && (
+        <WeightsEditor
+          value={settings}
+          presets={presets.data.presets}
+          onChange={(s) => onChange({ ...scenario, recommendation: s })}
+        />
+      )}
+      {saved === null ? (
+        <p className="muted">
+          Save the plan first: recommendations run on a saved version (and save the weights with
+          it).
+        </p>
+      ) : (
+        <div className="actions">
+          <button type="button" onClick={() => start.mutate()} disabled={running}>
+            {running ? "Searching…" : "Run recommendations"}
+          </button>
+          {r && running && (
+            <label className="field">
+              <span>
+                Progress: {r.evaluations} of up to {r.max_evaluations} candidates
+              </span>
+              <progress value={r.evaluations} max={r.max_evaluations} />
+            </label>
+          )}
+        </div>
+      )}
+      {(start.error ?? run.error) && (
+        <p role="alert" className="error">
+          {(start.error ?? run.error)?.message}
+        </p>
+      )}
+      {r?.status === "failed" && (
+        <p role="alert" className="error">
+          Recommendation run failed: {r.error}
+        </p>
+      )}
+      {r?.status === "done" && r.result && <RunResult run={r} onApplied={onApplied} />}
+      {saved !== null && <History planId={saved.planId} open={runId} onOpen={setRunId} />}
+    </section>
+  );
+}

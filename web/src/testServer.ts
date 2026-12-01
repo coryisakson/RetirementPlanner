@@ -3,12 +3,15 @@ import { vi, type MockInstance } from "vitest";
 import type {
   CumulativeBenefits,
   OptimizerJob,
+  RecommendationRun,
+  RecommendationWeights,
   PlanDetail,
   Scenario,
   VersionDetail,
   VersionDiff,
 } from "./api";
 import { SIMULATION_DEFAULTS, simulationJob } from "./testSimulation";
+import { PRESETS, REC_DIFF, recommendationRun } from "./testRecommend";
 import { LEVERS, LOCATIONS, RESULT, SAMPLE, TIMELINES } from "./testFixtures";
 
 interface FakePlan {
@@ -29,6 +32,8 @@ export interface FakeServer {
   optimizerRequests: unknown[];
   simulationRequests: unknown[];
   compareBodies: unknown[];
+  recRuns: Map<number, RecommendationRun>;
+  recRequests: unknown[];
 }
 
 export const CUMULATIVE: CumulativeBenefits = {
@@ -241,6 +246,8 @@ export function fakeServer(): FakeServer {
     optimizerRequests: [],
     simulationRequests: [],
     compareBodies: [],
+    recRuns: new Map(),
+    recRequests: [],
   };
 
   server.fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -359,6 +366,41 @@ export function fakeServer(): FakeServer {
       return json({ ...job, status: "running", result: null }, 202);
     }
     if (/^\/api\/simulation\/jobs\/\d+$/.test(path)) return json(simulationJob(1, 1, RESULT));
+    if (path === "/api/recommend/presets")
+      return json({ presets: PRESETS, max_seconds: 300, workers: 1 });
+    if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)\/recommend$/.exec(path))) {
+      server.recRequests.push(body);
+      const w = (body as { weights?: RecommendationWeights }).weights ?? PRESETS.balanced;
+      const run = recommendationRun(server.recRuns.size + 1, Number(m[1]), Number(m[2]), w);
+      server.recRuns.set(run.id, run);
+      return json({ ...run, status: "running", result: null }, 202);
+    }
+    if ((m = /^\/api\/recommend\/jobs\/(\d+)$/.exec(path))) {
+      const run = server.recRuns.get(Number(m[1]));
+      return run ? json(run) : json({ detail: "not found" }, 404);
+    }
+    if ((m = /^\/api\/recommend\/jobs\/(\d+)\/diff$/.exec(path))) {
+      return Number(m[1]) > 1
+        ? json(REC_DIFF)
+        : json({ detail: "no earlier finished run to compare" }, 404);
+    }
+    if ((m = /^\/api\/recommend\/jobs\/(\d+)\/apply$/.exec(path)) && method === "POST") {
+      const run = server.recRuns.get(Number(m[1]))!;
+      const scenario = structuredClone(plans.get(run.plan_id)!.scenarios.get(run.version)!);
+      scenario.recommendation = { weights: run.weights };
+      saveVersion(run.plan_id, scenario, `Recommendation run ${run.id}`);
+      run.applied_version = plans.get(run.plan_id)!.detail.latest_version;
+      return json(version(run.plan_id, run.applied_version!), 201);
+    }
+    if ((m = /^\/api\/plans\/(\d+)\/recommendations$/.exec(path))) {
+      const pid = Number(m[1]);
+      return json(
+        [...server.recRuns.values()]
+          .filter((r) => r.plan_id === pid)
+          .reverse()
+          .map((r) => ({ ...r, result: null })),
+      );
+    }
     if (path === "/api/compare") {
       server.compareBodies.push(body);
       return json(comparison(body as { items: { plan_id: number; version: number }[] }));

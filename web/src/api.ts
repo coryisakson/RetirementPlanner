@@ -173,6 +173,14 @@ export interface Scenario {
   comparison?: ComparisonWeights;
   estate?: EstatePlan;
   market?: Partial<MarketSettings>;
+  /** Step 12b: household allocation (glide path, asset location) and recommendation settings. */
+  allocation?: {
+    stock_share: Dec;
+    retirement_stock_share?: Dec | null;
+    placement?: "uniform" | "tax_efficient";
+    retirement_year?: number | null;
+  } | null;
+  recommendation?: RecommendationSettings;
 }
 
 // --- Step 11: heirs and inheritance ---------------------------------------------------------------
@@ -362,6 +370,11 @@ export interface StrategyPlan {
   charitable_giving: Dec;
   use_qcd: boolean;
   terminal_tax_rate: Dec;
+  /** Step 12b: a withdrawal policy per location profile id (its years only). */
+  withdrawal_by_location?: Record<
+    string,
+    { kind: WithdrawalKind; ceiling?: BracketCeiling; fill_beyond_need?: boolean }
+  >;
 }
 
 /** Constraints every year's Roth conversion must meet (step 10). */
@@ -1498,4 +1511,234 @@ export async function startSimulation(
 
 export async function getSimulationJob(jobId: number): Promise<SimulationJob> {
   return parse<SimulationJob>(await fetch(`/api/simulation/jobs/${jobId}`));
+}
+
+// --- Recommendations (step 12b) -------------------------------------------------------------------
+
+export type WeightKey = "spending" | "success" | "stability" | "heirs" | "worst_case";
+export type RecommendationWeights = Record<WeightKey, Dec>;
+
+export interface RecommendationSettings {
+  weights: RecommendationWeights;
+  preset?: string | null;
+  min_success_rate?: Dec | null;
+  paths?: number;
+}
+
+export interface RecommendRequest {
+  weights?: RecommendationWeights | null;
+  min_success_rate?: Dec | null;
+  paths?: number | null;
+  seed?: number | null;
+  passes?: number;
+  max_candidates?: number;
+}
+
+export interface RecMetrics {
+  spending: Dec;
+  success: Dec;
+  stability: Dec;
+  heirs: Dec;
+  worst_case: Dec;
+  heirs_measure: string;
+  paths: number;
+  median_lifetime_federal_tax: Dec;
+  median_ending_balance: Dec;
+}
+
+export interface RecCandidate {
+  key: string;
+  decision: string;
+  label: string;
+  value: unknown;
+  order: number;
+  as_entered: boolean;
+  scenario_hash: string;
+  paths_hash: string;
+  metrics: RecMetrics;
+  normalised: Record<WeightKey, Dec>;
+  contributions: Record<WeightKey, Dec>;
+  score: Dec;
+  feasible: boolean;
+  rank: number;
+}
+
+export interface RecDecision {
+  key: string;
+  section: "working" | "retirement";
+  location_id: string | null;
+  title: string;
+  status: "searched" | "not_applicable" | "not_searched";
+  not_applicable: string | null;
+  as_entered: string;
+  chosen: string | null;
+  chosen_label: string | null;
+  chosen_value: unknown;
+  changed: boolean;
+  runner_up: string | null;
+  runner_up_label: string | null;
+  score_gap: Dec | null;
+  relative_gap: Dec | null;
+  close_call: boolean;
+  reason: string;
+  candidates: RecCandidate[];
+  grid: string;
+}
+
+export interface TargetLine {
+  key: string;
+  label: string;
+  value: Dec | null;
+  note: string;
+}
+
+export interface BridgeTarget {
+  needed: boolean;
+  first_retired_year: number | null;
+  access_year: number | null;
+  years: number[];
+  need_real: Dec;
+  available_real: Dec;
+  shortfall_real: Dec;
+  penalty_years: number[];
+  explanation: string;
+  trace: TargetLine[];
+}
+
+export interface CliffTarget {
+  key: string;
+  label: string;
+  years: number[];
+  limit_note: string;
+  min_headroom: Dec | null;
+  over_years: number[];
+  amount: Dec | null;
+}
+
+export interface LocationRecommendation {
+  location_id: string | null;
+  name: string;
+  currency: string;
+  first_year: number;
+  last_year: number;
+  us_resident: boolean;
+  decisions: RecDecision[];
+  spending_settings: TargetLine[];
+  cliff_targets: CliffTarget[];
+  notes: string[];
+}
+
+export interface RecommendationResult {
+  method: string;
+  algorithm: string;
+  snapshot: {
+    scenario_hash: string;
+    rules_years: string[];
+    seed: number;
+    market_model: string;
+    paths: number;
+    paths_hash: string;
+    weights: RecommendationWeights;
+    min_success_rate: Dec | null;
+    passes: number;
+  };
+  scale: Dec;
+  reference: RecMetrics;
+  recommended: RecMetrics;
+  reference_score: Dec;
+  recommended_score: Dec;
+  working: { decisions: RecDecision[]; bridge: BridgeTarget; notes: string[] };
+  retirement: LocationRecommendation[];
+  recommended_hash: string;
+  changes: string[];
+  evaluations: number;
+  projections: number;
+  truncated: boolean;
+  truncated_reason: string | null;
+  disclaimer: string;
+  runtime_seconds: Dec | null;
+}
+
+export interface RecommendationRun {
+  id: number;
+  plan_id: number;
+  version: number;
+  status: "queued" | "running" | "done" | "failed";
+  seed: number;
+  weights: RecommendationWeights;
+  evaluations: number;
+  max_evaluations: number;
+  score: Dec | null;
+  truncated: boolean;
+  created_at: string;
+  finished_at: string | null;
+  error: string | null;
+  applied_version: number | null;
+  input_hash: string;
+  rules_hash: string;
+  engine_version: string;
+  request: RecommendRequest;
+  changes: string[];
+  result: RecommendationResult | null;
+}
+
+export interface RecommendationDiff {
+  older: string;
+  newer: string;
+  inputs_changed: boolean;
+  weights_changed: boolean;
+  seed_changed: boolean;
+  decisions: {
+    key: string;
+    title: string;
+    old: string | null;
+    new: string | null;
+    old_score: Dec | null;
+    new_score: Dec | null;
+    changed: boolean;
+  }[];
+  score_change: Dec;
+  summary: string;
+}
+
+export interface RecommendationPresets {
+  presets: Record<string, RecommendationWeights>;
+  max_seconds: number;
+  workers: number;
+}
+
+export async function fetchRecommendationPresets(): Promise<RecommendationPresets> {
+  return parse<RecommendationPresets>(await fetch("/api/recommend/presets"));
+}
+
+export async function startRecommendation(
+  id: number,
+  n: number,
+  request: RecommendRequest,
+): Promise<RecommendationRun> {
+  return parse<RecommendationRun>(
+    await fetch(`/api/plans/${id}/versions/${n}/recommend`, send("POST", request)),
+  );
+}
+
+export async function getRecommendation(runId: number): Promise<RecommendationRun> {
+  return parse<RecommendationRun>(await fetch(`/api/recommend/jobs/${runId}`));
+}
+
+export async function listRecommendations(planId: number): Promise<RecommendationRun[]> {
+  return parse<RecommendationRun[]>(await fetch(`/api/plans/${planId}/recommendations`));
+}
+
+export async function diffRecommendation(
+  runId: number,
+  against?: number,
+): Promise<RecommendationDiff> {
+  const q = against === undefined ? "" : `?against=${against}`;
+  return parse<RecommendationDiff>(await fetch(`/api/recommend/jobs/${runId}/diff${q}`));
+}
+
+export async function applyRecommendation(runId: number, label = ""): Promise<VersionDetail> {
+  return parse<VersionDetail>(
+    await fetch(`/api/recommend/jobs/${runId}/apply`, send("POST", { label })),
+  );
 }
