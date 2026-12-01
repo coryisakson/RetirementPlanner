@@ -130,9 +130,12 @@ def benefit_for_year(
     claim_months: int,
     current_monthly_benefit: Decimal | None,
     rules: TaxRules,
+    index: Decimal | None = None,
 ) -> BenefitYear:
-    """One person's benefits for `year`, in nominal dollars."""
-    index = (Decimal(1) + inflation) ** (year - start_year)
+    """One person's benefits for `year`, in nominal dollars. `index` (step 12) is a path's
+    price index for the year; None: `(1 + inflation) ** years`."""
+    if index is None:
+        index = (Decimal(1) + inflation) ** (year - start_year)
     if current_monthly_benefit is not None:
         monthly = cents(current_monthly_benefit * index)
         return BenefitYear(
@@ -209,6 +212,7 @@ def survivor_benefit_for_year(
     own_monthly: Decimal,
     own_months: int,
     rules: TaxRules,
+    index: Decimal | None = None,
 ) -> BenefitYear:
     """Widow(er)'s benefit for `year` on the record of a spouse who died at the end of
     `death_year`, and what the survivor receives in all: each month the larger of their own
@@ -229,7 +233,8 @@ def survivor_benefit_for_year(
     max_red = sv.max_reduction.value
     assert earliest is not None and share is not None and floor is not None
     assert max_red is not None
-    index = (Decimal(1) + inflation) ** (year - start_year)
+    if index is None:
+        index = (Decimal(1) + inflation) ** (year - start_year)
     used = {
         "social_security.survivor.benefit_share_of_pia": show(share),
         "social_security.survivor.reduced_floor_share_of_pia": show(floor),

@@ -20,6 +20,7 @@ from planner_engine.cliffs.year import CliffYear
 from planner_engine.inheritance.models import EstatePlan, InheritanceResult
 from planner_engine.locations.models import LocationProfile
 from planner_engine.locations.tax import LocalYearResult
+from planner_engine.markets.models import MarketSettings
 from planner_engine.markets.returns import ASSET_CLASSES, AssetClass
 from planner_engine.rules.models import FilingStatus
 from planner_engine.step import PenaltyLine
@@ -27,6 +28,7 @@ from planner_engine.strategies.ceilings import Ceiling
 from planner_engine.strategies.models import StrategyPlan
 from planner_engine.strategies.mortgage import MortgagePlan, MortgageYear
 from planner_engine.tax.common import Frozen, TraceEntry
+from planner_engine.withdrawals.models import SpendingStrategy
 
 MAX_YEARS = 100
 MAX_YEAR = 9999
@@ -123,6 +125,8 @@ class SpendingPlan(Frozen):
     annual: Cents  # start-year dollars
     indexed: bool = True
     one_off: tuple[OneOffSpending, ...] = ()
+    # Step 12: the spending strategy from its start year (default: `annual`, indexed, as before).
+    strategy: SpendingStrategy = SpendingStrategy()
 
 
 DEFAULT_RETURNS: dict[AssetClass, Decimal] = {
@@ -276,6 +280,8 @@ class Scenario(Frozen):
     comparison: ComparisonWeights = ComparisonWeights()
     # Step 11: heirs, beneficiary designations and survivor settings.
     estate: EstatePlan = EstatePlan()
+    # Step 12: the market model for Monte Carlo, replay and stress runs (default: fixed).
+    market: MarketSettings = MarketSettings()
 
     @model_validator(mode="after")
     def _locations(self) -> Self:
@@ -531,6 +537,10 @@ class YearRow(Frozen):
     deceased: tuple[str, ...] = ()
     survivor_benefit: Decimal = Decimal(0)  # Social Security survivor benefit (above own)
     inheritance_tax_paid: Decimal = Decimal(0)
+    # Step 12: the spending strategy's amount (the plan's indexed spending when "fixed"), before
+    # one-off items, housing and local costs, and the strategy rule that fired.
+    base_spending: Decimal = Decimal(0)
+    spending_rule: str = ""
     trace: list[TraceEntry]
 
 
