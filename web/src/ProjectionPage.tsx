@@ -25,6 +25,7 @@ import OptimizerPanel from "./OptimizerPanel";
 import ScenarioForm from "./ScenarioForm";
 import SocialSecurityChart from "./SocialSecurityChart";
 import StrategyPanel from "./StrategyPanel";
+import InheritancePanel from "./InheritancePanel";
 import { ComparePanel, LeverPanel, StrategyResults } from "./StrategyViews";
 import VersionHistory from "./VersionHistory";
 import YearTable from "./YearTable";
@@ -114,6 +115,18 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
       <div>
         <dt>Social Security starts</dt>
         <dd>{ss || "—"}</dd>
+      </div>
+      <div>
+        <dt>Net to heirs (after all tax)</dt>
+        <dd>
+          {s.net_to_heirs == null
+            ? "—"
+            : money(Number(real ? s.net_to_heirs_real : s.net_to_heirs))}
+        </dd>
+      </div>
+      <div>
+        <dt>Tax on heirs</dt>
+        <dd>{s.tax_on_heirs == null ? "—" : money(Number(s.tax_on_heirs))}</dd>
       </div>
     </dl>
   );
@@ -336,6 +349,14 @@ function Editor({
             </span>
           </div>
           <YearTable rows={result.rows} real={real} margin={margin} />
+          <InheritancePanel
+            result={result}
+            real={real}
+            names={{
+              taxpayer: scenario.taxpayer.name ?? "",
+              spouse: scenario.spouse?.name ?? "",
+            }}
+          />
           <StrategyResults result={result} />
         </section>
       )}

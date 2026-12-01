@@ -136,7 +136,7 @@ function ConstraintForm({
           />
         </label>
         <label className="field">
-          <span>Ending-value weight (0 = tax and cliffs only, 1 = after-tax ending balance)</span>
+          <span>Ending-value weight (0 = tax and cliffs only, 1 = the value below)</span>
           <input
             type="number"
             min={0}
@@ -145,6 +145,21 @@ function ConstraintForm({
             value={request.ending_value_weight}
             onChange={(e) => onChange({ ...request, ending_value_weight: e.target.value || "0" })}
           />
+        </label>
+        <label className="field">
+          <span>Value weighted</span>
+          <select
+            value={request.value_measure ?? "after_tax_ending_balance"}
+            onChange={(e) =>
+              onChange({
+                ...request,
+                value_measure: e.target.value as OptimizerRequest["value_measure"],
+              })
+            }
+          >
+            <option value="after_tax_ending_balance">After-tax ending balance</option>
+            <option value="net_to_heirs">Net to heirs after all tax (needs heirs)</option>
+          </select>
         </label>
       </div>
       <div className="row">
@@ -193,6 +208,8 @@ function BeforeAfter({ r }: { r: OptimizerResult }) {
       r.after.after_tax_ending_balance,
     ],
   ];
+  if (r.before.net_to_heirs != null && r.after.net_to_heirs != null)
+    rows.push(["Net to heirs after all tax", r.before.net_to_heirs, r.after.net_to_heirs]);
   return (
     <table className="compare" aria-label="Before and after">
       <thead>
