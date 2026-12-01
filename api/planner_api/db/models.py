@@ -200,3 +200,33 @@ class SimulationJob(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class RecommendationRun(Base):
+    """A recommendation run for one version (step 12b). It runs in a background thread; the row
+    holds its progress, then the result (each decision with its candidates, reason, runner-up
+    and score gap; the input snapshot with the seed and weights) or the error. Every run is a
+    new row, so earlier recommendations stay listed after any input or weight change."""
+
+    __tablename__ = "recommendation_run"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version_id: Mapped[int] = mapped_column(
+        ForeignKey("plan_version.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[str] = mapped_column(String(20))  # queued, running, done, failed
+    request_json: Mapped[str] = mapped_column(Text)
+    weights_json: Mapped[str] = mapped_column(Text)
+    seed: Mapped[int] = mapped_column(Integer)
+    evaluations: Mapped[int] = mapped_column(Integer, default=0)
+    max_evaluations: Mapped[int] = mapped_column(Integer, default=0)
+    score: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    truncated: Mapped[bool] = mapped_column(Boolean, default=False)
+    input_hash: Mapped[str] = mapped_column(String(64))
+    engine_version: Mapped[str] = mapped_column(String(50))
+    rules_hash: Mapped[str] = mapped_column(String(64))
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    applied_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

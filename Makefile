@@ -83,5 +83,10 @@ W ?= 0
 e2e-optimizer:
 	$(PY) tests/e2e_optimizer.py http://127.0.0.1:$(PORT) $(W)
 
+# Recommendations against the same server: sample plan, balanced then "Safety first" weights.
+RPATHS ?= 100
+e2e-recommend:
+	$(PY) tests/e2e_recommend.py http://127.0.0.1:$(PORT) $(RPATHS)
+
 clean:
 	rm -rf web/dist .pytest_cache .mypy_cache .ruff_cache
