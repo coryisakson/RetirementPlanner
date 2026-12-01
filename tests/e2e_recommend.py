@@ -68,7 +68,8 @@ def main() -> None:
     pid = plan["id"]
     presets = call(base, "GET", "/api/recommend/presets")
     print(f"workers {presets['workers']}, max seconds {presets['max_seconds']}")
-    first = wait(base, call(base, "POST", f"/api/plans/{pid}/versions/1/recommend", {"paths": paths}))
+    url = f"/api/plans/{pid}/versions/1/recommend"
+    first = wait(base, call(base, "POST", url, {"paths": paths}))
     show(first)
     body = {"paths": paths, "weights": presets["presets"]["safety_first"]}
     second = wait(base, call(base, "POST", f"/api/plans/{pid}/versions/1/recommend", body))
