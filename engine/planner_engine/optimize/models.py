@@ -38,6 +38,10 @@ class OptimizerRequest(Frozen):
     start_year: int | None = None
     end_year: int | None = None
     ending_value_weight: Annotated[Decimal, Field(ge=0, le=1)] = ZERO
+    # Step 11: the value the weight applies to: the after-tax ending balance (terminal rate), or
+    # net to heirs after estate, inheritance and the heirs' own income tax (needs heirs entered;
+    # falls back to the ending balance when the plan has none).
+    value_measure: Literal["after_tax_ending_balance", "net_to_heirs"] = "after_tax_ending_balance"
     levels: tuple[FillLevel, ...] = FILL_LEVELS  # per-year fill levels searched (plus "none")
     optimize_claiming: bool = False
     claim_ages: tuple[Annotated[int, Field(ge=62, le=70)], ...] = (62, 67, 70)
@@ -72,6 +76,7 @@ class Candidate(Frozen):
     after_tax_ending_balance: Decimal
     shortfall_years: int
     feasible: bool
+    net_to_heirs: Decimal | None = None
     infeasible_reason: str | None = None
     claim_ages: dict[str, int] | None = None
     withdrawal: WithdrawalStrategy | None = None

@@ -132,6 +132,9 @@ class Headline(BaseModel):
     end_year: int
     first_shortfall_year: int | None
     shortfall_years: int
+    # Step 11: after estate, inheritance and heirs' income tax (None: no heirs or blocked).
+    net_to_heirs: str | None = None
+    tax_on_heirs: str | None = None
 
 
 class HeadlineOrError(BaseModel):
@@ -313,6 +316,8 @@ def _headline(result_json: str) -> Headline:
         end_year=r.end_year,
         first_shortfall_year=s.shortfall_years[0] if s.shortfall_years else None,
         shortfall_years=len(s.shortfall_years),
+        net_to_heirs=str(s.net_to_heirs) if s.net_to_heirs is not None else None,
+        tax_on_heirs=str(s.tax_on_heirs) if s.tax_on_heirs is not None else None,
     )
 
 

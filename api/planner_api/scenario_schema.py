@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -112,6 +112,62 @@ def _v5_to_v6(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+# Step 11: the German inheritance stub's relationship rows, re-keyed to heir relationships with
+# their 15(1) ErbStG tax class. "class II" stands for siblings and nieces/nephews alike.
+_OLD_GERMAN_CLASSES = {
+    "spouse": [("spouse", "I")],
+    "child": [("child", "I")],
+    "grandchild": [("grandchild", "I")],
+    "other class I": [("parent", "I")],
+    "class II": [("sibling", "II"), ("niece_nephew", "II")],
+    "class III": [("other", "III")],
+}
+_IDAHO_NO_INHERITANCE_TAX = {
+    "value": [],
+    "source": "https://tax.idaho.gov/taxes/estates-and-taxes/",
+    "verified": "2026-11-30",
+    "note": "Idaho State Tax Commission: 'Idaho has no gift tax or inheritance tax, and its "
+    "estate tax for deaths expired in 2004.'",
+}
+
+
+def _v6_to_v7(data: ScenarioJson) -> ScenarioJson:
+    """Step 11 (inheritance): death years per person and an `estate` section (heirs, beneficiary
+    designations, survivor settings), all optional; accounts may be held as a spouse's
+    inherited IRA (`inherited_from`).
+
+    Version 6 had none of them; it reads as no death year (both people live to the end, as
+    before), no heirs (no net-to-heirs figures) and the default survivor settings, so version 6
+    plans project exactly as saved. The inheritance stub of old profile copies, unused before
+    step 11, is brought to the new shape: the Stuttgart rows get their tax classes and heir
+    relationships, and an Idaho (us-id-mccall) copy whose bands were null gets the verified
+    "no inheritance tax". Other values are not touched."""
+    profiles = [p for p in data.get("locations") or [] if isinstance(p, dict)]
+    if isinstance(data.get("location"), dict):
+        profiles.append(data["location"])
+    for p in profiles:
+        inh = p.get("inheritance")
+        if not isinstance(inh, dict):
+            continue
+        rows = inh.get("exemptions") or []
+        old_german = all(
+            isinstance(r, dict)
+            and "tax_class" not in r
+            and r.get("relationship") in _OLD_GERMAN_CLASSES
+            for r in rows
+        )
+        if rows and old_german:
+            inh["exemptions"] = [
+                {**r, "relationship": rel, "tax_class": cls}
+                for r in rows
+                for rel, cls in _OLD_GERMAN_CLASSES[r["relationship"]]
+            ]
+        bands = inh.get("bands")
+        if p.get("id") == "us-id-mccall" and isinstance(bands, dict) and bands.get("value") is None:
+            inh["bands"] = dict(_IDAHO_NO_INHERITANCE_TAX)
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -119,6 +175,7 @@ MIGRATIONS: dict[int, Migration] = {
     3: _v3_to_v4,
     4: _v4_to_v5,
     5: _v5_to_v6,
+    6: _v6_to_v7,
 }
 
 
