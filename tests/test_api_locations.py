@@ -241,7 +241,7 @@ def test_schema_v5_plan_with_old_stuttgart_copy_loads_unchanged(client: TestClie
     }
     v5["location_timeline"] = [{"location_id": "de-stuttgart", "start_year": 2026}]
     v5["assumptions"]["fx"] = {"EUR": "1.0957"}
-    assert upgrade_scenario(v5, 5) == v5
+    assert upgrade_scenario(v5, 5, target=6) == v5  # later versions add step 11/12 sections
     export = {
         "format": "retirement-planner.plan",
         "export_version": 1,

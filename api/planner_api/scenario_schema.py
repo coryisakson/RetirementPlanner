@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -168,6 +168,20 @@ def _v6_to_v7(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v7_to_v8(data: ScenarioJson) -> ScenarioJson:
+    """Step 12 (Monte Carlo, withdrawal strategies): a spending strategy in `spending` and a
+    market model in `market`.
+
+    Version 7 had neither; it reads as the "fixed" spending strategy (the plan's annual spending,
+    indexed) and the "fixed" market model (the fixed returns and inflation assumption), which is
+    exactly how version 7 plans were projected, so their numbers do not change."""
+    spending = data.get("spending")
+    if isinstance(spending, dict):
+        spending.setdefault("strategy", {"kind": "fixed"})
+    data.setdefault("market", {"model": "fixed"})
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -176,6 +190,7 @@ MIGRATIONS: dict[int, Migration] = {
     4: _v4_to_v5,
     5: _v5_to_v6,
     6: _v6_to_v7,
+    7: _v7_to_v8,
 }
 
 

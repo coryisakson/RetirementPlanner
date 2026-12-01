@@ -71,6 +71,7 @@ class YearlyPath:
     rates: tuple[Mapping[AssetClass, Decimal], ...]
     inflation: tuple[Decimal | None, ...] = ()
     fx_change: tuple[Decimal | None, ...] = ()
+    origin_year: int | None = None  # historical replay: the dataset year the path starts at
 
     def __post_init__(self) -> None:
         n = len(self.rates)

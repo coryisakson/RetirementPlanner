@@ -153,13 +153,16 @@ class LognormalModel:
         )
 
 
-def _from_history(label: str, start_year: int, picked: Sequence[HistoricalYear]) -> YearlyPath:
+def _from_history(
+    label: str, start_year: int, picked: Sequence[HistoricalYear], origin: int | None = None
+) -> YearlyPath:
     return YearlyPath(
         label=label,
         start_year=start_year,
         rates=tuple(dict(y.returns) for y in picked),
         inflation=tuple(y.inflation for y in picked),
         fx_change=tuple(y.fx_change for y in picked),
+        origin_year=origin,
     )
 
 
@@ -234,6 +237,7 @@ def replay_path(
         f"historical {first_year}" + (f" (wraps to {window[0].year})" if wraps else ""),
         start_year,
         picked,
+        first_year,
     )
 
 

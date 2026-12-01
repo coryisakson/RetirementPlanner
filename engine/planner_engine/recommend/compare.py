@@ -4,7 +4,8 @@ winner by user-set weights (`ComparisonWeights`, saved with each version).
 Overall score: each weighted metric is scaled across the scenarios, 0 for the best value and 1
 for the worst (all equal: 0), and the scores are summed with the weights; the lowest total wins
 (ties: the first listed). Real values divide by the last year's deflator (start-year dollars).
-Success rate stays None until the Monte Carlo engine (step 12).
+Success rate (step 12) comes from each version's latest Monte Carlo or replay run, passed in by
+the caller; None where none has run. It has a winner (higher is better) but no weight yet.
 """
 
 from __future__ import annotations
@@ -187,7 +188,7 @@ METRICS: tuple[tuple[str, str, Unit, Better | None, str | None, Getter], ...] = 
         None,
         lambda r: r.rmd_outlook.threshold_balance_real,
     ),
-    ("success_rate", "Success rate (Monte Carlo, step 12)", "share", None, None, lambda r: None),
+    ("success_rate", "Success rate (Monte Carlo)", "share", "higher", None, lambda r: None),
 )
 
 
@@ -215,16 +216,23 @@ def _scaled(values: Sequence[Decimal | None], better: Better) -> list[Decimal]:
 
 
 def compare_scenarios(
-    entries: Sequence[tuple[str, ProjectionResult]], weights: ComparisonWeights
+    entries: Sequence[tuple[str, ProjectionResult]],
+    weights: ComparisonWeights,
+    success_rates: Sequence[Decimal | None] | None = None,
 ) -> ScenarioComparison:
-    """Compare projections (label, result) already run. Pure."""
+    """Compare projections (label, result) already run. Pure. `success_rates` (one per entry)
+    fills the Monte Carlo success rate."""
     if len(entries) < 2:
         raise ValueError("compare at least two scenarios")
+    if success_rates is not None and len(success_rates) != len(entries):
+        raise ValueError("give one success rate (or None) per scenario")
     labels = tuple(label for label, _ in entries)
     rows: list[MetricRow] = []
     totals = [ZERO for _ in entries]
     for key, label, unit, better, weight_key, get in METRICS:
         values = tuple(get(r) for _, r in entries)
+        if key == "success_rate" and success_rates is not None:
+            values = tuple(success_rates)
         rows.append(
             MetricRow(
                 key=key,

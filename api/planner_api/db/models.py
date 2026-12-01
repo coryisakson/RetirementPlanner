@@ -172,3 +172,31 @@ class OptimizerJob(Base):
     applied_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class SimulationJob(Base):
+    """A Monte Carlo, historical replay or stress run for one version (step 12). It runs in a
+    background thread; the row holds its progress, then the result (seed, paths, percentiles,
+    success rate, traced paths) or the error. `seed` is stored with the result so the run can
+    be reproduced."""
+
+    __tablename__ = "simulation_job"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version_id: Mapped[int] = mapped_column(
+        ForeignKey("plan_version.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[str] = mapped_column(String(20))  # queued, running, done, failed
+    request_json: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(20))
+    seed: Mapped[int] = mapped_column(Integer)
+    paths_done: Mapped[int] = mapped_column(Integer, default=0)
+    paths_total: Mapped[int] = mapped_column(Integer, default=0)
+    success_rate: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    input_hash: Mapped[str] = mapped_column(String(64))
+    engine_version: Mapped[str] = mapped_column(String(50))
+    rules_hash: Mapped[str] = mapped_column(String(64))
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

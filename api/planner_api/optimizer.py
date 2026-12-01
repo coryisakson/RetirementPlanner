@@ -11,7 +11,8 @@ never changed.
 
 Comparison: `POST /api/compare` with saved versions (any plans) returns the side-by-side metrics,
 the winner of each and the overall winner by weights (the request's, else those saved with the
-first version); `POST /api/compare/export?format=csv|json` returns the same as a file.
+first version), with each version's latest Monte Carlo success rate (step 12);
+`POST /api/compare/export?format=csv|json` returns the same as a file.
 """
 
 from __future__ import annotations
@@ -297,12 +298,16 @@ class CompareOut(BaseModel):
 
 
 def _compare(db: Session, body: CompareRequest) -> CompareOut:
+    from planner_api.simulation import latest_success_rate
+
     entries: list[tuple[str, ProjectionResult]] = []
     items: list[ComparedVersion] = []
+    rates: list[Decimal | None] = []
     weights = body.weights
     with db.begin():
         for it in body.items:
             v = _version(db, it.plan_id, it.version)
+            rates.append(latest_success_rate(db, v.id))
             if weights is None:
                 weights = Scenario.model_validate(_stored_scenario(v)).comparison
             r = ProjectionResult.model_validate_json(_result_json(db, v))
@@ -319,7 +324,9 @@ def _compare(db: Session, body: CompareRequest) -> CompareOut:
             )
     assert weights is not None
     w = weights
-    return CompareOut(items=items, comparison=call_engine(lambda: compare_scenarios(entries, w)))
+    return CompareOut(
+        items=items, comparison=call_engine(lambda: compare_scenarios(entries, w, rates))
+    )
 
 
 @router.post("/compare", response_model=CompareOut)
