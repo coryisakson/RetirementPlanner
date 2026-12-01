@@ -21,6 +21,7 @@ import CliffChart from "./CliffChart";
 import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
 import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
+import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
 import ScenarioForm from "./ScenarioForm";
 import SocialSecurityChart from "./SocialSecurityChart";
@@ -364,6 +365,11 @@ function Editor({
       <TimelineComparePanel scenario={scenario} />
       <LeverPanel
         scenario={scenario}
+        saved={dirty ? null : { planId: plan.id, version: version.number }}
+      />
+      <MonteCarloPanel
+        scenario={scenario}
+        onChange={setScenario}
         saved={dirty ? null : { planId: plan.id, version: version.number }}
       />
       <OptimizerPanel

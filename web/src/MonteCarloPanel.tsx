@@ -1,0 +1,727 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  fetchSimulationDefaults,
+  getSimulationJob,
+  startSimulation,
+  type MarketModel,
+  type MarketSettings,
+  type PathSummary,
+  type Scenario,
+  type SimulationJob,
+  type SimulationResult,
+  type SpendingKind,
+  type SpendingStrategy,
+  type StrategyRun,
+} from "./api";
+import FanChart from "./FanChart";
+import { fromPercent, money, percent, toPercent } from "./format";
+import { POLL_MS } from "./OptimizerPanel";
+import YearTable from "./YearTable";
+
+export const SPENDING_LABELS: Record<SpendingKind, string> = {
+  fixed: "Fixed (the plan's spending, indexed)",
+  fixed_real: "4% rule (fixed real)",
+  constant_percent: "Constant percentage",
+  buckets: "Buckets (cash / bonds / growth)",
+  guardrails: "Guardrails (Guyton-Klinger)",
+  floor_ceiling: "Floor and ceiling",
+  vpw: "VPW (variable percentage)",
+  rmd: "RMD-based (IRS divisor)",
+  essentials: "Essentials vs discretionary",
+};
+
+const MODEL_LABELS: Record<MarketModel, string> = {
+  fixed: "Fixed returns (no paths)",
+  lognormal: "Monte Carlo (correlated lognormal)",
+  bootstrap: "Block bootstrap of history",
+  historical: "Historical replay (every start year)",
+  stress: "Stress tests only",
+};
+
+type Strategy = Partial<SpendingStrategy>;
+
+function PercentField({
+  label,
+  value,
+  fallback,
+  onChange,
+}: {
+  label: string;
+  value: string | null | undefined;
+  fallback: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="field">
+      <span>{label} (%)</span>
+      <input
+        type="number"
+        step={0.1}
+        value={toPercent(value ?? fallback)}
+        onChange={(e) => onChange(fromPercent(e.target.value))}
+      />
+    </label>
+  );
+}
+
+function MoneyField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string | null | undefined;
+  onChange: (v: string | null) => void;
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type="number"
+        min={0}
+        step={1000}
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
+      />
+    </label>
+  );
+}
+
+/** A spending strategy and the parameters its rule uses (all saved with the plan). */
+export function StrategyFields({
+  value,
+  onChange,
+  label,
+}: {
+  value: Strategy;
+  onChange: (s: Strategy) => void;
+  label: string;
+}) {
+  const kind = value.kind ?? "fixed";
+  const set = (next: Strategy) => onChange({ ...value, ...next });
+  const usesRate = ["fixed_real", "constant_percent", "buckets", "guardrails", "floor_ceiling"];
+  return (
+    <fieldset aria-label={label}>
+      <legend>{label}</legend>
+      <div className="row">
+        <label className="field">
+          <span>Strategy</span>
+          <select value={kind} onChange={(e) => set({ kind: e.target.value as SpendingKind })}>
+            {(Object.keys(SPENDING_LABELS) as SpendingKind[]).map((k) => (
+              <option key={k} value={k}>
+                {SPENDING_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {kind !== "fixed" && (
+          <label className="field">
+            <span>From year (blank: first year nobody works)</span>
+            <input
+              type="number"
+              value={value.start_year ?? ""}
+              onChange={(e) =>
+                set({ start_year: e.target.value === "" ? null : Number(e.target.value) })
+              }
+            />
+          </label>
+        )}
+        {usesRate.includes(kind) && (
+          <PercentField
+            label={
+              kind === "constant_percent" || kind === "floor_ceiling" ? "Rate" : "First-year rate"
+            }
+            value={value.rate}
+            fallback="0.04"
+            onChange={(v) => set({ rate: v })}
+          />
+        )}
+        {(kind === "fixed_real" || kind === "buckets" || kind === "guardrails") && (
+          <MoneyField
+            label="Or first-year amount (today's $)"
+            value={value.initial_amount}
+            onChange={(v) => set({ initial_amount: v })}
+          />
+        )}
+      </div>
+      {kind === "guardrails" && (
+        <div className="row">
+          <PercentField
+            label="Upper guardrail"
+            value={value.upper_guardrail}
+            fallback="0.2"
+            onChange={(v) => set({ upper_guardrail: v })}
+          />
+          <PercentField
+            label="Lower guardrail"
+            value={value.lower_guardrail}
+            fallback="0.2"
+            onChange={(v) => set({ lower_guardrail: v })}
+          />
+          <PercentField
+            label="Cut"
+            value={value.cut}
+            fallback="0.1"
+            onChange={(v) => set({ cut: v })}
+          />
+          <PercentField
+            label="Raise"
+            value={value.raise_by}
+            fallback="0.1"
+            onChange={(v) => set({ raise_by: v })}
+          />
+          <label className="field">
+            <span>No cuts in the final years</span>
+            <input
+              type="number"
+              min={0}
+              value={value.no_cut_final_years ?? 15}
+              onChange={(e) => set({ no_cut_final_years: Number(e.target.value) })}
+            />
+          </label>
+        </div>
+      )}
+      {kind === "floor_ceiling" && (
+        <div className="row">
+          <MoneyField
+            label="Floor (today's $)"
+            value={value.floor}
+            onChange={(v) => set({ floor: v })}
+          />
+          <MoneyField
+            label="Ceiling (today's $)"
+            value={value.ceiling}
+            onChange={(v) => set({ ceiling: v })}
+          />
+        </div>
+      )}
+      {kind === "vpw" && (
+        <div className="row">
+          <PercentField
+            label="Stock real return"
+            value={value.stock_return}
+            fallback="0.05"
+            onChange={(v) => set({ stock_return: v })}
+          />
+          <PercentField
+            label="Bond real return"
+            value={value.bond_return}
+            fallback="0.019"
+            onChange={(v) => set({ bond_return: v })}
+          />
+          <label className="field">
+            <span>Final age</span>
+            <input
+              type="number"
+              value={value.final_age ?? 100}
+              onChange={(e) => set({ final_age: Number(e.target.value) })}
+            />
+          </label>
+        </div>
+      )}
+      {kind === "buckets" && (
+        <div className="row">
+          <label className="field">
+            <span>Cash bucket (years)</span>
+            <input
+              type="number"
+              min={0}
+              value={value.cash_years ?? "2"}
+              onChange={(e) => set({ cash_years: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span>Bond bucket (years)</span>
+            <input
+              type="number"
+              min={0}
+              value={value.bond_years ?? "6"}
+              onChange={(e) => set({ bond_years: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span>Refill</span>
+            <select
+              value={value.refill ?? "after_up_years"}
+              onChange={(e) => set({ refill: e.target.value as SpendingStrategy["refill"] })}
+            >
+              <option value="after_up_years">From growth only after up years</option>
+              <option value="annual">Every year</option>
+            </select>
+          </label>
+        </div>
+      )}
+      {kind === "essentials" && (
+        <div className="row">
+          <MoneyField
+            label="Essentials (today's $)"
+            value={value.essentials}
+            onChange={(v) => set({ essentials: v ?? "0" })}
+          />
+          <MoneyField
+            label="Discretionary (today's $)"
+            value={value.discretionary}
+            onChange={(v) => set({ discretionary: v ?? "0" })}
+          />
+          <PercentField
+            label="Cut below this share of the starting portfolio (real)"
+            value={value.threshold}
+            fallback="0.75"
+            onChange={(v) => set({ threshold: v })}
+          />
+          <PercentField
+            label="Discretionary cut"
+            value={value.discretionary_cut}
+            fallback="0.5"
+            onChange={(v) => set({ discretionary_cut: v })}
+          />
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+function MarketFields({
+  value,
+  onChange,
+}: {
+  value: Partial<MarketSettings>;
+  onChange: (m: Partial<MarketSettings>) => void;
+}) {
+  const model = value.model ?? "fixed";
+  const set = (next: Partial<MarketSettings>) => onChange({ ...value, ...next });
+  const int = (v: string) => (v === "" ? null : Number(v));
+  return (
+    <fieldset aria-label="Market model">
+      <legend>Market model</legend>
+      <div className="row">
+        <label className="field">
+          <span>Model</span>
+          <select value={model} onChange={(e) => set({ model: e.target.value as MarketModel })}>
+            {(Object.keys(MODEL_LABELS) as MarketModel[]).map((k) => (
+              <option key={k} value={k}>
+                {MODEL_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {(model === "lognormal" || model === "bootstrap") && (
+          <>
+            <label className="field">
+              <span>Paths</span>
+              <input
+                type="number"
+                min={1}
+                max={10000}
+                value={value.paths ?? 1000}
+                onChange={(e) => set({ paths: Number(e.target.value) })}
+              />
+            </label>
+            <label className="field">
+              <span>Seed</span>
+              <input
+                type="number"
+                min={0}
+                value={value.seed ?? 1}
+                onChange={(e) => set({ seed: Number(e.target.value) })}
+              />
+            </label>
+          </>
+        )}
+        {model === "lognormal" && (
+          <>
+            <label className="field">
+              <span>Fat tails: Student-t degrees of freedom (blank: normal)</span>
+              <input
+                type="number"
+                min={3}
+                value={value.student_t_df ?? ""}
+                onChange={(e) => set({ student_t_df: int(e.target.value) })}
+              />
+            </label>
+            <PercentField
+              label="Bear-shock chance a year"
+              value={value.shock_probability}
+              fallback="0"
+              onChange={(v) => set({ shock_probability: v })}
+            />
+            <PercentField
+              label="Bear-shock stock return"
+              value={value.shock_return}
+              fallback="-0.25"
+              onChange={(v) => set({ shock_return: v })}
+            />
+          </>
+        )}
+        {model === "bootstrap" && (
+          <label className="field">
+            <span>Block length (years)</span>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={value.bootstrap_block ?? 5}
+              onChange={(e) => set({ bootstrap_block: Number(e.target.value) })}
+            />
+          </label>
+        )}
+        {model === "historical" && (
+          <>
+            <label className="field">
+              <span>One start year (blank: every start year)</span>
+              <input
+                type="number"
+                value={value.replay_start_year ?? ""}
+                onChange={(e) => set({ replay_start_year: int(e.target.value) })}
+              />
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={value.replay_wrap ?? false}
+                onChange={(e) => set({ replay_wrap: e.target.checked })}
+              />
+              Wrap around to the dataset&apos;s first year
+            </label>
+          </>
+        )}
+      </div>
+    </fieldset>
+  );
+}
+
+const pct = (v: string) => percent(v, 1);
+
+function RunSummary({ run, title }: { run: StrategyRun; title: string }) {
+  const s = run.stability;
+  return (
+    <dl className="tiles" aria-label={title}>
+      <div>
+        <dt>Success rate</dt>
+        <dd data-testid="success-rate">{pct(run.success_rate)}</dd>
+      </div>
+      <div>
+        <dt>Ending balance, median (10th)</dt>
+        <dd>
+          {money(Number(run.ending_balance.p50))}{" "}
+          <span className="muted">({money(Number(run.ending_balance.p10))})</span>
+        </dd>
+      </div>
+      <div>
+        <dt>Net to heirs, median (10th)</dt>
+        <dd>
+          {run.net_to_heirs
+            ? `${money(Number(run.net_to_heirs.p50))} (${money(Number(run.net_to_heirs.p10))})`
+            : "—"}
+        </dd>
+      </div>
+      <div>
+        <dt>Paths with a spending cut</dt>
+        <dd>
+          {pct(s.share_of_paths_with_a_cut)}{" "}
+          <span className="muted">(deepest {pct(s.deepest_cut)})</span>
+        </dd>
+      </div>
+      <div>
+        <dt>Lowest real spend (any year; 10th pct of paths)</dt>
+        <dd>
+          {money(Number(s.lowest_spending_real))}{" "}
+          <span className="muted">({money(Number(s.lowest_spending_real_p10))})</span>
+        </dd>
+      </div>
+      <div>
+        <dt>Worst path</dt>
+        <dd className="small">
+          {run.worst.label}:{" "}
+          {run.worst.first_shortfall_year
+            ? `short from ${run.worst.first_shortfall_year}`
+            : `ends at ${money(Number(run.worst.ending_balance_real))}`}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function PathTable({ rows, label }: { rows: PathSummary[]; label: string }) {
+  return (
+    <div className="table-wrap">
+      <table aria-label={label}>
+        <thead>
+          <tr>
+            <th>Path</th>
+            <th>Outcome</th>
+            <th>Ending balance (real)</th>
+            <th>Lowest real spend</th>
+            <th>Net to heirs (real)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.index}>
+              <td>{p.origin_year ?? p.label}</td>
+              <td>{p.success ? "Lasts" : `Short from ${p.first_shortfall_year}`}</td>
+              <td>{money(Number(p.ending_balance_real))}</td>
+              <td>{money(Number(p.lowest_spending_real))}</td>
+              <td>{p.net_to_heirs_real == null ? "—" : money(Number(p.net_to_heirs_real))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const worstFirst = (a: PathSummary, b: PathSummary) =>
+  Number(a.success) - Number(b.success) ||
+  (a.first_shortfall_year ?? 1e9) - (b.first_shortfall_year ?? 1e9) ||
+  Number(a.ending_balance_real) - Number(b.ending_balance_real);
+
+function Results({ r }: { r: SimulationResult }) {
+  const m = r.main;
+  const [traced, setTraced] = useState(m.traced[0]?.name ?? "");
+  const shown = m.traced.find((t) => t.name === traced);
+  return (
+    <section aria-label="Monte Carlo results">
+      <p className="muted" data-testid="mc-run-facts">
+        {MODEL_LABELS[r.model]}, seed {r.seed}, {r.paths_completed} of {r.paths_requested} paths
+        {r.truncated && " (stopped by the time limit)"}, {r.start_year}–{r.end_year}
+        {r.runtime_seconds && `, ${r.runtime_seconds} s`}. All amounts in start-year dollars.
+      </p>
+      {r.dataset && (
+        <p className="small" data-testid="mc-dataset">
+          Historical data: {r.dataset}
+        </p>
+      )}
+      <RunSummary run={m} title={`Results: ${m.description}`} />
+      <FanChart
+        bands={m.balance_bands}
+        label="Balance fan chart"
+        title="Portfolio at year end across paths (start-year dollars)"
+      />
+      <FanChart
+        bands={m.spending_bands}
+        label="Spending fan chart"
+        title="Funded spending each year across paths (start-year dollars): spending stability"
+      />
+      <p className="small">
+        {m.stability.explanation} Year-over-year real change: 10th{" "}
+        {pct(m.stability.yearly_change.p10)}, median {pct(m.stability.yearly_change.p50)}, 90th{" "}
+        {pct(m.stability.yearly_change.p90)}; on average {m.stability.mean_cut_years} cut years per
+        path.
+      </p>
+      {r.comparison && r.paired && (
+        <section aria-label="Strategy comparison">
+          <h4>
+            A: {r.paired.a} vs B: {r.paired.b} (same {r.paths_completed} paths)
+          </h4>
+          <RunSummary run={r.comparison} title={`Results: ${r.comparison.description}`} />
+          <ul className="small">
+            <li>
+              Both last: {r.paired.both_succeed}; only A: {r.paired.only_a}; only B:{" "}
+              {r.paired.only_b}; neither: {r.paired.neither}
+            </li>
+            <li>
+              Ending balance B − A, median {money(Number(r.paired.ending_balance_difference.p50))}{" "}
+              (10th {money(Number(r.paired.ending_balance_difference.p10))}, 90th{" "}
+              {money(Number(r.paired.ending_balance_difference.p90))})
+            </li>
+            <li>
+              Lowest real spend B − A, median{" "}
+              {money(Number(r.paired.lowest_spending_difference.p50))}
+            </li>
+          </ul>
+          <FanChart
+            bands={r.comparison.spending_bands}
+            label="Strategy B spending fan chart"
+            title={`B: ${r.paired.b} — funded spending across the same paths (start-year dollars)`}
+          />
+        </section>
+      )}
+      {r.model === "historical" && (
+        <>
+          <h4>Worst historical start years</h4>
+          <PathTable
+            rows={[...m.path_summaries].sort(worstFirst).slice(0, 10)}
+            label="Worst historical start years"
+          />
+        </>
+      )}
+      {r.stress.length > 0 && (
+        <>
+          <h4>Stress tests</h4>
+          <div className="table-wrap">
+            <table aria-label="Stress tests">
+              <thead>
+                <tr>
+                  <th>Scenario</th>
+                  <th>Outcome</th>
+                  <th>Ending balance (real)</th>
+                  <th>Lowest real spend</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.stress.map((s) => (
+                  <tr key={s.name} title={s.description}>
+                    <td>
+                      {s.label}
+                      <div className="small muted">{s.description}</div>
+                    </td>
+                    <td>{s.success ? "Lasts" : `Short from ${s.first_shortfall_year}`}</td>
+                    <td>{money(Number(s.ending_balance_real))}</td>
+                    <td>{money(Number(s.lowest_spending_real))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {m.traced.length > 0 && (
+        <>
+          <h4>Show the math for one path</h4>
+          <label className="field">
+            <span>Path</span>
+            <select value={traced} onChange={(e) => setTraced(e.target.value)}>
+              {m.traced.map((t) => (
+                <option key={t.name} value={t.name}>
+                  {t.name === "worst" ? "Worst path" : `${t.name.slice(1)}th percentile ending`}:{" "}
+                  {t.result.return_path}
+                </option>
+              ))}
+            </select>
+          </label>
+          {shown && <YearTable rows={shown.result.rows} real={true} />}
+        </>
+      )}
+      <details>
+        <summary>Method and parameters</summary>
+        <p className="small">{r.method}</p>
+        {r.parameters && (
+          <p className="small" data-testid="mc-parameters">
+            Means:{" "}
+            {Object.entries(r.parameters.mean)
+              .map(([k, v]) => `${k} ${pct(v)}`)
+              .join(", ")}
+            . Volatility:{" "}
+            {Object.entries(r.parameters.vol)
+              .map(([k, v]) => `${k} ${pct(v)}`)
+              .join(", ")}
+            . {r.parameters.source}
+          </p>
+        )}
+      </details>
+    </section>
+  );
+}
+
+/** Monte Carlo, historical replay and stress tests for a saved version: the spending strategy
+ * and market model are plan inputs (saved with the version); a second strategy can be compared
+ * on the same paths. */
+export default function MonteCarloPanel({
+  scenario,
+  onChange,
+  saved,
+}: {
+  scenario: Scenario;
+  onChange: (s: Scenario) => void;
+  saved: { planId: number; version: number } | null;
+}) {
+  const defaults = useQuery({
+    queryKey: ["simulation-defaults"],
+    queryFn: fetchSimulationDefaults,
+    staleTime: Infinity,
+  });
+  const [compare, setCompare] = useState<Strategy | null>(null);
+  const [stress, setStress] = useState(true);
+  const [jobId, setJobId] = useState<number | null>(null);
+  const strategy: Strategy = scenario.spending.strategy ?? { kind: "fixed" };
+  const market: Partial<MarketSettings> = scenario.market ?? { model: "fixed" };
+  const start = useMutation({
+    mutationFn: () =>
+      startSimulation(saved!.planId, saved!.version, { compare_strategy: compare, stress }),
+    onSuccess: (j) => setJobId(j.id),
+  });
+  const job = useQuery<SimulationJob>({
+    queryKey: ["simulation-job", jobId],
+    queryFn: () => getSimulationJob(jobId!),
+    enabled: jobId !== null,
+    refetchInterval: (q) =>
+      q.state.data && (q.state.data.status === "done" || q.state.data.status === "failed")
+        ? false
+        : POLL_MS,
+  });
+  const j = job.data;
+  const running =
+    start.isPending || (j !== undefined && (j.status === "queued" || j.status === "running"));
+  const d = defaults.data;
+  return (
+    <section className="panel" aria-label="Monte Carlo">
+      <h3>Monte Carlo, historical replay and stress tests</h3>
+      <p className="help">
+        The spending strategy decides how much to spend each year; the tax engine still decides
+        which accounts it comes from. Each path runs the full projection. Return, volatility and
+        correlation defaults are statistics of the bundled historical dataset, used as assumptions,
+        not forecasts.
+      </p>
+      <StrategyFields
+        label="Spending strategy"
+        value={strategy}
+        onChange={(s) => onChange({ ...scenario, spending: { ...scenario.spending, strategy: s } })}
+      />
+      <MarketFields value={market} onChange={(m) => onChange({ ...scenario, market: m })} />
+      {d && (
+        <p className="small muted" data-testid="mc-defaults">
+          Dataset: {d.dataset.source} Default means: stocks {pct(d.parameters.mean.stocks)}, bonds{" "}
+          {pct(d.parameters.mean.bonds)}, inflation {pct(d.parameters.mean.inflation)}; stock
+          volatility {pct(d.parameters.vol.stocks)}.
+        </p>
+      )}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={compare !== null}
+          onChange={(e) => setCompare(e.target.checked ? { kind: "guardrails" } : null)}
+        />
+        Compare with a second strategy on the same paths
+      </label>
+      {compare && (
+        <StrategyFields label="Second strategy (B)" value={compare} onChange={setCompare} />
+      )}
+      <label className="check">
+        <input type="checkbox" checked={stress} onChange={(e) => setStress(e.target.checked)} />
+        Also run the stress tests
+      </label>
+      {saved === null ? (
+        <p className="muted">Save the plan first: Monte Carlo runs on a saved version.</p>
+      ) : market.model === undefined || market.model === "fixed" ? (
+        <p className="muted">Pick a market model above (and save) to run paths.</p>
+      ) : (
+        <div className="actions">
+          <button type="button" onClick={() => start.mutate()} disabled={running}>
+            {running ? "Running…" : "Run Monte Carlo"}
+          </button>
+          {j && running && (
+            <label className="field">
+              <span>
+                Progress: {j.paths_done} of {j.paths_total} paths
+              </span>
+              <progress value={j.paths_done} max={Math.max(j.paths_total, 1)} />
+            </label>
+          )}
+        </div>
+      )}
+      {(start.error ?? job.error) && (
+        <p role="alert" className="error">
+          {(start.error ?? job.error)?.message}
+        </p>
+      )}
+      {j?.status === "failed" && (
+        <p role="alert" className="error">
+          Monte Carlo failed: {j.error}
+        </p>
+      )}
+      {j?.status === "done" && j.result && <Results r={j.result} />}
+    </section>
+  );
+}

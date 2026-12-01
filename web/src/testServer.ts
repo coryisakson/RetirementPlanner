@@ -8,6 +8,7 @@ import type {
   VersionDetail,
   VersionDiff,
 } from "./api";
+import { SIMULATION_DEFAULTS, simulationJob } from "./testSimulation";
 import { LEVERS, LOCATIONS, RESULT, SAMPLE, TIMELINES } from "./testFixtures";
 
 interface FakePlan {
@@ -26,6 +27,7 @@ export interface FakeServer {
   fetchMock: MockInstance<typeof fetch>;
   jobs: Map<number, OptimizerJob>;
   optimizerRequests: unknown[];
+  simulationRequests: unknown[];
   compareBodies: unknown[];
 }
 
@@ -237,6 +239,7 @@ export function fakeServer(): FakeServer {
     fetchMock: undefined as unknown as MockInstance<typeof fetch>,
     jobs: new Map(),
     optimizerRequests: [],
+    simulationRequests: [],
     compareBodies: [],
   };
 
@@ -349,6 +352,13 @@ export function fakeServer(): FakeServer {
       job.applied_version = plans.get(job.plan_id)!.detail.latest_version;
       return json(version(job.plan_id, job.applied_version!), 201);
     }
+    if (path === "/api/simulation/defaults") return json(SIMULATION_DEFAULTS);
+    if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)\/simulate$/.exec(path))) {
+      server.simulationRequests.push(body);
+      const job = simulationJob(Number(m[1]), Number(m[2]), RESULT);
+      return json({ ...job, status: "running", result: null }, 202);
+    }
+    if (/^\/api\/simulation\/jobs\/\d+$/.test(path)) return json(simulationJob(1, 1, RESULT));
     if (path === "/api/compare") {
       server.compareBodies.push(body);
       return json(comparison(body as { items: { plan_id: number; version: number }[] }));
