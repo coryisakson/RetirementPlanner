@@ -17,6 +17,7 @@ from pydantic import Field, model_validator
 from planner_engine.accounts.models import Account, EmployerPlan, OwnerId
 from planner_engine.accounts.money import Cents, Rate, Share, SignedCents
 from planner_engine.cliffs.year import CliffYear
+from planner_engine.inheritance.models import EstatePlan, InheritanceResult
 from planner_engine.locations.models import LocationProfile
 from planner_engine.locations.tax import LocalYearResult
 from planner_engine.markets.returns import ASSET_CLASSES, AssetClass
@@ -65,6 +66,9 @@ class PersonPlan(Frozen):
     life_expectancy: Annotated[int, Field(ge=50, le=120)] = 95
     social_security: SocialSecurityPlan | None = None
     pension: PensionPlan | None = None
+    # Step 11: the year this person dies (modelled at the end of the year). None: lives to the
+    # end of the projection (life expectancy), as before.
+    death_year: int | None = None
 
 
 class ContributionPlan(Frozen):
@@ -243,6 +247,8 @@ class ComparisonWeights(Frozen):
     after_tax_value: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(1)  # real, to heirs
     ending_net_worth: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(0)  # real
     shortfall_years: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(1)
+    # Step 11: net to heirs after estate, inheritance and heirs' income tax (real).
+    net_to_heirs: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(0)
 
 
 class Scenario(Frozen):
@@ -268,6 +274,8 @@ class Scenario(Frozen):
     home: HomePlan | None = None
     # Step 10: weights for the scenario comparison's overall winner.
     comparison: ComparisonWeights = ComparisonWeights()
+    # Step 11: heirs, beneficiary designations and survivor settings.
+    estate: EstatePlan = EstatePlan()
 
     @model_validator(mode="after")
     def _locations(self) -> Self:
@@ -343,6 +351,16 @@ class Scenario(Frozen):
                 raise ValueError(f"coverage for {c.person}, who is not in the household")
         if any(y >= self.start_year for y in self.health.prior_magi):
             raise ValueError("prior_magi is for tax years before start_year")
+        for o, p in people.items():
+            if p.death_year is not None and not (
+                max(self.start_year, p.birth_date.year) <= p.death_year <= MAX_YEAR
+            ):
+                raise ValueError(f"{o}: death year must be from {self.start_year} on")
+        for d in self.estate.designations:
+            if d.account_id not in ids:
+                raise ValueError(f"beneficiary designation for unknown account {d.account_id!r}")
+            if self.spouse is None and any(s.beneficiary == "spouse" for s in d.primary):
+                raise ValueError(f"{d.account_id}: no spouse to designate")
         return self
 
     @property
@@ -353,10 +371,23 @@ class Scenario(Frozen):
         return out
 
     @property
+    def deaths(self) -> dict[OwnerId, int]:
+        """Death years entered (step 11)."""
+        return {o: p.death_year for o, p in self.people.items() if p.death_year is not None}
+
+    @property
     def horizon_end(self) -> int:
-        if self.end_year is not None:
-            return self.end_year
-        return max(p.birth_date.year + p.life_expectancy for p in self.people.values())
+        """The end year, else the last death: a death year entered, or life expectancy. With
+        every death entered, the projection stops at the last one even if `end_year` is later."""
+        last = max(
+            p.death_year if p.death_year is not None else p.birth_date.year + p.life_expectancy
+            for p in self.people.values()
+        )
+        if self.end_year is None:
+            return last
+        if len(self.deaths) == len(self.people):
+            return min(self.end_year, last)
+        return self.end_year
 
 
 # --- results -------------------------------------------------------------------------------------
@@ -494,6 +525,12 @@ class YearRow(Frozen):
     housing_cost: Decimal = Decimal(0)  # mortgage payments + payoff + escrow in spending
     itemized_deductions: Decimal | None = None  # Schedule A total offered (None: no facts)
     deduction_kind: str = "standard"
+    # Step 11: the return's filing status (single or QSS after a death), who has died before
+    # this year, and costs of the first death the survivor pays this year.
+    filing_status: FilingStatus | None = None
+    deceased: tuple[str, ...] = ()
+    survivor_benefit: Decimal = Decimal(0)  # Social Security survivor benefit (above own)
+    inheritance_tax_paid: Decimal = Decimal(0)
     trace: list[TraceEntry]
 
 
@@ -538,6 +575,12 @@ class ProjectionSummary(Frozen):
     mortgage_paid_off_year: int | None = None
     mortgage_end_balance: Decimal = Decimal(0)
     locations_used: tuple[str, ...] = ()
+    # Step 11: after-tax value to heirs (None: no heirs entered, or a needed value is null).
+    deaths: dict[str, int] = Field(default_factory=dict)  # owner -> death year modelled
+    gross_estate: Decimal | None = None
+    net_to_heirs: Decimal | None = None
+    net_to_heirs_real: Decimal | None = None
+    tax_on_heirs: Decimal | None = None  # estate + inheritance + heirs' income tax
 
 
 class RmdOutlookYear(Frozen):
@@ -629,3 +672,4 @@ class ProjectionResult(Frozen):
     rmd_outlook: RmdOutlook
     tax_outlook: TaxOutlook
     strategy_search: StrategySearch | None = None
+    inheritance: InheritanceResult | None = None

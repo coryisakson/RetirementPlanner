@@ -3,8 +3,8 @@
 Married couple filing jointly. Alex (born 1968) still works and retires mid-2030 at 62; Sam
 (born 1970) is not working. Alex has a 401(k) at the current employer (20% Roth deferrals), an
 old 401(k) left at a previous employer in 2019 (pre-tax and Roth money, no new contributions), and
-the couple has a brokerage account, Sam's Roth IRA and cash. Amounts are illustrative, not
-anyone's.
+the couple has a brokerage account, Sam's Roth IRA and cash. Their heirs are two adult children.
+Amounts are illustrative, not anyone's.
 
 They live in McCall, Idaho (seed location profile below). Both are on Alex's employer plan through
 2030, then on an ACA marketplace plan until Medicare at 65 (Alex from March 2033, Sam from
@@ -217,5 +217,30 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
             "charitable_giving": "0.00",
             "use_qcd": False,
             "terminal_tax_rate": "0.00",
+        },
+        # Step 11: two adult children inherit equally (no death years: the estate is valued at
+        # the end of the projection). Enter death years on the people to model survivor years.
+        "estate": {
+            "heirs": [
+                {
+                    "id": "jordan",
+                    "name": "Jordan",
+                    "relationship": "child",
+                    "birth_date": "1998-05-01",
+                    "income": "95000.00",
+                    "filing_status": "single",
+                },
+                {
+                    "id": "riley",
+                    "name": "Riley",
+                    "relationship": "child",
+                    "birth_date": "2001-02-11",
+                    "income": "60000.00",
+                    "filing_status": "mfj",
+                },
+            ],
+            "designations": [],
+            "heir_policy": "tax_minimizing",
+            "spouse_election": "treat_as_own",
         },
     }

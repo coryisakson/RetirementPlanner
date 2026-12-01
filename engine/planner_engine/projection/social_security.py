@@ -14,8 +14,8 @@ Engine conventions (not rule values):
   after FRA it starts with the month the claim age is reached.
 - The PIA is in start-year dollars and rises each later year by the inflation assumption (the
   COLA stand-in). Benefits count in the year of the month they are for, not the month paid.
-- SSA's rounding down to the dime and dollar, the earnings test, spousal, survivor and family
-  maximum benefits are not modelled.
+- Survivor benefits (step 11): `survivor_benefit_for_year`. SSA's rounding down to the dime and
+  dollar, the earnings test, spousal and family maximum benefits are not modelled.
 """
 
 from __future__ import annotations
@@ -181,6 +181,121 @@ def benefit_for_year(
                 "monthly": monthly,
                 "months": Decimal(months),
                 "annual": annual,
+            },
+        ),
+    )
+
+
+def _survivor_fra_index(birth_date: date, rules: TaxRules) -> int:
+    table = rules.social_security.survivor.full_retirement_age.value
+    assert table is not None
+    fra = next(f for f in table if f.covers(birth_date))
+    return _index(_attained(birth_date, fra.years, fra.months))
+
+
+def survivor_benefit_for_year(
+    owner: str,
+    year: int,
+    start_year: int,
+    inflation: Decimal,
+    *,
+    birth_date: date,
+    death_year: int,
+    deceased_birth_date: date,
+    deceased_pia_monthly: Decimal | None,
+    deceased_claim_years: int,
+    deceased_claim_months: int,
+    deceased_current_monthly_benefit: Decimal | None,
+    own_monthly: Decimal,
+    own_months: int,
+    rules: TaxRules,
+) -> BenefitYear:
+    """Widow(er)'s benefit for `year` on the record of a spouse who died at the end of
+    `death_year`, and what the survivor receives in all: each month the larger of their own
+    benefit and the widow(er)'s benefit (the own benefit plus the excess).
+
+    20 CFR 404.338: the deceased's PIA (a) raised by delayed credits the deceased earned (b); if
+    the deceased claimed early, at most the larger of their reduced benefit and 82 1/2% of the PIA
+    (c). 404.335(c): from age 60. 404.410(c)(1): reduced by months before the survivor's
+    widow(er) FRA (404.409(b)) x .285 / months from 60 to that FRA. Entitlement is taken from
+    January after the death (or the month the survivor reaches 60). With only the benefit the
+    deceased was receiving known, it stands in for the PIA. Not modelled: the special PIA for a
+    death before 62, the family maximum, disabled widow(er)s from 50, and switching strategies."""
+    check_runnable(rules, [Feature.SS_SURVIVOR])
+    sv = rules.social_security.survivor
+    earliest = sv.earliest_age.value
+    share = sv.benefit_share_of_pia.value
+    floor = sv.reduced_floor_share_of_pia.value
+    max_red = sv.max_reduction.value
+    assert earliest is not None and share is not None and floor is not None
+    assert max_red is not None
+    index = (Decimal(1) + inflation) ** (year - start_year)
+    used = {
+        "social_security.survivor.benefit_share_of_pia": show(share),
+        "social_security.survivor.reduced_floor_share_of_pia": show(floor),
+        "social_security.survivor.max_reduction": show(max_red),
+    }
+    # The deceased's benefit factor at death: claimed (reduced or with credits), or not claimed.
+    if deceased_current_monthly_benefit is not None:
+        pia = deceased_current_monthly_benefit
+        factor = Decimal(1)
+        basis = "the benefit the deceased was receiving (no PIA entered)"
+    else:
+        assert deceased_pia_monthly is not None
+        pia = deceased_pia_monthly
+        adj = claim_adjustment(
+            deceased_birth_date, deceased_claim_years, deceased_claim_months, rules
+        )
+        if adj.entitlement_month <= (death_year, 12):
+            factor = adj.factor
+            basis = f"the deceased claimed at {deceased_claim_years}y{deceased_claim_months}m"
+        else:
+            age_years = death_year - deceased_birth_date.year
+            if (age_years, 0) > adj.full_retirement_age:
+                at_death = claim_adjustment(deceased_birth_date, min(age_years, 70), 0, rules)
+                factor = max(at_death.factor, Decimal(1))
+            else:
+                factor = Decimal(1)
+            basis = "the deceased had not claimed (delayed credits earned to death count)"
+    unreduced = pia * share * max(factor, Decimal(1))
+    at_earliest = _index(_attained(birth_date, earliest, 0))
+    first = max(_index(date(death_year + 1, 1, 1)), at_earliest)
+    fra = _survivor_fra_index(birth_date, rules)
+    reduction = Decimal(0)
+    if first < fra:
+        reduction = Decimal(fra - first) * max_red / (fra - at_earliest)
+    monthly_start = unreduced * (1 - reduction)
+    if factor < 1:  # 404.338(c)
+        monthly_start = min(monthly_start, max(pia * factor, pia * floor))
+    ent_year, ent_month = _month(first)
+    months = 0 if year < ent_year else (12 if year > ent_year else 13 - ent_month)
+    monthly = cents(monthly_start * index) if months else ZERO
+    # Each month: the larger of the own benefit and the widow(er)'s benefit.
+    total = ZERO
+    for m in range(1, 13):
+        own = own_monthly if m > 12 - own_months else ZERO
+        surv = monthly if m > 12 - months else ZERO
+        total += max(own, surv)
+    return BenefitYear(
+        owner=owner,
+        annual=total,
+        monthly=max(monthly, own_monthly),
+        months=max(months, own_months),
+        trace=TraceEntry(
+            step=f"social_security_survivor_{owner}",
+            description=f"{owner}: survivor benefit on the deceased spouse's record ({basis}); "
+            "PIA x index x (delayed credits) x (1 - early reduction), capped by 404.338(c) "
+            "if the deceased claimed early; each month the larger of own and survivor benefit",
+            rules=used,
+            lines={
+                "deceased_pia_start_year": pia,
+                "deceased_factor": factor,
+                "reduction": reduction,
+                "survivor_monthly": monthly,
+                "survivor_months": Decimal(months),
+                "own_monthly": own_monthly,
+                "own_months": Decimal(own_months),
+                "annual": total,
             },
         ),
     )

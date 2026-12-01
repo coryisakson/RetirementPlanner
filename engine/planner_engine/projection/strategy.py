@@ -21,7 +21,7 @@ from planner_engine.accounts.models import Account, EmployerPlan, RothIra, Tradi
 from planner_engine.accounts.money import ZERO, cents
 from planner_engine.markets.returns import AssetClass
 from planner_engine.projection.models import Scenario
-from planner_engine.rules.models import TaxRules
+from planner_engine.rules.models import FilingStatus, TaxRules
 from planner_engine.rules.requirements import rmd_applicable_age
 from planner_engine.step import ConversionSpec
 from planner_engine.strategies.ceilings import Ceiling, bracket_ceiling, irmaa_ceiling
@@ -111,8 +111,13 @@ def add_conversion_targets(
 
 
 def year_policy(
-    strategy: StrategyPlan, rules: TaxRules, scenario: Scenario
+    strategy: StrategyPlan,
+    rules: TaxRules,
+    scenario: Scenario,
+    status: FilingStatus | None = None,
 ) -> WithdrawalPolicy | None:
+    """The withdrawal policy for a year; `status` is the year's filing status (single or QSS in
+    survivor years), default the scenario's."""
     w = strategy.withdrawal
     if w.kind == "baseline":
         return None
@@ -122,7 +127,7 @@ def year_policy(
         return PreTaxFirst()
     if w.kind == "bracket_fill":
         return BracketFill(
-            bracket_ceiling(w.ceiling, rules, scenario.filing_status),
+            bracket_ceiling(w.ceiling, rules, status or scenario.filing_status),
             fill_beyond_need=w.fill_beyond_need,
         )
     raise ValueError("the tax-minimizing policy is resolved before the projection runs")
@@ -143,16 +148,19 @@ def year_conversion(
     accounts: list[Account],
     rmd_years: dict[str, int],
     irmaa_premium_rules: TaxRules | None = None,
+    status: FilingStatus | None = None,
+    alive: set[str] | None = None,
 ) -> ConversionSpec | None:
     """The year's conversion spec. `irmaa_premium_rules`: the rules of the premium year this
-    year's MAGI sets, when someone is on Medicare then (an IRMAA-tier limit applies only then)."""
+    year's MAGI sets, when someone is on Medicare then (an IRMAA-tier limit applies only then).
+    `status` and `alive`: the year's filing status and the people still living (step 11)."""
     plan = scenario.strategy.roth_conversion
     if plan.kind == "none":
         return None
     if plan.kind == "schedule":
         if year not in plan.schedule and year not in plan.fill:
             return None
-        owners = set(scenario.people)
+        owners = set(scenario.people) if alive is None else set(alive)
     else:
         start = plan.start_year if plan.start_year is not None else scenario.start_year
         if year < start:
@@ -160,7 +168,8 @@ def year_conversion(
         owners = {
             o
             for o in scenario.people
-            if year <= (plan.end_year if plan.end_year is not None else rmd_years[o] - 1)
+            if (alive is None or o in alive)
+            and year <= (plan.end_year if plan.end_year is not None else rmd_years[o] - 1)
         }
     targets: dict[str, str] = {
         o: next(a.id for a in accounts if isinstance(a, RothIra) and a.owner == o)
@@ -179,7 +188,7 @@ def year_conversion(
     ]
     if not sources:
         return None
-    status = scenario.filing_status
+    status = status or scenario.filing_status
     label = plan.kind.replace("_", " ")
     index = (Decimal(1) + scenario.assumptions.inflation) ** (year - scenario.start_year)
     lim = plan.limits
