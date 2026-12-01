@@ -117,6 +117,8 @@ def penalty_free_age(ctx: DrawContext) -> Decimal:
 
 def early_exception(account: Account, ctx: DrawContext) -> str | None:
     """The 72(t) exception covering a distribution from `account` on `ctx.on`, or None."""
+    if isinstance(account, (TraditionalIra, EmployerPlan)) and account.inherited_from is not None:
+        return "made to a beneficiary after the owner's death (IRC 72(t)(2)(A)(ii))"
     if has_reached(ctx.birth_date, penalty_free_age(ctx), ctx.on):
         return "age 59½ (IRC 72(t)(2)(A)(i))"
     if ctx.sepp_payment:

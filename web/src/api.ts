@@ -28,6 +28,8 @@ export interface PersonPlan {
   life_expectancy: number;
   social_security?: SocialSecurityPlan | null;
   pension?: unknown;
+  /** Step 11: the year this person dies (end of the year); null = lives to the end. */
+  death_year?: number | null;
 }
 
 export interface ContributionPlan {
@@ -164,6 +166,161 @@ export interface Scenario {
   mortgage?: MortgagePlan | null;
   home?: HomePlan | null;
   comparison?: ComparisonWeights;
+  estate?: EstatePlan;
+}
+
+// --- Step 11: heirs and inheritance ---------------------------------------------------------------
+
+export type Relationship = "child" | "grandchild" | "parent" | "sibling" | "niece_nephew" | "other";
+export const RELATIONSHIPS: Relationship[] = [
+  "child",
+  "grandchild",
+  "parent",
+  "sibling",
+  "niece_nephew",
+  "other",
+];
+export type HeirPolicy = "even" | "back_loaded" | "tax_minimizing";
+
+export interface Heir {
+  id: string;
+  name: string;
+  relationship: Relationship;
+  birth_date: string;
+  income: Dec; // other taxable income, today's dollars
+  filing_status: "single" | "mfj" | "hoh";
+  disabled_or_chronically_ill?: boolean;
+}
+
+export interface BeneficiaryShare {
+  beneficiary: string; // "spouse" or an heir id
+  share: Dec;
+}
+
+export interface Designation {
+  account_id: string;
+  primary: BeneficiaryShare[];
+  contingent?: BeneficiaryShare[];
+}
+
+export interface EstatePlan {
+  heirs: Heir[];
+  designations: Designation[];
+  heir_policy: HeirPolicy;
+  spouse_election: "treat_as_own" | "inherited_ira";
+  survivor_dependent_child?: boolean;
+  survivor_spending_share?: Dec;
+  pension_survivor_share?: Dec;
+  portability?: boolean;
+  adjusted_taxable_gifts?: Dec;
+}
+
+export const DEFAULT_ESTATE: EstatePlan = {
+  heirs: [],
+  designations: [],
+  heir_policy: "tax_minimizing",
+  spouse_election: "treat_as_own",
+  survivor_dependent_child: false,
+  survivor_spending_share: "1",
+  pension_survivor_share: "0",
+  portability: true,
+  adjusted_taxable_gifts: "0",
+};
+
+export interface InheritedScheduleYear {
+  year: number;
+  heir_age: number;
+  start_balance: Dec;
+  required: Dec;
+  distribution: Dec;
+  taxable: Dec;
+  heir_tax: Dec;
+  after_tax: Dec;
+  marginal_rate: Dec;
+  divisor: Dec | null;
+}
+
+export interface InheritedAccount {
+  account_id: string;
+  account_name: string;
+  kind: string;
+  heir_id: string;
+  share: Dec;
+  value: Dec;
+  rule: string;
+  rule_text: string;
+  policy: string;
+  growth_rate: Dec;
+  income_tax: Dec;
+  income_tax_nominal: Dec;
+  after_tax: Dec;
+  basis_step_up: Dec;
+  schedule: InheritedScheduleYear[];
+  candidates: Record<string, Dec>;
+}
+
+export interface HeirResult {
+  heir_id: string;
+  name: string;
+  relationship: string;
+  received: Dec;
+  debts: Dec;
+  estate_tax: Dec;
+  inheritance_tax: Dec;
+  income_tax: Dec;
+  net: Dec;
+  accounts: InheritedAccount[];
+}
+
+export interface DeathEvent {
+  year: number;
+  decedents: string[];
+  survivor: string | null;
+  location_id: string | null;
+  location_name: string;
+  gross_estate: Dec;
+  debts: Dec;
+  to_spouse: Dec;
+  to_heirs: Dec;
+  estate_taxes: Record<
+    string,
+    { taxable_estate: Dec; tax: Dec; unused_exclusion: Dec; trace: TraceEntry }
+  >;
+  estate_tax: Dec;
+  inheritance_tax: Dec;
+  inheritance_tax_to_spouse: Dec;
+  local_lines: {
+    heir_id: string;
+    relationship: string;
+    tax_class: string | null;
+    received_local: Dec;
+    exemption_local: Dec;
+    taxable_local: Dec;
+    rate: Dec | null;
+    tax_local: Dec;
+    tax: Dec;
+  }[];
+  heirs: HeirResult[];
+  blocked: string[];
+  notes: string[];
+  trace: TraceEntry[];
+}
+
+export interface InheritanceResult {
+  events: DeathEvent[];
+  gross_estate: Dec;
+  debts: Dec;
+  estate_tax: Dec;
+  inheritance_tax: Dec;
+  heirs_income_tax: Dec;
+  tax_on_heirs: Dec;
+  net_to_heirs: Dec;
+  net_to_heirs_real: Dec;
+  by_heir: Record<string, Dec>;
+  policy: HeirPolicy;
+  method: string;
+  blocked: string[];
+  notes: string[];
 }
 
 export type WithdrawalKind =
@@ -217,6 +374,7 @@ export interface ComparisonWeights {
   after_tax_value: Dec;
   ending_net_worth: Dec;
   shortfall_years: Dec;
+  net_to_heirs?: Dec;
 }
 
 export const DEFAULT_WEIGHTS: ComparisonWeights = {
@@ -225,6 +383,7 @@ export const DEFAULT_WEIGHTS: ComparisonWeights = {
   after_tax_value: "1",
   ending_net_worth: "0",
   shortfall_years: "1",
+  net_to_heirs: "0",
 };
 
 export const DEFAULT_STRATEGY: StrategyPlan = {
@@ -481,6 +640,10 @@ export interface YearRow {
   housing_cost?: Dec;
   itemized_deductions?: Dec | null;
   deduction_kind?: string;
+  filing_status?: string | null;
+  deceased?: string[];
+  survivor_benefit?: Dec;
+  inheritance_tax_paid?: Dec;
   trace: TraceEntry[];
 }
 
@@ -530,11 +693,17 @@ export interface ProjectionResult {
     mortgage_paid_off_year?: number | null;
     mortgage_end_balance?: Dec;
     locations_used?: string[];
+    deaths?: Record<string, number>;
+    gross_estate?: Dec | null;
+    net_to_heirs?: Dec | null;
+    net_to_heirs_real?: Dec | null;
+    tax_on_heirs?: Dec | null;
   };
   account_info: Record<string, AccountInfo>;
   rmd_outlook: RmdOutlook;
   tax_outlook: TaxOutlook;
   strategy_search?: StrategySearch | null;
+  inheritance?: InheritanceResult | null;
 }
 
 export interface LeverRow {
@@ -557,6 +726,9 @@ export interface LeverRow {
   mortgage_interest_change?: Dec | null;
   net_worth_change?: Dec | null;
   local_tax_change?: Dec | null;
+  net_to_heirs?: Dec | null;
+  net_to_heirs_change?: Dec | null;
+  tax_on_heirs_change?: Dec | null;
 }
 
 export interface TimelineRow {
@@ -746,6 +918,8 @@ export interface Headline {
   end_year: number;
   first_shortfall_year: number | null;
   shortfall_years: number;
+  net_to_heirs?: Dec | null;
+  tax_on_heirs?: Dec | null;
 }
 
 export interface HeadlineOrError {
@@ -923,6 +1097,8 @@ export interface OptimizerRequest {
   start_year?: number | null;
   end_year?: number | null;
   ending_value_weight: Dec;
+  /** Step 11: what the weight values: the after-tax ending balance or net to heirs. */
+  value_measure?: "after_tax_ending_balance" | "net_to_heirs";
   levels?: FillLevel[];
   optimize_claiming: boolean;
   claim_ages?: number[];

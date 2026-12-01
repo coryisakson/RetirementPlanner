@@ -84,8 +84,10 @@ living_cost:
   note: Baseline spending is entered for McCall.
 
 inheritance:
-  note: Stub for step 11. Idaho state inheritance or estate tax not checked.
+  note: "Idaho has no inheritance or estate tax (federal estate tax still applies)."
   exemptions: []
   bands:
-    value: null
-    todo: "TODO(verify) Idaho inheritance/estate tax for heirs (step 11)."
+    value: []
+    source: https://tax.idaho.gov/taxes/estates-and-taxes/
+    verified: 2026-11-30
+    note: "Idaho State Tax Commission: 'Idaho has no gift tax or inheritance tax, and its estate tax for deaths expired in 2004.' Idaho Code title 14 ch. 4 (Estate and transfer tax) is marked repealed."

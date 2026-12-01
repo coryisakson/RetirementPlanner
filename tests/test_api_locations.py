@@ -31,8 +31,12 @@ def test_library_lists_seeds_with_unverified_values(client: TestClient) -> None:
     assert set(by_id) == {"us-id-mccall", "it-sulmona", "de-stuttgart"}
     assert all(e["builtin"] for e in by_id.values())
     sul = by_id["it-sulmona"]
-    # The IRPEF table is filled (user-provided 2026-11-30); the inheritance stub is still null.
-    assert [u["path"] for u in sul["unverified"]] == ["medicaid_expansion", "inheritance.bands"]
+    # The IRPEF table is filled (user-provided 2026-11-30); the succession tax is still null.
+    assert [u["path"] for u in sul["unverified"]] == [
+        "medicaid_expansion",
+        *(f"inheritance.exemptions[{i}].exemption" for i in range(7)),
+        "inheritance.bands",
+    ]
     schedule = sul["profile"]["local_tax"]["tables"][0]["schedule"]
     assert schedule["source"].startswith("Provided by Cory Isakson") and schedule["cross_check"]
     # Estimates an official source disagrees with run, but are listed as disputed.

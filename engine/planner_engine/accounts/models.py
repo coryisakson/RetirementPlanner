@@ -17,6 +17,7 @@ Sub-balances by tax source (CLAUDE.md, BRIEF 3.2a):
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
@@ -63,9 +64,20 @@ class TaxableAccount(_Account):
         return self.balance
 
 
+class InheritedFrom(Frozen):
+    """A surviving spouse keeps the account as a beneficiary (inherited IRA) rather than as their
+    own: distributions are penalty-free (death, IRC 72(t)(2)(A)(ii)) and RMDs start the year the
+    deceased spouse would have reached the applicable age (Treas. Reg. 1.401(a)(9)-3(d)), over the
+    survivor's single life expectancy recalculated each year."""
+
+    birth_date: date  # the deceased owner's
+    death_year: int
+
+
 class TraditionalIra(_Account):
     kind: Literal["traditional_ira"] = "traditional_ira"
     balance: Cents = ZERO
+    inherited_from: InheritedFrom | None = None
 
     @property
     def total(self) -> Cents:
@@ -161,6 +173,7 @@ class EmployerPlan(_Account):
     # RMD still-working exception: plan allows delaying RMDs until retirement, owner not a 5% owner.
     still_working_rmd_exception: bool = True
     five_percent_owner: bool = False
+    inherited_from: InheritedFrom | None = None  # spouse beneficiary, not treated as own
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

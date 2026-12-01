@@ -378,9 +378,31 @@ class LivingCost(Frozen):
     note: str | None = None
 
 
+# Heir relationships to the decedent (step 11); a profile maps each to its tax class.
+Relationship = Literal[
+    "spouse", "child", "grandchild", "parent", "sibling", "niece_nephew", "other"
+]
+RELATIONSHIPS: tuple[Relationship, ...] = (
+    "spouse",
+    "child",
+    "grandchild",
+    "parent",
+    "sibling",
+    "niece_nephew",
+    "other",
+)
+
+
 class InheritanceClass(Frozen):
-    relationship: str  # spouse, child, grandchild, other
+    """One relationship's personal allowance and tax class (the column of `bands` it uses).
+
+    `extra_exemption` is a second allowance on top (e.g. the German Versorgungsfreibetrag for a
+    surviving spouse, 17(1) ErbStG)."""
+
+    relationship: str  # one of RELATIONSHIPS (older copies may hold free text)
     exemption: ProfileLeaf[Money]
+    tax_class: str | None = None  # key into each band's `rates`
+    extra_exemption: ProfileLeaf[Money] | None = None
 
 
 class InheritanceBand(Frozen):
@@ -389,8 +411,15 @@ class InheritanceBand(Frozen):
 
 
 class InheritanceTax(Frozen):
-    """Stub for step 11 (inheritance): shown, not used by the projection yet."""
+    """Inheritance tax each heir pays on what they receive (step 11), in the local currency.
 
+    Per heir: taxable = received - exemption - extra exemption (not below 0). `whole_amount`: the
+    rate of the band the taxable amount falls in applies to all of it (e.g. 19(1) ErbStG);
+    `marginal`: each band's rate applies to the part inside it. A band table that is an empty
+    list means no inheritance tax (verified); null blocks a run with a death at this location.
+    """
+
+    method: Literal["whole_amount", "marginal"] = "whole_amount"
     exemptions: tuple[InheritanceClass, ...] = ()
     bands: ProfileLeaf[tuple[InheritanceBand, ...]] | None = None
     note: str | None = None
@@ -422,6 +451,7 @@ class LocationProfile(Frozen):
 __all__ = [
     "INCOME_LABELS",
     "INCOME_TYPES",
+    "RELATIONSHIPS",
     "USER_SOURCE_PREFIX",
     "AgePremium",
     "AssetTaxes",
@@ -442,6 +472,7 @@ __all__ = [
     "PerHousehold",
     "ProfileLeaf",
     "RateComponent",
+    "Relationship",
     "Schedule",
     "SpecialRegime",
     "Surcharge",

@@ -301,6 +301,8 @@ export function LeverPanel({
                   <th>Federal tax</th>
                   <th>IRMAA − ACA credit</th>
                   <th>Ending balance</th>
+                  <th>Net to heirs (change)</th>
+                  <th>Tax on heirs (change)</th>
                   <th>Shortfall years</th>
                 </tr>
               </thead>
@@ -322,6 +324,8 @@ export function LeverPanel({
                       <td>{signed(r.tax_change)}</td>
                       <td>{signed(r.cliff_change)}</td>
                       <td>{m(r.ending_balance)}</td>
+                      <td>{r.net_to_heirs_change == null ? "—" : signed(r.net_to_heirs_change)}</td>
+                      <td>{r.tax_on_heirs_change == null ? "—" : signed(r.tax_on_heirs_change)}</td>
                       <td>{r.shortfall_years}</td>
                     </tr>
                   ))}

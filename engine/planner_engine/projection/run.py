@@ -27,8 +27,18 @@ a timeline the step 8 `location` is used exactly as before (no local tax). A mor
 payments, escrow and any payoff (a strategy withdrawal from the chosen account) to spending,
 and its interest and the prior year's US state and property taxes go on Schedule A.
 
-Not modelled yet (later build steps): deaths and survivor years (both people are treated as
-living to the end of the horizon).
+Deaths and survivor years (step 11): a person's `death_year` is modelled at the end of that
+year (a joint return that year). From the next year the survivor files single, or as a qualifying
+surviving spouse for the rules' number of years with a dependent child (IRC 2(a)); the
+decedent's wages, benefits and pension stop (a pension continues at the survivor share); the
+survivor receives the larger of their own and the widow(er)'s Social Security benefit; spending
+is scaled by the survivor share; the decedent's accounts pass by beneficiary designation
+(default: the spouse, who treats them as their own, so RMDs follow the survivor's age; or keeps
+an inherited IRA) with taxable accounts stepped up; parts designated to other heirs leave the
+household; the survivor pays any local inheritance tax on what they received the next year.
+At the end of the projection (the last death, or the horizon end when no death year is entered:
+both are then treated as dying at its end) the final estate passes to the heirs
+(`planner_engine.inheritance`). Plans with no death year and no heirs project exactly as before.
 """
 
 from __future__ import annotations
@@ -44,6 +54,7 @@ from planner_engine.accounts.models import (
     Account,
     CashAccount,
     EmployerPlan,
+    InheritedFrom,
     TaxableAccount,
     TraditionalIra,
 )
@@ -51,6 +62,8 @@ from planner_engine.accounts.money import ZERO, cents
 from planner_engine.accounts.withdrawals import WithdrawalRecord
 from planner_engine.cliffs.irmaa import MagiSource
 from planner_engine.cliffs.year import HealthYear, PersonHealthYear
+from planner_engine.inheritance.analyze import EstateContext, death_event, summarize
+from planner_engine.inheritance.models import DeathEvent
 from planner_engine.locations.models import LocationProfile
 from planner_engine.locations.tax import (
     LocalYearInput,
@@ -80,7 +93,10 @@ from planner_engine.projection.outlook import (
     rmd_subject_balance,
     tax_outlook,
 )
-from planner_engine.projection.social_security import benefit_for_year
+from planner_engine.projection.social_security import (
+    benefit_for_year,
+    survivor_benefit_for_year,
+)
 from planner_engine.projection.strategy import (
     add_conversion_targets,
     describe,
@@ -89,7 +105,7 @@ from planner_engine.projection.strategy import (
     year_policy,
     year_qcds,
 )
-from planner_engine.rules.models import TaxRules
+from planner_engine.rules.models import FilingStatus, TaxRules
 from planner_engine.rules.projection import project_rules
 from planner_engine.rules.requirements import Feature, RulesBlockedError, check_runnable
 from planner_engine.step import (
@@ -290,12 +306,13 @@ def _local_hook(
     account_value: Decimal,
     home_value: Decimal,
     home_here: bool,
+    joint: bool,
 ) -> LocalHook:
     active, n, why = regime_state(scenario, profile, year)
     inp = LocalYearInput(
         year=year,
         profile=profile,
-        joint=scenario.spouse is not None,
+        joint=joint,
         people=people_facts,
         usd_per_unit=fx.usd_per_unit(year, profile.currency),
         inflation=scenario.assumptions.inflation,
@@ -322,12 +339,14 @@ def _local_hook(
     return hook
 
 
-def _thresholds(scenario: Scenario, rules: TaxRules, res: YearResult) -> tuple[ThresholdLine, ...]:
+def _thresholds(
+    status: FilingStatus, rules: TaxRules, res: YearResult
+) -> tuple[ThresholdLine, ...]:
     """Bracket edges (taxable income) and the cliff lines (MAGI) for the chart."""
     out: list[ThresholdLine] = []
     brackets = rules.federal.ordinary_brackets.value
     if brackets is not None:
-        for b in brackets.get(scenario.filing_status)[1:]:
+        for b in brackets.get(status)[1:]:
             out.append(
                 ThresholdLine(
                     key=f"bracket_{b.rate * 100:.0f}",
@@ -338,7 +357,7 @@ def _thresholds(scenario: Scenario, rules: TaxRules, res: YearResult) -> tuple[T
             )
     gains = rules.federal.ltcg_qd_brackets.value
     if gains is not None:
-        table = gains.get(scenario.filing_status)
+        table = gains.get(status)
         if len(table) > 1:
             out.append(
                 ThresholdLine(
@@ -369,7 +388,12 @@ def _row(
     profile: LocationProfile | None = None,
     mortgage: MortgageYear | None = None,
     housing: Decimal = ZERO,
+    status: FilingStatus | None = None,
+    deceased: tuple[str, ...] = (),
+    survivor_benefit: Decimal = ZERO,
+    inheritance_tax_paid: Decimal = ZERO,
 ) -> YearRow:
+    status = status or scenario.filing_status
     lines: dict[tuple[str, str, str], list[Decimal]] = {}
     by_treatment: dict[str, Decimal] = {}
     for w in res.withdrawals:
@@ -465,14 +489,14 @@ def _row(
         end_balances=end,
         end_total=sum(end.values(), ZERO),
         cliffs=res.cliffs,
-        thresholds=_thresholds(scenario, rules, res),
+        thresholds=_thresholds(status, rules, res),
         conversions=res.conversions,
         conversion_ceiling=res.conversion_ceiling,
         harvested_gains=res.harvested_gains,
         qcds=res.cash_flow.qcds,
         pretax_room=res.pretax_room,
         rmd_base=sum((r.prior_balance for r in res.rmds), ZERO),
-        waterfall=income_waterfall(res, rules, scenario.filing_status),
+        waterfall=income_waterfall(res, rules, status),
         location_id=profile.id if profile is not None else None,
         location_name=(profile.name or profile.id) if profile is not None else "",
         currency=loc.currency if loc is not None else "USD",
@@ -490,8 +514,52 @@ def _row(
         housing_cost=housing,
         itemized_deductions=res.itemized.total if res.itemized is not None else None,
         deduction_kind=tax.deduction_kind,
+        filing_status=status,
+        deceased=deceased,
+        survivor_benefit=survivor_benefit,
+        inheritance_tax_paid=inheritance_tax_paid,
         trace=trace,
     )
+
+
+def _to_survivor(
+    a: Account, survivor: str, decedent_birth: date, death_year: int, inherited: bool
+) -> Account:
+    """An account (or part) passing to the surviving spouse at the end of `death_year`."""
+    update: dict[str, object] = {"owner": survivor}
+    if isinstance(a, TaxableAccount):
+        update["cost_basis"] = a.balance  # IRC 1014(a)(1): basis = value at death
+    if isinstance(a, EmployerPlan):
+        # The survivor never worked for that employer: no still-working exception and no rule of
+        # 55 for them (the separation year is the death year at the latest).
+        sep = a.separation_year if a.separation_year is not None else death_year
+        update["separation_year"] = min(sep, death_year)
+        update["still_working_rmd_exception"] = False
+    if inherited and isinstance(a, (TraditionalIra, EmployerPlan)):
+        update["inherited_from"] = InheritedFrom(birth_date=decedent_birth, death_year=death_year)
+    return a.model_copy(update=update)
+
+
+def _owners_for_step(accounts: Sequence[Account], survivor: str | None) -> list[Account]:
+    """The step keys its one person "taxpayer": a surviving spouse's accounts are relabelled
+    for the step and back afterwards (`_owners_back`)."""
+    if survivor != "spouse":
+        return list(accounts)
+    return [a.model_copy(update={"owner": "taxpayer"}) for a in accounts]
+
+
+def _owners_back(accounts: Sequence[Account], survivor: str | None) -> list[Account]:
+    if survivor != "spouse":
+        return list(accounts)
+    return [a.model_copy(update={"owner": "spouse"}) for a in accounts]
+
+
+def _home_value(scenario: Scenario, year: int, years_in: int) -> Decimal:
+    home = scenario.home
+    if home is None or (home.sold_year is not None and year >= home.sold_year):
+        return ZERO
+    g = home.growth if home.growth is not None else scenario.assumptions.inflation
+    return cents(home.value * _index(g, years_in))
 
 
 def project(
@@ -551,12 +619,41 @@ def project_fixed(
         else {}
     )
     prior_us_salt = ZERO
+    # Step 11: deaths, survivor years and the estate.
+    deaths = scenario.deaths
+    estate = scenario.estate
+    horizon = scenario.horizon_end
+    events: list[DeathEvent] = []
+    dsue = ZERO  # first decedent's unused exclusion (portability)
+    survivor_costs: dict[int, Decimal] = {}  # year -> inheritance tax the survivor pays
+    estate_ctx = EstateContext(
+        estate=estate,
+        births={o: p.birth_date for o, p in people.items()},
+        names={x.id: x.name or x.id for x in start_accounts},
+        rates={},
+        rules_for=book.for_year,
+        inflation=a.inflation,
+        start_year=scenario.start_year,
+    )
 
-    for year in range(scenario.start_year, scenario.horizon_end + 1):
+    def alive_in(owner: str, y: int) -> bool:
+        return owner not in deaths or y <= deaths[owner]
+
+    def pension_for(p: PersonPlan, years_in: int, year: int) -> Decimal:
+        if p.pension is None or year < p.pension.start_year:
+            return ZERO
+        k = p.pension
+        return cents(k.annual * _index(a.inflation, years_in)) if k.indexed else k.annual
+
+    for year in range(scenario.start_year, horizon + 1):
         rules = book.for_year(year)
         rules_used[year] = rules
-        qcd_giving = year_qcds(scenario, year, rules)
         years_in = year - scenario.start_year
+        alive = [o for o in people if alive_in(o, year)]
+        deceased = tuple(o for o in people if o not in alive)
+        survivor = alive[0] if deceased and len(alive) == 1 else None
+        status = scenario.filing_status
+        qcd_giving = {o: v for o, v in year_qcds(scenario, year, rules).items() if o in alive}
         trace: list[TraceEntry] = [
             TraceEntry(
                 step="rules",
@@ -569,10 +666,35 @@ def project_fixed(
                 rules={"inflation": show(a.inflation)},
             )
         ]
-        fractions = {o: _work_fraction(p, year) for o, p in people.items()}
+        if survivor is not None:
+            first_death = max(deaths[o] for o in deceased)
+            status = FilingStatus.SINGLE
+            if estate.survivor_dependent_child:
+                check_runnable(rules, [Feature.SURVIVOR_FILING])
+                qss_years = rules.federal.qualifying_surviving_spouse_years.value
+                assert qss_years is not None
+                if year - first_death <= qss_years:
+                    status = FilingStatus.QSS
+            trace.append(
+                TraceEntry(
+                    step="survivor_year",
+                    description=f"{', '.join(deceased)} died at the end of {first_death}; "
+                    f"{survivor} files {status.value} (joint return in the year of death; "
+                    "qualifying surviving spouse only with a dependent child, IRC 2(a))",
+                    rules={
+                        "federal.qualifying_surviving_spouse_years": show(
+                            rules.federal.qualifying_surviving_spouse_years.value
+                        )
+                    },
+                )
+            )
+        fractions = {o: _work_fraction(p, year) if o in alive else ZERO for o, p in people.items()}
         person_years: dict[str, PersonYear] = {}
         wages_total = ZERO
+        survivor_benefit = ZERO
         for owner, p in people.items():
+            if owner not in alive:
+                continue
             growth = p.wage_growth if p.wage_growth is not None else a.inflation
             wages = cents(p.wages * _index(growth, years_in) * fractions[owner])
             wages_total += wages
@@ -593,12 +715,37 @@ def project_fixed(
                 )
                 ss = b.annual
                 trace.append(b.trace)
-                if ss and ss_start[owner] is None:
-                    ss_start[owner] = year
-            pension = ZERO
-            if p.pension is not None and year >= p.pension.start_year:
-                k = p.pension
-                pension = cents(k.annual * _index(a.inflation, years_in)) if k.indexed else k.annual
+            pension = pension_for(p, years_in, year)
+            if owner == survivor:
+                dead = people[deceased[0]]
+                dss = dead.social_security
+                if dss is not None:
+                    has_own = p.social_security is not None
+                    sb = survivor_benefit_for_year(
+                        owner,
+                        year,
+                        scenario.start_year,
+                        a.inflation,
+                        birth_date=p.birth_date,
+                        death_year=deaths[deceased[0]],
+                        deceased_birth_date=dead.birth_date,
+                        deceased_pia_monthly=dss.pia_monthly,
+                        deceased_claim_years=dss.claim_age_years,
+                        deceased_claim_months=dss.claim_age_months,
+                        deceased_current_monthly_benefit=dss.current_monthly_benefit,
+                        own_monthly=b.monthly if has_own else ZERO,
+                        own_months=b.months if has_own else 0,
+                        rules=rules,
+                    )
+                    survivor_benefit = sb.annual - ss
+                    ss = sb.annual
+                    trace.append(sb.trace)
+                share = estate.pension_survivor_share
+                dead_pension = pension_for(dead, years_in, year)
+                if share and dead_pension:
+                    pension += cents(dead_pension * share)
+            if ss and ss_start[owner] is None:
+                ss_start[owner] = year
             if wages:
                 trace.append(
                     TraceEntry(
@@ -613,12 +760,12 @@ def project_fixed(
                         },
                     )
                 )
-            if year > p.birth_date.year + p.life_expectancy:
+            if p.death_year is None and year > p.birth_date.year + p.life_expectancy:
                 trace.append(
                     TraceEntry(
                         step=f"life_expectancy_{owner}",
-                        description=f"{owner} is past the life-expectancy age; survivor years "
-                        "are not modelled yet, so both people stay in the household",
+                        description=f"{owner} is past the life-expectancy age; with no death "
+                        "year entered, both people stay in the household to the end",
                     )
                 )
             person_years[owner] = PersonYear(
@@ -633,18 +780,24 @@ def project_fixed(
 
         spend_index = _index(a.inflation, years_in) if scenario.spending.indexed else Decimal(1)
         base_spend = cents(scenario.spending.annual * spend_index)
+        if deceased and estate.survivor_spending_share != 1:
+            base_spend = cents(base_spend * estate.survivor_spending_share)
         one_off = sum((o.amount for o in scenario.spending.one_off if o.year == year), ZERO)
-        spending = base_spend + one_off
+        inheritance_paid = survivor_costs.get(year, ZERO)
+        spending = base_spend + one_off + inheritance_paid
         trace.append(
             TraceEntry(
                 step="spending",
-                description="Spending need: start-year amount x inflation index, plus one-off "
-                "items in the year",
+                description="Spending need: start-year amount x inflation index (x the survivor "
+                "share after a death), plus one-off items and inheritance tax the survivor "
+                "owes on the first death",
                 lines={
                     "start_year_spending": scenario.spending.annual,
                     "index": spend_index,
+                    "survivor_share": estate.survivor_spending_share if deceased else Decimal(1),
                     "indexed_spending": base_spend,
                     "one_off": one_off,
+                    "inheritance_tax": inheritance_paid,
                     "spending": spending,
                 },
             )
@@ -730,20 +883,25 @@ def project_fixed(
             for c in (
                 _contribution(plans[acct.id], acct, year, scenario, fractions.get(acct.owner, ZERO))
                 for acct in accounts
-                if acct.id in plans  # not a Roth IRA added for conversions
+                # not a Roth IRA added for conversions, nor an account inherited from a spouse
+                if acct.id in plans and plans[acct.id].account.owner == acct.owner
             )
             if c is not None
         )
-        spouse = person_years.get("spouse")
-        household = Household(
-            filing_status=scenario.filing_status,
-            taxpayer=person_years["taxpayer"],
-            spouse=spouse,
-        )
+        if survivor is not None:
+            household = Household(filing_status=status, taxpayer=person_years[survivor])
+        else:
+            household = Household(
+                filing_status=scenario.filing_status,
+                taxpayer=person_years["taxpayer"],
+                spouse=person_years.get("spouse"),
+            )
         start = list(accounts)
         working: dict[str, bool] = {o: fractions[o] > 0 for o in people}
         person_health = tuple(
-            _person_health(scenario, o, p, year, working[o]) for o, p in people.items()
+            _person_health(scenario, o, p, year, working[o])
+            for o, p in people.items()
+            if o in alive
         )
         on_medicare = any(h.medicare_months for h in person_health)
         lookback = rules.irmaa.magi_lookback_years.value
@@ -763,17 +921,17 @@ def project_fixed(
         headroom_rules = (
             book.for_year(year + lookback)
             if lookback
-            and any(medicare_start(p.birth_date)[0] <= year + lookback for p in people.values())
+            and any(
+                medicare_start(p.birth_date)[0] <= year + lookback and alive_in(o, year + lookback)
+                for o, p in people.items()
+            )
             else None
         )
         hook: LocalHook | None = None
         treaty_ss = False
         if in_timeline and profile is not None:
             home = scenario.home
-            home_value = ZERO
-            if home is not None and (home.sold_year is None or year < home.sold_year):
-                g = home.growth if home.growth is not None else a.inflation
-                home_value = cents(home.value * _index(g, years_in))
+            home_value = _home_value(scenario, year, years_in)
             hook = _local_hook(
                 scenario,
                 profile,
@@ -793,21 +951,39 @@ def project_fixed(
                 sum((x.total for x in accounts), ZERO),
                 home_value,
                 home is not None and home.location_id == profile.id,
+                len(alive) == 2,
             )
             lt = profile.local_tax
             treaty_ss = lt is not None and not lt.income["social_security"].us_taxes
+        conversion = year_conversion(
+            scenario,
+            year,
+            rules,
+            book.for_year,
+            accounts,
+            rmd_years or {},
+            headroom_rules,
+            status=status,
+            alive=set(alive),
+        )
+        if survivor == "spouse":  # the step's one person is "taxpayer" (`_owners_for_step`)
+            if conversion is not None and "spouse" in conversion.target_ids:
+                target = {"taxpayer": conversion.target_ids["spouse"]}
+                conversion = conversion.model_copy(update={"target_ids": target})
+            if "spouse" in qcd_giving:
+                qcd_giving = {"taxpayer": qcd_giving["spouse"]}
         result = step_year(
             YearInput(
                 year=year,
                 household=household,
-                accounts=tuple(accounts),
+                accounts=tuple(_owners_for_step(accounts, survivor)),
                 spending=spending,
                 contributions=contributions,
                 strategy_withdrawals=withdrawals_for_payoff,
                 itemized=itemized,
                 treaty_exempt_social_security=treaty_ss,
                 health=HealthYear(
-                    household_size=household_size,
+                    household_size=max(household_size - len(deceased), 1),
                     location=profile,
                     people=person_health,
                     aca_subsidy_cliff=scenario.law.aca_subsidy_cliff,
@@ -816,16 +992,14 @@ def project_fixed(
                     irmaa_magi_source=source,
                     near_cliff_margin=health.near_cliff_margin,
                 ),
-                conversion=year_conversion(
-                    scenario, year, rules, book.for_year, accounts, rmd_years or {}, headroom_rules
-                ),
+                conversion=conversion,
                 harvest_gains=strategy.ltcg_harvest,
                 surplus_account_id=surplus_target,
                 qcd_in_spending=bool(qcd_giving),
             ),
             rules,
             account_returns,
-            year_policy(strategy, rules, scenario),
+            year_policy(strategy, rules, scenario, status),
             irmaa_headroom_rules=headroom_rules,
             local=hook,
         )
@@ -844,9 +1018,46 @@ def project_fixed(
                 profile if in_timeline else None,
                 my,
                 housing,
+                status,
+                deceased,
+                survivor_benefit,
+                inheritance_paid,
             )
         )
-        accounts = list(result.accounts)
+        accounts = _owners_back(result.accounts, survivor)
+        # A death this year with a spouse living on: the decedent's accounts pass by designation
+        # (to the spouse, or out of the household to other heirs) at the end of the year.
+        for o in alive:
+            others = [x for x in alive if x != o]
+            if deaths.get(o) != year or year >= horizon or not others:
+                continue
+            surv = others[0]
+            event, to_spouse = death_event(
+                replace_ctx(estate_ctx, accounts, account_returns, year),
+                year=year,
+                decedents=(o,),
+                survivor=surv,
+                accounts=accounts,
+                home_value=cents(_home_value(scenario, year, years_in + 1) / 2),
+                debts=cents((my.end_balance if my is not None else ZERO) / 2),
+                profile=profile,
+                usd_per_unit=_fx_rate(fx, year, profile),
+                dsue=ZERO,
+            )
+            events.append(event)
+            if estate.portability and o in event.estate_taxes:
+                dsue = event.estate_taxes[o].unused_exclusion
+            if event.inheritance_tax_to_spouse:
+                survivor_costs[year + 1] = event.inheritance_tax_to_spouse
+            inherited = estate.spouse_election == "inherited_ira"
+            passing = {x.id: x for x in to_spouse}
+            accounts = [
+                _to_survivor(passing[x.id], surv, people[o].birth_date, year, inherited)
+                if x.owner == o
+                else x
+                for x in accounts
+                if x.owner != o or x.id in passing
+            ]
         # Cash basis: state income and home property taxes paid in a US-resident year are
         # deducted (SALT) the next year.
         loc = result.local
@@ -857,6 +1068,24 @@ def project_fixed(
         )
 
     last = rows[-1]
+    # The final estate: everyone still living is treated as dying at the end of the last year.
+    final_year = last.year
+    final_profile = scenario.location_for(final_year)
+    final_event, _ = death_event(
+        replace_ctx(estate_ctx, accounts, account_returns, final_year),
+        year=final_year,
+        decedents=tuple(o for o in people if alive_in(o, final_year)),
+        survivor=None,
+        accounts=accounts,
+        home_value=_home_value(scenario, final_year, final_year - scenario.start_year + 1),
+        debts=last.mortgage.end_balance if last.mortgage is not None else ZERO,
+        profile=final_profile,
+        usd_per_unit=_fx_rate(fx, final_year, final_profile),
+        dsue=dsue,
+    )
+    events.append(final_event)
+    inheritance = summarize(events, estate, last.deflator)
+    heirs_known = inheritance is not None and not inheritance.blocked
     first_rmd = next((r.year for r in rows if r.rmd_required > 0), None)
     lifetime_tax = sum((r.federal_tax for r in rows), ZERO)
     lifetime_cliff = sum((r.cliffs.cliff_cost for r in rows), ZERO)
@@ -923,6 +1152,11 @@ def project_fixed(
         ),
         mortgage_end_balance=mortgage_left,
         locations_used=tuple(dict.fromkeys(r.location_id for r in rows if r.location_id)),
+        deaths={o: deaths.get(o, final_year) for o in people},
+        gross_estate=inheritance.gross_estate if inheritance is not None else None,
+        net_to_heirs=inheritance.net_to_heirs if heirs_known and inheritance else None,
+        net_to_heirs_real=inheritance.net_to_heirs_real if heirs_known and inheritance else None,
+        tax_on_heirs=inheritance.tax_on_heirs if heirs_known and inheritance else None,
     )
     return ProjectionResult(
         scenario_name=scenario.name,
@@ -949,7 +1183,30 @@ def project_fixed(
             rules_used,
         ),
         tax_outlook=tax_outlook(rows),
+        inheritance=inheritance,
     )
+
+
+def replace_ctx(
+    ctx: EstateContext, accounts: Sequence[Account], returns: MixReturns, year: int
+) -> EstateContext:
+    """The estate context with each account's return in `year` (growth and discount rate)."""
+    rates = {x.id: returns.rate(year, x) for x in accounts}
+    return EstateContext(
+        estate=ctx.estate,
+        births=ctx.births,
+        names=ctx.names,
+        rates=rates,
+        rules_for=ctx.rules_for,
+        inflation=ctx.inflation,
+        start_year=ctx.start_year,
+    )
+
+
+def _fx_rate(fx: FxPath, year: int, profile: LocationProfile | None) -> Decimal:
+    if profile is None or profile.currency == "USD" or profile.inheritance is None:
+        return Decimal(1)
+    return fx.usd_per_unit(year, profile.currency)
 
 
 def real(amount: Decimal, row: YearRow) -> Decimal:

@@ -114,10 +114,16 @@ def _nulls(p: LocationProfile) -> list[str]:
 def test_null_values_are_the_documented_ones() -> None:
     # rules/locations/PROVENANCE.md lists these as unverified. The IRPEF table, surcharges,
     # IVAFE/IVIE, care-insurance rate and Stuttgart Grundsteuer (now Hebesatz x Messbetrag) were
-    # filled with user-provided values on 2026-11-30, so they no longer appear here.
-    assert _nulls(MCCALL) == ["inheritance.bands"]
+    # filled with user-provided values on 2026-11-30, so they no longer appear here. Step 11:
+    # Idaho has no inheritance tax (verified, empty bands); the Italian succession tax could not
+    # be read on an official page, so its franchigie and rates stay null.
+    assert _nulls(MCCALL) == []
     assert _nulls(STUTTGART) == ["medicaid_expansion"]
-    assert _nulls(SULMONA) == ["medicaid_expansion", "inheritance.bands"]
+    assert _nulls(SULMONA) == [
+        "medicaid_expansion",
+        *(f"inheritance.exemptions[{i}].exemption" for i in range(7)),
+        "inheritance.bands",
+    ]
 
 
 USER_FILLED = {

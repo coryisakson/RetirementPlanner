@@ -310,6 +310,39 @@ federal:
         source: *pl11921
         verified: 2026-11-30
         note: "'shall not result in the applicable limitation amount being less than $10,000'. Half ($5,000) for MFS per the Schedule A instructions."
+  # IRC 2(a)(1): a surviving spouse whose spouse died in either of the two preceding tax years
+  # and who keeps a home for a dependent child may use the joint rates (qualifying surviving
+  # spouse). A joint return may be filed for the year of death.
+  qualifying_surviving_spouse_years:
+    value: 2
+    source: https://www.law.cornell.edu/uscode/text/26/2
+    verified: 2026-11-30
+    note: "2(a)(1)(A): 'whose spouse died during either of his two taxable years immediately preceding the taxable year'; (B) a dependent son, stepson, daughter or stepdaughter lives in the home; 2(a)(2): not remarried. Joint return for the year of death: IRC 6013(a)(2)-(3)."
+  # Federal estate tax (step 11). P.L. 119-21 sec. 70106 ("Working Families Tax Cuts", OBBBA).
+  estate_tax:
+    basic_exclusion_amount: # IRC 2010(c)(3)(A); indexed for decedents dying after 2026 (2010(c)(3)(B))
+      value: 15000000
+      source: https://www.irs.gov/businesses/small-businesses-self-employed/whats-new-estate-and-gift-tax
+      verified: 2026-11-30
+      indexed: true
+      note: "IRS: 'WFTC amends 2010(c)(3) by increasing the basic exclusion amount to $15,000,000 for calendar year 2026.' 2010(c)(3)(B) indexes it after 2026, rounded to the nearest $10,000 (the projection scales by the inflation assumption without that rounding)."
+    rate_schedule: # IRC 2001(c); the 'plus X' amounts equal the marginal sums of these brackets
+      value:
+        - {over: 0, rate: 0.18}
+        - {over: 10000, rate: 0.20}
+        - {over: 20000, rate: 0.22}
+        - {over: 40000, rate: 0.24}
+        - {over: 60000, rate: 0.26}
+        - {over: 80000, rate: 0.28}
+        - {over: 100000, rate: 0.30}
+        - {over: 150000, rate: 0.32}
+        - {over: 250000, rate: 0.34}
+        - {over: 500000, rate: 0.37}
+        - {over: 750000, rate: 0.39}
+        - {over: 1000000, rate: 0.40}
+      source: https://www.law.cornell.edu/uscode/text/26/2001
+      verified: 2026-11-30
+      note: "2001(c) table read row by row (e.g. 'Over $1,000,000: $345,800, plus 40 percent of the excess'); each base amount was checked against the marginal sum. Not indexed."
 
 # HHS poverty guidelines published in 2026 (used e.g. for Medicaid in 2026). Effective Jan 13, 2026.
 poverty_guidelines:
@@ -551,6 +584,21 @@ rmd:
         value: 75
         source: *rmdregs
         verified: 2026-11-29
+  # Distributions after the owner's death: T.D. 10001 final regulations (FR 2024-07-19); the
+  # paragraphs were read on the Federal Register page and the LII copy of the CFR.
+  beneficiaries:
+    ten_year_rule_years: # 1.401(a)(9)-3(c)(3): "by the end of the calendar year that includes the tenth anniversary of the date of the employee's death"
+      value: 10
+      source: *rmdregs
+      verified: 2026-11-30
+    eligible_max_years_younger: # 1.401(a)(9)-4(e)(1)(v): "Not more than 10 years younger than the employee"
+      value: 10
+      source: https://www.law.cornell.edu/cfr/text/26/1.401(a)(9)-4
+      verified: 2026-11-30
+    age_of_majority: # 1.401(a)(9)-4(e)(3): "An individual reaches the age of majority on the individual's 21st birthday."
+      value: 21
+      source: https://www.law.cornell.edu/cfr/text/26/1.401(a)(9)-4
+      verified: 2026-11-30
 
 # Early access, Roth qualified distributions, QCDs and 72(t) SEPP. Statutory ages and periods are
 # fixed by law (not indexed); the QCD limit is indexed from 2024 (SECURE 2.0 sec. 307).
@@ -991,3 +1039,41 @@ social_security:
       value: 70
       source: *cfr313
       verified: 2026-11-29
+  # Widow(er)'s benefits (step 11 survivor years). Statutory, not indexed. 20 CFR 2024 edition.
+  survivor:
+    earliest_age: # 404.335(c): "You are at least 60 years old; or you are at least 50 years old and have a disability"
+      value: 60
+      source: https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-335.xml
+      verified: 2026-11-30
+      note: The disabled-widow(er) path from age 50 is not modelled.
+    benefit_share_of_pia: # 404.338(a): "Your monthly benefit is equal to the insured person's primary insurance amount."
+      value: 1
+      source: &cfr338 https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-338.xml
+      verified: 2026-11-30
+      note: "404.338(b): increased by delayed retirement credit the insured person earned (404.313). The special PIA for an insured dying before 62 (404.212(b)) and the family maximum are not modelled."
+    reduced_floor_share_of_pia: # 404.338(c): "reduced to the amount the insured person would be receiving if alive, or 82 1/2 percent of his or her primary insurance amount, whichever is larger"
+      value: 0.825
+      source: *cfr338
+      verified: 2026-11-30
+    max_reduction: # 404.410(c)(1): "multiplied by .285 and then divided by the number of months in the period beginning with the month of attainment of age 60 and ending with the month immediately before the month of attainment of full retirement age"
+      value: 0.285
+      source: &cfr410 https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-410.xml
+      verified: 2026-11-30
+    full_retirement_age: # 404.409(b) table, widow's or widower's benefits
+      value:
+        - {born_from: null, born_before: 1912-01-02, years: 62, months: 0}
+        - {born_from: 1912-01-02, born_before: 1940-01-02, years: 65, months: 0}
+        - {born_from: 1940-01-02, born_before: 1941-01-02, years: 65, months: 2}
+        - {born_from: 1941-01-02, born_before: 1942-01-02, years: 65, months: 4}
+        - {born_from: 1942-01-02, born_before: 1943-01-02, years: 65, months: 6}
+        - {born_from: 1943-01-02, born_before: 1944-01-02, years: 65, months: 8}
+        - {born_from: 1944-01-02, born_before: 1945-01-02, years: 65, months: 10}
+        - {born_from: 1945-01-02, born_before: 1957-01-02, years: 66, months: 0}
+        - {born_from: 1957-01-02, born_before: 1958-01-02, years: 66, months: 2}
+        - {born_from: 1958-01-02, born_before: 1959-01-02, years: 66, months: 4}
+        - {born_from: 1959-01-02, born_before: 1960-01-02, years: 66, months: 6}
+        - {born_from: 1960-01-02, born_before: 1961-01-02, years: 66, months: 8}
+        - {born_from: 1961-01-02, born_before: 1962-01-02, years: 66, months: 10}
+        - {born_from: 1962-01-02, born_before: null, years: 67, months: 0}
+      source: &cfr409b https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-409.xml
+      verified: 2026-11-30

@@ -45,6 +45,15 @@ function Headlines({ diff }: { diff: VersionDiff }) {
     ],
     ["Ending balance (real)", (s) => money(Number(s.headline?.ending_balance_real))],
     [
+      "Net to heirs (after all tax)",
+      (s) =>
+        s.headline?.net_to_heirs == null
+          ? "—"
+          : `${money(Number(s.headline.net_to_heirs))} (tax on heirs ${money(
+              Number(s.headline.tax_on_heirs),
+            )})`,
+    ],
+    [
       "First shortfall year",
       (s) =>
         s.headline?.first_shortfall_year == null

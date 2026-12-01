@@ -161,8 +161,30 @@ living_cost:
   note: Edit the multiplier against the McCall baseline, and add rent (EUR) as extra_annual.
 
 inheritance:
-  note: Stub for step 11.
-  exemptions: []
+  note: "Imposta sulle successioni (D.Lgs. 346/1990): a flat rate by relationship on each heir's share above a personal franchigia. Expected from secondary sources (NOT verified, so left null): 4% over 1,000,000 EUR for the spouse and relatives in direct line, 6% over 100,000 for siblings, 6% for other relatives to the 4th degree, 8% for others. The agenziaentrate.gov.it page returned 404 and the Normattiva text of art. 7 could not be read on 2026-11-30. Also check the 2026 Testo unico (D.Lgs. 123/2025) recodification."
+  method: marginal
+  exemptions:
+    - relationship: spouse
+      tax_class: direct_line
+      exemption: &itfr {value: null, todo: "TODO(verify) D.Lgs. 346/1990 art. 7 c. 1 franchigia per heir (spouse and direct line; expected 1,000,000 EUR)."}
+    - relationship: child
+      tax_class: direct_line
+      exemption: *itfr
+    - relationship: grandchild
+      tax_class: direct_line
+      exemption: *itfr
+    - relationship: parent
+      tax_class: direct_line
+      exemption: *itfr
+    - relationship: sibling
+      tax_class: sibling
+      exemption: {value: null, todo: "TODO(verify) D.Lgs. 346/1990 art. 7 c. 1 franchigia for brothers and sisters (expected 100,000 EUR)."}
+    - relationship: niece_nephew
+      tax_class: relative
+      exemption: {value: null, todo: "TODO(verify) D.Lgs. 346/1990 art. 7: no franchigia expected for other relatives to the 4th degree."}
+    - relationship: other
+      tax_class: other
+      exemption: {value: null, todo: "TODO(verify) D.Lgs. 346/1990 art. 7: no franchigia expected for others."}
   bands:
     value: null
-    todo: "TODO(verify) Italian imposta sulle successioni (D.Lgs. 346/1990) rates and franchigie for heirs (step 11)."
+    todo: "TODO(verify) Italian imposta sulle successioni (D.Lgs. 346/1990 art. 7) rates by class (expected direct_line 4%, sibling 6%, relative 6%, other 8%); not read on an official page."

@@ -75,8 +75,9 @@ from planner_engine.tax.common import Frozen
 
 OBJECTIVE = (
     "(1 - w) x (lifetime federal tax + IRMAA surcharges - ACA premium tax credit + tax on "
-    "pre-tax money left at the terminal rate + local net cost) - w x after-tax ending balance, "
-    "w = the ending-value weight; lower is better"
+    "pre-tax money left at the terminal rate + local net cost) - w x value, value = the "
+    "after-tax ending balance or net to heirs after all tax (the value measure), w = the "
+    "ending-value weight; lower is better"
 )
 ALGORITHM = (
     "Coordinate search over per-year conversion actions, each candidate run through the full "
@@ -150,6 +151,7 @@ class _Eval:
             after_tax_ending_balance=s.after_tax_ending_balance,
             shortfall_years=len(s.shortfall_years),
             feasible=self.feasible,
+            net_to_heirs=s.net_to_heirs,
             infeasible_reason=self.why,
             claim_ages=self.outer.claim_ages,
             withdrawal=self.outer.withdrawal,
@@ -243,9 +245,14 @@ def optimize_roth(
     cache: dict[str, _Eval] = {}
     log: list[_Eval] = []
 
-    def objective(r: ProjectionResult) -> Decimal:
+    def value(r: ProjectionResult) -> Decimal:
         s = r.summary
-        return cents((1 - weight) * s.score - weight * s.after_tax_ending_balance)
+        if req.value_measure == "net_to_heirs" and s.net_to_heirs is not None:
+            return s.net_to_heirs
+        return s.after_tax_ending_balance
+
+    def objective(r: ProjectionResult) -> Decimal:
+        return cents((1 - weight) * r.summary.score - weight * value(r))
 
     def scenario_for(outer: Outer, plan: RothConversionPlan) -> Scenario:
         strategy = base.strategy.model_copy(
@@ -475,13 +482,21 @@ def optimize_roth(
         + ")"
     )
     saved = before.summary.score - final.summary.score
-    lost = before.summary.after_tax_ending_balance - final.summary.after_tax_ending_balance
+    lost = value(before) - value(final)
+    measure = (
+        "net to heirs"
+        if req.value_measure == "net_to_heirs" and final.summary.net_to_heirs is not None
+        else "after-tax ending balance"
+    )
     trade_off = lost > max(saved, ZERO) and lost > 0
     if trade_off:
         reason += (
-            f"; trade-off: the after-tax ending balance falls {lost:,.0f}, more than the "
+            f"; trade-off: the {measure} falls {lost:,.0f}, more than the "
             f"{saved:,.0f} of tax and cliff cost saved (raise the ending-value weight)"
         )
+    b_heirs, f_heirs = before.summary.net_to_heirs, final.summary.net_to_heirs
+    if b_heirs is not None and f_heirs is not None:
+        reason += f"; net to heirs {f_heirs - b_heirs:+,.0f} against the plan as entered"
     if not years:
         reason = "No conversion years in range: nothing to search."
     elif not has_pretax:

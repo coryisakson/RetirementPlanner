@@ -66,6 +66,10 @@ class LeverRow(Frozen):
     mortgage_interest_change: Decimal | None = None
     net_worth_change: Decimal | None = None
     local_tax_change: Decimal | None = None
+    # Step 11: net to heirs after all tax, and the change against the plan (None: no heirs).
+    net_to_heirs: Decimal | None = None
+    net_to_heirs_change: Decimal | None = None
+    tax_on_heirs_change: Decimal | None = None
 
 
 class Recommendation(Frozen):
@@ -187,6 +191,37 @@ def _candidates(scenario: Scenario) -> list[tuple[str, str, str, Scenario | None
                 if not conv_na
                 else None,
                 conv_na,
+            )
+        )
+
+    # Step 11: keep converting after RMDs start, so less pre-tax money is left for the heirs'
+    # 10-year rule (taxed at their own rates) and more passes as tax-free Roth.
+    heirs_na = (
+        conv_na
+        if conv_na
+        else (None if scenario.estate.heirs else "no heirs entered (Estate: heirs)")
+    )
+    for c in ("bracket_22", "bracket_24"):
+        out.append(
+            (
+                "heirs",
+                f"Convert more now to cut heirs' 10-year tax: to the top of the "
+                f"{c.removeprefix('bracket_')}% bracket every year to the end",
+                "conversions continue after RMDs start; compare net to heirs after all tax",
+                with_strategy(
+                    s.model_copy(
+                        update={
+                            "roth_conversion": RothConversionPlan(
+                                kind="fill_to_bracket",
+                                ceiling=c,
+                                end_year=scenario.horizon_end,
+                            )
+                        }
+                    )
+                )
+                if heirs_na is None
+                else None,
+                heirs_na,
             )
         )
 
@@ -406,6 +441,13 @@ def analyze_levers(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> Le
                 - b.lifetime_mortgage_interest,
                 net_worth_change=s.after_tax_ending_balance - b.after_tax_ending_balance,
                 local_tax_change=s.lifetime_local_tax - b.lifetime_local_tax,
+                net_to_heirs=s.net_to_heirs,
+                net_to_heirs_change=s.net_to_heirs - b.net_to_heirs
+                if s.net_to_heirs is not None and b.net_to_heirs is not None
+                else None,
+                tax_on_heirs_change=s.tax_on_heirs - b.tax_on_heirs
+                if s.tax_on_heirs is not None and b.tax_on_heirs is not None
+                else None,
             )
         )
     rows.sort(key=lambda x: (not x.feasible, -(x.savings or ZERO), x.label))

@@ -16,6 +16,9 @@
   compliant).
 - The first-year option to delay to April 1 of the next year is not modelled: each year's RMD is
   taken in that year.
+- A surviving spouse's inherited IRA or plan (`inherited_from`, step 11): RMDs from the year the
+  deceased would have reached the applicable age, over the survivor's Single Life Table entry.
+  Non-spouse heirs are in `planner_engine.inheritance.schedule`.
 """
 
 from __future__ import annotations
@@ -91,6 +94,9 @@ def account_rmd(
         return None
     if prior <= 0:
         return None
+    inherited = account.inherited_from
+    if inherited is not None:
+        return _spouse_beneficiary_rmd(account, year, birth_date, rules, prior, group)
     applicable = rmd_applicable_age(rules, birth_date)  # blocks only the null (1959) cohort
     first_year = year_reaching(birth_date, applicable)
     notes = [f"applicable age {applicable} (born {birth_date}), first RMD year {first_year}"]
@@ -119,6 +125,57 @@ def account_rmd(
         rules={
             "rmd.applicable_age_by_birth_date": show(applicable),
             f"rmd.uniform_lifetime_table[{age}]": show(divisor),
+        },
+        lines={"prior_balance": prior, "divisor": divisor, "rmd": amount},
+    )
+    return RmdRequirement(
+        account_id=account.id,
+        owner=account.owner,
+        group=group,
+        applicable_age=applicable,
+        first_year=first_year,
+        age=age,
+        divisor=divisor,
+        prior_balance=prior,
+        amount=amount,
+        trace=trace,
+    )
+
+
+def _spouse_beneficiary_rmd(
+    account: TraditionalIra | EmployerPlan,
+    year: int,
+    birth_date: date,
+    rules: TaxRules,
+    prior: Decimal,
+    group: str,
+) -> RmdRequirement | None:
+    """Spouse beneficiary of an inherited IRA or plan (step 11): no RMD before the year the
+    deceased would have reached the applicable age (1.401(a)(9)-3(d)), then prior balance / the
+    survivor's Single Life Table entry for the age in the year (recalculated each year)."""
+    inherited = account.inherited_from
+    assert inherited is not None
+    applicable = rmd_applicable_age(rules, inherited.birth_date)
+    first_year = max(year_reaching(inherited.birth_date, applicable), inherited.death_year + 1)
+    if year < first_year:
+        return None
+    table = need(
+        rules.distributions.sepp.single_life_table,
+        "distributions.sepp.single_life_table",
+        rules.tax_year,
+        Feature.INHERITED_RMD.value,
+    )
+    age = age_on_birthday_in(birth_date, year)
+    divisor = table[min(age, max(table))]
+    amount = cents_up(prior / divisor) if divisor > 1 else prior
+    trace = TraceEntry(
+        step=f"rmd_{account.id}",
+        description="Inherited by the surviving spouse (not treated as own): RMDs from the year "
+        f"the deceased would have reached {applicable} ({first_year}); prior Dec 31 balance / "
+        "the survivor's Single Life Table entry for the age in the year",
+        rules={
+            "rmd.applicable_age_by_birth_date (deceased)": show(applicable),
+            f"distributions.sepp.single_life_table[{age}]": show(divisor),
         },
         lines={"prior_balance": prior, "divisor": divisor, "rmd": amount},
     )

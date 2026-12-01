@@ -95,6 +95,33 @@ null values are listed in [`rules/locations/PROVENANCE.md`](locations/PROVENANCE
 | SALT phasedown threshold $505,000 (2026), rate 30%, floor $10,000 | Verified 2026-11-30 | P.L. 119-21 sec. 70120 (govinfo) |
 | SALT limit for 2026 | **null** | Reported $40,400; the statute table was not read verbatim. Blocks only itemizers with state and local taxes over the floor. Projected years carry 2026 values (the statutory 1%/yr rise and the 2030 return to $10,000 are not applied). |
 
+### Inheritance and survivor years (step 11, verified 2026-11-30)
+| Value (YAML path) | Status | Source |
+|---|---|---|
+| Basic exclusion amount $15,000,000 for 2026, indexed after 2026 (`federal.estate_tax.basic_exclusion_amount`) | Verified | [IRS "What's new - Estate and gift tax"](https://www.irs.gov/businesses/small-businesses-self-employed/whats-new-estate-and-gift-tax): "WFTC amends § 2010(c)(3) by increasing the basic exclusion amount to $15,000,000 for calendar year 2026" (P.L. 119-21, OBBBA, called the Working Families Tax Cuts Bill on that page); indexing wording from [IRC 2010(c)(3)(B)](https://www.law.cornell.edu/uscode/text/26/2010). The projection scales it by the inflation assumption without the statutory rounding to $10,000. |
+| Estate tax rate schedule 18% ... 40% over $1,000,000 (`federal.estate_tax.rate_schedule`) | Verified | [IRC 2001(c)](https://www.law.cornell.edu/uscode/text/26/2001), every row read; each "plus" amount checked against the marginal sum. Not indexed. |
+| Qualifying surviving spouse: 2 years after the year of death (`federal.qualifying_surviving_spouse_years`) | Verified | [IRC 2(a)(1)(A)](https://www.law.cornell.edu/uscode/text/26/2) "either of his two taxable years immediately preceding"; joint return in the year of death: IRC 6013(a)(2)-(3). Pub. 501 could not be read verbatim. |
+| 10-year rule (10), EDB "not more than 10 years younger" (10), age of majority 21 (`rmd.beneficiaries`) | Verified | T.D. 10001 ([FR 2024-07-19](https://www.govinfo.gov/content/pkg/FR-2024-07-19/html/2024-14542.htm)) 1.401(a)(9)-3(c)(3); [LII 1.401(a)(9)-4](https://www.law.cornell.edu/cfr/text/26/1.401(a)(9)-4) (e)(1)(v), (e)(3) |
+| Widow(er)'s benefit: earliest age 60, 100% of the PIA, 82 1/2% floor when the insured claimed early, .285 maximum reduction, widow(er) FRA table (`social_security.survivor`) | Verified | 20 CFR [404.335(c)](https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-335.xml), [404.338](https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-338.xml), [404.409(b)](https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-409.xml), [404.410(c)(1)](https://www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-410.xml) (2024 edition) |
+
+Methods (engine code with the citation in the docstring, not rule values):
+- Payout rules after death: annual RMD when the owner died on or after the required beginning date,
+  denominator the greater of the beneficiary's and the owner's remaining life expectancy (Single Life
+  Table, `distributions.sepp.single_life_table`), 1.401(a)(9)-5(d)(1)-(3) and (e)(2)-(4) as read on
+  [LII](https://www.law.cornell.edu/cfr/text/26/1.401(a)(9)-5); surviving spouse delay to the
+  deceased's applicable age, 1.401(a)(9)-3(d) (FR); Roth IRA as if the owner died before the RBD,
+  [1.408A-6 Q&A-14(b)](https://www.law.cornell.edu/cfr/text/26/1.408A-6) (the LII text still says
+  "fifth calendar year" and "70 1/2"; only its first sentence is relied on).
+- Marital deduction [IRC 2056(a)](https://www.law.cornell.edu/uscode/text/26/2056) (a US-citizen spouse
+  is assumed; 2056(d) is not modelled); unified credit and DSUE IRC 2010(a), (c)(2); step-up
+  [IRC 1014(a)(1)](https://www.law.cornell.edu/uscode/text/26/1014) and no step-up for IRD, 1014(c).
+- HSA to a non-spouse beneficiary: value is the beneficiary's income in the year of death (IRC
+  223(f)(8)(B)). The LII page was truncated before (f)(8), so this was read only from a summary:
+  **re-check the wording**.
+- Survivor years: the decedent's spouse treats inherited accounts as their own by default (RMDs on
+  the survivor's age); the "inherited IRA" election uses the survivor's Single Life Table entry,
+  recalculated yearly. The SECURE 2.0 sec. 327 election (Uniform table) is not modelled.
+
 ## Future years
 Years after the last verified year are produced by `planner_engine.rules.project_rules`. Leaves flagged
 `indexed: true` are scaled by the user's inflation assumption. Everything else is carried unchanged.

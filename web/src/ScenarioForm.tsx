@@ -7,6 +7,7 @@ import type {
   PersonPlan,
   Scenario,
 } from "./api";
+import EstateFields from "./EstateFields";
 import { fromPercent, toPercent } from "./format";
 
 type Owner = "taxpayer" | "spouse";
@@ -140,6 +141,30 @@ function PersonFields({
           max={120}
           value={person.life_expectancy}
           onChange={(e) => set({ life_expectancy: Number(e.target.value) })}
+        />
+      </Field>
+      <Field label="Death year (blank: lives to the end; enter a year or an age below)">
+        <input
+          type="number"
+          min={1900}
+          max={9999}
+          value={person.death_year ?? ""}
+          onChange={(e) => set({ death_year: e.target.value ? Number(e.target.value) : null })}
+        />
+      </Field>
+      <Field label="… or age at death">
+        <input
+          type="number"
+          min={0}
+          max={120}
+          value={person.death_year ? person.death_year - Number(person.birth_date.slice(0, 4)) : ""}
+          onChange={(e) =>
+            set({
+              death_year: e.target.value
+                ? Number(person.birth_date.slice(0, 4)) + Number(e.target.value)
+                : null,
+            })
+          }
         />
       </Field>
       <MoneyInput
@@ -782,6 +807,8 @@ export default function ScenarioForm({
           </select>
         </Field>
       </fieldset>
+
+      <EstateFields scenario={scenario} onChange={set} />
     </form>
   );
 }

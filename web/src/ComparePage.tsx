@@ -21,6 +21,7 @@ const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
   ["after_tax_value", "After-tax value (today's $)"],
   ["ending_net_worth", "Ending net worth (today's $)"],
   ["shortfall_years", "Shortfall years"],
+  ["net_to_heirs", "Net to heirs after all tax (today's $)"],
 ];
 
 function cell(m: MetricRow, v: string | null): string {
