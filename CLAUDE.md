@@ -35,7 +35,9 @@ engine/        pure projection + tax engine (package: planner_engine)
   withdrawals/ spending strategies (4%, constant %, buckets, guardrails, floor/ceiling, VPW, RMD, essentials)
   recommend/   ranks candidate plans (working years; retirement per location) by user-set weights
   optimize/    search over strategy parameters under constraints
+  simulate/    Monte Carlo / replay / stress runner: per-path projections, percentiles, paired runs
 rules/         <year>.yaml tax-rule tables + schema
+data/historical/  bundled annual returns dataset (JST R6) with SOURCE.md and LICENCE.md
 api/           FastAPI app, routes, DB models, migrations
 web/           React frontend
 tests/         engine golden tests (tests/golden/*.yaml), API tests

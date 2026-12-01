@@ -126,6 +126,24 @@ def null_leaves(rules: TaxRules) -> list[tuple[str, Leaf[Any]]]:
     return [(path, leaf) for path, leaf in iter_leaves(rules) if leaf.is_null]
 
 
+# Null leaves per rule set, by object identity (the object is kept so its id is not reused).
+# Rule sets are immutable, and only null leaves can block, so a check scans just those: the
+# same result as walking the whole tree, without re-walking it for every year of every run.
+_NULL_CACHE: dict[int, tuple[TaxRules, list[tuple[str, Leaf[Any]]]]] = {}
+_NULL_CACHE_MAX = 4096
+
+
+def _null_leaves_cached(rules: TaxRules) -> list[tuple[str, Leaf[Any]]]:
+    hit = _NULL_CACHE.get(id(rules))
+    if hit is not None and hit[0] is rules:
+        return hit[1]
+    leaves = null_leaves(rules)
+    if len(_NULL_CACHE) >= _NULL_CACHE_MAX:
+        _NULL_CACHE.clear()
+    _NULL_CACHE[id(rules)] = (rules, leaves)
+    return leaves
+
+
 def _under(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith((prefix + ".", prefix + "["))
 
@@ -148,7 +166,7 @@ def check_runnable(
     applicable ages are required too.
     """
     wanted = list(dict.fromkeys(features))
-    leaves = list(iter_leaves(rules))
+    leaves = _null_leaves_cached(rules)
     blocked: list[BlockedValue] = []
     seen: set[str] = set()
 

@@ -16,8 +16,9 @@ node_modules/
 web/dist/
 *.tsbuildinfo
 
-# Local data (SQLite lives here in dev)
-data/
+# Local data (SQLite lives here in dev); the bundled historical dataset is committed
+data/*
+!data/historical/
 
 # Packaged Olares charts
 *.tgz

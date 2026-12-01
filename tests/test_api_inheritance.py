@@ -66,7 +66,7 @@ def v6_plan() -> dict[str, Any]:
 
 
 def test_schema_v6_plan_loads_and_projects_unchanged() -> None:
-    assert SCHEMA_VERSION == 7
+    assert SCHEMA_VERSION >= 7  # step 12 bumped it to 8 (spending strategy, market model)
     v6 = v6_plan()
     v7 = upgrade_scenario(v6, 6)
     de = next(p for p in v7["locations"] if p["id"] == "de-stuttgart")["inheritance"]
@@ -105,7 +105,7 @@ def test_import_of_a_v6_file_is_upgraded(client: TestClient) -> None:
     r = client.post("/api/plans/import", json=export)
     assert r.status_code == 201, r.text
     stored = client.get(f"/api/plans/{r.json()['id']}/versions/1").json()
-    assert stored["schema_version"] == 7
+    assert stored["schema_version"] == SCHEMA_VERSION
     assert "estate" not in stored["scenario"] or stored["scenario"]["estate"]["heirs"] == []
 
 

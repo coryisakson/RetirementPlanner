@@ -155,7 +155,12 @@ export interface Scenario {
   taxpayer: PersonPlan;
   spouse: PersonPlan | null;
   accounts: AccountPlan[];
-  spending: { annual: Dec; indexed: boolean; one_off: unknown[] };
+  spending: {
+    annual: Dec;
+    indexed: boolean;
+    one_off: unknown[];
+    strategy?: Partial<SpendingStrategy>;
+  };
   assumptions: { inflation: Dec; returns: Record<string, Dec>; fx?: Record<string, Dec> };
   health?: HealthPlan;
   location?: LocationProfile | null;
@@ -167,6 +172,7 @@ export interface Scenario {
   home?: HomePlan | null;
   comparison?: ComparisonWeights;
   estate?: EstatePlan;
+  market?: Partial<MarketSettings>;
 }
 
 // --- Step 11: heirs and inheritance ---------------------------------------------------------------
@@ -644,6 +650,8 @@ export interface YearRow {
   deceased?: string[];
   survivor_benefit?: Dec;
   inheritance_tax_paid?: Dec;
+  base_spending?: Dec;
+  spending_rule?: string;
   trace: TraceEntry[];
 }
 
@@ -1281,4 +1289,213 @@ export async function fetchCumulativeSocialSecurity(
   return parse<CumulativeBenefits>(
     await fetch("/api/strategies/social-security/cumulative", send("POST", { scenario })),
   );
+}
+
+// --- Step 12: Monte Carlo, historical replay, stress tests, spending strategies --------------------
+
+export type SpendingKind =
+  | "fixed"
+  | "fixed_real"
+  | "constant_percent"
+  | "buckets"
+  | "guardrails"
+  | "floor_ceiling"
+  | "vpw"
+  | "rmd"
+  | "essentials";
+
+export interface SpendingStrategy {
+  kind: SpendingKind;
+  start_year: number | null;
+  rate: Dec;
+  initial_amount: Dec | null;
+  upper_guardrail: Dec;
+  lower_guardrail: Dec;
+  cut: Dec;
+  raise_by: Dec;
+  skip_inflation_after_loss: boolean;
+  no_cut_final_years: number;
+  floor: Dec | null;
+  ceiling: Dec | null;
+  stock_return: Dec;
+  bond_return: Dec;
+  final_age: number;
+  stock_share: Dec | null;
+  cash_years: Dec;
+  bond_years: Dec;
+  refill: "after_up_years" | "annual";
+  essentials: Dec;
+  discretionary: Dec;
+  threshold: Dec;
+  discretionary_cut: Dec;
+}
+
+export type MarketModel = "fixed" | "lognormal" | "bootstrap" | "historical" | "stress";
+
+export interface MonteCarloParameters {
+  mean: Record<string, Dec>;
+  vol: Record<string, Dec>;
+  correlation: Dec[][];
+  source: string;
+}
+
+export interface MarketSettings {
+  model: MarketModel;
+  paths: number;
+  seed: number;
+  parameters: MonteCarloParameters | null;
+  student_t_df: number | null;
+  shock_probability: Dec;
+  shock_return: Dec;
+  bootstrap_block: number;
+  history_first_year: number | null;
+  history_last_year: number | null;
+  replay_start_year: number | null;
+  replay_wrap: boolean;
+  stress: string[];
+}
+
+export interface SimulationRequest {
+  market?: Partial<MarketSettings> | null;
+  strategy?: Partial<SpendingStrategy> | null;
+  compare_strategy?: Partial<SpendingStrategy> | null;
+  paths?: number | null;
+  seed?: number | null;
+  stress?: boolean;
+}
+
+export interface Percentiles {
+  p10: Dec;
+  p25: Dec;
+  p50: Dec;
+  p75: Dec;
+  p90: Dec;
+}
+
+export interface Band extends Percentiles {
+  year: number;
+}
+
+export interface PathSummary {
+  index: number;
+  label: string;
+  origin_year: number | null;
+  success: boolean;
+  first_shortfall_year: number | null;
+  ending_balance_real: Dec;
+  lowest_spending_real: Dec;
+  net_to_heirs_real: Dec | null;
+}
+
+export interface StrategyRun {
+  strategy: SpendingStrategy;
+  description: string;
+  paths: number;
+  success_rate: Dec;
+  balance_bands: Band[];
+  spending_bands: Band[];
+  short_by_year: { year: number; share: Dec }[];
+  ending_balance: Percentiles;
+  ending_histogram: { low: Dec; high: Dec; count: number }[];
+  net_to_heirs: Percentiles | null;
+  lifetime_federal_tax: Percentiles;
+  stability: {
+    share_of_paths_with_a_cut: Dec;
+    mean_cut_years: Dec;
+    deepest_cut: Dec;
+    deepest_cut_p90: Dec;
+    lowest_spending_real: Dec;
+    lowest_spending_real_p10: Dec;
+    yearly_change: Percentiles;
+    explanation: string;
+  };
+  worst: PathSummary;
+  path_summaries: PathSummary[];
+  traced: { name: string; index: number; result: ProjectionResult }[];
+}
+
+export interface StressRow {
+  name: string;
+  label: string;
+  description: string;
+  success: boolean;
+  first_shortfall_year: number | null;
+  shortfall_years: number;
+  ending_balance_real: Dec;
+  lowest_spending_real: Dec;
+  net_to_heirs_real: Dec | null;
+}
+
+export interface SimulationResult {
+  model: MarketModel;
+  market: MarketSettings;
+  seed: number;
+  paths_requested: number;
+  paths_completed: number;
+  truncated: boolean;
+  dataset: string | null;
+  parameters: MonteCarloParameters | null;
+  start_year: number;
+  end_year: number;
+  main: StrategyRun;
+  comparison: StrategyRun | null;
+  paired: {
+    a: string;
+    b: string;
+    both_succeed: number;
+    only_a: number;
+    only_b: number;
+    neither: number;
+    ending_balance_difference: Percentiles;
+    lowest_spending_difference: Percentiles;
+    explanation: string;
+  } | null;
+  stress: StressRow[];
+  method: string;
+  runtime_seconds: Dec | null;
+}
+
+export interface SimulationJob {
+  id: number;
+  plan_id: number;
+  version: number;
+  status: "queued" | "running" | "done" | "failed";
+  model: string;
+  seed: number;
+  paths_done: number;
+  paths_total: number;
+  success_rate: Dec | null;
+  created_at: string;
+  finished_at: string | null;
+  error: string | null;
+  request: SimulationRequest;
+  result: SimulationResult | null;
+}
+
+export interface SimulationDefaults {
+  dataset: { name: string; source: string; first_year: number; last_year: number };
+  parameters: MonteCarloParameters;
+  stress: { name: string; label: string; description: string }[];
+  spending_kinds: SpendingKind[];
+  max_paths: number;
+  max_seconds: number;
+  workers: number;
+}
+
+export async function fetchSimulationDefaults(): Promise<SimulationDefaults> {
+  return parse<SimulationDefaults>(await fetch("/api/simulation/defaults"));
+}
+
+export async function startSimulation(
+  id: number,
+  n: number,
+  request: SimulationRequest,
+): Promise<SimulationJob> {
+  return parse<SimulationJob>(
+    await fetch(`/api/plans/${id}/versions/${n}/simulate`, send("POST", request)),
+  );
+}
+
+export async function getSimulationJob(jobId: number): Promise<SimulationJob> {
+  return parse<SimulationJob>(await fetch(`/api/simulation/jobs/${jobId}`));
 }

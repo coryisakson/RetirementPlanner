@@ -73,8 +73,14 @@ from planner_engine.locations.tax import (
     local_year,
     need,
 )
-from planner_engine.markets.fx import FixedFxPath, FxPath
-from planner_engine.markets.returns import FixedReturnPath, MixReturns, ReturnPath
+from planner_engine.markets.fx import FixedFxPath, FxPath, PathFxPath
+from planner_engine.markets.returns import (
+    FixedReturnPath,
+    InflationIndex,
+    MixReturns,
+    ReturnPath,
+    YearlyPath,
+)
 from planner_engine.projection.models import (
     AccountInfo,
     AccountPlan,
@@ -122,6 +128,25 @@ from planner_engine.tax.common import TraceEntry, show
 from planner_engine.tax.federal import TaxResult
 from planner_engine.tax.inputs import TaxInput
 from planner_engine.tax.itemized import ItemizedFacts
+from planner_engine.withdrawals.policy import SpendingPolicy, SpendYear
+
+# Projected rule years shared by every RuleBook in the process (Monte Carlo runs thousands of
+# projections on the same verified rules): (id of the verified base, year, inflation) -> (base,
+# projected). The base object is kept so its id is not reused; projection is deterministic.
+_PROJECTED: dict[tuple[int, int, Decimal], tuple[TaxRules, TaxRules]] = {}
+_PROJECTED_MAX = 4096
+
+
+def _projected(base: TaxRules, year: int, inflation: Decimal) -> TaxRules:
+    key = (id(base), year, inflation)
+    hit = _PROJECTED.get(key)
+    if hit is not None and hit[0] is base:
+        return hit[1]
+    out = project_rules(base, year, inflation)
+    if len(_PROJECTED) >= _PROJECTED_MAX:
+        _PROJECTED.clear()
+    _PROJECTED[key] = (base, out)
+    return out
 
 
 class RuleBook:
@@ -144,7 +169,7 @@ class RuleBook:
             if not base:
                 first = min(self.verified)
                 raise ValueError(f"no tax rules for {year}: the first verified year is {first}")
-            self._cache[year] = project_rules(self.verified[max(base)], year, self.inflation)
+            self._cache[year] = _projected(self.verified[max(base)], year, self.inflation)
         return self._cache[year]
 
 
@@ -167,7 +192,12 @@ def _index(rate: Decimal, years: int) -> Decimal:
 
 
 def _contribution(
-    plan: AccountPlan, account: Account, year: int, scenario: Scenario, fraction: Decimal
+    plan: AccountPlan,
+    account: Account,
+    year: int,
+    scenario: Scenario,
+    fraction: Decimal,
+    infl: InflationIndex,
 ) -> ContributionInput | None:
     c = plan.contributions
     if c is None or (c.end_year is not None and year > c.end_year):
@@ -180,7 +210,7 @@ def _contribution(
         and year > account.separation_year
     ):
         return None
-    scale = _index(scenario.assumptions.inflation, year - scenario.start_year) if c.indexed else 1
+    scale = infl(year - scenario.start_year) if c.indexed else 1
     if c.while_working:
         scale *= fraction
     if not scale:
@@ -226,7 +256,12 @@ def _medicare_months(birth_date: date, year: int) -> int:
 
 
 def _person_health(
-    scenario: Scenario, owner: str, person: PersonPlan, year: int, working: bool
+    scenario: Scenario,
+    owner: str,
+    person: PersonPlan,
+    year: int,
+    working: bool,
+    infl: InflationIndex,
 ) -> PersonHealthYear:
     period = next(
         (c for c in scenario.health.coverage if c.person == owner and c.covers(year)), None
@@ -248,11 +283,7 @@ def _person_health(
     if kind == "aca":
         assert period is not None and period.slcsp_annual is not None
         aca_months = tuple(range(1, 13 - eligible_months))
-        index = (
-            _index(scenario.assumptions.inflation, year - scenario.start_year)
-            if period.indexed
-            else Decimal(1)
-        )
+        index = infl(year - scenario.start_year) if period.indexed else Decimal(1)
         premium = period.premium_annual
         label = "aca" if not eligible_months else ("aca -> medicare" if aca_months else "medicare")
         return PersonHealthYear(
@@ -392,6 +423,9 @@ def _row(
     deceased: tuple[str, ...] = (),
     survivor_benefit: Decimal = ZERO,
     inheritance_tax_paid: Decimal = ZERO,
+    deflator: Decimal | None = None,
+    base_spending: Decimal = ZERO,
+    spending_rule: str = "",
 ) -> YearRow:
     status = status or scenario.filing_status
     lines: dict[tuple[str, str, str], list[Decimal]] = {}
@@ -409,7 +443,8 @@ def _row(
     )
     tax = res.tax
     ti = res.tax_input
-    deflator = _index(scenario.assumptions.inflation, year - scenario.start_year)
+    if deflator is None:
+        deflator = _index(scenario.assumptions.inflation, year - scenario.start_year)
     effective = (
         (tax.total_tax / tax.total_income).quantize(Decimal("0.0001"))
         if (tax.total_income > 0)
@@ -518,6 +553,8 @@ def _row(
         deceased=deceased,
         survivor_benefit=survivor_benefit,
         inheritance_tax_paid=inheritance_tax_paid,
+        base_spending=base_spending,
+        spending_rule=spending_rule,
         trace=trace,
     )
 
@@ -554,10 +591,14 @@ def _owners_back(accounts: Sequence[Account], survivor: str | None) -> list[Acco
     return [a.model_copy(update={"owner": "spouse"}) for a in accounts]
 
 
-def _home_value(scenario: Scenario, year: int, years_in: int) -> Decimal:
+def _home_value(
+    scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None = None
+) -> Decimal:
     home = scenario.home
     if home is None or (home.sold_year is not None and year >= home.sold_year):
         return ZERO
+    if home.growth is None and infl is not None:
+        return cents(home.value * infl(years_in))
     g = home.growth if home.growth is not None else scenario.assumptions.inflation
     return cents(home.value * _index(g, years_in))
 
@@ -587,6 +628,15 @@ def project_fixed(
     mixes = {p.account.id: p.mix for p in scenario.accounts}
     accounts = add_conversion_targets(scenario, _initial_accounts(scenario), mixes)
     account_returns = MixReturns(path, mixes)
+    if isinstance(path, YearlyPath) and path.end_year < scenario.horizon_end:
+        raise ValueError(
+            f"{path.label}: returns end in {path.end_year}, before the plan's last year "
+            f"{scenario.horizon_end}"
+        )
+    # Step 12: a path with its own inflation indexes spending, wages, benefits and costs by
+    # it (tax rules stay indexed by the inflation assumption); with fixed returns this is
+    # (1 + inflation) ** years exactly as before.
+    infl = InflationIndex(path, a.inflation, scenario.start_year)
     book = RuleBook(verified_rules, a.inflation)
     people = scenario.people
     strategy = scenario.strategy
@@ -612,7 +662,9 @@ def project_fixed(
     health = scenario.health
     household_size = health.household_size or len(people)
     irmaa_magi: dict[int, Decimal] = {}  # IRMAA MAGI by tax year, from this projection
-    fx = FixedFxPath(dict(a.fx))
+    fx: FxPath = FixedFxPath(dict(a.fx))
+    if isinstance(path, YearlyPath) and path.has_fx:
+        fx = PathFxPath(FixedFxPath(dict(a.fx)), path, scenario.start_year)
     mortgage_years = (
         {y.year: y for y in amortize(scenario.mortgage, scenario.start_year, scenario.horizon_end)}
         if scenario.mortgage is not None
@@ -643,7 +695,23 @@ def project_fixed(
         if p.pension is None or year < p.pension.start_year:
             return ZERO
         k = p.pension
-        return cents(k.annual * _index(a.inflation, years_in)) if k.indexed else k.annual
+        return cents(k.annual * infl(years_in)) if k.indexed else k.annual
+
+    spend = scenario.spending.strategy
+    spend_start = spend.start_year or next(
+        (
+            y
+            for y in range(scenario.start_year, horizon + 1)
+            if all(_work_fraction(p, y) == 0 for p in people.values())
+        ),
+        horizon + 1,
+    )
+    policy = (
+        SpendingPolicy(spend, max(spend_start, scenario.start_year))
+        if spend.kind != "fixed"
+        else None
+    )
+    prior_return: Decimal | None = None
 
     for year in range(scenario.start_year, horizon + 1):
         rules = book.for_year(year)
@@ -696,7 +764,8 @@ def project_fixed(
             if owner not in alive:
                 continue
             growth = p.wage_growth if p.wage_growth is not None else a.inflation
-            wages = cents(p.wages * _index(growth, years_in) * fractions[owner])
+            wage_index = _index(growth, years_in) if p.wage_growth is not None else infl(years_in)
+            wages = cents(p.wages * wage_index * fractions[owner])
             wages_total += wages
             ss = ZERO
             if p.social_security is not None:
@@ -712,6 +781,7 @@ def project_fixed(
                     claim_months=plan.claim_age_months,
                     current_monthly_benefit=plan.current_monthly_benefit,
                     rules=rules,
+                    index=infl(years_in) if infl.stochastic else None,
                 )
                 ss = b.annual
                 trace.append(b.trace)
@@ -736,6 +806,7 @@ def project_fixed(
                         own_monthly=b.monthly if has_own else ZERO,
                         own_months=b.months if has_own else 0,
                         rules=rules,
+                        index=infl(years_in) if infl.stochastic else None,
                     )
                     survivor_benefit = sb.annual - ss
                     ss = sb.annual
@@ -778,24 +849,68 @@ def project_fixed(
             )
             prior_wages[owner] = wages
 
-        spend_index = _index(a.inflation, years_in) if scenario.spending.indexed else Decimal(1)
+        spend_index = infl(years_in) if scenario.spending.indexed else Decimal(1)
         base_spend = cents(scenario.spending.annual * spend_index)
         if deceased and estate.survivor_spending_share != 1:
             base_spend = cents(base_spend * estate.survivor_spending_share)
+        spending_rule = "fixed"
+        decision = None
+        if policy is not None and year >= policy.start_year:
+            start_total = sum((x.total for x in accounts), ZERO)
+            stock_value = sum(
+                (x.total * mixes.get(x.id, {}).get("stocks", ZERO) for x in accounts), ZERO
+            )
+            decision = policy.decide(
+                SpendYear(
+                    year=year,
+                    portfolio=start_total,
+                    index=infl(years_in),
+                    inflation_last_year=infl.rate(year - 1) if years_in else a.inflation,
+                    prior_return=prior_return,
+                    prior_stock_return=path.returns(year - 1)["stocks"] if years_in else None,
+                    returns=path.returns(year),
+                    guaranteed=sum(
+                        (py.social_security_benefits + py.pension for py in person_years.values()),
+                        ZERO,
+                    ),
+                    youngest_age=min(year - people[o].birth_date.year for o in alive),
+                    stock_share=stock_value / start_total if start_total > 0 else ZERO,
+                    years_left=horizon - year + 1,
+                    survivor_share=estate.survivor_spending_share if deceased else Decimal(1),
+                    rules=rules,
+                )
+            )
+            base_spend = decision.spending
+            spending_rule = decision.rule
+            trace.append(decision.trace)
+            if decision.mix is not None:
+                account_returns.overrides[year] = decision.mix
         one_off = sum((o.amount for o in scenario.spending.one_off if o.year == year), ZERO)
         inheritance_paid = survivor_costs.get(year, ZERO)
         spending = base_spend + one_off + inheritance_paid
         trace.append(
             TraceEntry(
                 step="spending",
-                description="Spending need: start-year amount x inflation index (x the survivor "
-                "share after a death), plus one-off items and inheritance tax the survivor "
-                "owes on the first death",
+                description=(
+                    "Spending need: start-year amount x inflation index (x the survivor "
+                    "share after a death), plus one-off items and inheritance tax the survivor "
+                    "owes on the first death"
+                    if decision is None
+                    else "Spending need: the spending strategy's amount, plus one-off items and "
+                    "inheritance tax the survivor owes on the first death"
+                ),
                 lines={
                     "start_year_spending": scenario.spending.annual,
                     "index": spend_index,
                     "survivor_share": estate.survivor_spending_share if deceased else Decimal(1),
                     "indexed_spending": base_spend,
+                    "one_off": one_off,
+                    "inheritance_tax": inheritance_paid,
+                    "spending": spending,
+                }
+                if decision is None
+                else {
+                    "strategy_spending": base_spend,
                     "one_off": one_off,
                     "inheritance_tax": inheritance_paid,
                     "spending": spending,
@@ -807,8 +922,10 @@ def project_fixed(
         if in_timeline and profile is not None:
             lc = profile.living_cost
             rate = fx.usd_per_unit(year, profile.currency)
-            living = cents(base_spend * lc.multiplier) - base_spend
-            extra = cents(lc.extra_annual * _index(a.inflation, years_in) * rate)
+            # A spending strategy sets the budget itself: the multiplier applies to the
+            # plan's fixed spending only; extra yearly costs apply to every strategy.
+            living = (cents(base_spend * lc.multiplier) - base_spend) if decision is None else ZERO
+            extra = cents(lc.extra_annual * infl(years_in) * rate)
             spending += living + extra
             if living or extra:
                 trace.append(
@@ -830,9 +947,7 @@ def project_fixed(
         withdrawals_for_payoff: tuple[WithdrawalRequest, ...] = ()
         m = scenario.mortgage
         if m is not None:
-            escrow = cents(
-                m.escrow_annual * (_index(a.inflation, years_in) if m.escrow_indexed else 1)
-            )
+            escrow = cents(m.escrow_annual * (infl(years_in) if m.escrow_indexed else 1))
             housing = escrow + (my.payments + my.payoff if my is not None else ZERO)
             spending += housing
             if my is not None and my.payoff and m.payoff_account_id:
@@ -864,10 +979,7 @@ def project_fixed(
         if m is not None or in_timeline:
             us_here = profile is None or profile.us_resident
             escrow_tax = (
-                cents(
-                    m.escrow_property_tax
-                    * (_index(a.inflation, years_in) if m.escrow_indexed else 1)
-                )
+                cents(m.escrow_property_tax * (infl(years_in) if m.escrow_indexed else 1))
                 if m is not None and us_here
                 else ZERO
             )
@@ -881,7 +993,9 @@ def project_fixed(
         contributions = tuple(
             c
             for c in (
-                _contribution(plans[acct.id], acct, year, scenario, fractions.get(acct.owner, ZERO))
+                _contribution(
+                    plans[acct.id], acct, year, scenario, fractions.get(acct.owner, ZERO), infl
+                )
                 for acct in accounts
                 # not a Roth IRA added for conversions, nor an account inherited from a spouse
                 if acct.id in plans and plans[acct.id].account.owner == acct.owner
@@ -899,7 +1013,7 @@ def project_fixed(
         start = list(accounts)
         working: dict[str, bool] = {o: fractions[o] > 0 for o in people}
         person_health = tuple(
-            _person_health(scenario, o, p, year, working[o])
+            _person_health(scenario, o, p, year, working[o], infl)
             for o, p in people.items()
             if o in alive
         )
@@ -931,7 +1045,7 @@ def project_fixed(
         treaty_ss = False
         if in_timeline and profile is not None:
             home = scenario.home
-            home_value = _home_value(scenario, year, years_in)
+            home_value = _home_value(scenario, year, years_in, infl)
             hook = _local_hook(
                 scenario,
                 profile,
@@ -1022,7 +1136,16 @@ def project_fixed(
                 deceased,
                 survivor_benefit,
                 inheritance_paid,
+                deflator=infl(years_in),
+                base_spending=base_spend,
+                spending_rule=spending_rule,
             )
+        )
+        start_total = sum((x.total for x in start), ZERO)
+        prior_return = (
+            (rows[-1].growth / start_total).quantize(Decimal("0.000001"))
+            if start_total > 0
+            else None
         )
         accounts = _owners_back(result.accounts, survivor)
         # A death this year with a spouse living on: the decedent's accounts pass by designation
@@ -1038,7 +1161,7 @@ def project_fixed(
                 decedents=(o,),
                 survivor=surv,
                 accounts=accounts,
-                home_value=cents(_home_value(scenario, year, years_in + 1) / 2),
+                home_value=cents(_home_value(scenario, year, years_in + 1, infl) / 2),
                 debts=cents((my.end_balance if my is not None else ZERO) / 2),
                 profile=profile,
                 usd_per_unit=_fx_rate(fx, year, profile),
@@ -1077,7 +1200,7 @@ def project_fixed(
         decedents=tuple(o for o in people if alive_in(o, final_year)),
         survivor=None,
         accounts=accounts,
-        home_value=_home_value(scenario, final_year, final_year - scenario.start_year + 1),
+        home_value=_home_value(scenario, final_year, final_year - scenario.start_year + 1, infl),
         debts=last.mortgage.end_balance if last.mortgage is not None else ZERO,
         profile=final_profile,
         usd_per_unit=_fx_rate(fx, final_year, final_profile),

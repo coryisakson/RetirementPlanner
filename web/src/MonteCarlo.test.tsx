@@ -1,0 +1,63 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, expect, test, vi } from "vitest";
+import type { SimulationRequest } from "./api";
+import ProjectionPage from "./ProjectionPage";
+import { fakeServer } from "./testServer";
+
+afterEach(() => vi.restoreAllMocks());
+
+function wrap(ui: React.ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
+test("monte carlo: strategy and model are plan inputs; a saved version runs and shows results", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  wrap(<ProjectionPage planId={1} />);
+  const panel = await screen.findByRole("region", { name: "Monte Carlo" });
+  expect(within(panel).getByText(/Pick a market model/)).toBeInTheDocument();
+  expect(await within(panel).findByTestId("mc-defaults")).toHaveTextContent("CC BY-NC-SA 4.0");
+
+  // Editing the strategy and model changes the scenario (unsaved), so running waits for a save.
+  const strategy = within(panel).getByRole("group", { name: "Spending strategy" });
+  fireEvent.change(within(strategy).getByLabelText("Strategy"), {
+    target: { value: "guardrails" },
+  });
+  fireEvent.change(within(strategy).getByLabelText(/First-year rate/), {
+    target: { value: "4.5" },
+  });
+  const market = within(panel).getByRole("group", { name: "Market model" });
+  fireEvent.change(within(market).getByLabelText("Model"), { target: { value: "lognormal" } });
+  fireEvent.change(within(market).getByLabelText("Seed"), { target: { value: "7" } });
+  expect(within(panel).getByText(/Save the plan first/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save version" }));
+  await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
+  const saved = server.plans.get(1)!.scenarios.get(2)!;
+  expect(saved.spending.strategy).toMatchObject({ kind: "guardrails", rate: "0.045" });
+  expect(saved.market).toMatchObject({ model: "lognormal", seed: 7 });
+
+  // Compare with a second strategy on the same paths.
+  const again = await screen.findByRole("region", { name: "Monte Carlo" });
+  fireEvent.click(within(again).getByLabelText(/Compare with a second strategy/));
+  const b = within(again).getByRole("group", { name: "Second strategy (B)" });
+  fireEvent.change(within(b).getByLabelText("Strategy"), { target: { value: "constant_percent" } });
+  fireEvent.click(within(again).getByRole("button", { name: "Run Monte Carlo" }));
+
+  const results = await within(again).findByRole("region", { name: "Monte Carlo results" });
+  const sent = server.simulationRequests[0] as SimulationRequest;
+  expect(sent.compare_strategy).toMatchObject({ kind: "constant_percent" });
+  expect(sent.stress).toBe(true);
+  expect(within(results).getByTestId("success-rate")).toHaveTextContent("82.5%");
+  expect(within(results).getByTestId("mc-run-facts")).toHaveTextContent("seed 1, 2 of 2 paths");
+  expect(within(results).getByTestId("mc-dataset")).toHaveTextContent("JST Macrohistory R6");
+  expect(within(results).getByRole("figure", { name: "Balance fan chart" })).toBeInTheDocument();
+  expect(within(results).getByRole("figure", { name: "Spending fan chart" })).toBeInTheDocument();
+  const stress = within(results).getByRole("table", { name: "Stress tests" });
+  expect(stress).toHaveTextContent("Crash in years 1-3");
+  expect(stress).toHaveTextContent("Short from 2058");
+  const bands = within(results).getByRole("table", { name: "Balance fan chart table" });
+  expect(within(bands).getByRole("row", { name: /2027/ })).toHaveTextContent("$1,100,000");
+  expect(within(results).getByLabelText("Path")).toHaveDisplayValue(/50th percentile ending/);
+});
