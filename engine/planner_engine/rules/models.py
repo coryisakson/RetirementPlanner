@@ -279,6 +279,14 @@ class Itemized(Strict):
     salt: SaltLimit
 
 
+class EstateTax(Strict):
+    """Federal estate tax: IRC 2001(b)-(c) tentative tax, less the 2010 credit (the tentative tax
+    on the applicable exclusion amount = basic exclusion + deceased spousal unused exclusion)."""
+
+    basic_exclusion_amount: Leaf[Money]  # 2010(c)(3)
+    rate_schedule: Leaf[Brackets]  # 2001(c), as marginal rates over each bracket start
+
+
 class Federal(Strict):
     ordinary_brackets: Leaf[ByStatus[Brackets]]
     tax_table: Leaf[TaxTable]
@@ -290,6 +298,10 @@ class Federal(Strict):
     ss_taxability: SsTaxability
     feie: Feie
     itemized: Itemized
+    # IRC 2(a): years after the year of the spouse's death a surviving spouse with a dependent
+    # child may file as a qualifying surviving spouse (joint return in the year of death).
+    qualifying_surviving_spouse_years: Leaf[int]
+    estate_tax: EstateTax
 
 
 # --- Poverty guidelines, ACA, Medicaid -----------------------------------------------------------
@@ -377,10 +389,23 @@ class RmdCohort(Strict):
     applicable_age: Leaf[Decimal]
 
 
+class Beneficiaries(Strict):
+    """Distributions after the owner's death (Treas. Reg. 1.401(a)(9)-3, -4, -5; T.D. 10001).
+    Life expectancies use `distributions.sepp.single_life_table` (1.401(a)(9)-9(b))."""
+
+    # -3(c)(3): the entire interest by the end of the year of the 10th anniversary of death.
+    ten_year_rule_years: Leaf[int]
+    # -4(e)(1)(v): a beneficiary not more than this many years younger is an EDB.
+    eligible_max_years_younger: Leaf[int]
+    # -4(e)(3): a child reaches the age of majority on the 21st birthday.
+    age_of_majority: Leaf[int]
+
+
 class Rmd(Strict):
     # Age -> distribution period. The last age applies to that age and over.
     uniform_lifetime_table: Leaf[dict[int, Decimal]]
     applicable_age_by_birth_date: list[RmdCohort]
+    beneficiaries: Beneficiaries
 
 
 # --- Distributions: early access, Roth, QCD, 72(t) -----------------------------------------------
@@ -540,6 +565,22 @@ class Claiming(Strict):
     delayed_credit_end_age: Leaf[int]
 
 
+class Survivor(Strict):
+    """Widow(er)'s benefits (20 CFR 404.335, 404.338, 404.409(b), 404.410(c))."""
+
+    earliest_age: Leaf[int]  # 404.335(c)
+    # 404.338(a): the insured person's PIA (raised by delayed credits the insured earned, (b)).
+    benefit_share_of_pia: Leaf[Rate]
+    # 404.338(c): if the insured claimed early, the amount they would receive, or this share of
+    # the PIA, whichever is larger.
+    reduced_floor_share_of_pia: Leaf[Rate]
+    # 404.410(c)(1): months before FRA x this / months from age 60 to FRA.
+    max_reduction: Leaf[Rate]
+    full_retirement_age: Leaf[
+        Annotated[list[FullRetirementAgeCohort], AfterValidator(_contiguous_cohorts)]
+    ]
+
+
 class SocialSecurity(Strict):
     cola: Leaf[Rate]
     wage_base: Leaf[Money]
@@ -549,6 +590,7 @@ class SocialSecurity(Strict):
     quarter_of_coverage: Leaf[Money]
     earnings_test_exempt: Leaf[EarningsTest]
     claiming: Claiming
+    survivor: Survivor
 
 
 # --- Root ----------------------------------------------------------------------------------------

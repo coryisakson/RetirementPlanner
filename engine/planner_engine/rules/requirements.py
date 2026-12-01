@@ -36,6 +36,10 @@ class Feature(StrEnum):
     EARLY_DISTRIBUTIONS = "early_distributions"
     QCD = "qcd"
     SEPP = "sepp"
+    ESTATE_TAX = "estate_tax"
+    INHERITED_RMD = "inherited_rmd"
+    SS_SURVIVOR = "ss_survivor"
+    SURVIVOR_FILING = "survivor_filing_status"
 
 
 # Each feature needs every leaf at or under these dotted paths.
@@ -75,6 +79,10 @@ FEATURE_PATHS: Mapping[Feature, tuple[str, ...]] = {
         "distributions.sepp.uniform_lifetime_table",
         "distributions.sepp.single_life_table",
     ),
+    Feature.ESTATE_TAX: ("federal.estate_tax",),
+    Feature.INHERITED_RMD: ("rmd.beneficiaries", "distributions.sepp.single_life_table"),
+    Feature.SS_SURVIVOR: ("social_security.survivor",),
+    Feature.SURVIVOR_FILING: ("federal.qualifying_surviving_spouse_years",),
 }
 
 

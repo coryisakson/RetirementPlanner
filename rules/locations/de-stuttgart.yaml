@@ -232,20 +232,31 @@ living_cost:
   note: "Edit the multiplier against the McCall baseline, and add rent as extra_annual (EUR) if not buying."
 
 inheritance:
-  note: "Stub for step 11. Unlimited tax liability (section 2(1) Nr. 1 ErbStG) applies when the decedent or heir is resident, reaching worldwide assets. Tax classes: I = spouse, children, grandchildren; II/III others."
+  note: "Erbschaftsteuer per heir: received (EUR) - personal allowance (16(1)) - spouse Versorgungsfreibetrag (17(1)), at the 19(1) rate of the heir's Steuerklasse (15(1)) on the whole taxable amount. Unlimited liability (2(1) Nr. 1) when the decedent or heir is resident: it reaches worldwide assets. Not modelled: the 17(1) reduction for pension values, the children's Versorgungsfreibetrag (17(2)), Haertefall 19(3), rounding of the taxable amount, the US-Germany estate tax treaty and credits."
+  method: whole_amount
   exemptions:
     - relationship: spouse
+      tax_class: I
       exemption: &erb16 {value: 500000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 1"}
+      extra_exemption: {value: 256000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__17.html", verified: 2026-11-30, note: "Section 17(1): 'ein besonderer Versorgungsfreibetrag von 256 000 Euro' for the surviving spouse"}
     - relationship: child
+      tax_class: I
       exemption: {value: 400000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 2"}
     - relationship: grandchild
-      exemption: {value: 200000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 3"}
-    - relationship: other class I
-      exemption: {value: 100000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 4"}
-    - relationship: class II
-      exemption: {value: 20000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 5"}
-    - relationship: class III
-      exemption: {value: 20000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 7"}
+      tax_class: I
+      exemption: {value: 200000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 3 (grandchild whose parent is alive; 400,000 if the parent died first is not modelled)"}
+    - relationship: parent
+      tax_class: I
+      exemption: {value: 100000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 4, other persons of class I (15(1) StKl I Nr. 4: Eltern bei Erwerben von Todes wegen)"}
+    - relationship: sibling
+      tax_class: II
+      exemption: {value: 20000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 5; 15(1) StKl II Nr. 2 die Geschwister"}
+    - relationship: niece_nephew
+      tax_class: II
+      exemption: {value: 20000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 5; 15(1) StKl II Nr. 3 Abkoemmlinge ersten Grades von Geschwistern"}
+    - relationship: other
+      tax_class: III
+      exemption: {value: 20000, source: "https://www.gesetze-im-internet.de/erbstg_1974/__16.html", verified: 2026-11-30, note: "Section 16(1) Nr. 7; 15(1) StKl III alle uebrigen Erwerber"}
   bands:
     value:
       - {up_to: 75000, rates: {I: 0.07, II: 0.15, III: 0.30}}
@@ -257,4 +268,4 @@ inheritance:
       - {up_to: null, rates: {I: 0.30, II: 0.43, III: 0.50}}
     source: https://www.gesetze-im-internet.de/erbstg_1974/__19.html
     verified: 2026-11-30
-    note: "Section 19(1) ErbStG rate table by Steuerklasse. The Haertefall rule of 19(3) is not modelled."
+    note: "Section 19(1) ErbStG rate table by Steuerklasse (classes per 15(1), read 2026-11-30). The Haertefall rule of 19(3) is not modelled."
