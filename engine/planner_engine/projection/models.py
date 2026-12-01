@@ -20,6 +20,7 @@ from planner_engine.cliffs.year import CliffYear
 from planner_engine.inheritance.models import EstatePlan, InheritanceResult
 from planner_engine.locations.models import LocationProfile
 from planner_engine.locations.tax import LocalYearResult
+from planner_engine.markets.allocation import AllocationPlan
 from planner_engine.markets.models import MarketSettings
 from planner_engine.markets.returns import ASSET_CLASSES, AssetClass
 from planner_engine.rules.models import FilingStatus
@@ -255,6 +256,64 @@ class ComparisonWeights(Frozen):
     net_to_heirs: Annotated[Decimal, Field(ge=0, le=10)] = Decimal(0)
 
 
+Weight = Annotated[Decimal, Field(ge=0, le=10)]
+
+
+class RecommendationWeights(Frozen):
+    """What matters in the recommendations (step 12b), saved with the version. Each metric is
+    put on a common scale before weighting (`planner_engine.recommend.score`), so a weight of 2
+    counts twice as much as a weight of 1 whatever the metric's unit."""
+
+    spending: Weight = Decimal(1)  # lifetime after-tax spending (real, mean over paths)
+    success: Weight = Decimal(1)  # share of paths with no shortfall year
+    stability: Weight = Decimal(1)  # 1 - the average path's deepest real spending cut
+    heirs: Weight = Decimal(1)  # value to heirs (real, median path)
+    worst_case: Weight = Decimal(1)  # 10th-percentile ending balance (real)
+
+    @model_validator(mode="after")
+    def _some(self) -> Self:
+        if not any(getattr(self, k) for k in type(self).model_fields):
+            raise ValueError("give at least one recommendation weight above 0")
+        return self
+
+
+WEIGHT_PRESETS: dict[str, RecommendationWeights] = {
+    "balanced": RecommendationWeights(),
+    "max_spending": RecommendationWeights(
+        spending=Decimal(3),
+        success=Decimal(1),
+        stability=Decimal("0.5"),
+        heirs=Decimal(0),
+        worst_case=Decimal("0.5"),
+    ),
+    "safety_first": RecommendationWeights(
+        spending=Decimal("0.5"),
+        success=Decimal(3),
+        stability=Decimal(1),
+        heirs=Decimal(0),
+        worst_case=Decimal(2),
+    ),
+    "heirs": RecommendationWeights(
+        spending=Decimal("0.5"),
+        success=Decimal(1),
+        stability=Decimal(0),
+        heirs=Decimal(3),
+        worst_case=Decimal(1),
+    ),
+}
+
+
+class RecommendationSettings(Frozen):
+    """Recommendation run settings saved with the version (schema 9)."""
+
+    weights: RecommendationWeights = RecommendationWeights()
+    preset: str | None = "balanced"  # the preset the weights came from (None: edited)
+    # Hard constraint: candidates with a lower success rate are not recommended while another
+    # candidate meets it.
+    min_success_rate: Share | None = None
+    paths: Annotated[int, Field(ge=1, le=2000)] = 100  # shared return paths per candidate
+
+
 class Scenario(Frozen):
     name: str = ""
     start_year: int
@@ -282,6 +341,10 @@ class Scenario(Frozen):
     estate: EstatePlan = EstatePlan()
     # Step 12: the market model for Monte Carlo, replay and stress runs (default: fixed).
     market: MarketSettings = MarketSettings()
+    # Step 12b: a household stock share, glide path and asset location (None: each account's
+    # own mix, as before), and the recommendation weights and settings.
+    allocation: AllocationPlan | None = None
+    recommendation: RecommendationSettings = RecommendationSettings()
 
     @model_validator(mode="after")
     def _locations(self) -> Self:
@@ -306,6 +369,10 @@ class Scenario(Frozen):
             and m.payoff_account_id not in {a.account.id for a in self.accounts}
         ):
             raise ValueError(f"mortgage payoff from unknown account {m.payoff_account_id!r}")
+        all_ids = known | ({self.location.id} if self.location else set())
+        for loc in self.strategy.withdrawal_by_location:
+            if loc not in all_ids:
+                raise ValueError(f"withdrawal policy for unknown location {loc!r}")
         return self
 
     def location_for(self, year: int) -> LocationProfile | None:

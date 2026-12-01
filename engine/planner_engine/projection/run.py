@@ -73,6 +73,7 @@ from planner_engine.locations.tax import (
     local_year,
     need,
 )
+from planner_engine.markets.allocation import year_mixes
 from planner_engine.markets.fx import FixedFxPath, FxPath, PathFxPath
 from planner_engine.markets.returns import (
     FixedReturnPath,
@@ -651,7 +652,10 @@ def project_fixed(
     # leaving it in cash (the step's default target).
     surplus_target = (
         next((x.id for x in accounts if isinstance(x, TaxableAccount)), None)
-        if strategy.withdrawal.kind == "bracket_fill" and strategy.withdrawal.fill_beyond_need
+        if any(
+            w.kind == "bracket_fill" and w.fill_beyond_need
+            for w in (strategy.withdrawal, *strategy.withdrawal_by_location.values())
+        )
         else None
     )
     rules_used: dict[int, TaxRules] = {}
@@ -712,10 +716,31 @@ def project_fixed(
         else None
     )
     prior_return: Decimal | None = None
+    allocation = scenario.allocation
+    retire_year = (
+        allocation.retirement_year
+        if allocation is not None and allocation.retirement_year is not None
+        else next(
+            (
+                y
+                for y in range(scenario.start_year, horizon + 1)
+                if all(_work_fraction(p, y) == 0 for p in people.values())
+            ),
+            horizon + 1,
+        )
+    )
 
     for year in range(scenario.start_year, horizon + 1):
         rules = book.for_year(year)
         rules_used[year] = rules
+        if allocation is not None:
+            # Step 12b: the household allocation's mix per account, from this year's balances.
+            account_returns.by_account[year] = year_mixes(
+                allocation.share(year, scenario.start_year, retire_year),
+                allocation.placement,
+                accounts,
+                mixes,
+            )
         years_in = year - scenario.start_year
         alive = [o for o in people if alive_in(o, year)]
         deceased = tuple(o for o in people if o not in alive)
@@ -858,7 +883,14 @@ def project_fixed(
         if policy is not None and year >= policy.start_year:
             start_total = sum((x.total for x in accounts), ZERO)
             stock_value = sum(
-                (x.total * mixes.get(x.id, {}).get("stocks", ZERO) for x in accounts), ZERO
+                (
+                    x.total
+                    * (
+                        account_returns.by_account.get(year, {}).get(x.id) or mixes.get(x.id, {})
+                    ).get("stocks", ZERO)
+                    for x in accounts
+                ),
+                ZERO,
             )
             decision = policy.decide(
                 SpendYear(
@@ -1113,7 +1145,9 @@ def project_fixed(
             ),
             rules,
             account_returns,
-            year_policy(strategy, rules, scenario, status),
+            year_policy(
+                strategy, rules, scenario, status, profile.id if profile is not None else None
+            ),
             irmaa_headroom_rules=headroom_rules,
             local=hook,
         )

@@ -162,6 +162,15 @@ class StrategyPlan(Frozen):
     # For comparing strategies: tax assumed on pre-tax money left at the end of the horizon
     # (heirs or a final liquidation). 0 = count only the tax paid inside the horizon.
     terminal_tax_rate: Annotated[Share, Field(le=Decimal("0.6"))] = ZERO
+    # Step 12b: a withdrawal policy per location profile id, used in the years that location is
+    # in force (others use `withdrawal`). Empty: `withdrawal` every year, as before.
+    withdrawal_by_location: dict[str, WithdrawalStrategy] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _no_search_by_location(self) -> Self:
+        if any(w.kind == "tax_minimizing" for w in self.withdrawal_by_location.values()):
+            raise ValueError("a location's withdrawal policy must be a fixed policy")
+        return self
 
 
 __all__ = [

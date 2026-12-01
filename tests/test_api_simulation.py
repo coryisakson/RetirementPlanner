@@ -125,11 +125,11 @@ def test_comparison_shows_the_latest_success_rate(client: TestClient) -> None:
 def test_schema_v7_plan_loads_and_projects_unchanged() -> None:
     """A step 11 (schema 7) scenario has no spending strategy or market model: v8 adds "fixed"
     for both and the projection is exactly the step 11 one."""
-    assert SCHEMA_VERSION == 8
+    assert SCHEMA_VERSION >= 8  # step 12b bumped it to 9 (recommendation settings)
     v7: dict[str, Any] = copy.deepcopy(sample_scenario())
     v7["spending"].pop("strategy", None)
     v7.pop("market", None)
-    v8 = upgrade_scenario(v7, 7)
+    v8 = upgrade_scenario(v7, 7, target=8)
     assert v8["spending"]["strategy"] == {"kind": "fixed"}
     assert v8["market"] == {"model": "fixed"}
     rules = verified_rules(rules_dir())

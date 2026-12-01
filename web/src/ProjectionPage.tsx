@@ -23,6 +23,7 @@ import { money, when } from "./format";
 import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
+import RecommendationsPanel from "./RecommendationsPanel";
 import ScenarioForm from "./ScenarioForm";
 import SocialSecurityChart from "./SocialSecurityChart";
 import StrategyPanel from "./StrategyPanel";
@@ -376,6 +377,16 @@ function Editor({
         scenario={scenario}
         saved={dirty ? null : { planId: plan.id, version: version.number }}
         real={real}
+        onApplied={async (n) => {
+          await client.invalidateQueries({ queryKey: ["plan", plan.id] });
+          await client.invalidateQueries({ queryKey: ["plans"] });
+          onSaved(n);
+        }}
+      />
+      <RecommendationsPanel
+        scenario={scenario}
+        onChange={setScenario}
+        saved={dirty ? null : { planId: plan.id, version: version.number }}
         onApplied={async (n) => {
           await client.invalidateQueries({ queryKey: ["plan", plan.id] });
           await client.invalidateQueries({ queryKey: ["plans"] });
