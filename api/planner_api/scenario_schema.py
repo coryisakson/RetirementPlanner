@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -182,6 +182,35 @@ def _v7_to_v8(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v8_to_v9(data: ScenarioJson) -> ScenarioJson:
+    """Step 12b (recommendations): recommendation weights and settings, an optional household
+    allocation (stock share, glide path, asset location) and per-location withdrawal policies.
+
+    Version 8 had none; it reads as the balanced weights, no allocation plan (each account keeps
+    its own mix) and one withdrawal policy for every year, which is exactly how version 8 plans
+    were projected, so their numbers do not change."""
+    data.setdefault(
+        "recommendation",
+        {
+            "weights": {
+                "spending": "1",
+                "success": "1",
+                "stability": "1",
+                "heirs": "1",
+                "worst_case": "1",
+            },
+            "preset": "balanced",
+            "min_success_rate": None,
+            "paths": 100,
+        },
+    )
+    data.setdefault("allocation", None)
+    strategy = data.get("strategy")
+    if isinstance(strategy, dict):
+        strategy.setdefault("withdrawal_by_location", {})
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -191,6 +220,7 @@ MIGRATIONS: dict[int, Migration] = {
     5: _v5_to_v6,
     6: _v6_to_v7,
     7: _v7_to_v8,
+    8: _v8_to_v9,
 }
 
 

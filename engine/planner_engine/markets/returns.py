@@ -161,15 +161,25 @@ class MixReturns:
     """An account's rate is its asset mix weighted by the path's asset-class returns.
 
     `overrides` (year -> mix) replaces every account's mix in that year: the bucket spending
-    strategy holds the household's money as cash, bond and growth buckets."""
+    strategy holds the household's money as cash, bond and growth buckets. `by_account` (year ->
+    account id -> mix) is a household allocation plan's mix for that year (step 12b); the
+    buckets still take precedence."""
 
     path: ReturnPath
     mixes: Mapping[str, Mapping[AssetClass, Decimal]]  # account id -> weights summing to 1
     overrides: dict[int, Mapping[AssetClass, Decimal]] = field(default_factory=dict)
+    by_account: dict[int, Mapping[str, Mapping[AssetClass, Decimal]]] = field(default_factory=dict)
+
+    def mix(self, year: int, account_id: str) -> Mapping[AssetClass, Decimal]:
+        return (
+            self.overrides.get(year)
+            or self.by_account.get(year, {}).get(account_id)
+            or self.mixes[account_id]
+        )
 
     def rate(self, year: int, account: Account) -> Decimal:
         by_class = self.path.returns(year)
-        mix = self.overrides.get(year) or self.mixes[account.id]
+        mix = self.mix(year, account.id)
         return sum((w * by_class[c] for c, w in mix.items()), Decimal(0))
 
 

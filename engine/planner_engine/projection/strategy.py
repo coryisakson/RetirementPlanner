@@ -59,6 +59,10 @@ def describe(strategy: StrategyPlan) -> str:
         out += f"; Roth conversion schedule ({len(years)} years, {span})"
     if c.kind != "none" and c.limits.active:
         out += f"; limits: {describe_limits(c.limits)}"
+    for loc, lw in sorted(strategy.withdrawal_by_location.items()):
+        out += f"; at {loc}: {WITHDRAWAL_LABELS[lw.kind].split(':')[0]}"
+        if lw.kind == "bracket_fill":
+            out += f" ({CEILING_LABELS[lw.ceiling]})"
     if strategy.ltcg_harvest:
         out += "; 0% gains harvest"
     if strategy.use_qcd and strategy.charitable_giving:
@@ -115,10 +119,12 @@ def year_policy(
     rules: TaxRules,
     scenario: Scenario,
     status: FilingStatus | None = None,
+    location_id: str | None = None,
 ) -> WithdrawalPolicy | None:
     """The withdrawal policy for a year; `status` is the year's filing status (single or QSS in
-    survivor years), default the scenario's."""
-    w = strategy.withdrawal
+    survivor years), default the scenario's; `location_id` the profile in force (its own policy
+    from `withdrawal_by_location` when it has one)."""
+    w = strategy.withdrawal_by_location.get(location_id or "", strategy.withdrawal)
     if w.kind == "baseline":
         return None
     if w.kind == "proportional":
