@@ -2,7 +2,8 @@
 
 `POST /api/plans/{id}/versions/{n}/simulate` stores a job and runs the engine's `simulate` in a
 background thread, like the optimizer. Paths are evaluated in a process pool
-(`SIMULATION_WORKERS`, default min(CPUs, 8); 1 = in the thread) and the run stops at
+(`SIMULATION_WORKERS`, default from the container's CPU and memory limits, see `pool`; 1 = in
+the thread) and the run stops at
 `SIMULATION_MAX_SECONDS` (default 120), which sets the result's `truncated` flag. The seed is
 stored with the job and its result; the same request on the same version gives the same result.
 Poll `GET /api/simulation/jobs/{id}` (or pass `?wait=<seconds>`). A job left running by a
@@ -34,6 +35,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from planner_api.db.models import PlanVersion, SimulationJob, utcnow
 from planner_api.plans import Db, _stored_scenario, _version
+from planner_api.pool import PoolError, WorkerFailure, guarded, result_of, workers
 from planner_api.projection import rules_dir, rules_hash, verified_rules
 from planner_engine import engine_version
 from planner_engine.markets.history import HistoricalSeries, parse_history_csv
@@ -82,25 +84,27 @@ def max_seconds() -> float:
     return float(os.environ.get("SIMULATION_MAX_SECONDS", DEFAULT_MAX_SECONDS))
 
 
-def workers() -> int:
-    default = min(os.cpu_count() or 1, 8)
-    return max(1, int(os.environ.get("SIMULATION_WORKERS", default)))
-
-
 # --- parallel path evaluation ---------------------------------------------------------------------
 
 _worker_state: dict[str, Any] = {}
 
 
 def _init_worker(scenario_json: str, rules_path: str) -> None:
-    # Rule objects do not pickle; each worker loads the same rule files (read-only) itself.
-    _worker_state["scenario"] = Scenario.model_validate_json(scenario_json)
-    _worker_state["rules"] = verified_rules(Path(rules_path))
+    # Rule objects do not pickle; each worker loads the same rule files (read-only) itself. A
+    # failure here is kept and returned by every task (a raising initializer breaks the pool).
+    def load() -> None:
+        _worker_state["scenario"] = Scenario.model_validate_json(scenario_json)
+        _worker_state["rules"] = verified_rules(Path(rules_path))
+
+    _worker_state["failure"] = guarded(load)
 
 
-def _run_chunk(items: list[tuple[int, YearlyPath]]) -> list[PathOutcome]:
+def _run_chunk(items: list[tuple[int, YearlyPath]]) -> list[PathOutcome] | WorkerFailure:
+    failure = _worker_state.get("failure")
+    if isinstance(failure, WorkerFailure):
+        return failure
     scenario, rules = _worker_state["scenario"], _worker_state["rules"]
-    return [evaluate_path(scenario, rules, i, p) for i, p in items]
+    return guarded(lambda: [evaluate_path(scenario, rules, i, p) for i, p in items])
 
 
 def evaluate_parallel(
@@ -128,14 +132,18 @@ def evaluate_parallel(
         initializer=_init_worker,
         initargs=(scenario.model_dump_json(), str(rules_dir())),
     ) as pool:
-        pending: dict[Future[list[PathOutcome]], int] = {
+        pending: dict[Future[list[PathOutcome] | WorkerFailure], int] = {
             pool.submit(_run_chunk, chunk): k for k, chunk in enumerate(chunks)
         }
         while pending:
             finished, _ = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
             for f in finished:
                 k = pending.pop(f)
-                results[k] = f.result()
+                try:
+                    results[k] = result_of(f, n)
+                except Exception:
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    raise
                 done_paths += len(results[k])
             progress(done_paths, len(paths))
             if should_stop():
@@ -235,7 +243,7 @@ def _run_job(
             result_json=result.model_dump_json(),
             finished_at=utcnow(),
         )
-    except (RulesBlockedError, ValueError) as err:
+    except (RulesBlockedError, ValueError, PoolError) as err:
         update(status="failed", error=str(err), finished_at=utcnow())
     except Exception as err:  # the thread must always leave the job in a final state
         update(status="failed", error=f"{type(err).__name__}: {err}", finished_at=utcnow())

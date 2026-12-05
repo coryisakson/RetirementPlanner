@@ -72,11 +72,9 @@ def test_every_non_null_leaf_is_sourced(rules: TaxRules) -> None:
 
 
 def test_only_expected_values_are_null(rules: TaxRules) -> None:
-    # Step 5 adds the 72(t) fixed annuitization mortality table, not yet read verbatim. Step 9b
-    # adds the 2026 SALT limit (P.L. 119-21 table not read verbatim; blocks only itemizers with
-    # state and local taxes over the $10,000 floor).
+    # Step 5 adds the 72(t) fixed annuitization mortality table, not yet read verbatim. (The
+    # 2026 SALT limit, null since step 9b, was verified from IRC 164(b)(7)(A)(ii) on 2026-12-05.)
     assert [p for p, _ in null_leaves(rules)] == [
-        "federal.itemized.salt.limit",
         "rmd.applicable_age_by_birth_date[3].applicable_age",
         "distributions.sepp.mortality_rates",
     ]
@@ -282,7 +280,6 @@ def test_projection_scales_feie_housing_limits(rules: TaxRules) -> None:
 def test_projection_keeps_nulls_and_their_blocking(rules: TaxRules) -> None:
     p = project_rules(rules, 2030, Decimal("0.025"))
     assert [path for path, _ in null_leaves(p)] == [
-        "federal.itemized.salt.limit",
         "rmd.applicable_age_by_birth_date[3].applicable_age",
         "distributions.sepp.mortality_rates",
     ]

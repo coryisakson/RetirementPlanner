@@ -282,9 +282,10 @@ federal:
           annual: {value: 50400, source: *n2625, verified: 2026-11-29, indexed: true}
           daily: {value: 138.08, source: *n2625, verified: 2026-11-29, indexed: true}
 
-  # Schedule A amounts used by the mortgage strategy (step 9b). Not indexed: projected years carry
-  # the 2026 values. By statute the SALT limit and threshold rise 1% a year through 2029 and the
-  # limit falls to $10,000 from 2030 (P.L. 119-21 sec. 70120); projection does not apply that.
+  # Schedule A amounts used by the mortgage strategy (step 9b). Not inflation-indexed. The SALT
+  # limit and threshold follow their statutory schedule in projected years (rules/projection.py
+  # salt_schedule): +1% a year through 2029, then a flat $10,000 limit with no phasedown from 2030
+  # (IRC 164(b)(7) as added by P.L. 119-21 sec. 70120).
   itemized:
     mortgage_acquisition_debt_limit: # IRC 163(h)(3)(F); permanent after 2025 (P.L. 119-21 sec. 70108)
       value: 750000
@@ -292,9 +293,11 @@ federal:
       verified: 2026-11-30
       note: "Schedule A (2025) instructions: deduct interest on up to $750,000 ($375,000 MFS) of debt taken out after Dec 15, 2017. P.L. 119-21 sec. 70108 strikes the 'before January 1, 2026' sunset (https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm). Older (grandfathered $1,000,000) debt is not modelled."
     salt:
-      limit:
-        value: null
-        todo: "TODO(verify) the 2026 applicable limitation amount of IRC 164(b)(7)(A) as amended by P.L. 119-21 sec. 70120 (reported as $40,400; the statute table could not be read verbatim). 2025: $40,000 (Schedule A 2025 instructions)."
+      limit: # IRC 164(b)(7)(A)(ii)
+        value: 40400
+        source: &usc164 https://www.law.cornell.edu/uscode/text/26/164
+        verified: 2026-12-05
+        note: "164(b)(7)(A): 'the term applicable limitation amount means (i) in the case of any taxable year beginning in calendar year 2025, $40,000, (ii) in the case of any taxable year beginning in calendar year 2026, $40,400'. Added by P.L. 119-21 sec. 70120(b) (https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm). The 2025 figure matches the Schedule A (2025) instructions: 'limited to $40,000 ($20,000 if married filing separately)'. MFS gets half (164(b)(6)(B))."
       phasedown_threshold: # IRC 164(b)(7)(B)(ii)(II)
         value: 505000
         source: &pl11921 https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm
@@ -310,6 +313,21 @@ federal:
         source: *pl11921
         verified: 2026-11-30
         note: "'shall not result in the applicable limitation amount being less than $10,000'. Half ($5,000) for MFS per the Schedule A instructions."
+      statutory_increase: # IRC 164(b)(7)(A)(iii) and (B)(ii)(III)
+        value: 0.01
+        source: *usc164
+        verified: 2026-12-05
+        note: "(A)(iii): 'in the case of any taxable year beginning after calendar year 2026 and before 2030, 101 percent of the dollar amount in effect under this subparagraph for taxable years beginning in the preceding calendar year'; (B)(ii)(III) the same for the threshold, with no end year. No rounding rule is given; the projection keeps cents."
+      reverts_in_year: # IRC 164(b)(7)(A)(iv) and (B)(i)
+        value: 2030
+        source: *usc164
+        verified: 2026-12-05
+        note: "(A)(iv): 'in the case of any taxable year beginning after calendar year 2029, $10,000'; (B)(i): the phasedown applies 'in the case of any taxable year beginning before January 1, 2030'."
+      reverted_limit: # IRC 164(b)(7)(A)(iv)
+        value: 10000
+        source: *usc164
+        verified: 2026-12-05
+        note: "'in the case of any taxable year beginning after calendar year 2029, $10,000'. Half ($5,000) for MFS (164(b)(6)(B))."
   # IRC 2(a)(1): a surviving spouse whose spouse died in either of the two preceding tax years
   # and who keeps a home for a dependent child may use the joint rates (qualifying surviving
   # spouse). A joint return may be filed for the year of death.

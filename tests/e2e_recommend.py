@@ -1,9 +1,9 @@
 """Recommendations against a running server (`make run DATA_DIR=<tmp> PORT=8765`).
 
-`python tests/e2e_recommend.py http://127.0.0.1:8765 [paths]` creates a plan from the sample,
-runs the recommendations with the default (balanced) weights, then with the "Safety first"
-preset, and prints each decision's choice, reason, runner-up and gap, the runtime and the
-truncation flag, then the diff between the two runs.
+`python tests/e2e_recommend.py http://127.0.0.1:8765 [paths] [scenario.json]` creates a plan from
+the sample (or from the scenario file), runs the recommendations with the default (balanced)
+weights, then with the "Safety first" preset, and prints each decision's choice, reason,
+runner-up and gap, the runtime and the truncation flag, then the diff between the two runs.
 """
 
 from __future__ import annotations
@@ -63,7 +63,11 @@ def show(run: dict[str, Any]) -> None:
 def main() -> None:
     base = sys.argv[1].rstrip("/")
     paths = int(sys.argv[2]) if len(sys.argv) > 2 else 100
-    sample = call(base, "GET", "/api/projection/sample")
+    if len(sys.argv) > 3:
+        with open(sys.argv[3]) as f:
+            sample = json.load(f)
+    else:
+        sample = call(base, "GET", "/api/projection/sample")
     plan = call(base, "POST", "/api/plans", {"name": "Recommendations e2e", "scenario": sample})
     pid = plan["id"]
     presets = call(base, "GET", "/api/recommend/presets")

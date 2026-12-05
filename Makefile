@@ -83,10 +83,12 @@ W ?= 0
 e2e-optimizer:
 	$(PY) tests/e2e_optimizer.py http://127.0.0.1:$(PORT) $(W)
 
-# Recommendations against the same server: sample plan, balanced then "Safety first" weights.
+# Recommendations against the same server: sample plan (or SCENARIO=<file.json>), balanced then
+# "Safety first" weights.
 RPATHS ?= 100
+SCENARIO ?=
 e2e-recommend:
-	$(PY) tests/e2e_recommend.py http://127.0.0.1:$(PORT) $(RPATHS)
+	$(PY) tests/e2e_recommend.py http://127.0.0.1:$(PORT) $(RPATHS) $(SCENARIO)
 
 # FEIE checkboxes against the same server: the sample in Stuttgart with wages and retired.
 e2e-feie:
