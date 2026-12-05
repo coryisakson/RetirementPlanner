@@ -82,6 +82,7 @@ from planner_engine.markets.returns import (
     ReturnPath,
     YearlyPath,
 )
+from planner_engine.projection.feie import election_notes, feie_person_year
 from planner_engine.projection.models import (
     AccountInfo,
     AccountPlan,
@@ -556,6 +557,7 @@ def _row(
         inheritance_tax_paid=inheritance_tax_paid,
         base_spending=base_spending,
         spending_rule=spending_rule,
+        feie=res.feie,
         trace=trace,
     )
 
@@ -783,6 +785,10 @@ def project_fixed(
             )
         fractions = {o: _work_fraction(p, year) if o in alive else ZERO for o, p in people.items()}
         person_years: dict[str, PersonYear] = {}
+        # Form 2555: the FEIE boxes of the timeline segment in force, for years abroad.
+        here = scenario.location_for(year) if scenario.segment_index(year) is not None else None
+        abroad = here if here is not None and not here.us_resident else None
+        feie_notes: list[str] = []
         wages_total = ZERO
         survivor_benefit = ZERO
         for owner, p in people.items():
@@ -864,6 +870,28 @@ def project_fixed(
                         "year entered, both people stay in the household to the end",
                     )
                 )
+            fp = (
+                feie_person_year(
+                    scenario,
+                    owner,
+                    year,
+                    abroad,
+                    rules,
+                    index=infl(years_in),
+                    usd_per_unit=fx.usd_per_unit(year, abroad.currency),
+                )
+                if abroad is not None
+                else None
+            )
+            if fp is not None:
+                trace.append(fp.trace)
+                feie_notes.extend(fp.notes)
+            elif abroad is not None:
+                revoked = election_notes(scenario, owner, year)
+                if revoked:
+                    trace.append(
+                        TraceEntry(step=f"feie_election_{owner}", description="; ".join(revoked))
+                    )
             person_years[owner] = PersonYear(
                 birth_date=p.birth_date,
                 wages=wages,
@@ -871,6 +899,8 @@ def project_fixed(
                 social_security_benefits=ss,
                 pension=pension,
                 qcd_giving=qcd_giving.get(owner, ZERO),
+                form_2555=fp.facts if fp is not None else None,
+                foreign_wage_share=fp.wage_share if fp is not None else Decimal(1),
             )
             prior_wages[owner] = wages
 
@@ -1153,6 +1183,11 @@ def project_fixed(
         )
         assert result.cliffs is not None
         irmaa_magi[year] = result.cliffs.magi["irmaa"]
+        if result.feie is not None and feie_notes:
+            notes = [*result.feie.notes, *feie_notes]
+            result = result.model_copy(
+                update={"feie": result.feie.model_copy(update={"notes": notes})}
+            )
         rows.append(
             _row(
                 scenario,
@@ -1314,6 +1349,8 @@ def project_fixed(
         net_to_heirs=inheritance.net_to_heirs if heirs_known and inheritance else None,
         net_to_heirs_real=inheritance.net_to_heirs_real if heirs_known and inheritance else None,
         tax_on_heirs=inheritance.tax_on_heirs if heirs_known and inheritance else None,
+        lifetime_feie_exclusion=sum((r.feie.excluded for r in rows if r.feie is not None), ZERO),
+        feie_years=tuple(r.year for r in rows if r.feie is not None),
     )
     return ProjectionResult(
         scenario_name=scenario.name,

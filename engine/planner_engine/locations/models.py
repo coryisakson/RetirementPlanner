@@ -445,6 +445,9 @@ class LocationProfile(Frozen):
     health: LocalHealth = LocalHealth(kind="us_cliffs")
     living_cost: LivingCost = LivingCost()
     inheritance: InheritanceTax | None = None
+    # Form 2555 housing: the row id in the rules' `federal.feie.housing_limits` (the IRS notice's
+    # table) for this place; None: the general limit (30% of the maximum exclusion).
+    feie_housing_location: Annotated[str, Field(pattern=r"^[A-Z]{2}-[a-z0-9-]+$")] | None = None
     notes: str | None = None
 
 

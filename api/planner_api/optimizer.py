@@ -12,7 +12,9 @@ never changed.
 Comparison: `POST /api/compare` with saved versions (any plans) returns the side-by-side metrics,
 the winner of each and the overall winner by weights (the request's, else those saved with the
 first version), with each version's latest Monte Carlo success rate (step 12);
-`POST /api/compare/export?format=csv|json` returns the same as a file.
+`POST /api/compare/export?format=csv|json` returns the same as a file. An item with
+`without_feie` is that version re-run with every FEIE box unchecked (not cached, no success
+rate), so "tax with vs without FEIE" is the same version listed twice.
 """
 
 from __future__ import annotations
@@ -48,7 +50,7 @@ from planner_api.plans import (
 from planner_api.projection import call_engine, rules_dir, rules_hash, verified_rules
 from planner_engine import engine_version
 from planner_engine.optimize import OptimizerRequest, OptimizerResult, optimize_roth
-from planner_engine.projection import ProjectionResult, Scenario
+from planner_engine.projection import ProjectionResult, Scenario, project
 from planner_engine.projection.models import ComparisonWeights
 from planner_engine.recommend.compare import (
     ScenarioComparison,
@@ -276,6 +278,8 @@ class CompareItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
     plan_id: int
     version: int = Field(ge=1)
+    # Re-run the version with every foreign earned income exclusion box unchecked.
+    without_feie: bool = False
 
 
 class CompareRequest(BaseModel):
@@ -290,6 +294,8 @@ class ComparedVersion(BaseModel):
     plan_name: str
     label: str
     strategy: str
+    without_feie: bool = False
+    has_feie: bool = False  # the version claims FEIE somewhere on its timeline
 
 
 class CompareOut(BaseModel):
@@ -307,11 +313,18 @@ def _compare(db: Session, body: CompareRequest) -> CompareOut:
     with db.begin():
         for it in body.items:
             v = _version(db, it.plan_id, it.version)
-            rates.append(latest_success_rate(db, v.id))
+            scenario = Scenario.model_validate(_stored_scenario(v))
             if weights is None:
-                weights = Scenario.model_validate(_stored_scenario(v)).comparison
-            r = ProjectionResult.model_validate_json(_result_json(db, v))
+                weights = scenario.comparison
             label = f"{v.plan.name} v{v.number}" + (f" ({v.label})" if v.label else "")
+            if it.without_feie:
+                rates.append(None)
+                plain = scenario.without_feie()
+                r = call_engine(lambda s=plain: project(s, verified_rules(rules_dir())))
+                label += " without FEIE"
+            else:
+                rates.append(latest_success_rate(db, v.id))
+                r = ProjectionResult.model_validate_json(_result_json(db, v))
             entries.append((label, r))
             items.append(
                 ComparedVersion(
@@ -320,6 +333,8 @@ def _compare(db: Session, body: CompareRequest) -> CompareOut:
                     plan_name=v.plan.name,
                     label=label,
                     strategy=r.summary.strategy,
+                    without_feie=it.without_feie,
+                    has_feie=scenario.has_feie_claims,
                 )
             )
     assert weights is not None

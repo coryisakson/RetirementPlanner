@@ -10,8 +10,10 @@ import {
   type Scenario,
   type TimelineCandidate,
 } from "./api";
+import { FeieSegmentFields } from "./FeiePanel";
 import { money } from "./format";
 import { ProfileFacts } from "./ProfileFacts";
+import { Collapsible } from "./Tabs";
 
 const POLICIES: [MortgagePolicy, string][] = [
   ["keep", "Keep (contract payments)"],
@@ -33,8 +35,54 @@ function nameOf(p: LocationProfile | undefined, id: string): string {
   return p ? p.name || p.id : id;
 }
 
-/** Timeline editor, plan copies of location profiles, FX, regime checklist, mortgage and home. */
-export function LocationPanel({
+/** The years a profile is in force on the timeline: "2035-2045", "2046-end". */
+function yearsAt(scenario: Scenario, id: string): string[] {
+  const t = scenario.location_timeline ?? [];
+  return t
+    .map((s, i) => ({ s, end: i + 1 < t.length ? t[i + 1].start_year - 1 : scenario.end_year }))
+    .filter(({ s }) => s.location_id === id)
+    .map(({ s, end }) => (end == null ? `${s.start_year}-end` : `${s.start_year}-${end}`));
+}
+
+/** One-line summary of a profile for its collapsed header: "Stuttgart 2035-2045, FEIE on". */
+export function profileSummary(scenario: Scenario, p: LocationProfile): string {
+  const years = yearsAt(scenario, p.id);
+  const feie = (scenario.location_timeline ?? []).some(
+    (s) => s.location_id === p.id && Object.values(s.feie ?? {}).some((c) => c?.claim_feie),
+  );
+  const where = years.length ? years.join(", ") : "not on the timeline";
+  return `${nameOf(p, p.id)} ${where}${p.us_resident ? "" : `, FEIE ${feie ? "on" : "off"}`}`;
+}
+
+export function locationsSummary(scenario: Scenario): string {
+  const profiles = scenario.locations ?? [];
+  const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
+  const t = scenario.location_timeline ?? [];
+  const n = `${profiles.length} profile${profiles.length === 1 ? "" : "s"}`;
+  if (!profiles.length) return "No location profiles (US location every year)";
+  if (!t.length) return `${n}; no timeline (US location every year)`;
+  return `${n}; ${t.map((s) => `${nameOf(byId[s.location_id], s.location_id)} from ${s.start_year}`).join(", then ")}`;
+}
+
+export function mortgageSummary(m: MortgagePlan | null | undefined): string {
+  if (!m) return "No mortgage";
+  const policy =
+    POLICIES.find(([k]) => k === m.policy)?.[1]
+      .split(/[:(]/)[0]
+      .trim() ?? m.policy;
+  return `${money(Number(m.balance))} at ${(Number(m.annual_rate) * 100).toFixed(2)}%, ${m.remaining_months} months left, ${policy}${m.policy === "payoff" && m.payoff_year ? ` in ${m.payoff_year}` : ""}`;
+}
+
+function homeSummary(scenario: Scenario): string {
+  const h = scenario.home;
+  if (!h) return "No home entered";
+  const p = (scenario.locations ?? []).find((x) => x.id === h.location_id);
+  return `${money(Number(h.value))} at ${nameOf(p, h.location_id)}`;
+}
+
+/** Timeline editor, plan copies of location profiles, FX and the regime checklist. Each profile
+ * collapses to a summary line. */
+export function LocationsSection({
   scenario,
   onChange,
 }: {
@@ -57,73 +105,74 @@ export function LocationPanel({
     new Set(profiles.map((p) => p.currency ?? "USD").filter((c) => c !== "USD")),
   );
   const fx = scenario.assumptions.fx ?? {};
-  const m = scenario.mortgage ?? null;
-  const setM = (next: Partial<MortgagePlan>) =>
-    onChange({ ...scenario, mortgage: { ...(m ?? NEW_MORTGAGE), ...next } });
 
   return (
-    <fieldset className="strategy" aria-label="Locations and mortgage">
-      <legend>Locations and mortgage</legend>
+    <Collapsible id="locations" title="Locations and timeline" summary={locationsSummary(scenario)}>
       <p className="help">
         Where you live each year. US federal tax is always computed; the profile in force adds local
         tax, special regimes, health and living costs. With no timeline every year uses the
         plan&apos;s US location as before. Profiles are copied into the plan and saved with it.
       </p>
       <h4>Profiles in this plan</h4>
-      <ul>
+      <ul className="profiles">
         {profiles.map((p) => (
           <li key={p.id}>
-            {nameOf(p, p.id)} ({p.country}, {p.currency ?? "USD"})
-            {p.special_regime && (
-              <details>
-                <summary>{p.special_regime.name}: eligibility checklist</summary>
-                {p.special_regime.checklist.map((c, i) => (
-                  <label key={c.key} className="check">
-                    <input
-                      type="checkbox"
-                      checked={c.ticked}
-                      onChange={(e) =>
-                        setProfile({
-                          ...p,
-                          special_regime: {
-                            ...p.special_regime!,
-                            checklist: p.special_regime!.checklist.map((x, j) =>
-                              j === i ? { ...x, ticked: e.target.checked } : x,
-                            ),
-                          },
-                        })
-                      }
-                    />
-                    {c.label}
-                  </label>
-                ))}
-                <p className="muted">
-                  The regime applies only when every item is ticked; then for{" "}
-                  {p.special_regime.duration_years.value ?? "?"} years from the move, after which
-                  the normal settings apply.
-                </p>
-              </details>
-            )}
-            <ProfileFacts profile={p} onChange={setProfile} />
-            <label className="field inline">
-              <span>Living-cost multiplier</span>
-              <input
-                type="number"
-                step={0.05}
-                min={0.1}
-                value={p.living_cost?.multiplier ?? "1"}
-                onChange={(e) =>
-                  setProfile({
-                    ...p,
-                    living_cost: {
-                      extra_annual: "0",
-                      ...p.living_cost,
-                      multiplier: e.target.value,
-                    },
-                  })
-                }
-              />
-            </label>
+            <Collapsible
+              id={`location.${p.id}`}
+              title={`${nameOf(p, p.id)} (${p.country}, ${p.currency ?? "USD"})`}
+              summary={profileSummary(scenario, p)}
+            >
+              {p.special_regime && (
+                <details>
+                  <summary>{p.special_regime.name}: eligibility checklist</summary>
+                  {p.special_regime.checklist.map((c, i) => (
+                    <label key={c.key} className="check">
+                      <input
+                        type="checkbox"
+                        checked={c.ticked}
+                        onChange={(e) =>
+                          setProfile({
+                            ...p,
+                            special_regime: {
+                              ...p.special_regime!,
+                              checklist: p.special_regime!.checklist.map((x, j) =>
+                                j === i ? { ...x, ticked: e.target.checked } : x,
+                              ),
+                            },
+                          })
+                        }
+                      />
+                      {c.label}
+                    </label>
+                  ))}
+                  <p className="muted">
+                    The regime applies only when every item is ticked; then for{" "}
+                    {p.special_regime.duration_years.value ?? "?"} years from the move, after which
+                    the normal settings apply.
+                  </p>
+                </details>
+              )}
+              <ProfileFacts profile={p} onChange={setProfile} />
+              <label className="field inline">
+                <span>Living-cost multiplier</span>
+                <input
+                  type="number"
+                  step={0.05}
+                  min={0.1}
+                  value={p.living_cost?.multiplier ?? "1"}
+                  onChange={(e) =>
+                    setProfile({
+                      ...p,
+                      living_cost: {
+                        extra_annual: "0",
+                        ...p.living_cost,
+                        multiplier: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+            </Collapsible>
           </li>
         ))}
       </ul>
@@ -157,47 +206,55 @@ export function LocationPanel({
       <h4>Timeline</h4>
       {timeline.length === 0 && <p className="muted">No timeline: US location every year.</p>}
       {timeline.map((seg, i) => (
-        <div className="row" key={i}>
-          <label className="field">
-            <span>From year</span>
-            <input
-              type="number"
-              aria-label={`Segment ${i + 1} start year`}
-              value={seg.start_year}
-              onChange={(e) =>
-                setTimeline(
-                  timeline.map((s, j) =>
-                    j === i ? { ...s, start_year: Number(e.target.value) } : s,
-                  ),
-                )
-              }
-            />
-          </label>
-          <label className="field">
-            <span>Live at</span>
-            <select
-              aria-label={`Segment ${i + 1} location`}
-              value={seg.location_id}
-              onChange={(e) =>
-                setTimeline(
-                  timeline.map((s, j) => (j === i ? { ...s, location_id: e.target.value } : s)),
-                )
-              }
+        <div key={i}>
+          <div className="row">
+            <label className="field">
+              <span>From year</span>
+              <input
+                type="number"
+                aria-label={`Segment ${i + 1} start year`}
+                value={seg.start_year}
+                onChange={(e) =>
+                  setTimeline(
+                    timeline.map((s, j) =>
+                      j === i ? { ...s, start_year: Number(e.target.value) } : s,
+                    ),
+                  )
+                }
+              />
+            </label>
+            <label className="field">
+              <span>Live at</span>
+              <select
+                aria-label={`Segment ${i + 1} location`}
+                value={seg.location_id}
+                onChange={(e) =>
+                  setTimeline(
+                    timeline.map((s, j) => (j === i ? { ...s, location_id: e.target.value } : s)),
+                  )
+                }
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {nameOf(p, p.id)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setTimeline(timeline.filter((_, j) => j !== i))}
             >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {nameOf(p, p.id)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => setTimeline(timeline.filter((_, j) => j !== i))}
-          >
-            Remove
-          </button>
+              Remove
+            </button>
+          </div>
+          <FeieSegmentFields
+            scenario={scenario}
+            index={i}
+            profile={byId[seg.location_id]}
+            onChange={(next) => setTimeline(timeline.map((s, j) => (j === i ? next : s)))}
+          />
         </div>
       ))}
       <button
@@ -233,153 +290,193 @@ export function LocationPanel({
           />
         </label>
       ))}
+    </Collapsible>
+  );
+}
 
-      <h4>Mortgage</h4>
-      {m === null ? (
-        <button type="button" onClick={() => setM({})}>
-          Add a mortgage
-        </button>
-      ) : (
-        <>
-          <div className="row">
-            {(
-              [
-                ["balance", "Balance owed"],
-                ["annual_rate", "Annual rate (0.065 = 6.5%)"],
-                ["monthly_payment", "Monthly payment (P&I)"],
-                ["escrow_annual", "Escrow a year (tax + insurance)"],
-                ["escrow_property_tax", "of which property tax"],
-              ] as [keyof MortgagePlan, string][]
-            ).map(([k, label]) => (
-              <label className="field" key={k}>
-                <span>{label}</span>
+/** Mortgage (payments, escrow, payoff policy) and the home for property taxes; each block
+ * collapses to a summary line. */
+export function MortgageSection({
+  scenario,
+  onChange,
+}: {
+  scenario: Scenario;
+  onChange: (s: Scenario) => void;
+}) {
+  const profiles = scenario.locations ?? [];
+  const m = scenario.mortgage ?? null;
+  const setM = (next: Partial<MortgagePlan>) =>
+    onChange({ ...scenario, mortgage: { ...(m ?? NEW_MORTGAGE), ...next } });
+  return (
+    <>
+      <Collapsible id="mortgage" title="Mortgage" summary={mortgageSummary(m)}>
+        {m === null ? (
+          <button type="button" onClick={() => setM({})}>
+            Add a mortgage
+          </button>
+        ) : (
+          <>
+            <div className="row">
+              {(
+                [
+                  ["balance", "Balance owed"],
+                  ["annual_rate", "Annual rate (0.065 = 6.5%)"],
+                  ["monthly_payment", "Monthly payment (P&I)"],
+                  ["escrow_annual", "Escrow a year (tax + insurance)"],
+                  ["escrow_property_tax", "of which property tax"],
+                ] as [keyof MortgagePlan, string][]
+              ).map(([k, label]) => (
+                <label className="field" key={k}>
+                  <span>{label}</span>
+                  <input
+                    type="number"
+                    value={String(m[k] ?? "")}
+                    onChange={(e) => setM({ [k]: e.target.value })}
+                  />
+                </label>
+              ))}
+              <label className="field">
+                <span>Months left</span>
                 <input
                   type="number"
-                  value={String(m[k] ?? "")}
-                  onChange={(e) => setM({ [k]: e.target.value })}
+                  value={m.remaining_months}
+                  onChange={(e) => setM({ remaining_months: Number(e.target.value) })}
                 />
               </label>
-            ))}
-            <label className="field">
-              <span>Months left</span>
-              <input
-                type="number"
-                value={m.remaining_months}
-                onChange={(e) => setM({ remaining_months: Number(e.target.value) })}
-              />
-            </label>
-          </div>
+            </div>
+            <div className="row">
+              <label className="field">
+                <span>Policy</span>
+                <select
+                  value={m.policy}
+                  onChange={(e) => setM({ policy: e.target.value as MortgagePolicy })}
+                >
+                  {POLICIES.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {m.policy === "accelerate" && (
+                <label className="field">
+                  <span>Extra principal a month</span>
+                  <input
+                    type="number"
+                    value={m.extra_monthly ?? ""}
+                    onChange={(e) => setM({ extra_monthly: e.target.value })}
+                  />
+                </label>
+              )}
+              {m.policy === "payoff" && (
+                <>
+                  <label className="field">
+                    <span>Payoff year</span>
+                    <input
+                      type="number"
+                      value={m.payoff_year ?? ""}
+                      onChange={(e) => setM({ payoff_year: Number(e.target.value) })}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Paid from account</span>
+                    <select
+                      value={m.payoff_account_id ?? ""}
+                      onChange={(e) => setM({ payoff_account_id: e.target.value })}
+                    >
+                      <option value="">Choose…</option>
+                      {scenario.accounts.map((a) => (
+                        <option key={a.account.id} value={a.account.id}>
+                          {a.account.name || a.account.id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onChange({ ...scenario, mortgage: null })}
+              >
+                Remove mortgage
+              </button>
+            </div>
+            <p className="help">
+              Payments, escrow and any payoff are added to spending (keep them out of the spending
+              plan). Interest goes on Schedule A when itemizing beats the standard deduction.
+            </p>
+          </>
+        )}
+      </Collapsible>
+      <Collapsible id="home" title="Home (property taxes)" summary={homeSummary(scenario)}>
+        {scenario.home ? (
           <div className="row">
             <label className="field">
-              <span>Policy</span>
+              <span>Home value (today&apos;s $)</span>
+              <input
+                type="number"
+                value={scenario.home.value}
+                onChange={(e) =>
+                  onChange({ ...scenario, home: { ...scenario.home!, value: e.target.value } })
+                }
+              />
+            </label>
+            <label className="field">
+              <span>Located at</span>
               <select
-                value={m.policy}
-                onChange={(e) => setM({ policy: e.target.value as MortgagePolicy })}
+                value={scenario.home.location_id}
+                onChange={(e) =>
+                  onChange({
+                    ...scenario,
+                    home: { ...scenario.home!, location_id: e.target.value },
+                  })
+                }
               >
-                {POLICIES.map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {nameOf(p, p.id)}
                   </option>
                 ))}
               </select>
             </label>
-            {m.policy === "accelerate" && (
-              <label className="field">
-                <span>Extra principal a month</span>
-                <input
-                  type="number"
-                  value={m.extra_monthly ?? ""}
-                  onChange={(e) => setM({ extra_monthly: e.target.value })}
-                />
-              </label>
-            )}
-            {m.policy === "payoff" && (
-              <>
-                <label className="field">
-                  <span>Payoff year</span>
-                  <input
-                    type="number"
-                    value={m.payoff_year ?? ""}
-                    onChange={(e) => setM({ payoff_year: Number(e.target.value) })}
-                  />
-                </label>
-                <label className="field">
-                  <span>Paid from account</span>
-                  <select
-                    value={m.payoff_account_id ?? ""}
-                    onChange={(e) => setM({ payoff_account_id: e.target.value })}
-                  >
-                    <option value="">Choose…</option>
-                    {scenario.accounts.map((a) => (
-                      <option key={a.account.id} value={a.account.id}>
-                        {a.account.name || a.account.id}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
             <button
               type="button"
               className="secondary"
-              onClick={() => onChange({ ...scenario, mortgage: null })}
+              onClick={() => onChange({ ...scenario, home: null })}
             >
-              Remove mortgage
+              Remove home
             </button>
           </div>
-          <p className="help">
-            Payments, escrow and any payoff are added to spending (keep them out of the spending
-            plan). Interest goes on Schedule A when itemizing beats the standard deduction.
-          </p>
-        </>
-      )}
-      <h4>Home (property taxes)</h4>
-      {scenario.home ? (
-        <div className="row">
-          <label className="field">
-            <span>Home value (today&apos;s $)</span>
-            <input
-              type="number"
-              value={scenario.home.value}
-              onChange={(e) =>
-                onChange({ ...scenario, home: { ...scenario.home!, value: e.target.value } })
-              }
-            />
-          </label>
-          <label className="field">
-            <span>Located at</span>
-            <select
-              value={scenario.home.location_id}
-              onChange={(e) =>
-                onChange({ ...scenario, home: { ...scenario.home!, location_id: e.target.value } })
-              }
-            >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {nameOf(p, p.id)}
-                </option>
-              ))}
-            </select>
-          </label>
+        ) : (
           <button
             type="button"
-            className="secondary"
-            onClick={() => onChange({ ...scenario, home: null })}
+            disabled={profiles.length === 0}
+            onClick={() =>
+              onChange({ ...scenario, home: { value: "500000.00", location_id: profiles[0].id } })
+            }
           >
-            Remove home
+            Add a home
           </button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          disabled={profiles.length === 0}
-          onClick={() =>
-            onChange({ ...scenario, home: { value: "500000.00", location_id: profiles[0].id } })
-          }
-        >
-          Add a home
-        </button>
-      )}
+        )}
+      </Collapsible>
+    </>
+  );
+}
+
+/** Locations and the mortgage together (the plan page shows them on separate input tabs). */
+export function LocationPanel({
+  scenario,
+  onChange,
+}: {
+  scenario: Scenario;
+  onChange: (s: Scenario) => void;
+}) {
+  return (
+    <fieldset className="strategy" aria-label="Locations and mortgage">
+      <legend>Locations and mortgage</legend>
+      <LocationsSection scenario={scenario} onChange={onChange} />
+      <MortgageSection scenario={scenario} onChange={onChange} />
     </fieldset>
   );
 }

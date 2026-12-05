@@ -24,7 +24,7 @@ from planner_engine.markets.allocation import AllocationPlan
 from planner_engine.markets.models import MarketSettings
 from planner_engine.markets.returns import ASSET_CLASSES, AssetClass
 from planner_engine.rules.models import FilingStatus
-from planner_engine.step import PenaltyLine
+from planner_engine.step import FeieYear, PenaltyLine
 from planner_engine.strategies.ceilings import Ceiling
 from planner_engine.strategies.models import StrategyPlan
 from planner_engine.strategies.mortgage import MortgagePlan, MortgageYear
@@ -223,12 +223,58 @@ class LawScenario(Frozen):
     aca_subsidy_cliff: bool | None = None
 
 
+FeieTest = Literal["auto", "bona_fide_residence", "physical_presence"]
+
+
+class FeieClaim(Frozen):
+    """One person's foreign earned income exclusion (Form 2555) for the years of a timeline
+    segment abroad. Off by default: an unchecked claim changes nothing.
+
+    The qualifying period runs from `arrival_date` (default: January 1 of the first year of the
+    unbroken run of segments at this location) to `departure_date` (default: December 31 of the
+    run's last year). "auto" picks the bona fide residence test when the period includes a whole
+    calendar year (Pub. 54 ch. 4: once met, it also covers the part years at either end), else
+    the physical presence test. `physical_presence_full_days` defaults to the full days between
+    arrival and departure (at most 365): the person is taken to be abroad every day of the stay.
+
+    Housing (Form 2555 Part VI) is figured with this person's `housing_expenses`, in the
+    location's currency a year, start-year amount, indexed by inflation and prorated to the
+    qualifying days; the limit is the profile's `feie_housing_location` row of the IRS notice,
+    or the general limit. A couple sharing a home enters the expenses on one person (the joint
+    method: one base amount).
+
+    IRC 911(e): the election applies to that year and all later years until revoked; after a
+    revocation it cannot be made again for the next five tax years without IRS consent. A later
+    segment abroad with the box unchecked is treated as a revocation and flagged.
+    """
+
+    claim_feie: bool = False
+    test: FeieTest = "auto"
+    claim_housing_exclusion: bool = False
+    arrival_date: date | None = None
+    departure_date: date | None = None
+    physical_presence_full_days: Annotated[int, Field(ge=0, le=366)] | None = None
+    housing_expenses: Cents = Decimal(0)
+
+    @model_validator(mode="after")
+    def _dates(self) -> Self:
+        if (
+            self.arrival_date is not None
+            and self.departure_date is not None
+            and self.departure_date < self.arrival_date
+        ):
+            raise ValueError("FEIE: departure date is before the arrival date")
+        return self
+
+
 class LocationSegment(Frozen):
     """From `start_year` on, the household lives at the profile `location_id` (until the next
     segment starts)."""
 
     location_id: str
     start_year: int
+    # Form 2555 election per person for this segment's years (schema 10; empty: not claimed).
+    feie: dict[OwnerId, FeieClaim] = Field(default_factory=dict)
 
 
 class HomePlan(Frozen):
@@ -373,7 +419,66 @@ class Scenario(Frozen):
         for loc in self.strategy.withdrawal_by_location:
             if loc not in all_ids:
                 raise ValueError(f"withdrawal policy for unknown location {loc!r}")
+        by_id = {p.id: p for p in self.locations}
+        people = {"taxpayer"} | ({"spouse"} if self.spouse is not None else set())
+        for s in self.location_timeline:
+            for owner, claim in s.feie.items():
+                if owner not in people:
+                    raise ValueError(f"timeline {s.start_year}: FEIE for {owner}, not in the plan")
+                if not claim.claim_feie:
+                    continue
+                if by_id[s.location_id].us_resident:
+                    raise ValueError(
+                        f"timeline {s.start_year}: the foreign earned income exclusion needs a "
+                        "location abroad (a tax home in a foreign country)"
+                    )
+                if claim.arrival_date is not None and claim.arrival_date.year < s.start_year:
+                    raise ValueError(
+                        f"timeline {s.start_year}: FEIE arrival date is before the segment starts"
+                    )
         return self
+
+    def segment_index(self, year: int) -> int | None:
+        """Index of the timeline segment in force in `year` (None: before the first)."""
+        return next(
+            (
+                i
+                for i in range(len(self.location_timeline) - 1, -1, -1)
+                if self.location_timeline[i].start_year <= year
+            ),
+            None,
+        )
+
+    def segment_run(self, year: int) -> tuple[int, int] | None:
+        """(first, last) segment index of the unbroken run at the location in force in `year`."""
+        i = self.segment_index(year)
+        if i is None:
+            return None
+        tl = self.location_timeline
+        first = last = i
+        while first > 0 and tl[first - 1].location_id == tl[i].location_id:
+            first -= 1
+        while last + 1 < len(tl) and tl[last + 1].location_id == tl[i].location_id:
+            last += 1
+        return first, last
+
+    @property
+    def has_feie_claims(self) -> bool:
+        return any(c.claim_feie for s in self.location_timeline for c in s.feie.values())
+
+    def without_feie(self) -> Scenario:
+        """The scenario with every FEIE box unchecked (the "without FEIE" comparison)."""
+        timeline = tuple(
+            s.model_copy(
+                update={
+                    "feie": {
+                        o: c.model_copy(update={"claim_feie": False}) for o, c in s.feie.items()
+                    }
+                }
+            )
+            for s in self.location_timeline
+        )
+        return self.model_copy(update={"location_timeline": timeline})
 
     def location_for(self, year: int) -> LocationProfile | None:
         """The profile in force in `year`."""
@@ -608,6 +713,8 @@ class YearRow(Frozen):
     # one-off items, housing and local costs, and the strategy rule that fired.
     base_spending: Decimal = Decimal(0)
     spending_rule: str = ""
+    # Form 2555 per person who claims the exclusion this year (None: nobody claims).
+    feie: FeieYear | None = None
     trace: list[TraceEntry]
 
 
@@ -658,6 +765,9 @@ class ProjectionSummary(Frozen):
     net_to_heirs: Decimal | None = None
     net_to_heirs_real: Decimal | None = None
     tax_on_heirs: Decimal | None = None  # estate + inheritance + heirs' income tax
+    # Form 2555: Schedule 1 line 8d summed over the years, and the years someone claims.
+    lifetime_feie_exclusion: Decimal = Decimal(0)
+    feie_years: tuple[int, ...] = ()
 
 
 class RmdOutlookYear(Frozen):

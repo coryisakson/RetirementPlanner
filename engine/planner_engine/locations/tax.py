@@ -75,6 +75,9 @@ class IncomeByType(Frozen):
 
     gross: dict[IncomeType, Decimal]
     us_taxable: dict[IncomeType, Decimal]
+    # Wages excluded from US income on Form 2555 (line 45 of both spouses): no foreign tax credit
+    # for the local tax on them (IRC 911(d)(6)).
+    excluded_wages: Decimal = ZERO
 
 
 def income_by_type(
@@ -114,11 +117,13 @@ def income_by_type(
     interest = sum((g.interest + g.dividends for g in growth), ZERO)
     gross["interest_dividends"] = interest
     taxable["interest_dividends"] = interest
-    gross["wages"] = taxable["wages"] = tax_input.wages
+    excluded = min(tax.foreign_exclusion, tax_input.wages)  # the projection has no SE income
+    gross["wages"] = tax_input.wages
+    taxable["wages"] = tax_input.wages - excluded
     gross["pensions"] = taxable["pensions"] = pensions
     gross["social_security"] = social_security
     taxable["social_security"] = tax.taxable_social_security
-    return IncomeByType(gross=gross, us_taxable=taxable)
+    return IncomeByType(gross=gross, us_taxable=taxable, excluded_wages=excluded)
 
 
 # --- tariff --------------------------------------------------------------------------------------
@@ -295,6 +300,7 @@ def local_year(
     table_year: int | None = None
     status = "none"
     creditable_share = ZERO
+    no_credit_l = ZERO  # excluded wages (local currency) whose local tax is not creditable
 
     if lt is not None:
         idx, table = table_for(lt, year)
@@ -485,6 +491,16 @@ def local_year(
             ),
             ZERO,
         )
+        wages_rule = lt.income.get("wages")
+        if (
+            income.excluded_wages > 0
+            and "wages" in taxed_types
+            and wages_rule is not None
+            and wages_rule.credit == "full"
+            and wages_rule.us_taxes
+        ):
+            no_credit_l = min(cents(income.excluded_wages / fx), income_local["wages"])
+            cred_l -= no_credit_l
         creditable_share = cred_l / total_l if total_l > 0 else ZERO
 
     income_tax_l = (
@@ -515,9 +531,16 @@ def local_year(
                 description="Foreign tax credit (SIMPLIFIED, not Form 1116): the smaller of the "
                 "local tax on creditable income and US income tax x creditable income / total "
                 "income. Treaty re-sourcing is assumed for income the US taxes by citizenship; "
-                "no baskets, no carryover, NIIT not offset",
+                "no baskets, no carryover, NIIT not offset"
+                + (
+                    ". No credit for the local tax on wages excluded on Form 2555 (IRC "
+                    "911(d)(6)): those wages are taken out of the creditable share pro rata"
+                    if no_credit_l
+                    else ""
+                ),
                 lines={
                     "local_income_tax_usd": income_tax,
+                    **({"excluded_wages_local": no_credit_l} if no_credit_l else {}),
                     "creditable_local_tax": creditable_tax,
                     "us_income_tax": us_income_tax,
                     "creditable_us_income": cred_us_income,

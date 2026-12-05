@@ -1,4 +1,5 @@
 // Test-only: an in-memory stand-in for the /api routes, installed as the fetch mock.
+import { fireEvent, screen } from "@testing-library/react";
 import { vi, type MockInstance } from "vitest";
 import type {
   CumulativeBenefits,
@@ -413,4 +414,10 @@ export function fakeServer(): FakeServer {
   });
 
   return server;
+}
+
+/** Select an input or output tab on the plan page by the start of its label. */
+export function openTab(label: string) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${escaped}`) }));
 }

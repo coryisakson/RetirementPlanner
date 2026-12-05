@@ -6,7 +6,7 @@ import ComparePage from "./ComparePage";
 import ConversionChart from "./ConversionChart";
 import ProjectionPage from "./ProjectionPage";
 import SocialSecurityChart from "./SocialSecurityChart";
-import { fakeServer, CUMULATIVE } from "./testServer";
+import { fakeServer, openTab, CUMULATIVE } from "./testServer";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -19,6 +19,8 @@ test("optimizer: constraints go into the request, the schedule shows, apply save
   const server = fakeServer();
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Roth conversions");
   const panel = await screen.findByRole("region", { name: "Roth conversion optimizer" });
   const form = within(panel).getByRole("group", { name: "Optimizer constraints" });
   expect(within(form).getByLabelText(/Stay under IRMAA tier/)).toHaveValue("1");
@@ -53,6 +55,7 @@ test("optimizer: constraints go into the request, the schedule shows, apply save
   );
   expect(server.plans.get(1)!.scenarios.get(2)!.strategy?.roth_conversion.kind).toBe("schedule");
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("version 2"));
+  openTab("Withdrawals and strategy");
   expect(await screen.findByTestId("conversion-schedule")).toHaveTextContent(
     "2026: $50,000 · 2027: $48,000",
   );
@@ -66,6 +69,7 @@ test("optimizer needs a saved version", async () => {
   fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
     target: { value: "91000" },
   });
+  openTab("Roth conversions");
   const panel = screen.getByRole("region", { name: "Roth conversion optimizer" });
   expect(panel).toHaveTextContent("Save the plan first");
   expect(within(panel).queryByRole("button", { name: "Run optimizer" })).toBeNull();

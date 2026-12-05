@@ -25,7 +25,7 @@ export const CEILING_OPTIONS: [BracketCeiling, string][] = [
   ["bracket_32", "Top of the 32% bracket"],
   ["bracket_35", "Top of the 35% bracket"],
 ];
-const CONVERSION_OPTIONS: [ConversionKind, string][] = [
+export const CONVERSION_OPTIONS: [ConversionKind, string][] = [
   ["none", "No Roth conversions"],
   ["fixed", "Fixed amount a year"],
   ["fill_to_bracket", "Fill to a bracket"],
