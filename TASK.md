@@ -1,65 +1,61 @@
-# Task: surface after-tax / mega-backdoor-Roth inputs in the UI + per-year contributions breakdown
+# Task: HSA support — wire medical expenses, coverage tier, Medicare stop, inheritance verification
 
-Read CLAUDE.md first. Scope: `web/` frontend plus minimal API-response additions. **Do not change engine math, contribution limits, rule values, or any saved plan data.** Reporting-only additions to the projection API response are allowed when a needed field is missing.
+Read CLAUDE.md first.
 
-## Background (shapes verified against the live DB, GET /api/plans/4/versions/1)
+## Context — what already exists (do not rebuild)
 
-The backend scenario schema and engine already fully support after-tax (non-Roth) employee contributions and in-plan Roth conversions for employer plans, but the UI never shows or edits them. Note the frontend types in `web/src/api.ts` do NOT currently include these fields — extend the TS types to match the backend schema exactly (Pydantic uses `extra="forbid"`, so field names must be exact).
+The `Hsa` account type exists and is partially wired:
 
-`scenario.accounts[]` entries are wrappers, NOT flat accounts:
-`{ account: {...}, asset_mix: {...}, contributions: {...}, current_employer: bool }`
+- `Hsa` class: `engine/planner_engine/accounts/models.py` (~line 222) — single balance, tax-deferred growth (`accounts/growth.py`), excluded from RMDs (`RETIREMENT_KINDS`).
+- Contributions: `accounts/contributions.py` applies per-account yearly `amount` (the `ContributionPlan` in `projection/models.py` ~line 78) against rules/2026.yaml limits (`hsa_self_only` $4,400, `hsa_family` $8,750, age-55 catch-up $1,000 — all indexed), picks the limit from `hsa_coverage` ("self_only" | "family"), and treats HSA contributions as Schedule 1 above-the-line adjustments (they reduce AGI/MAGI). Over-limit amounts are not contributed; the excess is reported in the record and trace.
+- Withdrawals: `accounts/withdrawals.py` (~line 450) — tax-free for qualified medical expenses only (IRC 223(f)(1)); every non-medical purpose raises `ValueError`. Keep that.
+- Annual step: `step.py` (~lines 586-589) — HSAs pay `YearInput.medical_expenses` first, tax-free. Medical expenses are part of spending (`step.py` ~157-158; validated ~188: medical ≤ spending, else raises). This machinery is implemented and unit-tested (`tests/test_step.py` ~172) — but see gap 1.
+- Inheritance: `inheritance/analyze.py` (~line 406) — an HSA to a non-spouse stops being an HSA and its value is the heir's income for the death year (IRC 223(f)(8)(B)); already implemented. The spouse is a separate beneficiary designation (`inheritance/models.py` `SPOUSE`).
+- UI: HSA is selectable in the account form (`web/src/ScenarioForm.tsx` `KIND_LABELS` + `BALANCE_FIELDS`); a "Yearly contribution while working" money input binds `contributions.amount` for every non-cash account kind (`ScenarioForm.tsx` ~537, ~585). Rule limits reach the UI via the `rules` map on the projection entry (see the `limit415c` pattern, ~line 386).
 
-Fields per employer-plan entry (`entry.account.kind === "employer_plan"`):
-- `entry.account.features.allows_after_tax` (bool) — plan accepts after-tax (non-Roth) employee contributions.
-- `entry.account.features.allows_in_plan_roth_conversion` (bool) — after-tax money converts to Roth inside the plan.
-- `entry.account.features.allows_roth_employer_contributions` (bool) — currently hidden; expose it too.
-- `entry.account.after_tax_basis`, `entry.account.after_tax_earnings` (decimal strings, starting balances of the after-tax bucket).
-- `entry.contributions.after_tax` (decimal string, yearly amount while working).
+## The gaps this task wires
 
-Live data: plan 4's "Empower 401(k)" (id `employer-plan-2`) has `allows_after_tax: true`, `allows_in_plan_roth_conversion: true`, `allows_roth_employer_contributions: false`, `contributions.after_tax: "40500"`. Plans 1 and 3 have all features false and after_tax "0". Copies of the three saved scenarios are at `/opt/data/cache/scratch/rp_plan1.json`, `rp_plan3.json`, `rp_plan4.json` (latest version of each plan) — use them as local seed data; never touch the live server.
+1. **`YearInput.medical_expenses` is never set by production code.** `projection/run.py` builds the `YearInput` (~line 1153) without it, so it defaults to ZERO and the HSA never pays for anything in a real projection — the balance is inert. There is no scenario field and no UI input for medical expenses.
+2. **`hsa_coverage` is not exposed in the UI** — it defaults to "self_only", so the family limit ($8,750) is unreachable from the app.
+3. **No Medicare stop on contributions.** IRS rules: once the owner is enrolled in Medicare (including Part A), they cannot contribute to an HSA. `CoverageKind` already includes "medicare" (`projection/models.py` ~160) but the contribution engine ignores it.
+4. **Spouse-inheritance path unverified.** Pub 969 / IRC 223(f)(8)(A): an HSA whose beneficiary is the spouse becomes the spouse's HSA — tax-free, no inheritance income tax. Confirm the engine models that (the non-spouse taxed path already exists); pin both with tests.
 
-## What to build
+## Scope
 
-### 1. Accounts and 401(k)s input tab (`web/src/ScenarioForm.tsx`)
+### A. Medical-expense input (scenario → engine → UI)
+- Add an annual medical-expenses input to the scenario: start-year dollars, indexed like the other spending inputs (follow the existing indexing pattern), default 0. Household-level.
+- Wire `projection/run.py` to pass `medical_expenses` into each year's `YearInput`, honouring the step contract: spending includes medical; the HSA pays the medical part tax-free first; the rest of spending funds normally. If the spending computation does not currently include a medical component, add it so medical ≤ spending always holds (`step.py` raises otherwise).
+- UI: a "Yearly medical expenses" input in the Health and cliffs section (`ScenarioForm.tsx` ~759), with help text noting HSAs pay it tax-free first and the excess comes from regular spending.
+- Do NOT invent default medical spend: default 0, user-entered.
 
-On the employer-plan card, under "Yearly employer match" (the `EmployerPlanFields` component and the card body around it):
-- The three feature checkboxes (after-tax contributions; in-plan Roth conversion; Roth employer contributions). Match the existing checkbox/label styling.
-- "Yearly after-tax contribution while working" — a `MoneyInput` writing `entry.contributions.after_tax`, **enabled only when `allows_after_tax` is checked** (disable the input and show why when unchecked).
-- "After-tax basis" and "After-tax earnings" balance inputs next to the existing Pre-tax / Roth contributions / Roth earnings inputs (`BALANCE_FIELDS["employer_plan"]`), employer-plan only.
-- Match the styling and helper-text (`p.muted.help`) pattern of the existing fields.
-- A read-only "Total annual additions" line on the card: entered deferral + employer + after-tax. Helper text: the engine caps annual additions at the 415(c) limit (less non-catch-up deferrals; see `engine/planner_engine/accounts/contributions.py` lines ~172-178, note "415(c) annual additions limit reached"), so the amount applied can be lower than entered. If the run reports the capped applied amounts (see §2), show both entered and applied.
+### B. HSA coverage-tier UI
+- On HSA accounts, expose a self-only / family selector bound to `contributions.hsa_coverage` (default self_only).
+- Show the applicable limit as help text, read from the rules map (follow the `limit415c` pattern) — never hardcode dollars.
 
-### 2. Projection output tab: per-year contributions breakdown
+### C. Medicare contribution stop
+- In the contribution engine, stop HSA contributions for an owner in any year the owner has Medicare coverage active (from the scenario's coverage periods, `CoverageKind == "medicare"`). No medicare period → no stop.
+- Add a trace line when Medicare stops contributions, naming the year and rule (enrollment in Medicare ends HSA contribution eligibility; Pub 969 / IRC 223(b)(7)).
 
-- The engine already computes capped per-account amounts: `ContributionRecord` (`engine/planner_engine/accounts/contributions.py`) carries `pre_tax`, `roth`, `after_tax`, `employer_pre_tax`, `employer_roth`, `household_cash` plus a trace entry `contribution_<account_id>` with lines `requested/accepted/excess` and the split. `YearRow` (`engine/planner_engine/projection/models.py` ~line 644) has `contributions`, `contributions_from_household`, `conversions`, `trace`.
-- FIRST check what the projection API response (`api/planner_api/projection.py`) already returns per year — the trace with the contribution split may already be in the response. Prefer rendering from existing fields; add the minimal missing fields to the response only if needed (reporting only, no math changes).
-- In the Projection output tab, add a "Contributions" breakdown split into: employee deferral, employer match, after-tax contributions, and after-tax converted to Roth. Either a new year-table column or the per-year "Show math" panel (`web/src/YearTable.tsx`, projection page) — pick whichever fits the current layout (a column may crowd a wide table; the Show math panel may be cleaner), and report which you chose and why.
+### D. Inheritance verification + tests
+- Spouse-designated HSA: tax-free (becomes the spouse's HSA; no inheritance income tax). Non-spouse: FMV taxed as the heir's income in the death year (already implemented). Add tests pinning both behaviours.
+- The Pub 969 one-year-after-death medical-expense offset for non-spouse heirs is OUT of scope — keep taxing the full FMV (conservative).
 
-### 3. Backward compatibility + round-trip
+## Out of scope — do not build
+- Non-qualified withdrawals (pre-65 income + 20%, post-65 income only): the engine deliberately rejects non-medical purposes; keep that.
+- HDHP eligibility gating: the user asserts HDHP status; no plan-design modelling.
+- HSA → traditional IRA rollover at 65.
+- Changes to engine math for non-HSA accounts, contribution limits, rule values, or any saved plan data.
+- Sample-plan changes (fixtures depend on it) — use synthetic test scenarios.
 
-- Plans/versions lacking any of these fields must load with defaults (features false, amounts "0") — the UI must not crash on older saved scenarios; use `??` defaults everywhere you read them.
-- Editing and saving a plan must round-trip the values unchanged (no dropped/renamed fields; the backend rejects extras).
+## Constraints
+- Limits stay rules-driven (rules/2026.yaml hsa block).
+- HSA contributions are already Schedule 1 adjustments — do not double-deduct or alter the MAGI treatment.
+- **Regression invariant:** with default `medical_expenses` = 0 and no HSA, projection output must be byte-identical to before. A passing regression suite alone is not proof; the reviewer runs a dual-run identity check.
+- Strict types (mypy --strict), ruff clean; comments explain why, not what.
+- **Do NOT commit or push; leave all changes in the working tree.** (This overrides the wrapper default.)
 
-## Tests
-
-- Frontend (vitest + testing-library, follow existing `web/src/*.test.tsx` patterns): employer-plan card renders the three checkboxes + after-tax input; after-tax input disabled unless `allows_after_tax`; Total annual additions line sums deferral + employer + after-tax; a scenario object missing the new fields renders defaults off/0 without crashing.
-- Backend: round-trip test — POST a scenario with the after-tax fields set, create/read the version, assert values come back unchanged; plus a test that the projection response exposes the contributions split fields you rely on.
-- Regression: existing golden tests must pass unchanged (plans without after-tax contributions produce identical results). `make check` (lint + mypy + tsc -b + pytest + vitest) passes.
-
-## Acceptance — verify locally and report real numbers
-
-Run the app locally: build + serve with a temp data dir, e.g. `make run DATA_DIR=/tmp/rp-at-data PORT=8090` (run it in a background shell). Seed the three plans by POSTing `/api/plans {"name": ..., "scenario": <file contents>}` for plans 1, 3, 4. Drive the UI with a headless browser (Playwright/Chromium via npx; install chromium if needed).
-
-1. Open plan 4: the Empower card shows after-tax $40,500 with after-tax + in-plan-conversion boxes checked, Roth-employer box unchecked.
-2. In the UI change after-tax to 0, save as a new version, run the projection: report the actual 2027 numbers before vs after (brokerage withdrawals and anything else that moved). Cory expects brokerage withdrawals to be LOWER with the 0; if the direction differs, report what actually happens plainly — do not tune anything to match.
-3. Plans 1 and 3: the new fields show off/0, and their projection results are unchanged (re-run the projection on each seeded scenario and compare against the same run before the UI edits — the UI change must not alter saved scenarios).
-4. Screenshots saved under `/opt/data/cache/scratch/rp-shots/` (OUTSIDE the repo, never commit): (a) plan 4 Empower card with the new fields visible, (b) the contributions breakdown (Show math panel or column) for a working year, (c) a plan 1 card showing the new fields off/0. If a headless browser cannot run, say so plainly instead of claiming a visual check.
-
-Report: files changed, any API response additions (exact fields), acceptance results with real numbers, screenshot paths, what you verified vs could not, gaps.
-
-## Out of scope
-
-- Engine math, contribution limits, rule values, saved plan data on the live server.
-- Olares chart, workflows, deploy.
-- Optimizer/recommendation UI changes.
-- **Do NOT commit or push.** Leave all changes in the working tree — this overrides the generic instruction to commit. Cory reviews the diff and screenshots before anything is committed.
+## Acceptance
+- `make check` passes end to end: pytest (existing + new), vitest, ruff, mypy --strict, tsc, eslint, web build.
+- New engine tests: medical-expense wiring (HSA pays first tax-free; excess medical funded from regular spending; medical ≤ spending validation); family vs self-only limits; age-55 catch-up; Medicare stop; spouse vs non-spouse HSA inheritance.
+- New UI tests: coverage-tier selector and medical-expense input render and persist.
+- One synthetic HSA scenario exercising the whole path: HSA + family coverage + yearly contributions + medical expenses + a medicare year → limits applied, MAGI reduced, medical-first tax-free draw, contributions stop at Medicare.
