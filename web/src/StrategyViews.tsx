@@ -15,7 +15,7 @@ import {
   type YearRow,
 } from "./api";
 import { money } from "./format";
-import { strategyOf } from "./StrategyPanel";
+import { CEILING_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
 
 const m = (v: string | null | undefined) => (v == null ? "—" : money(Number(v)));
 const signed = (v: string | null | undefined) => {
@@ -192,12 +192,36 @@ export function RmdCard({ rmd, tax }: { rmd: RmdOutlook; tax: TaxOutlook }) {
   );
 }
 
-/** The candidates the tax-minimizing policy ran. */
+/** Plain-language withdrawal order for a candidate: which accounts come out first. */
+export function withdrawalOrder(strategy: StrategyPlan): string {
+  const kind = strategy.withdrawal.kind;
+  const parts = [WITHDRAWAL_OPTIONS.find(([k]) => k === kind)?.[1] ?? kind];
+  const ceiling = CEILING_OPTIONS.find(([k]) => k === strategy.withdrawal.ceiling)?.[1];
+  if (kind === "bracket_fill" && ceiling) parts.push(`ceiling: ${ceiling}`);
+  if (kind === "bracket_fill" && strategy.withdrawal.fill_beyond_need) {
+    parts.push("fills the ceiling even past the spending need");
+  }
+  if (strategy.ltcg_harvest) parts.push("plus 0% capital-gains harvesting");
+  return parts.join("; ");
+}
+
+/** The candidates the tax-minimizing policy ran, and which one it chose. */
 export function SearchTable({ search }: { search: StrategySearch }) {
+  const chosen = search.candidates.find((c) => c.label === search.chosen);
   return (
     <section aria-label="Tax-minimizing search">
       <h3>Tax-minimizing policy: candidates run</h3>
-      <p>{search.reason}</p>
+      <div className="callout" aria-label="Chosen withdrawal policy">
+        <p>
+          <strong>Chosen: {search.chosen}</strong>
+        </p>
+        {chosen && <p>Withdrawal order: {withdrawalOrder(chosen.strategy)}</p>}
+        <p>{search.reason}</p>
+        <p>
+          Runner-up: {search.runner_up ?? "none"}
+          {search.score_gap != null && <> (score gap {m(search.score_gap)})</>}
+        </p>
+      </div>
       <p className="muted">
         Objective: {search.objective}. Searched: {search.search_space}
       </p>
@@ -211,15 +235,21 @@ export function SearchTable({ search }: { search: StrategySearch }) {
               <th>Cliff costs</th>
               <th>ACA credit</th>
               <th>Ending balance</th>
+              <th>After-tax ending balance</th>
               <th>Shortfall years</th>
             </tr>
           </thead>
           <tbody>
             {search.candidates.map((c) => (
-              <tr key={c.label} aria-current={c.label === search.chosen ? "true" : undefined}>
+              <tr
+                key={c.label}
+                aria-current={c.label === search.chosen ? "true" : undefined}
+                className={c.label === search.chosen ? "chosen" : undefined}
+              >
                 <th scope="row">
                   {c.label}
                   {c.label === search.chosen && <span className="badge">chosen</span>}
+                  {c.label === search.runner_up && <span className="badge">runner-up</span>}
                   {c.trade_off && <span className="badge warn">trades ending balance</span>}
                 </th>
                 <td>{m(c.score)}</td>
@@ -227,6 +257,7 @@ export function SearchTable({ search }: { search: StrategySearch }) {
                 <td>{m(c.lifetime_cliff_costs)}</td>
                 <td>{m(c.lifetime_aca_credit)}</td>
                 <td>{m(c.ending_balance)}</td>
+                <td>{m(c.after_tax_ending_balance)}</td>
                 <td>{c.shortfall_years}</td>
               </tr>
             ))}
