@@ -468,3 +468,17 @@ test("pin options for comparison: chips, save-first, and the comparison with win
     within(screen.getByRole("list", { name: "Pinned options" })).getAllByRole("listitem"),
   ).toHaveLength(1);
 });
+
+test("a save keeps the projection that was run on the same inputs", async () => {
+  const server = setup();
+  const { form } = await openPage();
+  setSpending(form, "93000");
+  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
+  // The editor reopened on version 2 with the result still shown, without running again.
+  expect(screen.getByRole("table", { name: /Year-by-year projection/ })).toBeInTheDocument();
+  expect(screen.getByLabelText("Headline metrics")).not.toHaveTextContent("Lifetime federal tax—");
+  expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1);
+});

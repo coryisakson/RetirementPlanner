@@ -206,6 +206,13 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
   );
 }
 
+/** The last projection run on this page, kept above the editor so a save does not drop it. */
+interface LastRun {
+  key: string;
+  scenario: Scenario;
+  result: ProjectionResult;
+}
+
 function NeedsRun({ what }: { what: string }) {
   return <p className="muted needs-run">Run the projection (strategy bar above) to see {what}.</p>;
 }
@@ -219,6 +226,8 @@ function Editor({
   onDiscarded,
   pins,
   setPins,
+  lastRun,
+  onRan,
 }: {
   plan: PlanDetail;
   version: VersionDetail;
@@ -228,6 +237,8 @@ function Editor({
   onDiscarded: () => void;
   pins: Pin[];
   setPins: (p: Pin[]) => void;
+  lastRun: LastRun | null;
+  onRan: (r: LastRun) => void;
 }) {
   const client = useQueryClient();
   const [scenario, setScenario] = useState<Scenario>(initial);
@@ -285,13 +296,20 @@ function Editor({
       onDiscarded();
     },
   });
+  // A result for exactly these inputs from before a save (the editor remounts on save) is kept.
+  const [carried] = useState(() =>
+    lastRun && lastRun.key === canonical(initial) ? lastRun : null,
+  );
   const run = useMutation({
     mutationFn: () => (dirty ? runProjection(scenario) : runVersion(plan.id, version.number)),
-    onSuccess: () => setRanScenario(scenario),
+    onSuccess: (r) => {
+      setRanScenario(scenario);
+      onRan({ key: canonical(scenario), scenario, result: r });
+    },
   });
-  const result = run.data;
+  const result = run.data ?? carried?.result;
   // Cumulative Social Security per claim age for the inputs that were run (no projection).
-  const [ranScenario, setRanScenario] = useState<Scenario | null>(null);
+  const [ranScenario, setRanScenario] = useState<Scenario | null>(carried?.scenario ?? null);
   const cumulative = useQuery({
     queryKey: ["ss-cumulative", ranScenario && canonical(ranScenario)],
     queryFn: () => fetchCumulativeSocialSecurity(ranScenario!),
@@ -312,7 +330,7 @@ function Editor({
   useEffect(() => {
     if (lastKey.current === strategyKey) return;
     lastKey.current = strategyKey;
-    if (!run.data) return;
+    if (!result) return;
     const t = setTimeout(() => run.mutate(), DRAFT_DELAY_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rerun only when the strategy changes
@@ -710,6 +728,7 @@ export default function ProjectionPage({ planId }: { planId: number }) {
   const [opened, setOpened] = useState<number | null>(null);
   const [epoch, setEpoch] = useState(0);
   const [pins, setPins] = usePins(planId);
+  const [lastRun, setLastRun] = useState<LastRun | null>(null);
   const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => getPlan(planId) });
   const number = opened ?? plan.data?.latest_version ?? null;
   const version = useQuery({
@@ -750,6 +769,8 @@ export default function ProjectionPage({ planId }: { planId: number }) {
         onDiscarded={() => setEpoch((e) => e + 1)}
         pins={pins}
         setPins={setPins}
+        lastRun={lastRun}
+        onRan={setLastRun}
       />
       {restore.error && (
         <p role="alert" className="error">
