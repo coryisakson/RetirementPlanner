@@ -160,11 +160,11 @@ def test_unknown_and_unfinished_runs(client: TestClient) -> None:
 def test_schema_v8_plan_loads_and_projects_unchanged() -> None:
     """A step 12 (schema 8) scenario has no recommendation settings, allocation or per-location
     withdrawal policies: v9 adds the defaults and the projection is exactly the step 12 one."""
-    assert SCHEMA_VERSION == 9
+    assert SCHEMA_VERSION >= 9  # 10 (FEIE checkboxes) adds only defaults that change nothing
     v8: dict[str, Any] = copy.deepcopy(sample_scenario())
     v8.pop("recommendation", None)
     v8.pop("allocation", None)
-    v9 = upgrade_scenario(v8, 8)
+    v9 = upgrade_scenario(v8, 8, target=9)
     assert v9["allocation"] is None
     assert v9["strategy"]["withdrawal_by_location"] == {}
     assert v9["recommendation"]["weights"]["spending"] == "1"

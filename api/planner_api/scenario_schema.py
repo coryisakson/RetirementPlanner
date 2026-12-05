@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -211,6 +211,22 @@ def _v8_to_v9(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v9_to_v10(data: ScenarioJson) -> ScenarioJson:
+    """FEIE checkboxes: a timeline segment may hold a Form 2555 claim per person, and a location
+    profile names its row of the IRS housing-limit notice (`feie_housing_location`).
+
+    Version 9 had neither; every segment reads as no claim (the exclusion is off, as before), so
+    version 9 plans project exactly as saved. A Stuttgart profile copy (id "de-stuttgart") gets
+    the seed's row "DE-stuttgart", which is read only when a housing exclusion is claimed."""
+    for seg in data.get("location_timeline") or []:
+        if isinstance(seg, dict):
+            seg.setdefault("feie", {})
+    for p in data.get("locations") or []:
+        if isinstance(p, dict) and p.get("id") == "de-stuttgart":
+            p.setdefault("feie_housing_location", "DE-stuttgart")
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -221,6 +237,7 @@ MIGRATIONS: dict[int, Migration] = {
     6: _v6_to_v7,
     7: _v7_to_v8,
     8: _v8_to_v9,
+    9: _v9_to_v10,
 }
 
 

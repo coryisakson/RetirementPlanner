@@ -35,9 +35,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from planner_engine.accounts.ages import has_reached, tax_age_end_of_year
 from planner_engine.accounts.contributions import (
@@ -59,7 +59,14 @@ from planner_engine.accounts.models import (
     TaxableAccount,
     TraditionalIra,
 )
-from planner_engine.accounts.money import ZERO, Cents, SignedCents, cents_up, split_pro_rata
+from planner_engine.accounts.money import (
+    ZERO,
+    Cents,
+    SignedCents,
+    cents,
+    cents_up,
+    split_pro_rata,
+)
 from planner_engine.accounts.rmd import RmdGroup, RmdRequirement, rmd_groups, rmd_requirements
 from planner_engine.accounts.sepp import (
     SeppPayment,
@@ -97,8 +104,10 @@ from planner_engine.strategies.withdrawal_order import (
     WithdrawalPolicy,
     WithdrawalRequest,
 )
-from planner_engine.tax.common import Frozen, TraceEntry, show
+from planner_engine.tax.capital_gains import net_capital_gains
+from planner_engine.tax.common import Frozen, TraceEntry, show, whole_dollars
 from planner_engine.tax.federal import TaxResult, compute_federal_tax
+from planner_engine.tax.feie import Form2555Input, Form2555Result, feie_stacked_tax, form_2555
 from planner_engine.tax.inputs import Person, TaxInput
 from planner_engine.tax.itemized import ItemizedFacts, ItemizedResult, itemized_deductions
 
@@ -121,6 +130,10 @@ class PersonYear(Frozen):
     social_security_benefits: Cents = ZERO
     pension: Cents = ZERO  # taxable pensions and annuities
     qcd_giving: Cents = ZERO  # giving to make as QCDs from this person's IRAs
+    # Form 2555 facts when this person claims the foreign earned income exclusion (foreign wages
+    # are filled in by the step: W-2 wages after pre-tax deferrals x `foreign_wage_share`).
+    form_2555: Form2555Input | None = None
+    foreign_wage_share: Annotated[Decimal, Field(ge=0, le=1)] = Decimal(1)
 
 
 class Household(Frozen):
@@ -258,6 +271,53 @@ class PenaltyLine(Frozen):
     rule: str
 
 
+NO_EARNED_INCOME = (
+    "No wages or self-employment income abroad this year: the exclusion is $0. FEIE only "
+    "excludes foreign EARNED income; it never covers pensions, 401(k)/IRA withdrawals, Social "
+    "Security, interest, dividends, capital gains or rent"
+)
+
+
+class FeieLine(Frozen):
+    """One person's Form 2555 for the year (US dollars, Form 2555 line numbers)."""
+
+    owner: str
+    test: str  # bona_fide_residence / physical_presence
+    eligible: bool
+    qualifying_days: int  # line 31 / 38
+    days_in_year: int
+    foreign_earned_income: Decimal  # line 27 (wages abroad; self-employment not modelled)
+    limit: Decimal  # line 40: the maximum exclusion prorated by qualifying days
+    exclusion: Decimal  # line 42
+    housing_exclusion: Decimal  # line 36
+    housing_deduction: Decimal  # line 50
+    total_exclusion: Decimal  # line 45 (to Schedule 1 line 8d)
+    ira_compensation_excluded: Decimal = ZERO  # lines 36 + 42: not IRA compensation
+    warning: str | None = None
+    lines: dict[str, Decimal]
+
+
+class FeieYear(Frozen):
+    """The year's foreign earned income exclusion, and the tax with vs without it.
+
+    "Without" re-runs the year's federal return and local tax with the same withdrawals and no
+    Form 2555 (the whole projection without FEIE is the comparison's "without FEIE" column)."""
+
+    people: tuple[FeieLine, ...]
+    excluded: Decimal  # Schedule 1 line 8d, both spouses
+    housing_deduction: Decimal  # Schedule 1 line 24j
+    # Income tax on line 15 with the FEITW stacking less the tax on line 15 alone: what the
+    # excluded income costs the rest by pushing it into higher brackets.
+    stacking_effect: Decimal
+    federal_tax: Decimal
+    federal_tax_without: Decimal
+    foreign_tax_credit: Decimal
+    foreign_tax_credit_without: Decimal
+    # (federal tax + local net cost) without less with: positive = the exclusion helps.
+    tax_saved: Decimal
+    notes: list[str] = Field(default_factory=list)
+
+
 class CashFlow(Frozen):
     wages: Cents
     social_security: Cents
@@ -299,6 +359,7 @@ class YearResult(Frozen):
     pretax_room: Cents | None = None  # bracket fill: pre-tax room under the ceiling
     local: LocalYearResult | None = None  # local tax and costs (location profile in force)
     itemized: ItemizedResult | None = None
+    feie: FeieYear | None = None
     trace: list[TraceEntry]
 
 
@@ -401,6 +462,32 @@ def step_year(
         hh.filing_status,
         rules,
     )
+    feie_facts = _feie_facts(people, contributions)
+    if feie_facts and any(
+        isinstance(start[c.account_id], (TraditionalIra, RothIra)) for c in contributions
+    ):
+        # Pub. 590-A, What Isn't Compensation?: "Foreign earned income and housing cost amounts
+        # that are excluded from income" (Roth IRAs too, IRC 408A(c)(2)). The excluded amounts
+        # depend only on W-2 wages after plan deferrals, which IRA contributions do not change,
+        # so one more pass with them taken out of compensation is exact.
+        excluded_comp = {o: _excluded(form_2555(f, rules)) for o, f in feie_facts.items()}
+        if any(excluded_comp.values()):
+            accounts, contributions = apply_contributions(
+                inp.accounts,
+                inp.contributions,
+                year,
+                {
+                    o: Contributor(
+                        p.birth_date,
+                        p.wages,
+                        p.prior_year_fica_wages,
+                        excluded_compensation=excluded_comp.get(o, ZERO),
+                    )
+                    for o, p in people.items()
+                },
+                hh.filing_status,
+                rules,
+            )
     added = {c.account_id: c.accepted for c in contributions}
     ledger = _Ledger(accounts, on, births, rules)
 
@@ -628,6 +715,7 @@ def step_year(
                 [r.additional_tax_base for r in records]
             ),
             sepp_recapture_tax=recapture,
+            foreign_earned_income=tuple(feie_facts.values()),
         )
         tax = compute_federal_tax(tax_input, rules)
         itemized: ItemizedResult | None = None
@@ -913,6 +1001,26 @@ def step_year(
         trace.append(attempt.itemized.trace)
     if attempt.local is not None:
         trace.extend(attempt.local.trace)
+    feie = _feie_year(attempt, feie_facts, local, rules, hh.filing_status) if feie_facts else None
+    if feie is not None:
+        trace.append(
+            TraceEntry(
+                step="feie_year",
+                description="Foreign earned income exclusion (Form 2555): excluded this year, "
+                "and the year's tax with vs without it (same withdrawals)"
+                + "".join(f"; {n}" for n in feie.notes),
+                lines={
+                    "excluded": feie.excluded,
+                    "housing_deduction": feie.housing_deduction,
+                    "stacking_effect": feie.stacking_effect,
+                    "federal_tax": feie.federal_tax,
+                    "federal_tax_without": feie.federal_tax_without,
+                    "foreign_tax_credit": feie.foreign_tax_credit,
+                    "foreign_tax_credit_without": feie.foreign_tax_credit_without,
+                    "tax_saved": feie.tax_saved,
+                },
+            )
+        )
 
     # --- 6. cliffs --------------------------------------------------------------------------------
     cliffs = (
@@ -1017,7 +1125,111 @@ def step_year(
         pretax_room=attempt.room,
         local=attempt.local,
         itemized=attempt.itemized,
+        feie=feie,
         trace=trace,
+    )
+
+
+def _feie_facts(
+    people: dict[str, PersonYear], contributions: Sequence[ContributionRecord]
+) -> dict[str, Form2555Input]:
+    """Each claiming person's Form 2555 facts with their foreign wages filled in: W-2 wages
+    (gross pay less this person's pre-tax plan deferrals) x the share of the year abroad."""
+    out: dict[str, Form2555Input] = {}
+    for o, p in people.items():
+        if p.form_2555 is None:
+            continue
+        box1 = max(p.wages - _sum([c.wage_exclusion for c in contributions if c.owner == o]), ZERO)
+        foreign = min(cents(box1 * p.foreign_wage_share), box1)
+        out[o] = p.form_2555.model_copy(update={"owner": o, "foreign_wages": foreign})
+    return out
+
+
+def _excluded(r: Form2555Result) -> Decimal:
+    """Form 2555 lines 36 + 42: the amounts that are not IRA compensation."""
+    return r.housing_exclusion + r.foreign_earned_income_exclusion
+
+
+def _feie_year(
+    attempt: _Attempt,
+    facts: dict[str, Form2555Input],
+    local: LocalHook | None,
+    rules: TaxRules,
+    status: FilingStatus,
+) -> FeieYear:
+    tax, ti = attempt.tax, attempt.tax_input
+    lines: list[FeieLine] = []
+    for o, f in facts.items():
+        r = tax.form_2555.get(o) or form_2555(f, rules)
+        warning = None
+        if r.lines["27"] <= 0:
+            warning = NO_EARNED_INCOME
+        elif not r.eligible:
+            warning = (
+                "Does not qualify this year (no qualifying days, or the residence / presence "
+                "test is not met): the exclusion is $0"
+            )
+        lines.append(
+            FeieLine(
+                owner=o,
+                test=f.test.value,
+                eligible=r.eligible,
+                qualifying_days=r.qualifying_days,
+                days_in_year=r.days_in_tax_year,
+                foreign_earned_income=r.lines["27"],
+                limit=r.lines.get("40", ZERO),
+                exclusion=r.foreign_earned_income_exclusion,
+                housing_exclusion=r.housing_exclusion,
+                housing_deduction=r.housing_deduction,
+                total_exclusion=r.total_exclusion,
+                ira_compensation_excluded=_excluded(r),
+                warning=warning,
+                lines=r.lines,
+            )
+        )
+    plain = ti.model_copy(update={"foreign_earned_income": ()})
+    tax0 = compute_federal_tax(plain, rules)
+    local0 = local(plain, tax0, attempt.work.records, attempt.growth) if local else None
+    credit = attempt.local.foreign_tax_credit if attempt.local is not None else ZERO
+    credit0 = local0.foreign_tax_credit if local0 is not None else ZERO
+    cost = attempt.cost
+    cost0 = tax0.total_tax + (local0.net_cost if local0 is not None else ZERO)
+    stacking = ZERO
+    if tax.feie is not None and tax.taxable_income > 0:
+        gains = net_capital_gains(
+            whole_dollars(ti.short_term_capital_gain),
+            whole_dollars(ti.long_term_capital_gain),
+            status,
+            rules,
+        )
+        alone = feie_stacked_tax(
+            taxable_income=tax.taxable_income,
+            form_2555_amounts=ZERO,
+            qualified_dividends=whole_dollars(ti.qualified_dividends),
+            net_capital_gain=gains.net_capital_gain,
+            status=status,
+            rules=rules,
+        )
+        stacking = whole_dollars(tax.feie.tax) - whole_dollars(alone.tax)
+    notes: list[str] = []
+    if any(x.warning == NO_EARNED_INCOME for x in lines):
+        notes.append("a claiming person has no earned income abroad: nothing is excluded")
+    if credit0 > credit:
+        notes.append(
+            "foreign tax credit lower with FEIE: no credit for foreign tax on excluded income "
+            "(IRC 911(d)(6), simplified pro rata)"
+        )
+    return FeieYear(
+        people=tuple(lines),
+        excluded=tax.foreign_exclusion,
+        housing_deduction=tax.housing_deduction,
+        stacking_effect=stacking,
+        federal_tax=tax.total_tax,
+        federal_tax_without=tax0.total_tax,
+        foreign_tax_credit=credit,
+        foreign_tax_credit_without=credit0,
+        tax_saved=cost0 - cost,
+        notes=notes,
     )
 
 

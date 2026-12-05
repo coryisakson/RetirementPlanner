@@ -226,6 +226,10 @@ health:
     verified: 2026-11-30
     note: "BMG: Beitragsbemessungsgrenze '(2026: 69.750 Euro jaehrlich, 5.812,50 Euro monatlich)'. Per person."
 
+# Form 2555 housing limit row: Notice 2026-25 sec. 3 lists "Germany: Boeblingen, Ludwigsburg,
+# Nellingen, Stuttgart" (the amounts live in rules/<year>.yaml federal.feie.housing_limits).
+feie_housing_location: DE-stuttgart
+
 living_cost:
   multiplier: 1
   extra_annual: 0

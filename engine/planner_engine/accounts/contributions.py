@@ -8,7 +8,8 @@ Limits applied, per person and year (ages at December 31):
 - 415(c) per plan: deferrals other than catch-up + employer + after-tax money; the after-tax part
   is cut first, then the employer part.
 - IRAs: traditional + Roth together, the 219(b) limit plus the age-50 catch-up, capped at
-  compensation (a joint return pools both spouses' wages). Roth IRA income limits and traditional
+  compensation (a joint return pools both spouses' wages; wages excluded on Form 2555 are not
+  compensation, Pub. 590-A). Roth IRA income limits and traditional
   IRA deduction limits are not modelled: a traditional IRA contribution must be marked
   deductible, since nondeductible IRA basis (Form 8606) is not tracked.
 - HSA: self-only or family limit plus the age-55 catch-up, per account (the family limit shared
@@ -77,6 +78,12 @@ class Contributor:
     birth_date: date
     wages: Decimal
     prior_year_fica_wages: Decimal | None = None
+    # Form 2555 exclusions (lines 36 + 42): not compensation for IRA and Roth IRA limits.
+    excluded_compensation: Decimal = ZERO
+
+    @property
+    def ira_compensation(self) -> Decimal:
+        return max(self.wages - self.excluded_compensation, ZERO)
 
 
 def apply_contributions(
@@ -201,11 +208,16 @@ def apply_contributions(
                 )
             limit = ira_base + (ira_catch if a >= 50 else ZERO)
             used = ira_used.get(owner, ZERO)
-            comp = person.wages
+            comp = person.ira_compensation
             if joint:
                 other = "spouse" if owner == "taxpayer" else "taxpayer"
                 if other in people:
-                    comp += people[other].wages - ira_used.get(other, ZERO)
+                    comp += people[other].ira_compensation - ira_used.get(other, ZERO)
+            if any(people[o].excluded_compensation for o in people if joint or o == owner):
+                notes.append(
+                    "compensation excludes Form 2555 excluded income (Pub. 590-A, What Isn't "
+                    "Compensation?)"
+                )
             room = max(min(limit - used, comp - used), ZERO)
             accepted = min(item.amount, room)
             ira_used[owner] = used + accepted
