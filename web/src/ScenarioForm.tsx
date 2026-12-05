@@ -276,7 +276,14 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
           first_contribution_year: scenario.start_year,
         }
       : kind === "taxable"
-        ? { ...base, balance: "0", cost_basis: "0" }
+        ? {
+            ...base,
+            balance: "0",
+            cost_basis: "0",
+            dividend_yield: "0",
+            qualified_dividend_share: "1",
+            realized_gain_yield: "0",
+          }
         : kind === "employer_plan"
           ? {
               ...base,
@@ -565,6 +572,33 @@ function AccountFields({
           onChange={(v) => setAccount({ [field]: v })}
         />
       ))}
+      {a.kind === "taxable" && (
+        <>
+          <PercentInput
+            label="Average dividend yield"
+            min={0}
+            value={(a.dividend_yield as string | undefined) ?? "0"}
+            onChange={(v) => setAccount({ dividend_yield: v })}
+          />
+          <PercentInput
+            label="Qualified dividend share"
+            min={0}
+            value={(a.qualified_dividend_share as string | undefined) ?? "1"}
+            onChange={(v) => setAccount({ qualified_dividend_share: v })}
+          />
+          <PercentInput
+            label="Average realized gain yield"
+            min={0}
+            value={(a.realized_gain_yield as string | undefined) ?? "0"}
+            onChange={(v) => setAccount({ realized_gain_yield: v })}
+          />
+          <p className="muted help">
+            Paid out each year as taxable dividends and long-term capital gains (Schedule D line
+            15), reinvested and added to basis. The rest of the return stays unrealized until you
+            sell.
+          </p>
+        </>
+      )}
       {a.kind === "employer_plan" && (
         <>
           <PercentInput

@@ -51,13 +51,16 @@ class CashAccount(_Account):
 
 class TaxableAccount(_Account):
     """Taxable brokerage. `dividend_yield` of the balance is paid each year as dividends (taxed,
-    reinvested, adding to basis); the rest of the total return is unrealized appreciation."""
+    reinvested, adding to basis); `realized_gain_yield` is realized as long-term capital gain each
+    year (Schedule D line 15), reinvested and added to basis; the rest of the total return is
+    unrealized appreciation."""
 
     kind: Literal["taxable"] = "taxable"
     balance: Cents = ZERO
     cost_basis: Cents = ZERO
     dividend_yield: Share = ZERO
     qualified_dividend_share: Share = Decimal(1)
+    realized_gain_yield: Share = ZERO
 
     @property
     def total(self) -> Cents:

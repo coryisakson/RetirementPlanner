@@ -749,7 +749,9 @@ def step_year(
             taxable_interest=_sum([g.interest for g in growth]),
             ordinary_dividends=_sum([g.dividends for g in growth]),
             qualified_dividends=_sum([g.qualified_dividends for g in growth]),
-            long_term_capital_gain=_sum([r.capital_gain for r in records]) + harvested,
+            long_term_capital_gain=_sum([r.capital_gain for r in records])
+            + _sum([g.realized_gains for g in growth])
+            + harvested,
             retirement_distributions=_sum([r.ordinary_income for r in records])
             + pension
             + _sum([c.taxable_income for c in contributions]),
