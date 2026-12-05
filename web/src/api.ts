@@ -40,9 +40,27 @@ export interface ContributionPlan {
   [key: string]: unknown;
 }
 
+// Employer plan feature checkboxes (engine PlanFeatures). Older saved plans may omit them: false.
+export interface PlanFeatures {
+  allows_after_tax?: boolean;
+  allows_in_plan_roth_conversion?: boolean;
+  allows_roth_employer_contributions?: boolean;
+}
+
 export interface AccountPlan {
   // The engine account model; fields depend on `kind`.
-  account: { kind: string; id: string; name?: string; owner: string; [key: string]: unknown };
+  account: {
+    kind: string;
+    id: string;
+    name?: string;
+    owner: string;
+    // employer_plan only (absent on older saved plans: features off, balances "0")
+    features?: PlanFeatures;
+    after_tax_basis?: Dec;
+    after_tax_earnings?: Dec;
+    roth_employer_contributions?: boolean;
+    [key: string]: unknown;
+  };
   asset_mix?: Record<string, Dec> | null;
   contributions?: ContributionPlan | null;
   current_employer?: boolean;
@@ -194,6 +212,13 @@ export interface LocationEntry {
   disputed?: { path: string; todo: string }[];
 }
 
+/** A one-time spending item (engine OneOffSpending): nominal dollars of `year`; label may be "". */
+export interface OneOffSpending {
+  year: number;
+  amount: Dec;
+  label: string;
+}
+
 export interface Scenario {
   name: string;
   start_year: number;
@@ -205,7 +230,8 @@ export interface Scenario {
   spending: {
     annual: Dec;
     indexed: boolean;
-    one_off: unknown[];
+    /** Absent on some older saved plans: treated as no items. */
+    one_off?: OneOffSpending[];
     strategy?: Partial<SpendingStrategy>;
   };
   assumptions: { inflation: Dec; returns: Record<string, Dec>; fx?: Record<string, Dec> };

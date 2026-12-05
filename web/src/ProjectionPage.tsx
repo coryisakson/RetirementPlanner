@@ -540,7 +540,12 @@ function Editor({
         </div>
         {inputsOpen && (
           <div id="inputs-body">
-            <ScenarioForm scenario={scenario} onChange={setScenario} errors={inputErrors} />
+            <ScenarioForm
+              scenario={scenario}
+              onChange={setScenario}
+              errors={inputErrors}
+              result={ranCurrent ? result : null}
+            />
           </div>
         )}
       </section>

@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import type { CliffYear, Headroom, TraceEntry, YearRow } from "./api";
 import { money, percent, traceValue } from "./format";
+import { SpendingDetail } from "./SpendingSplit";
 
 export function display(row: YearRow, value: string, real: boolean): number {
   return real ? Number(value) / Number(row.deflator) : Number(value);
@@ -156,6 +157,102 @@ function LocationDetail({ row, m }: { row: YearRow; m: (v: string) => string }) 
   );
 }
 
+/** One account's contribution this year, read from its `contribution_<id>` trace entry (amounts
+ * after the limits, nominal). Plan money splits into deferral, match and after-tax; IRA, HSA,
+ * brokerage and cash deposits are `other`. */
+export interface ContributionSplit {
+  accountId: string;
+  plan: boolean;
+  requested: number;
+  accepted: number;
+  excess: number;
+  deferral: number;
+  employer: number;
+  afterTax: number;
+  other: number;
+  description: string;
+}
+
+export function contributionSplits(row: YearRow): ContributionSplit[] {
+  return row.trace
+    .filter((t) => t.step.startsWith("contribution_"))
+    .map((t) => {
+      const n = (k: string) => Number(t.lines[k] ?? 0);
+      const plan = "employer_pre_tax" in t.lines;
+      const deferral = plan ? n("pre_tax") + n("roth") : 0;
+      const employer = plan ? n("employer_pre_tax") + n("employer_roth") : 0;
+      const afterTax = plan ? n("after_tax") : 0;
+      return {
+        accountId: t.step.slice("contribution_".length),
+        plan,
+        requested: n("requested"),
+        accepted: n("accepted"),
+        excess: n("excess"),
+        deferral,
+        employer,
+        afterTax,
+        other: plan ? 0 : n("accepted"),
+        description: t.description,
+      };
+    });
+}
+
+function ContributionDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
+  const splits = contributionSplits(row);
+  if (splits.length === 0) return null;
+  const mm = (v: number) => m(String(v));
+  const sum = (f: (s: ContributionSplit) => number) => splits.reduce((t, s) => t + f(s), 0);
+  return (
+    <section className="wide">
+      <h4>Contributions</h4>
+      <table className="mini contributions" aria-label={`Contributions ${row.year}`}>
+        <thead>
+          <tr>
+            <th scope="col">Account</th>
+            <th scope="col">Employee deferral</th>
+            <th scope="col">Employer match</th>
+            <th scope="col">After-tax</th>
+            <th scope="col">After-tax converted to Roth</th>
+            <th scope="col">Other</th>
+            <th scope="col">Over limit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {splits.map((s) => (
+            <tr key={s.accountId} title={s.description}>
+              <td>{s.accountId}</td>
+              <td>{s.plan ? mm(s.deferral) : "—"}</td>
+              <td>{s.plan ? mm(s.employer) : "—"}</td>
+              <td>{s.plan ? mm(s.afterTax) : "—"}</td>
+              <td>{s.plan ? mm(0) : "—"}</td>
+              <td>{s.plan ? "—" : mm(s.other)}</td>
+              <td>{mm(s.excess)}</td>
+            </tr>
+          ))}
+        </tbody>
+        {splits.length > 1 && (
+          <tfoot>
+            <tr>
+              <th scope="row">Total</th>
+              <td>{mm(sum((s) => s.deferral))}</td>
+              <td>{mm(sum((s) => s.employer))}</td>
+              <td>{mm(sum((s) => s.afterTax))}</td>
+              <td>{mm(0)}</td>
+              <td>{mm(sum((s) => s.other))}</td>
+              <td>{mm(sum((s) => s.excess))}</td>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+      <p className="muted help">
+        Amounts after the limits (the 415(c) cap cuts after-tax money first, then the match).
+        In-plan Roth conversion of after-tax money is not modelled: it stays in the plan's after-tax
+        sub-balance (basis + earnings), so the converted column is always $0.
+      </p>
+    </section>
+  );
+}
+
 function Detail({ row, real }: { row: YearRow; real: boolean }) {
   const m = (v: string) => money(display(row, v, real));
   return (
@@ -217,8 +314,12 @@ function Detail({ row, real }: { row: YearRow; real: boolean }) {
             ))}
           </dl>
         </section>
+        <ContributionDetail row={row} m={m} />
         <CliffDetail row={row} m={m} />
         <LocationDetail row={row} m={m} />
+        {/* Last, so no row holds a fourth section: auto-fit would then keep a fourth track
+            and squeeze the withdrawals table into the balances. */}
+        <SpendingDetail row={row} m={m} />
       </div>
       <h4>Show the math (nominal dollars)</h4>
       <Trace entries={row.trace} />
