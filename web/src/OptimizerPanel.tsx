@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   applyOptimizerJob,
   getOptimizerJob,
@@ -415,11 +415,14 @@ export default function OptimizerPanel({
   saved,
   real,
   onApplied,
+  onRunning,
 }: {
   scenario: Scenario;
   saved: { planId: number; version: number } | null;
   real: boolean;
   onApplied: (n: number) => void;
+  /** Reports a running job (spinner on the output tab). */
+  onRunning?: (running: boolean) => void;
 }) {
   const [request, setRequest] = useState<OptimizerRequest>(DEFAULT_REQUEST);
   const [jobId, setJobId] = useState<number | null>(null);
@@ -439,6 +442,10 @@ export default function OptimizerPanel({
   const j = job.data;
   const running =
     start.isPending || (j !== undefined && (j.status === "queued" || j.status === "running"));
+  useEffect(() => {
+    onRunning?.(running);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- report changes only
+  }, [running]);
   return (
     <section className="panel" aria-label="Roth conversion optimizer">
       <h3>Roth conversion optimizer</h3>

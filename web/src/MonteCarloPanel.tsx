@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   fetchSimulationDefaults,
   getSimulationJob,
@@ -31,7 +31,7 @@ export const SPENDING_LABELS: Record<SpendingKind, string> = {
   essentials: "Essentials vs discretionary",
 };
 
-const MODEL_LABELS: Record<MarketModel, string> = {
+export const MODEL_LABELS: Record<MarketModel, string> = {
   fixed: "Fixed returns (no paths)",
   lognormal: "Monte Carlo (correlated lognormal)",
   bootstrap: "Block bootstrap of history",
@@ -622,10 +622,13 @@ export default function MonteCarloPanel({
   scenario,
   onChange,
   saved,
+  onStatus,
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
   saved: { planId: number; version: number } | null;
+  /** Running state and the success rate of the last finished run (tab badge, headline). */
+  onStatus?: (s: { running: boolean; successRate: string | null }) => void;
 }) {
   const defaults = useQuery({
     queryKey: ["simulation-defaults"],
@@ -655,6 +658,11 @@ export default function MonteCarloPanel({
   const running =
     start.isPending || (j !== undefined && (j.status === "queued" || j.status === "running"));
   const d = defaults.data;
+  const successRate = j?.status === "done" ? (j.result?.main.success_rate ?? null) : null;
+  useEffect(() => {
+    onStatus?.({ running, successRate });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- report changes only
+  }, [running, successRate]);
   return (
     <section className="panel" aria-label="Monte Carlo">
       <h3>Monte Carlo, historical replay and stress tests</h3>

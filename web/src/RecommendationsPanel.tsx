@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   applyRecommendation,
   diffRecommendation,
@@ -431,11 +431,14 @@ export default function RecommendationsPanel({
   onChange,
   saved,
   onApplied,
+  onRunning,
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
   saved: { planId: number; version: number } | null;
   onApplied: (n: number) => void;
+  /** Reports a running search (spinner on the output tab). */
+  onRunning?: (running: boolean) => void;
 }) {
   const settings = scenario.recommendation ?? DEFAULT_SETTINGS;
   const presets = useQuery({
@@ -470,6 +473,10 @@ export default function RecommendationsPanel({
   const r = run.data;
   const running =
     start.isPending || (r !== undefined && (r.status === "queued" || r.status === "running"));
+  useEffect(() => {
+    onRunning?.(running);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- report changes only
+  }, [running]);
   return (
     <section className="panel" aria-label="Recommendations panel">
       <h3>Recommendations</h3>
