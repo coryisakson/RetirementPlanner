@@ -7,7 +7,7 @@ import { accountLabel, seriesFor, SERIES_COLORS } from "./BalanceChart";
 import ProjectionPage from "./ProjectionPage";
 import StrategyPanel from "./StrategyPanel";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, openTab } from "./testServer";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -118,6 +118,7 @@ test("results show the waterfall, RMD threshold, legend; levers run and store", 
   fireEvent.click(screen.getByLabelText("By type"));
   expect(screen.getByLabelText("Chart legend")).toHaveTextContent("Brokerage (taxable)");
 
+  openTab("Income waterfall");
   expect(screen.getByTestId("rmd-threshold")).toHaveTextContent("$1,328,843");
   expect(screen.getByTestId("rmd-threshold-year")).toHaveTextContent("2043");
   const waterfall = screen.getByRole("table", { name: "Income waterfall 2026" });
@@ -127,6 +128,7 @@ test("results show the waterfall, RMD threshold, legend; levers run and store", 
     "nearest",
   );
 
+  openTab("Levers");
   fireEvent.click(screen.getByRole("button", { name: "Analyze levers" }));
   expect(await screen.findByTestId("lever-recommendation")).toHaveTextContent(
     "Runner-up: 401(k) bridge: pre-tax first",
@@ -141,6 +143,7 @@ test("results show the waterfall, RMD threshold, legend; levers run and store", 
   );
   expect(posted).toHaveLength(1);
 
+  openTab("Comparison");
   fireEvent.click(screen.getByRole("button", { name: "Compare strategies" }));
   const cmp = await screen.findByRole("table", { name: "Strategy comparison" });
   expect(cmp).toHaveTextContent("B: Proportional");

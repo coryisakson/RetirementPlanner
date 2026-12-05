@@ -1,0 +1,470 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { afterEach, expect, test, vi } from "vitest";
+import type { OptimizerJob, Scenario } from "./api";
+import { LocationsSection, MortgageSection } from "./LocationPanel";
+import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
+import { INPUT_TABS } from "./ScenarioForm";
+import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
+import { fakeServer, openTab, type FakeServer } from "./testServer";
+
+afterEach(() => vi.restoreAllMocks());
+
+function wrap(node: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+}
+
+function setup(): FakeServer {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  return server;
+}
+
+function calls(server: FakeServer, url: string, method = "GET") {
+  return server.fetchMock.mock.calls.filter(
+    ([u, init]) =>
+      String(u) === url && ((init as RequestInit | undefined)?.method ?? "GET") === method,
+  );
+}
+
+async function openPage() {
+  const view = wrap(<ProjectionPage planId={1} />);
+  const form = await screen.findByRole("form", { name: "Scenario" });
+  return { view, form };
+}
+
+function setSpending(form: HTMLElement, value: string) {
+  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+    target: { value },
+  });
+}
+
+// --- toolbar --------------------------------------------------------------------------------------
+
+test("Save sits next to Export in the toolbar, shows dirty/clean and saves a version", async () => {
+  const server = setup();
+  const { form } = await openPage();
+  const toolbar = screen.getByRole("form", { name: "Save version" });
+  const save = within(toolbar).getByRole("button", { name: "Saved" });
+  expect(save).toBeDisabled();
+  expect(within(toolbar).getByRole("link", { name: "Export plan" })).toHaveAttribute(
+    "href",
+    "/api/plans/1/export",
+  );
+  // Only one save control on the page.
+  expect(screen.queryAllByRole("button", { name: /^Save/ })).toHaveLength(1);
+
+  setSpending(form, "91000");
+  const dirty = within(toolbar).getByRole("button", { name: "Save" });
+  expect(dirty).toBeEnabled();
+  expect(dirty.querySelector(".dot")).not.toBeNull();
+  fireEvent.click(dirty);
+  expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
+  expect(calls(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+});
+
+test("Ctrl/Cmd+S saves, and leaving with unsaved edits asks first", async () => {
+  const server = setup();
+  const { form } = await openPage();
+  const leave = () => {
+    const e = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  expect(leave()).toBe(false);
+  setSpending(form, "92000");
+  expect(leave()).toBe(true);
+
+  fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+  expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
+  expect(calls(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
+  expect(leave()).toBe(false);
+  // Clean: the shortcut does nothing.
+  fireEvent.keyDown(window, { key: "s", metaKey: true });
+  expect(calls(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
+});
+
+// --- input tabs -----------------------------------------------------------------------------------
+
+test("every input section is reachable through exactly one input tab", async () => {
+  setup();
+  const { form } = await openPage();
+  const tablist = within(form).getByRole("tablist", { name: "Plan inputs" });
+  expect(
+    within(tablist)
+      .getAllByRole("tab")
+      .map((t) => t.textContent),
+  ).toEqual(INPUT_TABS.map((t) => t.label));
+  const seen: string[] = [];
+  for (const tab of INPUT_TABS) {
+    fireEvent.click(within(tablist).getByRole("tab", { name: tab.label }));
+    const panel = within(form).getByRole("tabpanel");
+    expect(panel).toHaveAccessibleName(tab.label);
+    for (const section of tab.sections) {
+      expect(within(panel).getByText(section, { selector: "legend, button" })).toBeVisible();
+      seen.push(section);
+    }
+    // No top-level section in the panel is missing from the list.
+    const legends = Array.from(panel.querySelectorAll(".tab-grid > fieldset > legend")).map(
+      (l) => l.textContent,
+    );
+    for (const l of legends) expect(tab.sections as readonly string[]).toContain(l);
+  }
+  expect(new Set(seen).size).toBe(seen.length);
+});
+
+test("input tabs: arrow keys, Home and End move the selection and focus", async () => {
+  setup();
+  const { form } = await openPage();
+  const tabs = within(form).getAllByRole("tab");
+  expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+  expect(tabs[0]).toHaveAttribute("tabindex", "0");
+  expect(tabs[1]).toHaveAttribute("tabindex", "-1");
+  tabs[0].focus();
+  fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
+  expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+  expect(tabs[1]).toHaveFocus();
+  fireEvent.keyDown(tabs[1], { key: "End" });
+  expect(tabs[tabs.length - 1]).toHaveAttribute("aria-selected", "true");
+  expect(tabs[tabs.length - 1]).toHaveFocus();
+  fireEvent.keyDown(tabs[tabs.length - 1], { key: "ArrowRight" }); // wraps
+  expect(tabs[0]).toHaveFocus();
+  fireEvent.keyDown(tabs[0], { key: "ArrowLeft" });
+  expect(tabs[tabs.length - 1]).toHaveAttribute("aria-selected", "true");
+  fireEvent.keyDown(tabs[tabs.length - 1], { key: "Home" });
+  expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+  expect(within(form).getByRole("tabpanel")).toHaveAttribute(
+    "aria-labelledby",
+    tabs[0].getAttribute("id"),
+  );
+});
+
+test("the URL hash restores both tabs, and a tab click writes it", async () => {
+  setup();
+  window.history.replaceState(null, "", "/#/plans/1?in=accounts&out=levers");
+  const { form, view } = await openPage();
+  expect(within(form).getByRole("tab", { name: "Accounts and 401(k)s" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.getByRole("tab", { name: "Levers" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("region", { name: "Lever analysis" })).toBeInTheDocument();
+
+  openTab("Estate and heirs");
+  openTab("Monte Carlo");
+  expect(window.location.hash).toBe("#/plans/1?in=estate&out=montecarlo");
+
+  // Reload without the query (opened from the plans list): the last tabs come back.
+  view.unmount();
+  window.history.replaceState(null, "", "/#/plans/1");
+  const again = await openPage();
+  expect(within(again.form).getByRole("tab", { name: "Estate and heirs" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("a validation error puts a badge on the tab holding the field", async () => {
+  const server = setup();
+  server.run = () =>
+    new Response(
+      JSON.stringify({
+        detail: [
+          { loc: ["body", "taxpayer", "birth_date"], msg: "Input should be a valid date" },
+          { loc: ["body", "accounts", 0, "balance"], msg: "Input should be a number" },
+        ],
+      }),
+      { status: 422 },
+    );
+  const { form } = await openPage();
+  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  await screen.findByRole("alert");
+  expect(within(form).getByRole("tab", { name: "Household 1 error" })).toBeInTheDocument();
+  expect(
+    within(form).getByRole("tab", { name: "Accounts and 401(k)s 1 error" }),
+  ).toBeInTheDocument();
+  expect(within(form).getByRole("tab", { name: "Spending" })).toBeInTheDocument();
+});
+
+test("a field the browser rejects badges its tab", async () => {
+  setup();
+  const { form } = await openPage();
+  openTab("Income and Social Security");
+  fireEvent.change(within(form).getAllByLabelText("Claim age (years)")[0], {
+    target: { value: "75" },
+  });
+  expect(
+    within(form).getByRole("tab", { name: "Income and Social Security 1 error" }),
+  ).toBeInTheDocument();
+});
+
+test("Edit inputs collapses the inputs to a summary line, remembered across reloads", async () => {
+  setup();
+  const { view } = await openPage();
+  const toggle = screen.getByRole("button", { name: "Hide inputs" });
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(toggle);
+  expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
+  expect(screen.getByTestId("inputs-summary")).toHaveTextContent(
+    "Test couple · MFJ · 2026–2027 · 2 accounts · $105,000/yr spending · No location profiles",
+  );
+  // The outputs stay: strategy bar and the Projection tab.
+  expect(screen.getByRole("region", { name: "Strategy bar" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+
+  view.unmount();
+  wrap(<ProjectionPage planId={1} />);
+  const edit = await screen.findByRole("button", { name: "Edit inputs" });
+  expect(edit).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(edit);
+  expect(screen.getByRole("form", { name: "Scenario" })).toBeInTheDocument();
+});
+
+// --- collapsible locations and mortgage ---------------------------------------------------------
+
+const PLACES: Scenario = {
+  ...SAMPLE,
+  end_year: 2045,
+  locations: [MCCALL, STUTTGART],
+  location_timeline: [
+    { location_id: MCCALL.id, start_year: 2026 },
+    {
+      location_id: STUTTGART.id,
+      start_year: 2035,
+      feie: { taxpayer: { claim_feie: true, test: "physical_presence" } },
+    },
+  ],
+  mortgage: {
+    balance: "300000.00",
+    annual_rate: "0.065",
+    monthly_payment: "2275.00",
+    remaining_months: 240,
+    policy: "keep",
+  },
+};
+
+function Sections() {
+  const [s, setS] = useState(PLACES);
+  return (
+    <>
+      <LocationsSection scenario={s} onChange={setS} />
+      <MortgageSection scenario={s} onChange={setS} />
+    </>
+  );
+}
+
+test("locations, each profile and the mortgage collapse to a summary and remember it", () => {
+  fakeServer();
+  const first = wrap(<Sections />);
+  const stuttgart = screen.getByRole("button", { name: "Stuttgart (copy) (DE, EUR)" });
+  expect(stuttgart).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByTestId(`summary-location.${STUTTGART.id}`)).toBeNull();
+  fireEvent.click(stuttgart);
+  expect(stuttgart).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByTestId(`summary-location.${STUTTGART.id}`)).toHaveTextContent(
+    "Stuttgart (copy) 2035-2045, FEIE on",
+  );
+  // The other profile stays open.
+  expect(screen.getByRole("button", { name: /McCall/ })).toHaveAttribute("aria-expanded", "true");
+
+  const mortgage = screen.getByRole("button", { name: "Mortgage" });
+  fireEvent.click(mortgage);
+  expect(screen.queryByLabelText("Balance owed")).toBeNull();
+  expect(screen.getByTestId("summary-mortgage")).toHaveTextContent(
+    "$300,000 at 6.50%, 240 months left, Keep",
+  );
+
+  const all = screen.getByRole("button", { name: "Locations and timeline" });
+  fireEvent.click(all);
+  expect(screen.queryByRole("button", { name: "Add segment" })).toBeNull();
+  expect(screen.getByTestId("summary-locations")).toHaveTextContent(
+    "2 profiles; McCall, Idaho from 2026, then Stuttgart (copy) from 2035",
+  );
+
+  // Reload: the collapsed state is remembered.
+  first.unmount();
+  wrap(<Sections />);
+  expect(screen.getByRole("button", { name: "Locations and timeline" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  expect(screen.getByRole("button", { name: "Mortgage" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Locations and timeline" }));
+  expect(screen.getByRole("button", { name: "Stuttgart (copy) (DE, EUR)" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Mortgage" }));
+  expect(screen.getByLabelText("Balance owed")).toHaveValue(300000);
+});
+
+// --- output tabs ----------------------------------------------------------------------------------
+
+/** A landmark that only the given output tab shows. */
+const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegExp | string }> = {
+  projection: { role: "region", name: "Results" },
+  strategy: { role: "group", name: "Strategy" },
+  waterfall: { role: "region", name: "Income waterfall" },
+  roth: { role: "region", name: "Roth conversion optimizer" },
+  levers: { role: "region", name: "Lever analysis" },
+  compare: { role: "region", name: "Compare strategies" },
+  montecarlo: { role: "region", name: "Monte Carlo" },
+  locations: { role: "region", name: "Compare locations" },
+  cliffs: { role: "figure", name: /Taxable income and MAGI against bracket and cliff/ },
+  inheritance: { role: "region", name: "Inheritance" },
+  recommendations: { role: "region", name: "Recommendations panel" },
+};
+
+test("each output panel shows only in its own tab", async () => {
+  setup();
+  await openPage();
+  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  const results = screen.getByRole("tablist", { name: "Results" });
+  expect(within(results).getAllByRole("tab")).toHaveLength(OUTPUT_TABS.length);
+  for (const tab of OUTPUT_TABS) {
+    openTab(tab.label);
+    for (const [id, q] of Object.entries(ONLY_IN)) {
+      const found = screen.queryAllByRole(q.role, { name: q.name });
+      if (id === tab.id) expect(found.length, `${id} on its tab`).toBeGreaterThan(0);
+      else expect(found, `${id} hidden on ${tab.id}`).toHaveLength(0);
+    }
+  }
+});
+
+test("switching tabs keeps results and does not run anything again", async () => {
+  const server = setup();
+  await openPage();
+  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  openTab("Levers");
+  fireEvent.click(screen.getByRole("button", { name: "Analyze levers" }));
+  expect(await screen.findByTestId("lever-recommendation")).toBeInTheDocument();
+
+  openTab("Projection");
+  expect(screen.getByTestId("lever-recommendation")).not.toBeVisible(); // hidden with its tab
+  expect(screen.getByRole("table", { name: /Year-by-year projection/ })).toBeInTheDocument();
+  openTab("Levers");
+  expect(screen.getByTestId("lever-recommendation")).toBeVisible();
+  openTab("Income waterfall");
+  openTab("Projection");
+  expect(calls(server, "/api/plans/1/versions/1/levers", "POST")).toHaveLength(1);
+  expect(calls(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1);
+});
+
+test("a running job shows a spinner on its tab and keeps going while another tab is shown", async () => {
+  const server = setup();
+  // Hold the job at "running" until the test lets it finish.
+  const finished = new Map<number, OptimizerJob>();
+  const set = server.jobs.set.bind(server.jobs);
+  server.jobs.set = (id, job) => {
+    finished.set(id, job);
+    return set(id, { ...job, status: "running", result: null });
+  };
+  await openPage();
+  openTab("Roth conversions");
+  fireEvent.click(screen.getByRole("button", { name: "Run optimizer" }));
+  expect(
+    await screen.findByRole("tab", { name: /^Roth conversions and optimizer running/ }),
+  ).toBeInTheDocument();
+  openTab("Projection");
+  expect(
+    screen.getByRole("tab", { name: /^Roth conversions and optimizer running/ }),
+  ).toBeVisible();
+  // The job finishes while another tab is shown; polling goes on in the background.
+  for (const [id, job] of finished) set(id, job);
+  await waitFor(
+    () => expect(screen.getByRole("tab", { name: "Roth conversions and optimizer" })).toBeVisible(),
+    { timeout: 3000 },
+  );
+  openTab("Roth conversions");
+  expect(screen.getByRole("region", { name: "Optimizer result" })).toBeInTheDocument();
+  expect(server.optimizerRequests).toHaveLength(1);
+});
+
+// --- strategy bar, headline and pins --------------------------------------------------------------
+
+test("the strategy bar changes the strategy and the headline follows it", async () => {
+  const server = setup();
+  await openPage();
+  const bar = screen.getByRole("region", { name: "Strategy bar" });
+  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Baseline order");
+  expect(within(bar).getByLabelText("Headline metrics")).toHaveTextContent("Lifetime federal tax—");
+  fireEvent.click(within(bar).getByRole("button", { name: "Run projection" }));
+  await waitFor(() =>
+    expect(within(bar).getByLabelText("Headline metrics")).not.toHaveTextContent(
+      "Lifetime federal tax—",
+    ),
+  );
+
+  fireEvent.change(within(bar).getByLabelText("Withdrawal policy"), {
+    target: { value: "pretax_first" },
+  });
+  fireEvent.change(within(bar).getByLabelText(/SS claim age/), { target: { value: "70" } });
+  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Pre-tax first");
+  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("SS 70");
+  // A strategy change reruns the projection (as unsaved inputs).
+  await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
+  const sent = JSON.parse(
+    String((calls(server, "/api/projection/run", "POST")[0][1] as RequestInit).body),
+  ) as Scenario;
+  expect(sent.strategy?.withdrawal.kind).toBe("pretax_first");
+  expect(sent.taxpayer.social_security?.claim_age_years).toBe(70);
+});
+
+test("pin options for comparison: chips, save-first, and the comparison with winners", async () => {
+  const server = setup();
+  await openPage();
+  const bar = screen.getByRole("region", { name: "Strategy bar" });
+  fireEvent.click(within(bar).getByRole("button", { name: "Pin for comparison" }));
+  const chips = await within(bar).findByRole("list", { name: "Pinned options" });
+  expect(within(chips).getAllByRole("listitem")).toHaveLength(1);
+  expect(chips).toHaveTextContent("v1: Baseline order");
+  // The same saved version cannot be pinned twice.
+  expect(within(bar).getByRole("button", { name: "Pin for comparison" })).toBeDisabled();
+
+  // A changed strategy is saved as a new version, then pinned.
+  fireEvent.change(within(bar).getByLabelText("Withdrawal policy"), {
+    target: { value: "proportional" },
+  });
+  expect(within(bar).getByText(/Pinning saves the edits as a new version/)).toBeInTheDocument();
+  fireEvent.click(within(bar).getByRole("button", { name: "Pin for comparison" }));
+  await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
+  const after = await screen.findByRole("list", { name: "Pinned options" });
+  await waitFor(() => expect(within(after).getAllByRole("listitem")).toHaveLength(2));
+  expect(after).toHaveTextContent("v2: Proportional");
+  expect(screen.getByRole("tab", { name: "Comparison 2 pinned" })).toBeInTheDocument();
+
+  openTab("Comparison");
+  fireEvent.click(screen.getByRole("button", { name: "Compare pinned options" }));
+  const table = await screen.findByRole("table", { name: "Scenario comparison" });
+  expect(server.compareBodies[0]).toEqual({
+    items: [
+      { plan_id: 1, version: 1 },
+      { plan_id: 1, version: 2 },
+    ],
+    weights: null,
+  });
+  const tax = within(table).getByRole("row", { name: /Lifetime federal/ });
+  expect(tax.querySelectorAll("td.winner")).toHaveLength(1);
+  expect(within(tax).getAllByRole("cell")[1]).toHaveClass("winner");
+
+  // Switching away and back does not ask the server again; unpinning drops the chip.
+  openTab("Projection");
+  openTab("Comparison");
+  expect(screen.getByRole("table", { name: "Scenario comparison" })).toBeInTheDocument();
+  expect(server.compareBodies).toHaveLength(1);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Unpin version 1" }));
+  });
+  expect(
+    within(screen.getByRole("list", { name: "Pinned options" })).getAllByRole("listitem"),
+  ).toHaveLength(1);
+});

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
 import YearTable from "./YearTable";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, type FakeServer } from "./testServer";
+import { fakeServer, openTab, type FakeServer } from "./testServer";
 import type { Scenario } from "./api";
 
 afterEach(() => vi.restoreAllMocks());
@@ -147,6 +147,7 @@ test("removing and adding accounts", async () => {
   setup();
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
+  openTab("Accounts and 401(k)s");
   fireEvent.click(screen.getByRole("button", { name: "Remove Savings" }));
   expect(screen.queryByRole("button", { name: "Remove Savings" })).toBeNull();
   // New accounts are numbered per kind: the first Roth IRA is "Roth IRA 1".
@@ -158,6 +159,7 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
   const server = setup();
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
+  openTab("Accounts and 401(k)s");
   const add = () =>
     fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
   add();
@@ -212,6 +214,7 @@ test("asset mix sits in a collapsed advanced section and saved mixes are kept", 
   const server = setup();
   renderPage();
   const form = await screen.findByRole("form", { name: "Scenario" });
+  openTab("Accounts and 401(k)s");
   const brokerage = within(form).getByRole("group", { name: /Joint brokerage/ });
   const summary = within(brokerage).getByText("Advanced: asset mix");
   const details = summary.closest("details")!;
@@ -243,6 +246,8 @@ test("cliff columns, near-cliff badges follow the margin, and the cliff chart", 
   expect(within(row2026).getByText("Near ACA cliff")).toBeInTheDocument();
   expect(row2027).toHaveTextContent("Over ACA cliff: lost $12,036");
   expect(screen.getByLabelText("Projection summary")).toHaveTextContent("$12,036");
+  // The cliff chart and the margin are on the Cliffs tab.
+  openTab("Cliffs");
   expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("1 year within $5,000");
   expect(
     screen.getByRole("figure", { name: /Taxable income and MAGI against bracket and cliff/ }),
@@ -253,8 +258,11 @@ test("cliff columns, near-cliff badges follow the margin, and the cliff chart", 
   fireEvent.change(screen.getByLabelText(/Near-cliff warning margin/), {
     target: { value: "2000" },
   });
-  expect(within(row2026).queryByText("Near ACA cliff")).toBeNull();
   expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("0 years within $2,000");
+  openTab("Projection");
+  const again = screen.getByRole("table", { name: /nominal dollars/ });
+  const again2026 = within(again).getByRole("rowheader", { name: "2026" }).closest("tr")!;
+  expect(within(again2026).queryByText("Near ACA cliff")).toBeNull();
   await waitFor(() => expect(calls(server, "/api/plans/1/draft", "PUT")).toHaveLength(1));
   const [draft] = calls(server, "/api/plans/1/draft", "PUT");
   const body = JSON.parse(String((draft[1] as RequestInit).body)) as { scenario: Scenario };
@@ -276,6 +284,7 @@ test("health coverage inputs go into the run request", async () => {
   const server = setup();
   renderPage();
   const form = await screen.findByRole("form", { name: "Scenario" });
+  openTab("Health and cliffs");
   fireEvent.click(within(form).getByRole("button", { name: "Add coverage" }));
   const group = within(form).getByRole("group", { name: "Coverage taxpayer from 2026" });
   fireEvent.change(within(group).getByLabelText("To year (blank: end)"), {
@@ -313,13 +322,12 @@ test("save creates a new version with the note and shows it in the history", asy
   const server = setup();
   renderPage();
   const form = await screen.findByRole("form", { name: "Scenario" });
-  const save = screen.getByRole("button", { name: "Save version" });
-  expect(save).toBeDisabled(); // nothing changed yet
+  expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled(); // nothing changed yet
   fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
     target: { value: "91000" },
   });
   fireEvent.change(screen.getByLabelText("Version note"), { target: { value: "leaner" } });
-  fireEvent.click(save);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
   expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
   const [call] = calls(server, "/api/plans/1/versions", "POST");

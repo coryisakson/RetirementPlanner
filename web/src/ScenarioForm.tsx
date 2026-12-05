@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import type {
   AccountPlan,
   CoverageKind,
@@ -9,6 +9,8 @@ import type {
 } from "./api";
 import EstateFields from "./EstateFields";
 import { fromPercent, toPercent } from "./format";
+import { LocationsSection, MortgageSection } from "./LocationPanel";
+import { Badge, TabBar, TabPanel, useTabState } from "./Tabs";
 
 type Owner = "taxpayer" | "spouse";
 
@@ -107,7 +109,6 @@ function PersonFields({
   person: PersonPlan;
   onChange: (p: PersonPlan) => void;
 }) {
-  const ss = person.social_security;
   const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
   return (
     <fieldset>
@@ -129,11 +130,6 @@ function PersonFields({
           onChange={(e) => set({ retirement_date: e.target.value || null })}
         />
       </Field>
-      <MoneyInput
-        label="Annual wages (today's $)"
-        value={person.wages}
-        onChange={(v) => set({ wages: v })}
-      />
       <Field label="Life expectancy (age)">
         <input
           type="number"
@@ -167,6 +163,30 @@ function PersonFields({
           }
         />
       </Field>
+    </fieldset>
+  );
+}
+
+/** Wages and Social Security for one person (the Income and Social Security tab). */
+function PersonIncomeFields({
+  title,
+  person,
+  onChange,
+}: {
+  title: string;
+  person: PersonPlan;
+  onChange: (p: PersonPlan) => void;
+}) {
+  const ss = person.social_security;
+  const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
+  return (
+    <fieldset>
+      <legend>{title}</legend>
+      <MoneyInput
+        label="Annual wages (today's $)"
+        value={person.wages}
+        onChange={(v) => set({ wages: v })}
+      />
       <MoneyInput
         label="Social Security PIA, monthly (today's $)"
         value={ss?.pia_monthly ?? ""}
@@ -662,153 +682,307 @@ function HealthFields({
   );
 }
 
+/** The input tabs, in order, and the sections each one holds. */
+export const INPUT_TABS = [
+  { id: "household", label: "Household", sections: ["Household", "Taxpayer", "Spouse"] },
+  {
+    id: "accounts",
+    label: "Accounts and 401(k)s",
+    sections: ["Accounts (balances at December 31 before the start year)"],
+  },
+  {
+    id: "income",
+    label: "Income and Social Security",
+    sections: ["Taxpayer wages and Social Security", "Spouse wages and Social Security"],
+  },
+  { id: "spending", label: "Spending", sections: ["Spending"] },
+  { id: "health", label: "Health and cliffs", sections: ["Health coverage and cliffs"] },
+  { id: "locations", label: "Locations and timeline", sections: ["Locations and timeline"] },
+  {
+    id: "mortgage",
+    label: "Mortgage and housing",
+    sections: ["Mortgage", "Home (property taxes)"],
+  },
+  { id: "assumptions", label: "Assumptions and markets", sections: ["Assumptions"] },
+  { id: "estate", label: "Estate and heirs", sections: ["Estate: heirs and beneficiaries"] },
+] as const;
+
+export type InputTab = (typeof INPUT_TABS)[number]["id"];
+export const INPUT_TAB_IDS: string[] = INPUT_TABS.map((t) => t.id);
+
+/** The input tab holding a scenario field, from a validation path like "taxpayer.birth_date". */
+export function inputTabOf(path: string): InputTab | null {
+  const [head, next] = path.split(".");
+  if (["name", "filing_status", "start_year", "end_year"].includes(head)) return "household";
+  if (head === "taxpayer" || head === "spouse")
+    return next === "wages" || next === "social_security" ? "income" : "household";
+  if (head === "accounts") return "accounts";
+  if (head === "spending") return "spending";
+  if (head === "health" || head === "law") return "health";
+  if (head === "locations" || head === "location_timeline") return "locations";
+  if (head === "assumptions") return next === "fx" ? "locations" : "assumptions";
+  if (head === "mortgage" || head === "home") return "mortgage";
+  if (head === "estate") return "estate";
+  return null;
+}
+
+/** Fields the browser rejects (out of range, bad date), counted per tab panel; recounted on
+ * every edit in the form. */
+function useInvalidCounts(
+  form: RefObject<HTMLFormElement | null>,
+): [Record<string, number>, () => void] {
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const recount = () => {
+    const next: Record<string, number> = {};
+    for (const t of INPUT_TABS) {
+      const panel = form.current?.querySelector(`#input-panel-${t.id}`);
+      const n = Array.from(panel?.querySelectorAll("input, select") ?? []).filter(
+        (el) => !(el as HTMLInputElement).validity.valid,
+      ).length;
+      if (n) next[t.id] = n;
+    }
+    setCounts((old) => (canonicalCounts(old) === canonicalCounts(next) ? old : next));
+  };
+  return [counts, recount];
+}
+
+const canonicalCounts = (c: Record<string, number>) =>
+  JSON.stringify(Object.entries(c).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+/** All plan inputs, one tab per area. Every tab stays mounted (inputs are light), so field
+ * validity can be counted on tabs that are not shown. */
 export default function ScenarioForm({
   scenario,
   onChange,
+  errors = [],
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
+  /** Validation paths from the server ("taxpayer.birth_date"), badged on their tab. */
+  errors?: string[];
 }) {
   const set = (patch: Partial<Scenario>) => onChange({ ...scenario, ...patch });
   const owners: Owner[] = scenario.spouse ? ["taxpayer", "spouse"] : ["taxpayer"];
   const returns = scenario.assumptions.returns;
   const setReturn = (cls: string, v: string) =>
     set({ assumptions: { ...scenario.assumptions, returns: { ...returns, [cls]: v } } });
+  const [tab, setTab] = useTabState("in", INPUT_TAB_IDS, "household");
+  const ref = useRef<HTMLFormElement>(null);
+  const [invalid, recount] = useInvalidCounts(ref);
+  const serverErrors: Record<string, number> = {};
+  for (const p of errors) {
+    const t = inputTabOf(p);
+    if (t) serverErrors[t] = (serverErrors[t] ?? 0) + 1;
+  }
+  const tabs = INPUT_TABS.map((t) => {
+    const n = (invalid[t.id] ?? 0) + (serverErrors[t.id] ?? 0);
+    return {
+      id: t.id,
+      label: t.label,
+      badge: n ? (
+        <Badge kind="danger">
+          {n} error{n === 1 ? "" : "s"}
+        </Badge>
+      ) : undefined,
+    };
+  });
+  const panel = (id: InputTab, children: ReactNode) => (
+    <TabPanel prefix="input" id={id} active={tab === id}>
+      <div className="tab-grid">{children}</div>
+    </TabPanel>
+  );
 
   return (
-    <form className="scenario-form" aria-label="Scenario" onSubmit={(e) => e.preventDefault()}>
-      <fieldset>
-        <legend>Household</legend>
-        <Field label="Scenario name">
-          <input value={scenario.name} onChange={(e) => set({ name: e.target.value })} />
-        </Field>
-        <Field label="Filing status">
-          <select
-            value={scenario.filing_status}
-            onChange={(e) => {
-              const status = e.target.value;
-              if (status === "mfj") set({ filing_status: status });
-              else
-                set({
-                  filing_status: status,
-                  spouse: null,
-                  accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
-                });
-            }}
-          >
-            <option value="mfj">Married filing jointly</option>
-            <option value="single">Single</option>
-            <option value="hoh">Head of household</option>
-          </select>
-        </Field>
-        <Field label="Start year">
-          <input
-            type="number"
-            value={scenario.start_year}
-            onChange={(e) => set({ start_year: Number(e.target.value) })}
-          />
-        </Field>
-        <Field label="End year (blank: last life expectancy)">
-          <input
-            type="number"
-            value={scenario.end_year ?? ""}
-            onChange={(e) => set({ end_year: e.target.value ? Number(e.target.value) : null })}
-          />
-        </Field>
-      </fieldset>
+    <form
+      ref={ref}
+      className="scenario-form"
+      aria-label="Scenario"
+      onSubmit={(e) => e.preventDefault()}
+      onChange={recount}
+    >
+      <TabBar label="Plan inputs" prefix="input" tabs={tabs} active={tab} onSelect={setTab} />
+      {panel(
+        "household",
+        <>
+          <fieldset>
+            <legend>Household</legend>
+            <Field label="Scenario name">
+              <input value={scenario.name} onChange={(e) => set({ name: e.target.value })} />
+            </Field>
+            <Field label="Filing status">
+              <select
+                value={scenario.filing_status}
+                onChange={(e) => {
+                  const status = e.target.value;
+                  if (status === "mfj") set({ filing_status: status });
+                  else
+                    set({
+                      filing_status: status,
+                      spouse: null,
+                      accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
+                    });
+                }}
+              >
+                <option value="mfj">Married filing jointly</option>
+                <option value="single">Single</option>
+                <option value="hoh">Head of household</option>
+              </select>
+            </Field>
+            <Field label="Start year">
+              <input
+                type="number"
+                value={scenario.start_year}
+                onChange={(e) => set({ start_year: Number(e.target.value) })}
+              />
+            </Field>
+            <Field label="End year (blank: last life expectancy)">
+              <input
+                type="number"
+                value={scenario.end_year ?? ""}
+                onChange={(e) => set({ end_year: e.target.value ? Number(e.target.value) : null })}
+              />
+            </Field>
+          </fieldset>
 
-      <PersonFields
-        title="Taxpayer"
-        person={scenario.taxpayer}
-        onChange={(p) => set({ taxpayer: p })}
-      />
-      {scenario.spouse && (
-        <PersonFields
-          title="Spouse"
-          person={scenario.spouse}
-          onChange={(p) => set({ spouse: p })}
-        />
+          <PersonFields
+            title="Taxpayer"
+            person={scenario.taxpayer}
+            onChange={(p) => set({ taxpayer: p })}
+          />
+          {scenario.spouse && (
+            <PersonFields
+              title="Spouse"
+              person={scenario.spouse}
+              onChange={(p) => set({ spouse: p })}
+            />
+          )}
+        </>,
       )}
 
-      <fieldset>
-        <legend>Spending and assumptions</legend>
-        <MoneyInput
-          label="Annual spending (today's $)"
-          value={scenario.spending.annual}
-          onChange={(v) => set({ spending: { ...scenario.spending, annual: v } })}
-        />
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={scenario.spending.indexed}
-            onChange={(e) => set({ spending: { ...scenario.spending, indexed: e.target.checked } })}
+      {panel(
+        "income",
+        <>
+          <PersonIncomeFields
+            title="Taxpayer wages and Social Security"
+            person={scenario.taxpayer}
+            onChange={(p) => set({ taxpayer: p })}
           />
-          Rise with inflation
-        </label>
-        <PercentInput
-          label="Inflation"
-          value={scenario.assumptions.inflation}
-          onChange={(v) => set({ assumptions: { ...scenario.assumptions, inflation: v } })}
-        />
-        <PercentInput
-          label="Stocks return"
-          value={returns.stocks}
-          onChange={(v) => setReturn("stocks", v)}
-        />
-        <PercentInput
-          label="Bonds return"
-          value={returns.bonds}
-          onChange={(v) => setReturn("bonds", v)}
-        />
-        <PercentInput
-          label="Cash return"
-          value={returns.cash}
-          onChange={(v) => setReturn("cash", v)}
-        />
-        <PercentInput
-          label="Real estate return"
-          value={returns.real_estate}
-          onChange={(v) => setReturn("real_estate", v)}
-        />
-      </fieldset>
-
-      <HealthFields scenario={scenario} owners={owners} onChange={set} />
-
-      <fieldset className="accounts">
-        <legend>Accounts (balances at December 31 before the start year)</legend>
-        <div className="account-grid">
-          {scenario.accounts.map((plan, i) => (
-            <AccountFields
-              key={plan.account.id}
-              plan={plan}
-              owners={owners}
-              startYear={scenario.start_year}
-              onChange={(p) =>
-                set({ accounts: scenario.accounts.map((x, j) => (j === i ? p : x)) })
-              }
-              onRemove={() => set({ accounts: scenario.accounts.filter((_, j) => j !== i) })}
+          {scenario.spouse && (
+            <PersonIncomeFields
+              title="Spouse wages and Social Security"
+              person={scenario.spouse}
+              onChange={(p) => set({ spouse: p })}
             />
-          ))}
-        </div>
-        <Field label="Add account">
-          <select
-            value=""
-            onChange={(e) => {
-              if (e.target.value)
-                set({ accounts: [...scenario.accounts, newAccount(e.target.value, scenario)] });
-            }}
-          >
-            <option value="">Choose a type…</option>
-            {["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan"].map((k) => (
-              <option key={k} value={k}>
-                {KIND_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </fieldset>
+          )}
+        </>,
+      )}
 
-      <EstateFields scenario={scenario} onChange={set} />
+      {panel(
+        "spending",
+        <fieldset>
+          <legend>Spending</legend>
+          <MoneyInput
+            label="Annual spending (today's $)"
+            value={scenario.spending.annual}
+            onChange={(v) => set({ spending: { ...scenario.spending, annual: v } })}
+          />
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={scenario.spending.indexed}
+              onChange={(e) =>
+                set({ spending: { ...scenario.spending, indexed: e.target.checked } })
+              }
+            />
+            Rise with inflation
+          </label>
+          <p className="muted help">
+            The spending strategy (4% rule, guardrails, …) is on the strategy bar and the Monte
+            Carlo tab.
+          </p>
+        </fieldset>,
+      )}
+
+      {panel(
+        "assumptions",
+        <fieldset>
+          <legend>Assumptions</legend>
+          <p className="muted help">
+            Fixed growth rates for the projection; the market model for Monte Carlo is on the
+            strategy bar and the Monte Carlo tab.
+          </p>
+          <PercentInput
+            label="Inflation"
+            value={scenario.assumptions.inflation}
+            onChange={(v) => set({ assumptions: { ...scenario.assumptions, inflation: v } })}
+          />
+          <PercentInput
+            label="Stocks return"
+            value={returns.stocks}
+            onChange={(v) => setReturn("stocks", v)}
+          />
+          <PercentInput
+            label="Bonds return"
+            value={returns.bonds}
+            onChange={(v) => setReturn("bonds", v)}
+          />
+          <PercentInput
+            label="Cash return"
+            value={returns.cash}
+            onChange={(v) => setReturn("cash", v)}
+          />
+          <PercentInput
+            label="Real estate return"
+            value={returns.real_estate}
+            onChange={(v) => setReturn("real_estate", v)}
+          />
+        </fieldset>,
+      )}
+
+      {panel("health", <HealthFields scenario={scenario} owners={owners} onChange={set} />)}
+
+      {panel("locations", <LocationsSection scenario={scenario} onChange={onChange} />)}
+
+      {panel("mortgage", <MortgageSection scenario={scenario} onChange={onChange} />)}
+
+      {panel(
+        "accounts",
+        <fieldset className="accounts">
+          <legend>Accounts (balances at December 31 before the start year)</legend>
+          <div className="account-grid">
+            {scenario.accounts.map((plan, i) => (
+              <AccountFields
+                key={plan.account.id}
+                plan={plan}
+                owners={owners}
+                startYear={scenario.start_year}
+                onChange={(p) =>
+                  set({ accounts: scenario.accounts.map((x, j) => (j === i ? p : x)) })
+                }
+                onRemove={() => set({ accounts: scenario.accounts.filter((_, j) => j !== i) })}
+              />
+            ))}
+          </div>
+          <Field label="Add account">
+            <select
+              value=""
+              onChange={(e) => {
+                if (e.target.value)
+                  set({ accounts: [...scenario.accounts, newAccount(e.target.value, scenario)] });
+              }}
+            >
+              <option value="">Choose a type…</option>
+              {["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan"].map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </fieldset>,
+      )}
+
+      {panel("estate", <EstateFields scenario={scenario} onChange={set} />)}
     </form>
   );
 }

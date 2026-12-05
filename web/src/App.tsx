@@ -20,9 +20,10 @@ function HealthStatus() {
   );
 }
 
-/** `#/plans/3` opens plan 3; anything else is the plans list. The hash survives a reload. */
+/** `#/plans/3` opens plan 3 (`?in=…&out=…` after it selects the tabs); anything else is the plans
+ * list. The hash survives a reload. */
 function planFromHash(hash: string): number | null {
-  const m = /^#\/plans\/(\d+)$/.exec(hash);
+  const m = /^#\/plans\/(\d+)(?:\?.*)?$/.exec(hash);
   return m ? Number(m[1]) : null;
 }
 

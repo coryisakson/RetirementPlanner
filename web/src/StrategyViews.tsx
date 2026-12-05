@@ -6,7 +6,6 @@ import {
   runLevers,
   storeClaiming,
   storeLevers,
-  type ProjectionResult,
   type ProjectionSummary,
   type RmdOutlook,
   type Scenario,
@@ -492,15 +491,5 @@ export function ComparePanel({ scenario }: { scenario: Scenario }) {
         </div>
       )}
     </section>
-  );
-}
-
-export function StrategyResults({ result }: { result: ProjectionResult }) {
-  return (
-    <>
-      <RmdCard rmd={result.rmd_outlook} tax={result.tax_outlook} />
-      <WaterfallView rows={result.rows} />
-      {result.strategy_search && <SearchTable search={result.strategy_search} />}
-    </>
   );
 }

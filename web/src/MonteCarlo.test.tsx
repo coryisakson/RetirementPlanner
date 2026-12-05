@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import type { SimulationRequest } from "./api";
 import ProjectionPage from "./ProjectionPage";
-import { fakeServer } from "./testServer";
+import { fakeServer, openTab } from "./testServer";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -16,6 +16,8 @@ test("monte carlo: strategy and model are plan inputs; a saved version runs and 
   const server = fakeServer();
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Monte Carlo");
   const panel = await screen.findByRole("region", { name: "Monte Carlo" });
   expect(within(panel).getByText(/Pick a market model/)).toBeInTheDocument();
   expect(await within(panel).findByTestId("mc-defaults")).toHaveTextContent("CC BY-NC-SA 4.0");
@@ -32,7 +34,7 @@ test("monte carlo: strategy and model are plan inputs; a saved version runs and 
   fireEvent.change(within(market).getByLabelText("Model"), { target: { value: "lognormal" } });
   fireEvent.change(within(market).getByLabelText("Seed"), { target: { value: "7" } });
   expect(within(panel).getByText(/Save the plan first/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Save version" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const saved = server.plans.get(1)!.scenarios.get(2)!;
   expect(saved.spending.strategy).toMatchObject({ kind: "guardrails", rate: "0.045" });

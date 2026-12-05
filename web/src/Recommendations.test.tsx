@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { RecommendRequest } from "./api";
 import ProjectionPage from "./ProjectionPage";
 import { PRESETS } from "./testRecommend";
-import { fakeServer } from "./testServer";
+import { fakeServer, openTab } from "./testServer";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -17,6 +17,8 @@ test("recommendations: weights saved with the plan, run, cards, history diff and
   const server = fakeServer();
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Recommendations");
   const panel = await screen.findByRole("region", { name: "Recommendations panel" });
   expect(
     within(panel).getByText(/Planning estimates, not personalised financial advice/),
@@ -29,7 +31,7 @@ test("recommendations: weights saved with the plan, run, cards, history diff and
   });
   expect(within(weights).getByLabelText("Success rate")).toHaveValue(3);
   expect(within(panel).getByText(/Save the plan first/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Save version" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   expect(server.plans.get(1)!.scenarios.get(2)!.recommendation).toMatchObject({
     preset: "safety_first",

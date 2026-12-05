@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ApiError,
   discardDraft,
   fetchCumulativeSocialSecurity,
   getPlan,
@@ -21,15 +22,17 @@ import CliffChart from "./CliffChart";
 import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
 import { FeieResults } from "./FeiePanel";
-import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
+import { locationsSummary, TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
 import RecommendationsPanel from "./RecommendationsPanel";
-import ScenarioForm from "./ScenarioForm";
+import ScenarioForm, { inputTabOf } from "./ScenarioForm";
 import SocialSecurityChart from "./SocialSecurityChart";
+import { MAX_PINS, PinnedComparison, StrategyBar, strategyLabel, type Pin } from "./StrategyBar";
 import StrategyPanel from "./StrategyPanel";
 import InheritancePanel from "./InheritancePanel";
-import { ComparePanel, LeverPanel, StrategyResults } from "./StrategyViews";
+import { ComparePanel, LeverPanel, RmdCard, SearchTable, WaterfallView } from "./StrategyViews";
+import { Badge, TabBar, TabPanel, useStoredFlag, useTabState } from "./Tabs";
 import VersionHistory from "./VersionHistory";
 import YearTable from "./YearTable";
 
@@ -43,6 +46,74 @@ function canonical(value: unknown): string {
       ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)))
       : v,
   );
+}
+
+/** The output tabs under "Strategy and results", in order. */
+export const OUTPUT_TABS = [
+  { id: "projection", label: "Projection" },
+  { id: "strategy", label: "Withdrawals and strategy" },
+  { id: "waterfall", label: "Income waterfall and RMD threshold" },
+  { id: "roth", label: "Roth conversions and optimizer" },
+  { id: "levers", label: "Levers" },
+  { id: "compare", label: "Comparison" },
+  { id: "montecarlo", label: "Monte Carlo" },
+  { id: "locations", label: "Locations compare" },
+  { id: "cliffs", label: "Cliffs" },
+  { id: "inheritance", label: "Inheritance" },
+  { id: "recommendations", label: "Recommendations" },
+] as const;
+type OutputTab = (typeof OUTPUT_TABS)[number]["id"];
+const OUTPUT_TAB_IDS: string[] = OUTPUT_TABS.map((t) => t.id);
+
+/** Tabs whose panels hold their own state (jobs, analyses): once opened they stay mounted (hidden
+ * when not shown) so switching tabs neither reruns nor loses them. The other tabs draw from the
+ * projection result kept in the editor and render only while shown. */
+const KEEP_MOUNTED = new Set<string>([
+  "levers",
+  "compare",
+  "montecarlo",
+  "roth",
+  "locations",
+  "recommendations",
+]);
+
+/** Pinned options live in the browser (they are references to saved versions, not inputs). */
+function usePins(planId: number): [Pin[], (p: Pin[]) => void] {
+  const key = `rp.pins.${planId}`;
+  const [pins, setPins] = useState<Pin[]>(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem(key) ?? "[]") as Pin[];
+    } catch {
+      return [];
+    }
+  });
+  const set = (p: Pin[]) => {
+    setPins(p);
+    try {
+      window.localStorage.setItem(key, JSON.stringify(p));
+    } catch {
+      // Storage disabled: pins last for this page view.
+    }
+  };
+  return [pins, set];
+}
+
+/** Validation paths of a 422 ("taxpayer.birth_date: msg; ..."), to badge the input tabs. */
+function errorPaths(error: Error | null): string[] {
+  if (!(error instanceof ApiError) || error.status !== 422) return [];
+  return error.message.split("; ").map((part) => part.split(": ")[0]);
+}
+
+function inputsSummary(s: Scenario): string {
+  const status = { mfj: "MFJ", single: "Single", hoh: "HoH" }[s.filing_status] ?? s.filing_status;
+  return [
+    s.name,
+    status,
+    `${s.start_year}–${s.end_year ?? "life expectancy"}`,
+    `${s.accounts.length} account${s.accounts.length === 1 ? "" : "s"}`,
+    `${money(Number(s.spending.annual))}/yr spending`,
+    locationsSummary(s),
+  ].join(" · ");
 }
 
 function Summary({ result, real }: { result: ProjectionResult; real: boolean }) {
@@ -135,6 +206,10 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
   );
 }
 
+function NeedsRun({ what }: { what: string }) {
+  return <p className="muted needs-run">Run the projection (strategy bar above) to see {what}.</p>;
+}
+
 function Editor({
   plan,
   version,
@@ -142,6 +217,8 @@ function Editor({
   draftAt,
   onSaved,
   onDiscarded,
+  pins,
+  setPins,
 }: {
   plan: PlanDetail;
   version: VersionDetail;
@@ -149,6 +226,8 @@ function Editor({
   draftAt: string | null;
   onSaved: (n: number) => void;
   onDiscarded: () => void;
+  pins: Pin[];
+  setPins: (p: Pin[]) => void;
 }) {
   const client = useQueryClient();
   const [scenario, setScenario] = useState<Scenario>(initial);
@@ -158,6 +237,17 @@ function Editor({
   const [reopenedDraft] = useState(draftAt); // the draft found when this version was opened
   const dirty = canonical(scenario) !== canonical(version.scenario);
   const latest = plan.latest_version ?? version.number;
+  const [inputsOpen, setInputsOpen] = useStoredFlag("inputsOpen", true);
+  const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "projection");
+  const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const [successRate, setSuccessRate] = useState<string | null>(null);
+  const setTab = (id: string) => {
+    selectTab(id);
+    setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
+  };
+  const setBusyFor = (id: string) => (running: boolean) =>
+    setBusy((b) => (b[id] === running ? b : { ...b, [id]: running }));
 
   // Autosave the work in progress to the server (not the browser), so it survives a closed tab.
   const draft = useMutation({
@@ -179,13 +269,14 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm only when the inputs change
   }, [scenario]);
 
+  const afterSave = async (n: number) => {
+    await client.invalidateQueries({ queryKey: ["plan", plan.id] });
+    await client.invalidateQueries({ queryKey: ["plans"] });
+    onSaved(n);
+  };
   const save = useMutation({
     mutationFn: () => saveVersion(plan.id, scenario, note),
-    onSuccess: async (v) => {
-      await client.invalidateQueries({ queryKey: ["plan", plan.id] });
-      await client.invalidateQueries({ queryKey: ["plans"] });
-      onSaved(v.number);
-    },
+    onSuccess: (v) => afterSave(v.number),
   });
   const discard = useMutation({
     mutationFn: () => discardDraft(plan.id),
@@ -208,6 +299,77 @@ function Editor({
     staleTime: Infinity,
     retry: false,
   });
+
+  // The headline follows the strategy: once a projection has run, a strategy change reruns it.
+  const strategyKey = canonical([
+    scenario.strategy,
+    scenario.spending.strategy,
+    scenario.market,
+    scenario.taxpayer.social_security,
+    scenario.spouse?.social_security,
+  ]);
+  const lastKey = useRef(strategyKey);
+  useEffect(() => {
+    if (lastKey.current === strategyKey) return;
+    lastKey.current = strategyKey;
+    if (!run.data) return;
+    const t = setTimeout(() => run.mutate(), DRAFT_DELAY_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rerun only when the strategy changes
+  }, [strategyKey]);
+
+  // Ctrl/Cmd+S saves a version; leaving the page with unsaved edits asks first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (dirty && !save.isPending) save.mutate();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dirty, save]);
+  useEffect(() => {
+    if (!dirty) return;
+    const onLeave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = ""; // older browsers need it set
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [dirty]);
+
+  // Pinning a strategy: pins a saved version; unsaved edits are saved as a new version first.
+  const pinned = (n: number) => pins.some((p) => p.plan_id === plan.id && p.version === n);
+  const ranCurrent = ranScenario !== null && canonical(ranScenario) === canonical(scenario);
+  const pinOf = (n: number): Pin => ({
+    plan_id: plan.id,
+    version: n,
+    label: strategyLabel(scenario),
+    lifetime_tax: ranCurrent && result ? result.summary.lifetime_federal_tax : null,
+  });
+  const pin = useMutation({
+    mutationFn: async () => {
+      if (!dirty) return version.number;
+      const v = await saveVersion(plan.id, scenario, note || `Pinned: ${strategyLabel(scenario)}`);
+      return v.number;
+    },
+    onSuccess: async (n) => {
+      setPins([...pins.filter((p) => !(p.plan_id === plan.id && p.version === n)), pinOf(n)]);
+      if (dirty) await afterSave(n);
+    },
+  });
+  const pinState = {
+    disabled:
+      pins.length >= MAX_PINS
+        ? `${MAX_PINS} options pinned: unpin one first.`
+        : !dirty && pinned(version.number)
+          ? `Version ${version.number} is pinned.`
+          : null,
+    savesFirst: dirty,
+    pending: pin.isPending || save.isPending,
+  };
+
   const margin = Number(scenario.health?.near_cliff_margin ?? "5000");
   const setMargin = (v: string) =>
     setScenario({
@@ -219,6 +381,9 @@ function Editor({
         near_cliff_margin: v === "" ? "0" : v,
       },
     });
+  const names = { taxpayer: scenario.taxpayer.name ?? "", spouse: scenario.spouse?.name ?? "" };
+  const savedRef = dirty ? null : { planId: plan.id, version: version.number };
+  const inputErrors = errorPaths(run.error).filter((p) => inputTabOf(p) !== null);
 
   let status: string;
   if (dirty) {
@@ -231,176 +396,311 @@ function Editor({
     status = `Saved as version ${version.number}.`;
   }
 
+  const spinner = (
+    <Badge kind="busy">
+      <span className="spinner" aria-hidden="true" /> running
+    </Badge>
+  );
+  const outputTabs = OUTPUT_TABS.map((t) => ({
+    id: t.id,
+    label: t.label,
+    badge:
+      busy[t.id] || (t.id === "projection" && run.isPending) ? (
+        spinner
+      ) : t.id === "compare" && pins.length > 0 ? (
+        <Badge>{pins.length} pinned</Badge>
+      ) : undefined,
+  }));
+  const shown = (id: OutputTab) => tab === id || (KEEP_MOUNTED.has(id) && visited.has(id));
+  const out = (id: OutputTab, children: ReactNode) => (
+    <TabPanel prefix="output" id={id} active={tab === id}>
+      {shown(id) && children}
+    </TabPanel>
+  );
+
   return (
     <div className="projection">
+      <div className="toolbar">
+        <div className="toolbar-row">
+          <h2 className="page-title">{plan.name}</h2>
+          <form
+            className="toolbar-actions"
+            aria-label="Save version"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save.mutate();
+            }}
+          >
+            <input
+              aria-label="Version note"
+              placeholder="Note for this version (optional)"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+            <button
+              type="submit"
+              className={dirty ? "save dirty" : "save"}
+              disabled={!dirty || save.isPending}
+              title="Save a new version (Ctrl/Cmd+S)"
+            >
+              {save.isPending ? (
+                "Saving…"
+              ) : dirty ? (
+                <>
+                  Save
+                  <span className="dot" aria-hidden="true">
+                    {" "}
+                    ●
+                  </span>
+                </>
+              ) : (
+                "Saved"
+              )}
+            </button>
+            {(dirty || draftSavedAt) && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => (draftSavedAt ? discard.mutate() : setScenario(version.scenario))}
+              >
+                Discard changes
+              </button>
+            )}
+            <a className="button secondary" href={planExportUrl(plan.id)} download>
+              Export plan
+            </a>
+          </form>
+        </div>
+        <p className="muted small" role="status">
+          {status}
+        </p>
+        {(save.error ?? draft.error ?? discard.error ?? pin.error) && (
+          <p role="alert" className="error">
+            {(save.error ?? draft.error ?? discard.error ?? pin.error)?.message}
+          </p>
+        )}
+      </div>
       {reopenedDraft && dirty && (
         <p className="notice">
           Reopened your unsaved edits from {when(reopenedDraft)} (based on version {version.number}
           ).
         </p>
       )}
-      <ScenarioForm scenario={scenario} onChange={setScenario} />
-      <StrategyPanel scenario={scenario} onChange={setScenario} />
-      <LocationPanel scenario={scenario} onChange={setScenario} />
-      <form
-        className="actions"
-        aria-label="Save version"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.mutate();
-        }}
-      >
-        <input
-          aria-label="Version note"
-          placeholder="Note for this version (optional)"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-        <button type="submit" disabled={!dirty || save.isPending}>
-          {save.isPending ? "Saving…" : "Save version"}
-        </button>
-        {(dirty || draftSavedAt) && (
+
+      <section className="inputs" aria-label="Inputs">
+        <div className="section-head">
+          <h2>Inputs</h2>
           <button
             type="button"
             className="secondary"
-            onClick={() => (draftSavedAt ? discard.mutate() : setScenario(version.scenario))}
+            aria-expanded={inputsOpen}
+            aria-controls="inputs-body"
+            onClick={() => setInputsOpen(!inputsOpen)}
           >
-            Discard changes
+            {inputsOpen ? "Hide inputs" : "Edit inputs"}
           </button>
-        )}
-      </form>
-      <p className="muted" role="status">
-        {status}
-      </p>
-      {(save.error ?? draft.error ?? discard.error) && (
-        <p role="alert" className="error">
-          {(save.error ?? draft.error ?? discard.error)?.message}
-        </p>
-      )}
-      <div className="actions">
-        <button type="button" onClick={() => run.mutate()} disabled={run.isPending}>
-          {run.isPending ? "Running…" : "Run projection"}
-        </button>
-        <fieldset className="toggle">
-          <legend className="visually-hidden">Dollars</legend>
-          <label>
-            <input type="radio" name="dollars" checked={!real} onChange={() => setReal(false)} />
-            Nominal
-          </label>
-          <label>
-            <input type="radio" name="dollars" checked={real} onChange={() => setReal(true)} />
-            Real (start-year $)
-          </label>
-        </fieldset>
-      </div>
-      {run.error && (
-        <p role="alert" className="error">
-          {run.error.message}
-        </p>
-      )}
-      {result && (
-        <section aria-label="Results">
-          <h2>{result.scenario_name || "Projection"}</h2>
-          <p className="muted">
-            {result.start_year}–{result.end_year}, returns {result.return_path}, inflation{" "}
-            {(Number(result.inflation) * 100).toFixed(1)}%. Years after the last verified tax year
-            use projected (inflation-indexed) rules.
-          </p>
-          <Summary result={result} real={real} />
-          <BalanceChart
-            rows={result.rows}
-            accounts={scenario.accounts}
-            info={result.account_info}
-            owners={{
-              taxpayer: scenario.taxpayer.name ?? "",
-              spouse: scenario.spouse?.name ?? "",
-            }}
-            real={real}
-          />
-          <CliffChart rows={result.rows} real={real} />
-          <ConversionChart
-            real={real}
-            points={result.rows.map((r) => ({
-              year: r.year,
-              deflator: r.deflator,
-              conversion: r.conversions,
-            }))}
-          />
-          {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
-          <div className="actions">
-            <label className="field">
-              <span>Near-cliff warning margin ($ of MAGI below a threshold)</span>
-              <input
-                type="number"
-                min={0}
-                step={500}
-                value={margin}
-                onChange={(e) => setMargin(e.target.value)}
-              />
-            </label>
-            <span className="muted" aria-live="polite" data-testid="near-cliff-count">
-              {(() => {
-                const years = result.rows.filter((r) =>
-                  r.cliffs.headroom.some(
-                    (h) => h.headroom !== null && Number(h.headroom) <= margin,
-                  ),
-                ).length;
-                return `${years} year${years === 1 ? "" : "s"} within ${money(margin)} of a cliff`;
-              })()}
-              {result.summary.irmaa_missing_lookback_years.length > 0 &&
-                `; IRMAA lookback MAGI missing for ${result.summary.irmaa_missing_lookback_years.join(", ")} (enter prior-year MAGI)`}
+          {!inputsOpen && (
+            <span className="muted small inputs-summary" data-testid="inputs-summary">
+              {inputsSummary(scenario)}
+              {inputErrors.length > 0 && (
+                <Badge kind="danger">
+                  {inputErrors.length} error{inputErrors.length === 1 ? "" : "s"}
+                </Badge>
+              )}
             </span>
+          )}
+        </div>
+        {inputsOpen && (
+          <div id="inputs-body">
+            <ScenarioForm scenario={scenario} onChange={setScenario} errors={inputErrors} />
           </div>
-          <YearTable rows={result.rows} real={real} margin={margin} />
-          <FeieResults
-            result={result}
-            names={{
-              taxpayer: scenario.taxpayer.name ?? "",
-              spouse: scenario.spouse?.name ?? "",
+        )}
+      </section>
+
+      <section className="results" aria-label="Strategy and results">
+        <h2>Strategy and results</h2>
+        <StrategyBar
+          scenario={scenario}
+          onChange={setScenario}
+          result={result}
+          running={run.isPending}
+          onRun={() => run.mutate()}
+          real={real}
+          onReal={setReal}
+          successRate={successRate}
+          pins={pins}
+          onPin={() => pin.mutate()}
+          onUnpin={(p) => setPins(pins.filter((x) => x !== p))}
+          pinState={pinState}
+        />
+        {run.error && (
+          <p role="alert" className="error">
+            {run.error.message}
+          </p>
+        )}
+        <TabBar label="Results" prefix="output" tabs={outputTabs} active={tab} onSelect={setTab} />
+
+        {out(
+          "projection",
+          result ? (
+            <section aria-label="Results">
+              <h3>{result.scenario_name || "Projection"}</h3>
+              <p className="muted">
+                {result.start_year}–{result.end_year}, returns {result.return_path}, inflation{" "}
+                {(Number(result.inflation) * 100).toFixed(1)}%. Years after the last verified tax
+                year use projected (inflation-indexed) rules.
+              </p>
+              <Summary result={result} real={real} />
+              <BalanceChart
+                rows={result.rows}
+                accounts={scenario.accounts}
+                info={result.account_info}
+                owners={names}
+                real={real}
+              />
+              {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
+              <YearTable rows={result.rows} real={real} margin={margin} />
+            </section>
+          ) : (
+            <NeedsRun what="balances by account, the income and tax tables and the year table" />
+          ),
+        )}
+
+        {out(
+          "strategy",
+          <>
+            <StrategyPanel scenario={scenario} onChange={setScenario} />
+            {result?.strategy_search && <SearchTable search={result.strategy_search} />}
+          </>,
+        )}
+
+        {out(
+          "waterfall",
+          result ? (
+            <>
+              <RmdCard rmd={result.rmd_outlook} tax={result.tax_outlook} />
+              <WaterfallView rows={result.rows} />
+            </>
+          ) : (
+            <NeedsRun what="the income waterfall and the RMD tax threshold" />
+          ),
+        )}
+
+        {out(
+          "roth",
+          <>
+            {result && (
+              <ConversionChart
+                real={real}
+                points={result.rows.map((r) => ({
+                  year: r.year,
+                  deflator: r.deflator,
+                  conversion: r.conversions,
+                }))}
+              />
+            )}
+            <OptimizerPanel
+              scenario={scenario}
+              saved={savedRef}
+              real={real}
+              onApplied={afterSave}
+              onRunning={setBusyFor("roth")}
+            />
+          </>,
+        )}
+
+        {out("levers", <LeverPanel scenario={scenario} saved={savedRef} />)}
+
+        {out(
+          "compare",
+          <>
+            <PinnedComparison pins={pins} />
+            <ComparePanel scenario={scenario} />
+            <p className="muted small">
+              Other plans and versions: <a href="#/compare">Compare scenarios</a>.
+            </p>
+          </>,
+        )}
+
+        {out(
+          "montecarlo",
+          <MonteCarloPanel
+            scenario={scenario}
+            onChange={setScenario}
+            saved={savedRef}
+            onStatus={(s) => {
+              setBusyFor("montecarlo")(s.running);
+              if (s.successRate !== null) setSuccessRate(s.successRate);
             }}
-          />
-          <InheritancePanel
-            result={result}
-            real={real}
-            names={{
-              taxpayer: scenario.taxpayer.name ?? "",
-              spouse: scenario.spouse?.name ?? "",
-            }}
-          />
-          <StrategyResults result={result} />
-        </section>
-      )}
-      <ComparePanel scenario={scenario} />
-      <TimelineComparePanel scenario={scenario} />
-      <LeverPanel
-        scenario={scenario}
-        saved={dirty ? null : { planId: plan.id, version: version.number }}
-      />
-      <MonteCarloPanel
-        scenario={scenario}
-        onChange={setScenario}
-        saved={dirty ? null : { planId: plan.id, version: version.number }}
-      />
-      <OptimizerPanel
-        scenario={scenario}
-        saved={dirty ? null : { planId: plan.id, version: version.number }}
-        real={real}
-        onApplied={async (n) => {
-          await client.invalidateQueries({ queryKey: ["plan", plan.id] });
-          await client.invalidateQueries({ queryKey: ["plans"] });
-          onSaved(n);
-        }}
-      />
-      <RecommendationsPanel
-        scenario={scenario}
-        onChange={setScenario}
-        saved={dirty ? null : { planId: plan.id, version: version.number }}
-        onApplied={async (n) => {
-          await client.invalidateQueries({ queryKey: ["plan", plan.id] });
-          await client.invalidateQueries({ queryKey: ["plans"] });
-          onSaved(n);
-        }}
-      />
+          />,
+        )}
+
+        {out(
+          "locations",
+          <>
+            <TimelineComparePanel scenario={scenario} />
+            {result && <FeieResults result={result} names={names} />}
+          </>,
+        )}
+
+        {out(
+          "cliffs",
+          result ? (
+            <>
+              <CliffChart rows={result.rows} real={real} />
+              <div className="actions">
+                <label className="field">
+                  <span>Near-cliff warning margin ($ of MAGI below a threshold)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={margin}
+                    onChange={(e) => setMargin(e.target.value)}
+                  />
+                </label>
+                <span className="muted" aria-live="polite" data-testid="near-cliff-count">
+                  {(() => {
+                    const years = result.rows.filter((r) =>
+                      r.cliffs.headroom.some(
+                        (h) => h.headroom !== null && Number(h.headroom) <= margin,
+                      ),
+                    ).length;
+                    return `${years} year${years === 1 ? "" : "s"} within ${money(margin)} of a cliff`;
+                  })()}
+                  {result.summary.irmaa_missing_lookback_years.length > 0 &&
+                    `; IRMAA lookback MAGI missing for ${result.summary.irmaa_missing_lookback_years.join(", ")} (enter prior-year MAGI)`}
+                </span>
+              </div>
+              <p className="muted small">
+                Near-cliff badges per year are in the year table on the Projection tab.
+              </p>
+            </>
+          ) : (
+            <NeedsRun what="ACA, IRMAA and Medicaid cliffs" />
+          ),
+        )}
+
+        {out(
+          "inheritance",
+          result ? (
+            <InheritancePanel result={result} real={real} names={names} />
+          ) : (
+            <NeedsRun what="what the heirs receive" />
+          ),
+        )}
+
+        {out(
+          "recommendations",
+          <RecommendationsPanel
+            scenario={scenario}
+            onChange={setScenario}
+            saved={savedRef}
+            onApplied={afterSave}
+            onRunning={setBusyFor("recommendations")}
+          />,
+        )}
+      </section>
     </div>
   );
 }
@@ -409,6 +709,7 @@ export default function ProjectionPage({ planId }: { planId: number }) {
   const client = useQueryClient();
   const [opened, setOpened] = useState<number | null>(null);
   const [epoch, setEpoch] = useState(0);
+  const [pins, setPins] = usePins(planId);
   const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => getPlan(planId) });
   const number = opened ?? plan.data?.latest_version ?? null;
   const version = useQuery({
@@ -436,12 +737,6 @@ export default function ProjectionPage({ planId }: { planId: number }) {
   const draft = p.draft && p.draft.base_version === number ? p.draft : null;
   return (
     <div className="plan">
-      <div className="plan-head">
-        <h2 className="page-title">{p.name}</h2>
-        <a className="button secondary" href={planExportUrl(p.id)} download>
-          Export plan
-        </a>
-      </div>
       <Editor
         key={`${number}:${epoch}`}
         plan={p}
@@ -453,6 +748,8 @@ export default function ProjectionPage({ planId }: { planId: number }) {
           setEpoch((e) => e + 1);
         }}
         onDiscarded={() => setEpoch((e) => e + 1)}
+        pins={pins}
+        setPins={setPins}
       />
       {restore.error && (
         <p role="alert" className="error">
