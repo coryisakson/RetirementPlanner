@@ -32,6 +32,18 @@ class MetricRow(Frozen):
     weight_key: str | None = None  # the ComparisonWeights field this metric feeds
 
 
+class FeieCompareYear(Frozen):
+    """One year in which a compared scenario claims FEIE: tax per column, nominal dollars
+    (None: the scenario does not reach that year)."""
+
+    year: int
+    excluded: tuple[Decimal | None, ...]  # Schedule 1 line 8d
+    federal_tax: tuple[Decimal | None, ...]
+    foreign_tax_credit: tuple[Decimal | None, ...]
+    local_tax: tuple[Decimal | None, ...]
+    us_and_local_tax: tuple[Decimal | None, ...]  # federal - credit + local income tax
+
+
 class ScenarioComparison(Frozen):
     columns: tuple[str, ...]
     metrics: tuple[MetricRow, ...]
@@ -40,6 +52,9 @@ class ScenarioComparison(Frozen):
     overall_winner: int | None
     reason: str
     method: str
+    # Years in which any scenario claims the foreign earned income exclusion (tax with vs
+    # without FEIE, when one column is a scenario's "without FEIE" copy).
+    feie_years: tuple[FeieCompareYear, ...] = ()
 
 
 METHOD = (
@@ -188,8 +203,36 @@ METRICS: tuple[tuple[str, str, Unit, Better | None, str | None, Getter], ...] = 
         None,
         lambda r: r.rmd_outlook.threshold_balance_real,
     ),
+    (
+        "lifetime_feie_exclusion",
+        "Foreign earned income excluded (Form 2555, lifetime)",
+        "usd",
+        None,
+        None,
+        lambda r: r.summary.lifetime_feie_exclusion,
+    ),
     ("success_rate", "Success rate (Monte Carlo)", "share", "higher", None, lambda r: None),
 )
+
+
+def _feie_years(results: Sequence[ProjectionResult]) -> tuple[FeieCompareYear, ...]:
+    years = sorted({row.year for r in results for row in r.rows if row.feie is not None})
+    out: list[FeieCompareYear] = []
+    for y in years:
+        rows = [next((row for row in r.rows if row.year == y), None) for r in results]
+        out.append(
+            FeieCompareYear(
+                year=y,
+                excluded=tuple(
+                    (x.feie.excluded if x.feie is not None else ZERO) if x else None for x in rows
+                ),
+                federal_tax=tuple(x.federal_tax if x else None for x in rows),
+                foreign_tax_credit=tuple(x.foreign_tax_credit if x else None for x in rows),
+                local_tax=tuple(x.local_tax if x else None for x in rows),
+                us_and_local_tax=tuple(x.us_tax + x.local_tax if x else None for x in rows),
+            )
+        )
+    return tuple(out)
 
 
 def _winners(values: Sequence[Decimal | None], better: Better | None) -> tuple[int, ...]:
@@ -271,6 +314,7 @@ def compare_scenarios(
         overall_winner=winner,
         reason=reason,
         method=METHOD,
+        feie_years=_feie_years([r for _, r in entries]),
     )
 
 
@@ -300,4 +344,11 @@ def comparison_rows(c: ScenarioComparison) -> list[list[str]]:
     return out
 
 
-__all__ = ["METHOD", "MetricRow", "ScenarioComparison", "compare_scenarios", "comparison_rows"]
+__all__ = [
+    "METHOD",
+    "FeieCompareYear",
+    "MetricRow",
+    "ScenarioComparison",
+    "compare_scenarios",
+    "comparison_rows",
+]

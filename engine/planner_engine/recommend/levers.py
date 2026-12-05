@@ -22,7 +22,7 @@ from itertools import product
 from typing import Any
 
 from planner_engine.accounts.models import EmployerPlan, TraditionalIra
-from planner_engine.projection.models import ProjectionResult, Scenario
+from planner_engine.projection.models import FeieClaim, ProjectionResult, Scenario
 from planner_engine.projection.run import RuleBook, project_fixed
 from planner_engine.projection.social_security import benefit_for_year
 from planner_engine.projection.strategy import describe
@@ -245,6 +245,7 @@ def _candidates(scenario: Scenario) -> list[tuple[str, str, str, Scenario | None
     )
 
     out.extend(_mortgage_candidates(scenario))
+    out.extend(_feie_candidates(scenario))
 
     for c in ("bracket_12", "bracket_22"):
         out.append(
@@ -387,6 +388,47 @@ def _mortgage_candidates(
                 with_mortgage(policy="payoff", payoff_year=year, payoff_account_id=aid),
                 None,
             )
+        )
+    return out
+
+
+def _feie_candidates(
+    scenario: Scenario,
+) -> list[tuple[str, str, str, Scenario | None, str | None]]:
+    """The FEIE box of each person on each timeline segment abroad, flipped (on <-> off).
+
+    Ranked like every lever: recommended only when the run's score is lower. In a high-tax
+    country the foreign tax credit often removes the US tax on wages anyway, and FEIE excludes
+    nothing for a person without wages abroad, so "claim" can save $0 or cost money."""
+    by_id = {p.id: p for p in scenario.locations}
+    out: list[tuple[str, str, str, Scenario | None, str | None]] = []
+    for i, seg in enumerate(scenario.location_timeline):
+        profile = by_id[seg.location_id]
+        if profile.us_resident:
+            continue
+        for owner, p in scenario.people.items():
+            claim = seg.feie.get(owner) or FeieClaim()
+            on = not claim.claim_feie
+            flipped = seg.model_copy(
+                update={"feie": {**seg.feie, owner: claim.model_copy(update={"claim_feie": on})}}
+            )
+            timeline = list(scenario.location_timeline)
+            timeline[i] = flipped
+            who = p.name or owner
+            out.append(
+                (
+                    "feie",
+                    f"{who}: {'claim' if on else 'stop claiming'} the foreign earned income "
+                    f"exclusion at {profile.name or profile.id} from {seg.start_year}",
+                    "Form 2555 on wages earned abroad only (not pensions, withdrawals, Social "
+                    "Security or investment income); no foreign tax credit on excluded wages",
+                    scenario.model_copy(update={"location_timeline": tuple(timeline)}),
+                    None,
+                )
+            )
+    if not out:
+        out.append(
+            ("feie", "Claim the foreign earned income exclusion", "", None, "no years abroad")
         )
     return out
 
