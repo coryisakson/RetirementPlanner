@@ -71,6 +71,9 @@ class Plan(Base):
     draft_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     draft_base_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     draft_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # Lineage of a duplicated plan: JSON `{"plan_id": int, "version": int}`, set once at creation.
+    # Deliberately not a foreign key: the source plan can be deleted and the copy keeps the record.
+    copied_from_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     versions: Mapped[list[PlanVersion]] = relationship(
         back_populates="plan",
