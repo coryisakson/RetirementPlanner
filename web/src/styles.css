@@ -829,3 +829,7 @@ ul.profiles {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 0 0.5rem;
 }
+
+.copy-form input {
+  min-width: 18rem;
+}

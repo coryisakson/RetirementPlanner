@@ -988,6 +988,14 @@ export interface PlanSummary {
   version_count: number;
   latest_version: number | null;
   has_draft: boolean;
+  /** Set on a duplicated plan; `name` is the source's current name (null once it is deleted). */
+  copied_from?: CopiedFrom | null;
+}
+
+export interface CopiedFrom {
+  plan_id: number;
+  version: number;
+  name?: string | null;
 }
 
 export interface PlanDetail extends PlanSummary {
@@ -1045,8 +1053,12 @@ export async function listPlans(includeArchived = false): Promise<PlanSummary[]>
   return parse<PlanSummary[]>(await fetch(`/api/plans${q}`));
 }
 
-export async function createPlan(name: string, scenario: Scenario): Promise<PlanDetail> {
-  return parse<PlanDetail>(await fetch("/api/plans", send("POST", { name, scenario })));
+export async function createPlan(
+  name: string,
+  scenario: Scenario,
+  extra: { note?: string; copied_from?: { plan_id: number; version: number } } = {},
+): Promise<PlanDetail> {
+  return parse<PlanDetail>(await fetch("/api/plans", send("POST", { name, scenario, ...extra })));
 }
 
 export async function getPlan(id: number): Promise<PlanDetail> {

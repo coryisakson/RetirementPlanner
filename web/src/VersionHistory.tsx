@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import CopyToNewPlan from "./CopyToNewPlan";
 import {
   diffVersions,
+  getVersion,
   versionExportUrl,
   type HeadlineOrError,
   type VersionDiff,
@@ -127,16 +129,20 @@ function Compare({ planId, a, b }: { planId: number; a: number; b: number }) {
 
 export default function VersionHistory({
   planId,
+  planName,
   versions,
   current,
   onOpen,
   onRestore,
+  onCopied,
 }: {
   planId: number;
+  planName: string;
   versions: VersionInfo[];
   current: number;
   onOpen: (n: number) => void;
   onRestore: (n: number) => void;
+  onCopied: (planId: number) => void;
 }) {
   const latest = versions[versions.length - 1]?.number ?? 1;
   const [a, setA] = useState(Math.max(1, latest - 1));
@@ -184,6 +190,14 @@ export default function VersionHistory({
                     Restore
                   </button>
                 )}
+                <CopyToNewPlan
+                  label="Copy to new plan"
+                  ariaLabel={`Copy version ${v.number} to new plan`}
+                  defaultName={`Copy of ${planName} (v${v.number})`}
+                  getScenario={async () => (await getVersion(planId, v.number)).scenario}
+                  copiedFrom={{ plan_id: planId, version: v.number }}
+                  onCreated={onCopied}
+                />
                 <a
                   className="button secondary"
                   href={versionExportUrl(planId, v.number)}

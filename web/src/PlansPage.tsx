@@ -4,12 +4,14 @@ import {
   createPlan,
   deletePlan,
   fetchSample,
+  getVersion,
   importPlan,
   listPlans,
   planExportUrl,
   updatePlan,
   type PlanSummary,
 } from "./api";
+import CopyToNewPlan from "./CopyToNewPlan";
 import { when } from "./format";
 
 function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => void }) {
@@ -74,6 +76,18 @@ function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => 
         >
           {plan.archived ? "Unarchive" : "Archive"}
         </button>
+        {plan.latest_version !== null && (
+          <CopyToNewPlan
+            label="Duplicate"
+            ariaLabel={`Duplicate ${plan.name}`}
+            defaultName={`Copy of ${plan.name}`}
+            getScenario={async () =>
+              (await getVersion(plan.id, plan.latest_version as number)).scenario
+            }
+            copiedFrom={{ plan_id: plan.id, version: plan.latest_version }}
+            onCreated={onOpen}
+          />
+        )}
         <a className="button secondary" href={planExportUrl(plan.id)} download>
           Export
         </a>
