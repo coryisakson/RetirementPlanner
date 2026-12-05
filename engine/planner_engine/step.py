@@ -599,6 +599,51 @@ def step_year(
                 )
             )
 
+    # In-plan Roth conversion of after-tax money (mega-backdoor), only where the plan feature is
+    # ticked. Modelled assumption: each year, after the year's contributions and required
+    # distributions and before growth, the plan's whole after-tax bucket is converted. Basis moves
+    # tax-free; earnings are ordinary income that year (IRC 402A(c)(4), Notice 2013-74); the money
+    # then sits in the designated Roth sub-balance (RMD-exempt, qualified-distribution rules).
+    # Converting before growth means growth after conversion is tax-free Roth growth.
+    for plan_acct in ledger.list():
+        if not (
+            isinstance(plan_acct, EmployerPlan)
+            and plan_acct.features.allows_in_plan_roth_conversion
+            and plan_acct.after_tax_total > 0
+        ):
+            continue
+        requested = plan_acct.after_tax_total
+        rec = ledger.take(plan_acct.id, requested, "conversion", sources=("after_tax",))
+        if rec is None:
+            continue
+        after = ledger.accounts[plan_acct.id]
+        assert isinstance(after, EmployerPlan)
+        moved_basis = plan_acct.after_tax_basis - after.after_tax_basis
+        moved_earnings = plan_acct.after_tax_earnings - after.after_tax_earnings
+        ledger.accounts[plan_acct.id] = after.model_copy(
+            update={
+                "roth_contributions": after.roth_contributions + moved_basis,
+                "roth_earnings": after.roth_earnings + moved_earnings,
+                "roth_first_contribution_year": year
+                if after.roth_first_contribution_year is None
+                else after.roth_first_contribution_year,
+            }
+        )
+        trace.append(
+            TraceEntry(
+                step=f"roth_conversion_{plan_acct.id}",
+                description=f"In-plan Roth conversion of after-tax money in {plan_acct.id}: "
+                "basis converts tax-free, earnings are ordinary income this year; the whole "
+                "after-tax bucket is converted each year before growth",
+                lines={
+                    "requested": requested,
+                    "accepted": rec.amount,
+                    "basis": moved_basis,
+                    "earnings_taxed": rec.ordinary_income,
+                },
+            )
+        )
+
     required_cash = _sum([r.amount for r in ledger.records if r.purpose in ("rmd", "sepp")])
     qcds = _sum([r.amount for r in ledger.records if r.qcd])
     strategy_cash = _sum([r.amount for r in ledger.records if r.purpose == "strategy"])

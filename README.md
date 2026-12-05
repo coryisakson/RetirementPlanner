@@ -166,8 +166,12 @@ trace, blocked by a null, or listed here.
   FX before 1951 is flat; VPW defaults are unverified assumptions; the MC parameter matrix has no UI
   editor (API only); a full result is about 3 MB.
 - **Recommendations (12b):** coordinate search can miss interactions between decisions (more passes
-  help); the in-plan Roth conversion of after-tax 401(k) money is not modelled (the after-tax basis
-  stays tax-free, earnings ordinary); traditional IRA contributions are not offered (deduction limits
+  help); for plans with the in-plan Roth conversion box ticked, after-tax 401(k) money is assumed
+  converted to Roth every year (after the year's contributions and required distributions, before
+  growth; basis tax-free, earnings ordinary income that year; the result is designated Roth, so
+  RMD-exempt), with no separate in-service rollover event, no plan-specific conversion limits, and
+  no row in the Show-math table for a year without contributions; unticked plans keep the money
+  taxable on withdrawal; traditional IRA contributions are not offered (deduction limits
   are not modelled); one allocation and one spending strategy apply to the whole plan (the spending
   settings are shown per location in its currency); per-location conversion candidates use bracket
   fill levels only, and the optimizer is not run inside the search (refine with it afterwards);

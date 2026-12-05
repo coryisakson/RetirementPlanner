@@ -93,3 +93,24 @@ def test_projection_exposes_the_contribution_split(client: TestClient) -> None:
     assert lines["excess"] > 0 and "415(c) annual additions limit reached" in entry["description"]
     assert employer + lines["after_tax"] <= limit
     assert Decimal(first["contributions"]) >= lines["accepted"]
+
+
+def test_projection_exposes_the_in_plan_conversion(client: TestClient) -> None:
+    """Ticked: year 1 converts the opening 15,400 plus the year's accepted after-tax money; the
+    trace carries the figures the Show-math panel reads."""
+    r = client.post("/api/projection/run", json=_after_tax_scenario())
+    assert r.status_code == 200, r.text
+    first = r.json()["rows"][0]
+    split = next(t for t in first["trace"] if t["step"] == "contribution_alex-401k")
+    entry = next(t for t in first["trace"] if t["step"] == "roth_conversion_alex-401k")
+    lines = {k: Decimal(v) for k, v in entry["lines"].items()}
+    assert lines["requested"] == lines["accepted"]
+    assert lines["basis"] + lines["earnings_taxed"] == lines["accepted"]
+    assert lines["basis"] == Decimal("12000") + Decimal(split["lines"]["after_tax"])
+    assert lines["earnings_taxed"] == Decimal("3400")
+    # Unticked: no conversion entry at all.
+    off = _after_tax_scenario()
+    _plan(off)["account"]["features"]["allows_in_plan_roth_conversion"] = False
+    r = client.post("/api/projection/run", json=off)
+    assert r.status_code == 200, r.text
+    assert not any(t["step"].startswith("roth_conversion") for t in r.json()["rows"][0]["trace"])

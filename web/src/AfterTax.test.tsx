@@ -194,9 +194,50 @@ test("Show math panel breaks contributions into deferral, match, after-tax and c
   expect(cells).toEqual(["employer-plan-2", "$24,500", "$9,000", "$38,500", "$0", "—", "$9,500"]);
   const broker = within(table).getByRole("row", { name: /brokerage/ });
   expect(within(broker).getAllByRole("cell")[5]).toHaveTextContent("$5,000");
+  expect(screen.getByText(/the whole after-tax sub-balance/)).toBeTruthy();
+});
+
+test("Show math panel shows the in-plan conversion amount from the trace", () => {
+  const row = contributionRow();
+  row.trace.push({
+    step: "roth_conversion_employer-plan-2",
+    description: "In-plan Roth conversion of after-tax money in employer-plan-2",
+    rules: {},
+    lines: {
+      requested: "40000.00",
+      accepted: "40000.00",
+      basis: "39000.00",
+      earnings_taxed: "1000.00",
+    },
+  });
+  render(<YearTable rows={[row]} real={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "Show math for 2026" }));
+  const table = screen.getByRole("table", { name: "Contributions 2026" });
+  const plan = within(table).getByRole("row", { name: /employer-plan-2/ });
+  const cells = within(plan)
+    .getAllByRole("cell")
+    .map((c) => c.textContent);
+  expect(cells).toEqual([
+    "employer-plan-2",
+    "$24,500",
+    "$9,000",
+    "$38,500",
+    "$40,000",
+    "—",
+    "$9,500",
+  ]);
+});
+
+test("the conversion checkbox states the in-plan conversion assumption", () => {
+  const card = openCard(withAccounts(EMPOWER), "Empower 401(k)");
   expect(
-    screen.getByText(/In-plan Roth conversion of after-tax money is not modelled/),
-  ).toBeTruthy();
+    within(card).getByLabelText("Plan allows in-plan Roth conversion of after-tax money"),
+  ).toBeChecked();
+  expect(
+    within(card).getByText(
+      /assumes after-tax contributions are converted to Roth in-plan each year/,
+    ),
+  ).toHaveTextContent("earnings are taxed as ordinary income at conversion");
 });
 
 test("the card shows entered and applied amounts from the last run", () => {

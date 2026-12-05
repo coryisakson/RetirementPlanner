@@ -169,6 +169,10 @@ export interface ContributionSplit {
   deferral: number;
   employer: number;
   afterTax: number;
+  /** After-tax money converted to Roth in-plan this year (basis + earnings), from the
+   * `roth_conversion_<id>` trace entry; `convertedTaxed` is the earnings taxed as ordinary income. */
+  converted: number;
+  convertedTaxed: number;
   other: number;
   description: string;
 }
@@ -182,8 +186,10 @@ export function contributionSplits(row: YearRow): ContributionSplit[] {
       const deferral = plan ? n("pre_tax") + n("roth") : 0;
       const employer = plan ? n("employer_pre_tax") + n("employer_roth") : 0;
       const afterTax = plan ? n("after_tax") : 0;
+      const accountId = t.step.slice("contribution_".length);
+      const conv = row.trace.find((c) => c.step === `roth_conversion_${accountId}`);
       return {
-        accountId: t.step.slice("contribution_".length),
+        accountId,
         plan,
         requested: n("requested"),
         accepted: n("accepted"),
@@ -191,6 +197,8 @@ export function contributionSplits(row: YearRow): ContributionSplit[] {
         deferral,
         employer,
         afterTax,
+        converted: Number(conv?.lines["accepted"] ?? 0),
+        convertedTaxed: Number(conv?.lines["earnings_taxed"] ?? 0),
         other: plan ? 0 : n("accepted"),
         description: t.description,
       };
@@ -224,7 +232,15 @@ function ContributionDetail({ row, m }: { row: YearRow; m: (v: string) => string
               <td>{s.plan ? mm(s.deferral) : "—"}</td>
               <td>{s.plan ? mm(s.employer) : "—"}</td>
               <td>{s.plan ? mm(s.afterTax) : "—"}</td>
-              <td>{s.plan ? mm(0) : "—"}</td>
+              <td
+                title={
+                  s.convertedTaxed > 0
+                    ? `${mm(s.convertedTaxed)} of earnings taxed as ordinary income`
+                    : undefined
+                }
+              >
+                {s.plan ? mm(s.converted) : "—"}
+              </td>
               <td>{s.plan ? "—" : mm(s.other)}</td>
               <td>{mm(s.excess)}</td>
             </tr>
@@ -237,7 +253,7 @@ function ContributionDetail({ row, m }: { row: YearRow; m: (v: string) => string
               <td>{mm(sum((s) => s.deferral))}</td>
               <td>{mm(sum((s) => s.employer))}</td>
               <td>{mm(sum((s) => s.afterTax))}</td>
-              <td>{mm(0)}</td>
+              <td>{mm(sum((s) => s.converted))}</td>
               <td>{mm(sum((s) => s.other))}</td>
               <td>{mm(sum((s) => s.excess))}</td>
             </tr>
@@ -245,9 +261,11 @@ function ContributionDetail({ row, m }: { row: YearRow; m: (v: string) => string
         )}
       </table>
       <p className="muted help">
-        Amounts after the limits (the 415(c) cap cuts after-tax money first, then the match).
-        In-plan Roth conversion of after-tax money is not modelled: it stays in the plan's after-tax
-        sub-balance (basis + earnings), so the converted column is always $0.
+        Amounts after the limits (the 415(c) cap cuts after-tax money first, then the match). Where
+        the plan allows in-plan Roth conversion, the whole after-tax sub-balance (basis + earnings,
+        including this year's contribution) is converted to Roth each year: basis is tax-free,
+        earnings are ordinary income that year. The converted column shows that amount; $0 means the
+        plan does not convert.
       </p>
     </section>
   );

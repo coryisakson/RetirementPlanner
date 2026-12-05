@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react";
 import type {
   AccountPlan,
   CoverageKind,
@@ -360,6 +360,11 @@ function EmployerPlanFields({
   );
 }
 
+export const IN_PLAN_CONVERSION_HELP =
+  "When ticked, the projection assumes after-tax contributions are converted to Roth in-plan " +
+  "each year: basis converts tax-free, earnings are taxed as ordinary income at conversion, and " +
+  "the balance becomes RMD-exempt Roth. When unticked, after-tax earnings are taxed when withdrawn.";
+
 const FEATURE_LABELS: [keyof PlanFeatures, string][] = [
   ["allows_after_tax", "Plan allows after-tax (non-Roth) contributions"],
   ["allows_in_plan_roth_conversion", "Plan allows in-plan Roth conversion of after-tax money"],
@@ -427,14 +432,19 @@ function PlanAfterTaxFields({
   return (
     <>
       {FEATURE_LABELS.map(([key, label]) => (
-        <label key={key} className="check">
-          <input
-            type="checkbox"
-            checked={features[key] ?? false}
-            onChange={(e) => setFeature(key, e.target.checked)}
-          />
-          {label}
-        </label>
+        <Fragment key={key}>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={features[key] ?? false}
+              onChange={(e) => setFeature(key, e.target.checked)}
+            />
+            {label}
+          </label>
+          {key === "allows_in_plan_roth_conversion" && (
+            <p className="muted help">{IN_PLAN_CONVERSION_HELP}</p>
+          )}
+        </Fragment>
       ))}
       {features.allows_roth_employer_contributions && (
         <label className="check">
@@ -459,9 +469,9 @@ function PlanAfterTaxFields({
       />
       <p className="muted help">
         {allowsAfterTax
-          ? "After-tax (non-Roth) money: not deducted, earnings taxed when withdrawn. The in-plan " +
-            "Roth conversion box gates the mega-backdoor recommendation; the projection itself " +
-            "keeps this money in the plan's after-tax sub-balance."
+          ? "After-tax (non-Roth) money: not deducted. With the in-plan Roth conversion box ticked " +
+            "it is converted to Roth each year (the mega-backdoor); otherwise it stays in the " +
+            "plan's after-tax sub-balance and its earnings are taxed when withdrawn."
           : "Disabled: tick “Plan allows after-tax (non-Roth) contributions” to enter an amount."}
       </p>
       <p className="total-additions">
