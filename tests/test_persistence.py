@@ -103,8 +103,8 @@ def test_alembic_cli_config_upgrades(tmp_path: Path, monkeypatch: pytest.MonkeyP
     command.upgrade(Config(str(root / "alembic.ini")), "head")
     con = sqlite3.connect(tmp_path / "cli" / "planner.db")
     assert con.execute("SELECT version_num FROM alembic_version").fetchone() == (
-        "0006",
-    )  # 0006: step 12b recommendation runs
+        "0007",
+    )  # 0007: plan.copied_from_json (duplicate-plan lineage)
     con.close()
 
 
@@ -119,7 +119,7 @@ def test_entrypoint_migrate_command_uses_data_dir(
     migrate.main()
     assert "latest schema" in capsys.readouterr().out
     con = sqlite3.connect(tmp_path / "vol" / "planner.db")
-    assert con.execute("SELECT version_num FROM alembic_version").fetchall() == [("0006",)]
+    assert con.execute("SELECT version_num FROM alembic_version").fetchall() == [("0007",)]
     con.close()
 
 

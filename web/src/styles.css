@@ -111,6 +111,11 @@ legend {
   font-size: 0.85rem;
 }
 
+.total-additions {
+  margin: 0.4rem 0 0;
+  font-size: 0.9rem;
+}
+
 .accounts {
   grid-column: 1 / -1;
 }
@@ -313,6 +318,23 @@ tr.shortfall {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
+}
+
+/* Wide tables in the year detail take a whole row of the grid. */
+.detail-grid > .wide {
+  grid-column: 1 / -1;
+}
+
+.detail-grid > .wide p {
+  max-width: 60rem;
+}
+
+.mini.contributions td {
+  text-align: right;
+}
+
+.mini.contributions td:first-child {
+  text-align: left;
 }
 
 .detail h4 {
@@ -764,4 +786,50 @@ ul.profiles {
     max-width: 100%;
     overflow-x: auto;
   }
+}
+
+/* --- one-time spending items (Spending tab) ------------------------------ */
+.tab-grid > .spending {
+  grid-column: 1 / -1;
+}
+
+.spending > .field,
+.spending > .check {
+  max-width: 260px;
+}
+
+.one-off-items input {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.2rem 0.35rem;
+  border: 1px solid #afb8c1;
+  border-radius: 4px;
+  width: 8rem;
+}
+
+.one-off-items td:nth-child(3) input {
+  width: 16rem;
+}
+
+.one-off-items td {
+  text-align: left;
+}
+
+.one-off > button {
+  margin-top: 0.4rem;
+}
+
+.repeat-helper {
+  margin-top: 0.75rem;
+  border-style: dashed;
+}
+
+.repeat-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 0.5rem;
+}
+
+.copy-form input {
+  min-width: 18rem;
 }

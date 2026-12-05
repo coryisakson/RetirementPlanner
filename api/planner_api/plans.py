@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from planner_api.db.models import Plan, PlanVersion, ResultCache, utcnow
 from planner_api.diff import FieldChange, diff_json
@@ -63,6 +63,14 @@ class DraftOut(BaseModel):
     updated_at: datetime
 
 
+class CopiedFrom(BaseModel):
+    """Where a duplicated plan came from. `name` is looked up when read (None if since deleted)."""
+
+    plan_id: int
+    version: int = Field(ge=1)
+    name: str | None = None
+
+
 class PlanSummary(BaseModel):
     id: int
     name: str
@@ -73,11 +81,18 @@ class PlanSummary(BaseModel):
     version_count: int
     latest_version: int | None
     has_draft: bool
+    copied_from: CopiedFrom | None = None
 
 
 class PlanDetail(PlanSummary):
     versions: list[VersionInfo]
     draft: DraftOut | None
+
+
+class CopiedFromIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plan_id: int
+    version: int = Field(ge=1)
 
 
 class PlanCreate(BaseModel):
@@ -86,6 +101,7 @@ class PlanCreate(BaseModel):
     notes: str = ""
     scenario: Scenario
     note: str = ""
+    copied_from: CopiedFromIn | None = None
 
 
 class PlanUpdate(BaseModel):
@@ -204,8 +220,22 @@ def _stored_scenario(v: PlanVersion) -> dict[str, Any]:
     return upgrade_scenario(data, v.schema_version)
 
 
+def _copied_from(p: Plan) -> CopiedFrom | None:
+    if p.copied_from_json is None:
+        return None
+    data = json.loads(p.copied_from_json)
+    session = object_session(p)
+    source = session.get(Plan, data["plan_id"]) if session is not None else None
+    return CopiedFrom(
+        plan_id=data["plan_id"],
+        version=data["version"],
+        name=source.name if source is not None else None,
+    )
+
+
 def _summary_fields(p: Plan) -> dict[str, Any]:
     return {
+        "copied_from": _copied_from(p),
         "id": p.id,
         "name": p.name,
         "notes": p.notes,
@@ -389,6 +419,8 @@ def list_plans(db: Db, include_archived: bool = False) -> list[PlanSummary]:
 def create_plan(body: PlanCreate, db: Db) -> PlanDetail:
     with db.begin():
         plan = Plan(name=body.name, notes=body.notes)
+        if body.copied_from is not None:
+            plan.copied_from_json = _dump(body.copied_from.model_dump())
         db.add(plan)
         db.flush()
         add_version(db, plan, _scenario_json(body.scenario), note=body.note)

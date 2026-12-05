@@ -24,7 +24,11 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 export interface FakeServer {
   plans: Map<number, FakePlan>;
-  addPlan: (name: string, scenario?: Scenario) => PlanDetail;
+  addPlan: (
+    name: string,
+    scenario?: Scenario,
+    extra?: { note?: string; copied_from?: { plan_id: number; version: number } },
+  ) => PlanDetail;
   saveVersion: (id: number, scenario: Scenario, note?: string) => void;
   run: () => Response;
   diff: VersionDiff | null;
@@ -163,7 +167,11 @@ export function fakeServer(): FakeServer {
     p.detail.has_draft = false;
   };
 
-  const addPlan = (name: string, scenario: Scenario = SAMPLE) => {
+  const addPlan = (
+    name: string,
+    scenario: Scenario = SAMPLE,
+    extra: { note?: string; copied_from?: { plan_id: number; version: number } } = {},
+  ) => {
     const id = nextId++;
     const t = now();
     const detail: PlanDetail = {
@@ -178,9 +186,12 @@ export function fakeServer(): FakeServer {
       has_draft: false,
       versions: [],
       draft: null,
+      copied_from: extra.copied_from
+        ? { ...extra.copied_from, name: plans.get(extra.copied_from.plan_id)?.detail.name ?? null }
+        : null,
     };
     plans.set(id, { detail, scenarios: new Map() });
-    saveVersion(id, scenario);
+    saveVersion(id, scenario, extra.note);
     return detail;
   };
 
@@ -266,8 +277,13 @@ export function fakeServer(): FakeServer {
       return json([...plans.values()].map((p) => p.detail).filter((d) => all || !d.archived));
     }
     if (path === "/api/plans" && method === "POST") {
-      const b = body as { name: string; scenario: Scenario };
-      return json(addPlan(b.name, b.scenario), 201);
+      const b = body as {
+        name: string;
+        scenario: Scenario;
+        note?: string;
+        copied_from?: { plan_id: number; version: number };
+      };
+      return json(addPlan(b.name, b.scenario, b), 201);
     }
     if (path === "/api/plans/import" && method === "POST") {
       const b = body as {

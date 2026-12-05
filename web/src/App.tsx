@@ -100,7 +100,7 @@ export default function App() {
                 ← All plans
               </a>
             </nav>
-            <ProjectionPage key={planId} planId={planId} />
+            <ProjectionPage key={planId} planId={planId} onOpenPlan={go} />
           </>
         )}
       </main>

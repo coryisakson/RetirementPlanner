@@ -390,7 +390,11 @@ def _after_tax(base: Scenario, rules: TaxRules) -> list[DecisionSpec]:
         aid, name = a.id, a.name or a.id
         key = f"after_tax:{aid}"
         title = f"{name}: after-tax contributions (mega-backdoor)"
-        grid = "none / half / all of the 415(c) room left after deferrals and the match"
+        grid = (
+            "none / half / all of the 415(c) room left after deferrals and the match; assumes "
+            "the after-tax money is converted to Roth in-plan each year (earnings taxed as "
+            "ordinary income)"
+        )
         c = plan.contributions
 
         def current(s: Scenario, aid: str = aid) -> tuple[str, str, Any]:
@@ -403,8 +407,8 @@ def _after_tax(base: Scenario, rules: TaxRules) -> list[DecisionSpec]:
             na = "the plan does not allow after-tax contributions (checkbox unticked)"
         elif not a.features.allows_in_plan_roth_conversion:
             na = (
-                "the plan allows no in-plan Roth conversion or in-service rollover (checkbox "
-                "unticked)"
+                "the plan allows no in-plan Roth conversion (checkbox unticked), so after-tax "
+                "money would not be converted to Roth each year"
             )
         elif limit is None:
             na = f"the 415(c) limit for {rules.tax_year} is null in the rules (TODO(verify))"

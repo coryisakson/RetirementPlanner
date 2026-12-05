@@ -1,16 +1,20 @@
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react";
 import type {
   AccountPlan,
   CoverageKind,
   CoveragePeriod,
   HealthPlan,
   PersonPlan,
+  PlanFeatures,
+  ProjectionResult,
   Scenario,
 } from "./api";
 import EstateFields from "./EstateFields";
-import { fromPercent, toPercent } from "./format";
+import { fromPercent, money, toPercent } from "./format";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
+import OneOffSpendingFields from "./OneOffSpending";
 import { Badge, TabBar, TabPanel, useTabState } from "./Tabs";
+import { contributionSplits, type ContributionSplit } from "./YearTable";
 
 type Owner = "taxpayer" | "spouse";
 
@@ -40,8 +44,13 @@ const BALANCE_FIELDS: Record<string, [string, string][]> = {
     ["pre_tax", "Pre-tax"],
     ["roth_contributions", "Roth contributions"],
     ["roth_earnings", "Roth earnings"],
+    ["after_tax_basis", "After-tax basis"],
+    ["after_tax_earnings", "After-tax earnings"],
   ],
 };
+
+// Plan balances that need the "after-tax contributions" feature (the engine rejects them without).
+const AFTER_TAX_BALANCES = new Set(["after_tax_basis", "after_tax_earnings"]);
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -56,10 +65,12 @@ function MoneyInput({
   label,
   value,
   onChange,
+  disabled = false,
 }: {
   label: string;
   value: unknown;
   onChange: (v: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <Field label={label}>
@@ -68,6 +79,7 @@ function MoneyInput({
         min={0}
         step={1}
         inputMode="decimal"
+        disabled={disabled}
         value={value == null ? "" : String(value)}
         onChange={(e) => onChange(e.target.value === "" ? "0" : e.target.value)}
       />
@@ -275,6 +287,13 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
               roth_earnings: "0",
               roth_percentage: "0",
               separation_year: null,
+              after_tax_basis: "0",
+              after_tax_earnings: "0",
+              features: {
+                allows_after_tax: false,
+                allows_in_plan_roth_conversion: false,
+                allows_roth_employer_contributions: false,
+              },
             }
           : { ...base, balance: "0" };
   const plan: AccountPlan = {
@@ -341,18 +360,163 @@ function EmployerPlanFields({
   );
 }
 
+export const IN_PLAN_CONVERSION_HELP =
+  "When ticked, the projection assumes after-tax contributions are converted to Roth in-plan " +
+  "each year: basis converts tax-free, earnings are taxed as ordinary income at conversion, and " +
+  "the balance becomes RMD-exempt Roth. When unticked, after-tax earnings are taxed when withdrawn.";
+
+const FEATURE_LABELS: [keyof PlanFeatures, string][] = [
+  ["allows_after_tax", "Plan allows after-tax (non-Roth) contributions"],
+  ["allows_in_plan_roth_conversion", "Plan allows in-plan Roth conversion of after-tax money"],
+  ["allows_roth_employer_contributions", "Plan allows Roth employer contributions"],
+];
+
+/** The first projected year this account received a contribution, from the last run. */
+export function firstContribution(
+  result: ProjectionResult | null | undefined,
+  accountId: string,
+): { year: number; split: ContributionSplit; limit415c: string | null } | null {
+  for (const row of result?.rows ?? []) {
+    const split = contributionSplits(row).find((s) => s.accountId === accountId);
+    if (split && split.requested > 0) {
+      const entry = row.trace.find((t) => t.step === `contribution_${accountId}`);
+      return {
+        year: row.year,
+        split,
+        limit415c: entry?.rules["contributions.defined_contribution_415c"] ?? null,
+      };
+    }
+  }
+  return null;
+}
+
+/** Plan features, after-tax contributions and the annual additions total (employer plans). */
+function PlanAfterTaxFields({
+  plan,
+  onChange,
+  result,
+}: {
+  plan: AccountPlan;
+  onChange: (p: AccountPlan) => void;
+  result?: ProjectionResult | null;
+}) {
+  const a = plan.account;
+  const features = a.features ?? {};
+  const contributions = plan.contributions ?? {};
+  const allowsAfterTax = features.allows_after_tax ?? false;
+  const setFeature = (key: keyof PlanFeatures, on: boolean) => {
+    const account = {
+      ...a,
+      features: {
+        allows_after_tax: features.allows_after_tax ?? false,
+        allows_in_plan_roth_conversion: features.allows_in_plan_roth_conversion ?? false,
+        allows_roth_employer_contributions: features.allows_roth_employer_contributions ?? false,
+        [key]: on,
+      },
+    };
+    let next = plan.contributions;
+    // Unticking removes the money the feature allows: the engine rejects it otherwise.
+    if (!on && key === "allows_after_tax") {
+      account.after_tax_basis = "0";
+      account.after_tax_earnings = "0";
+      if (next) next = { ...next, after_tax: "0" };
+    }
+    if (!on && key === "allows_roth_employer_contributions")
+      account.roth_employer_contributions = false;
+    onChange({ ...plan, account, contributions: next });
+  };
+  const deferral = Number(contributions.employee_deferral ?? 0);
+  const employer = Number(contributions.employer ?? 0);
+  const afterTax = Number(contributions.after_tax ?? 0);
+  const applied = firstContribution(result, a.id);
+  return (
+    <>
+      {FEATURE_LABELS.map(([key, label]) => (
+        <Fragment key={key}>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={features[key] ?? false}
+              onChange={(e) => setFeature(key, e.target.checked)}
+            />
+            {label}
+          </label>
+          {key === "allows_in_plan_roth_conversion" && (
+            <p className="muted help">{IN_PLAN_CONVERSION_HELP}</p>
+          )}
+        </Fragment>
+      ))}
+      {features.allows_roth_employer_contributions && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={a.roth_employer_contributions ?? false}
+            onChange={(e) =>
+              onChange({
+                ...plan,
+                account: { ...a, roth_employer_contributions: e.target.checked },
+              })
+            }
+          />
+          Employer match goes in as Roth (taxed as income in the year)
+        </label>
+      )}
+      <MoneyInput
+        label="Yearly after-tax contribution while working"
+        value={contributions.after_tax ?? "0"}
+        disabled={!allowsAfterTax}
+        onChange={(v) => onChange({ ...plan, contributions: { ...contributions, after_tax: v } })}
+      />
+      <p className="muted help">
+        {allowsAfterTax
+          ? "After-tax (non-Roth) money: not deducted. With the in-plan Roth conversion box ticked " +
+            "it is converted to Roth each year (the mega-backdoor); otherwise it stays in the " +
+            "plan's after-tax sub-balance and its earnings are taxed when withdrawn."
+          : "Disabled: tick “Plan allows after-tax (non-Roth) contributions” to enter an amount."}
+      </p>
+      <p className="total-additions">
+        Total annual additions: <strong>{money(deferral + employer + afterTax)}</strong>{" "}
+        <span className="muted">
+          (deferral {money(deferral)} + employer {money(employer)} + after-tax {money(afterTax)},
+          start-year dollars)
+        </span>
+      </p>
+      {applied && (
+        <p className="total-additions">
+          Applied in {applied.year} (last run, nominal):{" "}
+          <strong>{money(applied.split.accepted)}</strong>{" "}
+          <span className="muted">
+            of {money(applied.split.requested)} requested — deferral {money(applied.split.deferral)}
+            , employer {money(applied.split.employer)}, after-tax {money(applied.split.afterTax)}
+            {applied.split.excess > 0 && `, ${money(applied.split.excess)} over the limit`}
+          </span>
+        </p>
+      )}
+      <p className="muted help">
+        The engine caps annual additions at the 415(c) limit
+        {applied?.limit415c ? ` (${money(Number(applied.limit415c))} in ${applied.year})` : ""} less
+        your non-catch-up deferrals, cutting after-tax money first, then the match; deferrals are
+        capped at 402(g) plus catch-up and your wages. The amount applied can be lower than entered
+        (and is pro-rated in the retirement year).
+      </p>
+    </>
+  );
+}
+
 function AccountFields({
   plan,
   owners,
   startYear,
   onChange,
   onRemove,
+  result,
 }: {
   plan: AccountPlan;
   owners: Owner[];
   startYear: number;
   onChange: (p: AccountPlan) => void;
   onRemove: () => void;
+  result?: ProjectionResult | null;
 }) {
   const a = plan.account;
   const setAccount = (patch: Record<string, unknown>) => {
@@ -397,6 +561,7 @@ function AccountFields({
           key={field}
           label={label}
           value={a[field] ?? "0"}
+          disabled={AFTER_TAX_BALANCES.has(field) && !(a.features?.allows_after_tax ?? false)}
           onChange={(v) => setAccount({ [field]: v })}
         />
       ))}
@@ -410,7 +575,8 @@ function AccountFields({
           />
           <p className="muted help">
             Share of your own deferrals made as designated Roth; the rest goes in pre-tax. Employer
-            match stays pre-tax.
+            match stays pre-tax unless the plan allows Roth employer contributions and you mark it
+            Roth below.
           </p>
         </>
       )}
@@ -433,6 +599,9 @@ function AccountFields({
           value={contributions.employer ?? "0"}
           onChange={(v) => onChange({ ...plan, contributions: { ...contributions, employer: v } })}
         />
+      )}
+      {a.kind === "employer_plan" && (
+        <PlanAfterTaxFields plan={plan} onChange={onChange} result={result} />
       )}
       {stocks !== null && (
         <details className="advanced">
@@ -755,11 +924,14 @@ export default function ScenarioForm({
   scenario,
   onChange,
   errors = [],
+  result,
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
   /** Validation paths from the server ("taxpayer.birth_date"), badged on their tab. */
   errors?: string[];
+  /** The last projection of exactly these inputs: plan cards show the amounts applied. */
+  result?: ProjectionResult | null;
 }) {
   const set = (patch: Partial<Scenario>) => onChange({ ...scenario, ...patch });
   const owners: Owner[] = scenario.spouse ? ["taxpayer", "spouse"] : ["taxpayer"];
@@ -879,7 +1051,7 @@ export default function ScenarioForm({
 
       {panel(
         "spending",
-        <fieldset>
+        <fieldset className="spending">
           <legend>Spending</legend>
           <MoneyInput
             label="Annual spending (today's $)"
@@ -900,6 +1072,10 @@ export default function ScenarioForm({
             The spending strategy (4% rule, guardrails, …) is on the strategy bar and the Monte
             Carlo tab.
           </p>
+          <OneOffSpendingFields
+            scenario={scenario}
+            onChange={(one_off) => set({ spending: { ...scenario.spending, one_off } })}
+          />
         </fieldset>,
       )}
 
@@ -960,6 +1136,7 @@ export default function ScenarioForm({
                   set({ accounts: scenario.accounts.map((x, j) => (j === i ? p : x)) })
                 }
                 onRemove={() => set({ accounts: scenario.accounts.filter((_, j) => j !== i) })}
+                result={result}
               />
             ))}
           </div>

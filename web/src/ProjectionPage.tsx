@@ -19,6 +19,7 @@ import {
 } from "./api";
 import BalanceChart from "./BalanceChart";
 import CliffChart from "./CliffChart";
+import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
 import { FeieResults } from "./FeiePanel";
@@ -228,7 +229,9 @@ function Editor({
   setPins,
   lastRun,
   onRan,
+  onOpenPlan,
 }: {
+  onOpenPlan: (id: number) => void;
   plan: PlanDetail;
   version: VersionDetail;
   initial: Scenario;
@@ -494,11 +497,37 @@ function Editor({
                 Discard changes
               </button>
             )}
+            <CopyToNewPlan
+              label="Save as new plan"
+              ariaLabel="Copy these inputs: Save as new plan"
+              defaultName={`Copy of ${plan.name}`}
+              getScenario={() => scenario}
+              copiedFrom={{ plan_id: plan.id, version: version.number }}
+              note={note}
+              onCreated={onOpenPlan}
+            />
             <a className="button secondary" href={planExportUrl(plan.id)} download>
               Export plan
             </a>
           </form>
         </div>
+        {plan.copied_from && (
+          <p className="muted small copied-from">
+            Copied from{" "}
+            {plan.copied_from.name != null ? (
+              <button
+                type="button"
+                className="link"
+                onClick={() => onOpenPlan(plan.copied_from!.plan_id)}
+              >
+                {plan.copied_from.name}
+              </button>
+            ) : (
+              "a deleted plan"
+            )}{" "}
+            v{plan.copied_from.version}
+          </p>
+        )}
         <p className="muted small" role="status">
           {status}
         </p>
@@ -540,7 +569,12 @@ function Editor({
         </div>
         {inputsOpen && (
           <div id="inputs-body">
-            <ScenarioForm scenario={scenario} onChange={setScenario} errors={inputErrors} />
+            <ScenarioForm
+              scenario={scenario}
+              onChange={setScenario}
+              errors={inputErrors}
+              result={ranCurrent ? result : null}
+            />
           </div>
         )}
       </section>
@@ -733,7 +767,17 @@ function Editor({
   );
 }
 
-export default function ProjectionPage({ planId }: { planId: number }) {
+function openPlanByHash(id: number) {
+  window.location.hash = `#/plans/${id}`;
+}
+
+export default function ProjectionPage({
+  planId,
+  onOpenPlan = openPlanByHash,
+}: {
+  planId: number;
+  onOpenPlan?: (id: number) => void;
+}) {
   const client = useQueryClient();
   const [opened, setOpened] = useState<number | null>(null);
   const [epoch, setEpoch] = useState(0);
@@ -781,6 +825,7 @@ export default function ProjectionPage({ planId }: { planId: number }) {
         setPins={setPins}
         lastRun={lastRun}
         onRan={setLastRun}
+        onOpenPlan={onOpenPlan}
       />
       {restore.error && (
         <p role="alert" className="error">
@@ -789,6 +834,8 @@ export default function ProjectionPage({ planId }: { planId: number }) {
       )}
       <VersionHistory
         planId={p.id}
+        planName={p.name}
+        onCopied={onOpenPlan}
         versions={p.versions}
         current={number}
         onOpen={(n) => {
