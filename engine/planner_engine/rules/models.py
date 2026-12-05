@@ -263,12 +263,19 @@ class TaxTable(Strict):
 
 
 class SaltLimit(Strict):
-    """IRC 164(b)(6)-(7): the limit on state and local taxes on Schedule A (half for MFS)."""
+    """IRC 164(b)(6)-(7): the limit on state and local taxes on Schedule A (half for MFS).
+
+    Later years follow the statute, not the inflation assumption: the limit and the threshold are
+    `statutory_increase` (1%) above the year before, and from `reverts_in_year` the limit is
+    `reverted_limit` with no phasedown (see `rules.projection.salt_schedule`)."""
 
     limit: Leaf[Money]  # "applicable limitation amount"
     phasedown_threshold: Leaf[Money]  # modified AGI over this reduces the limit
     phasedown_rate: Leaf[Rate]
     floor: Leaf[Money]  # the reduction never takes the limit below this
+    statutory_increase: Leaf[Rate]  # 164(b)(7)(A)(iii), (B)(ii)(III): 101% of the year before
+    reverts_in_year: Leaf[int]  # 164(b)(7)(A)(iv), (B)(i): first year of the reverted limit
+    reverted_limit: Leaf[Money]  # the limit from that year on, with no phasedown
 
 
 class Itemized(Strict):

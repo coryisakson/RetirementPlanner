@@ -265,9 +265,35 @@ def test_mortgage_flows_into_spending_and_schedule_a() -> None:
     assert payoff.summary.lifetime_mortgage_interest < keep.summary.lifetime_mortgage_interest
 
 
+def _null_salt_limit(rules: Any) -> Any:
+    salt = rules.federal.itemized.salt
+    limit = salt.limit.model_copy(update={"value": None, "todo": "TODO(verify) test fixture"})
+    itemized = rules.federal.itemized.model_copy(
+        update={"salt": salt.model_copy(update={"limit": limit})}
+    )
+    return rules.model_copy(
+        update={"federal": rules.federal.model_copy(update={"itemized": itemized})}
+    )
+
+
 def test_null_salt_limit_blocks_only_itemizers_over_the_floor() -> None:
+    blocked_rules = [_null_salt_limit(r) for r in RULES]
     # Property tax 9,000 + interest: SALT <= $10,000 floor, the null limit is not needed.
-    project(scenario(mortgage=mortgage(escrow_property_tax="6000.00")), RULES)
+    small = scenario(mortgage=mortgage(escrow_property_tax="6000.00"))
+    assert project(small, blocked_rules) == project(small, RULES)
     big = mortgage(escrow_annual="20000.00", escrow_property_tax="15000.00")
     with pytest.raises(RulesBlockedError, match=r"federal\.itemized\.salt\.limit"):
-        project(scenario(mortgage=big), RULES)
+        project(scenario(mortgage=big), blocked_rules)
+
+
+def test_salt_limit_follows_the_statutory_schedule_in_a_projection() -> None:
+    """McCall with a mortgage: property tax 15,000 + Idaho income tax is over the $10,000 floor,
+    so the SALT limit is read: $40,400 in 2026, +1% a year through 2029, $10,000 from 2030."""
+    big = mortgage(escrow_annual="20000.00", escrow_property_tax="15000.00")
+    rows = {r.year: r for r in project(scenario(mortgage=big), RULES).rows}
+    expected = {2026: "40400", 2027: "40804.00", 2029: "41624.16", 2030: "10000", 2035: "10000"}
+    for year, limit in expected.items():
+        (entry,) = [t for t in rows[year].trace if t.step == "itemized"]
+        assert entry.rules["federal.itemized.salt.limit"] == limit, year
+        assert ("federal.itemized.salt.phasedown_threshold" in entry.rules) == (year < 2030)
+        assert entry.lines["salt_deductible"] <= Decimal(limit)
