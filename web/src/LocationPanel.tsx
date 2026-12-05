@@ -10,6 +10,7 @@ import {
   type Scenario,
   type TimelineCandidate,
 } from "./api";
+import { FeieSegmentFields } from "./FeiePanel";
 import { money } from "./format";
 import { ProfileFacts } from "./ProfileFacts";
 
@@ -157,47 +158,55 @@ export function LocationPanel({
       <h4>Timeline</h4>
       {timeline.length === 0 && <p className="muted">No timeline: US location every year.</p>}
       {timeline.map((seg, i) => (
-        <div className="row" key={i}>
-          <label className="field">
-            <span>From year</span>
-            <input
-              type="number"
-              aria-label={`Segment ${i + 1} start year`}
-              value={seg.start_year}
-              onChange={(e) =>
-                setTimeline(
-                  timeline.map((s, j) =>
-                    j === i ? { ...s, start_year: Number(e.target.value) } : s,
-                  ),
-                )
-              }
-            />
-          </label>
-          <label className="field">
-            <span>Live at</span>
-            <select
-              aria-label={`Segment ${i + 1} location`}
-              value={seg.location_id}
-              onChange={(e) =>
-                setTimeline(
-                  timeline.map((s, j) => (j === i ? { ...s, location_id: e.target.value } : s)),
-                )
-              }
+        <div key={i}>
+          <div className="row">
+            <label className="field">
+              <span>From year</span>
+              <input
+                type="number"
+                aria-label={`Segment ${i + 1} start year`}
+                value={seg.start_year}
+                onChange={(e) =>
+                  setTimeline(
+                    timeline.map((s, j) =>
+                      j === i ? { ...s, start_year: Number(e.target.value) } : s,
+                    ),
+                  )
+                }
+              />
+            </label>
+            <label className="field">
+              <span>Live at</span>
+              <select
+                aria-label={`Segment ${i + 1} location`}
+                value={seg.location_id}
+                onChange={(e) =>
+                  setTimeline(
+                    timeline.map((s, j) => (j === i ? { ...s, location_id: e.target.value } : s)),
+                  )
+                }
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {nameOf(p, p.id)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setTimeline(timeline.filter((_, j) => j !== i))}
             >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {nameOf(p, p.id)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => setTimeline(timeline.filter((_, j) => j !== i))}
-          >
-            Remove
-          </button>
+              Remove
+            </button>
+          </div>
+          <FeieSegmentFields
+            scenario={scenario}
+            index={i}
+            profile={byId[seg.location_id]}
+            onChange={(next) => setTimeline(timeline.map((s, j) => (j === i ? next : s)))}
+          />
         </div>
       ))}
       <button

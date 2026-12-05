@@ -88,5 +88,9 @@ RPATHS ?= 100
 e2e-recommend:
 	$(PY) tests/e2e_recommend.py http://127.0.0.1:$(PORT) $(RPATHS)
 
+# FEIE checkboxes against the same server: the sample in Stuttgart with wages and retired.
+e2e-feie:
+	$(PY) tests/e2e_feie.py http://127.0.0.1:$(PORT)
+
 clean:
 	rm -rf web/dist .pytest_cache .mypy_cache .ruff_cache

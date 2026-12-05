@@ -105,12 +105,59 @@ export interface LocationProfile {
   health?: { kind: string; note?: string | null } & Record<string, unknown>;
   living_cost?: { multiplier: Dec; extra_annual: Dec; note?: string | null };
   inheritance?: Record<string, unknown> | null;
+  /** Form 2555 housing: the row of the IRS notice's limits table for this place. */
+  feie_housing_location?: string | null;
   notes?: string | null;
+}
+
+export type FeieTest = "auto" | "bona_fide_residence" | "physical_presence";
+
+/** One person's Form 2555 election for a timeline segment abroad (schema 10). */
+export interface FeieClaim {
+  claim_feie: boolean;
+  test?: FeieTest;
+  claim_housing_exclusion?: boolean;
+  arrival_date?: string | null;
+  departure_date?: string | null;
+  physical_presence_full_days?: number | null;
+  /** Local currency a year, start-year amount, indexed. */
+  housing_expenses?: Dec;
 }
 
 export interface LocationSegment {
   location_id: string;
   start_year: number;
+  feie?: Partial<Record<"taxpayer" | "spouse", FeieClaim>>;
+}
+
+export interface FeieLine {
+  owner: string;
+  test: string;
+  eligible: boolean;
+  qualifying_days: number;
+  days_in_year: number;
+  foreign_earned_income: Dec;
+  limit: Dec;
+  exclusion: Dec;
+  housing_exclusion: Dec;
+  housing_deduction: Dec;
+  total_exclusion: Dec;
+  ira_compensation_excluded: Dec;
+  warning: string | null;
+  lines: Record<string, Dec>;
+}
+
+export interface FeieYear {
+  people: FeieLine[];
+  excluded: Dec;
+  housing_deduction: Dec;
+  stacking_effect: Dec;
+  federal_tax: Dec;
+  federal_tax_without: Dec;
+  foreign_tax_credit: Dec;
+  foreign_tax_credit_without: Dec;
+  tax_saved: Dec;
+  notes: string[];
 }
 
 export type MortgagePolicy = "keep" | "accelerate" | "payoff";
@@ -665,6 +712,7 @@ export interface YearRow {
   inheritance_tax_paid?: Dec;
   base_spending?: Dec;
   spending_rule?: string;
+  feie?: FeieYear | null;
   trace: TraceEntry[];
 }
 
@@ -719,6 +767,8 @@ export interface ProjectionResult {
     net_to_heirs?: Dec | null;
     net_to_heirs_real?: Dec | null;
     tax_on_heirs?: Dec | null;
+    lifetime_feie_exclusion?: Dec;
+    feie_years?: number[];
   };
   account_info: Record<string, AccountInfo>;
   rmd_outlook: RmdOutlook;
@@ -1238,6 +1288,17 @@ export async function applyOptimizerJob(jobId: number, label = ""): Promise<Vers
 export interface CompareItem {
   plan_id: number;
   version: number;
+  /** Re-run the version with every FEIE box unchecked. */
+  without_feie?: boolean;
+}
+
+export interface FeieCompareYear {
+  year: number;
+  excluded: (Dec | null)[];
+  federal_tax: (Dec | null)[];
+  foreign_tax_credit: (Dec | null)[];
+  local_tax: (Dec | null)[];
+  us_and_local_tax: (Dec | null)[];
 }
 
 export interface MetricRow {
@@ -1251,7 +1312,15 @@ export interface MetricRow {
 }
 
 export interface VersionComparison {
-  items: { plan_id: number; version: number; plan_name: string; label: string; strategy: string }[];
+  items: {
+    plan_id: number;
+    version: number;
+    plan_name: string;
+    label: string;
+    strategy: string;
+    without_feie?: boolean;
+    has_feie?: boolean;
+  }[];
   comparison: {
     columns: string[];
     metrics: MetricRow[];
@@ -1260,6 +1329,7 @@ export interface VersionComparison {
     overall_winner: number | null;
     reason: string;
     method: string;
+    feie_years?: FeieCompareYear[];
   };
 }
 

@@ -150,13 +150,60 @@ export function ComparisonTable({ data }: { data: VersionComparison }) {
   );
 }
 
+/** Years in which a compared scenario claims FEIE: tax per column (nominal $). */
+export function FeieYearsTable({ data }: { data: VersionComparison }) {
+  const c = data.comparison;
+  const years = c.feie_years ?? [];
+  if (!years.length) return null;
+  const v = (x: string | null) => (x === null ? "—" : money(Number(x)));
+  return (
+    <div className="table-wrap">
+      <table className="compare" aria-label="Tax with vs without FEIE">
+        <caption>Years abroad with FEIE claimed: US + local tax (federal − credit + local)</caption>
+        <thead>
+          <tr>
+            <th scope="col">Year</th>
+            {c.columns.map((col) => (
+              <th key={col} scope="col">
+                {col}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {years.map((y) => (
+            <tr key={y.year}>
+              <th scope="row">{y.year}</th>
+              {y.us_and_local_tax.map((t, i) => (
+                <td key={i}>
+                  {v(t)}
+                  <span className="muted small">
+                    {" "}
+                    (excluded {v(y.excluded[i])}, federal {v(y.federal_tax[i])}, credit{" "}
+                    {v(y.foreign_tax_credit[i])}, local {v(y.local_tax[i])})
+                  </span>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Side-by-side comparison of saved plan versions with winners and user-set weights. */
 export default function ComparePage() {
   const client = useQueryClient();
   const [items, setItems] = useState<(CompareItem | null)[]>([null, null]);
   const [weights, setWeights] = useState<ComparisonWeights | null>(null);
-  const chosen = items.filter((i): i is CompareItem => i !== null);
-  const first = chosen[0];
+  const [withoutFeie, setWithoutFeie] = useState(false);
+  const picked = items.filter((i): i is CompareItem => i !== null);
+  // "Tax with vs without FEIE": each version is listed again with every FEIE box unchecked.
+  const chosen = withoutFeie
+    ? picked.flatMap((i) => [i, { ...i, without_feie: true }]).slice(0, 8)
+    : picked;
+  const first = picked[0];
   const firstVersion = useQuery({
     queryKey: ["version", first?.plan_id, first?.version],
     queryFn: () => getVersion(first!.plan_id, first!.version),
@@ -209,6 +256,14 @@ export default function ComparePage() {
         >
           Add a scenario
         </button>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={withoutFeie}
+            onChange={(e) => setWithoutFeie(e.target.checked)}
+          />
+          Tax with vs without FEIE (adds each scenario re-run with every Form 2555 box unchecked)
+        </label>
       </div>
       <fieldset aria-label="Score weights">
         <legend>Score weights (0 leaves a metric out)</legend>
@@ -270,6 +325,7 @@ export default function ComparePage() {
         <>
           <p data-testid="comparison-reason">{compare.data.comparison.reason}</p>
           <ComparisonTable data={compare.data} />
+          <FeieYearsTable data={compare.data} />
           <p className="muted small">{compare.data.comparison.method}</p>
         </>
       )}

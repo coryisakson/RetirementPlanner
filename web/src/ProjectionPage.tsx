@@ -20,6 +20,7 @@ import BalanceChart from "./BalanceChart";
 import CliffChart from "./CliffChart";
 import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
+import { FeieResults } from "./FeiePanel";
 import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
@@ -351,6 +352,13 @@ function Editor({
             </span>
           </div>
           <YearTable rows={result.rows} real={real} margin={margin} />
+          <FeieResults
+            result={result}
+            names={{
+              taxpayer: scenario.taxpayer.name ?? "",
+              spouse: scenario.spouse?.name ?? "",
+            }}
+          />
           <InheritancePanel
             result={result}
             real={real}
