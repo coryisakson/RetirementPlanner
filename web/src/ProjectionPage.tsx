@@ -318,6 +318,16 @@ function Editor({
     retry: false,
   });
 
+  // A projection ran before a save, but on other inputs (a strategy changed just before Pin):
+  // run the saved inputs so the headline stays filled.
+  const reran = useRef(false);
+  useEffect(() => {
+    if (reran.current) return;
+    reran.current = true;
+    if (lastRun && !carried) run.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor opens
+  }, []);
+
   // The headline follows the strategy: once a projection has run, a strategy change reruns it.
   const strategyKey = canonical([
     scenario.strategy,
