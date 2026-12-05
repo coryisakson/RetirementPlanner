@@ -46,8 +46,9 @@ from planner_api.plans import (
     _version_detail,
     add_version,
 )
+from planner_api.pool import PoolError, WorkerFailure, guarded, results_of, workers
 from planner_api.projection import rules_dir, rules_hash, verified_rules
-from planner_api.simulation import history, workers
+from planner_api.simulation import history
 from planner_engine import engine_version
 from planner_engine.markets.returns import YearlyPath
 from planner_engine.projection import Scenario
@@ -82,18 +83,29 @@ _worker: dict[str, Any] = {}
 
 
 def _init_worker(paths: list[YearlyPath], rules_path: str) -> None:
-    _worker["paths"] = paths
-    _worker["rules"] = verified_rules(Path(rules_path))
-    _worker["scenario"] = (None, None)
+    # A failure here is kept and returned by every task (a raising initializer breaks the pool).
+    def load() -> None:
+        _worker["paths"] = paths
+        _worker["rules"] = verified_rules(Path(rules_path))
+        _worker["scenario"] = (None, None)
+
+    _worker["failure"] = guarded(load)
 
 
-def _run_slice(scenario_json: str, start: int, end: int) -> list[PathOutcome]:
-    key, scenario = _worker["scenario"]
-    if key != scenario_json:
-        scenario = Scenario.model_validate_json(scenario_json)
-        _worker["scenario"] = (scenario_json, scenario)
-    paths, rules = _worker["paths"], _worker["rules"]
-    return [evaluate_path(scenario, rules, i, paths[i]) for i in range(start, end)]
+def _run_slice(scenario_json: str, start: int, end: int) -> list[PathOutcome] | WorkerFailure:
+    failure = _worker.get("failure")
+    if isinstance(failure, WorkerFailure):
+        return failure
+
+    def run() -> list[PathOutcome]:
+        key, scenario = _worker["scenario"]
+        if key != scenario_json:
+            scenario = Scenario.model_validate_json(scenario_json)
+            _worker["scenario"] = (scenario_json, scenario)
+        paths, rules = _worker["paths"], _worker["rules"]
+        return [evaluate_path(scenario, rules, i, paths[i]) for i in range(start, end)]
+
+    return guarded(run)
 
 
 class PoolEvaluator:
@@ -125,14 +137,15 @@ class PoolEvaluator:
             self.pool.submit(_run_slice, text, s, min(s + size, len(paths)))
             for s in range(0, len(paths), size)
         ]
-        out: list[PathOutcome] = []
-        for f in futures:
-            out.extend(f.result())
-        return out
+        try:
+            return results_of(futures, self.n)
+        except Exception:
+            self.close()
+            raise
 
     def close(self) -> None:
         if self.pool is not None:
-            self.pool.shutdown(cancel_futures=True)
+            self.pool.shutdown(wait=False, cancel_futures=True)
             self.pool = None
 
 
@@ -224,9 +237,10 @@ def _execute(
         last[0] = now
         update(evaluations=done, max_evaluations=total)
 
-    rules = verified_rules(rules_dir())
-    evaluator = PoolEvaluator(rules, workers())
+    evaluator: PoolEvaluator | None = None
     try:
+        rules = verified_rules(rules_dir())
+        evaluator = PoolEvaluator(rules, workers())
         update(status="running")
         result = recommend(
             scenario,
@@ -247,12 +261,13 @@ def _execute(
             result_json=result.model_dump_json(),
             finished_at=utcnow(),
         )
-    except (RulesBlockedError, ValueError) as err:
+    except (RulesBlockedError, ValueError, PoolError) as err:
         update(status="failed", error=str(err), finished_at=utcnow())
     except Exception as err:  # the thread must always leave the run in a final state
         update(status="failed", error=f"{type(err).__name__}: {err}", finished_at=utcnow())
     finally:
-        evaluator.close()
+        if evaluator is not None:
+            evaluator.close()
         with _lock:
             _active.discard(run_id)
             event = _done.pop(run_id, None)

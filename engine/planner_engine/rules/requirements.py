@@ -106,6 +106,11 @@ class RulesBlockedError(Exception):
             "scenario:\n" + "\n".join(lines)
         )
 
+    def __reduce__(self) -> tuple[type[RulesBlockedError], tuple[int, list[BlockedValue]]]:
+        # Pickle by the constructor's arguments: the default rebuilds from `args` (the message)
+        # and fails, which a process pool reports as a broken pool instead of this error.
+        return (type(self), (self.tax_year, self.blocked))
+
 
 def iter_leaves(node: Any, prefix: str = "") -> Iterator[tuple[str, Leaf[Any]]]:
     """Yield `(dotted_path, leaf)` for every leaf under `node`."""
