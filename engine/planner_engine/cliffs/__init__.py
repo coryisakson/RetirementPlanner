@@ -8,6 +8,7 @@ from planner_engine.cliffs.aca import (
     premium_tax_credit,
 )
 from planner_engine.cliffs.common import Headroom, headroom, poverty_line
+from planner_engine.cliffs.csr import csr_headroom
 from planner_engine.cliffs.irmaa import (
     IrmaaInput,
     IrmaaPersonInput,
@@ -52,6 +53,7 @@ __all__ = [
     "PersonHealthYear",
     "aca_magi",
     "applicable_figure",
+    "csr_headroom",
     "evaluate_cliffs",
     "headroom",
     "irmaa_headroom",

@@ -898,7 +898,7 @@
    "lifetime_local_tax": "0.00",
    "lifetime_qcds": "0.00",
    "lifetime_us_and_local_tax": "403189.00",
-   "near_cliff_years": [],
+   "near_cliff_years": [2031, 2032, 2033],
    "score": "345200.98",
    "shortfall_years": [],
    "social_security_start": {

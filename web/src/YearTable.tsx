@@ -44,8 +44,9 @@ export function Trace({
   );
 }
 
-const CLIFF_NAMES: Record<Headroom["cliff"], string> = {
+export const CLIFF_NAMES: Record<Headroom["cliff"], string> = {
   aca: "ACA cliff",
+  aca_silver: "ACA Silver",
   medicaid: "Medicaid line",
   irmaa: "IRMAA tier",
 };

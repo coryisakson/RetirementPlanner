@@ -423,6 +423,20 @@ aca:
     value: false
     source: *ptcqa
     verified: 2026-11-29
+  cost_sharing_reduction_tiers:
+    value:
+      - {max_fpl_pct: 1.50, av_pct: 0.94}
+      - {max_fpl_pct: 2.00, av_pct: 0.87}
+      - {max_fpl_pct: 2.50, av_pct: 0.73}
+    source: https://www.healthcare.gov/lower-costs/save-on-out-of-pocket-costs/
+    verified: 2026-12-05
+    note: >-
+      Silver-plan actuarial value by income, as a fraction of FPL, up to and including each bound.
+      Above 2.50 = standard silver 70% AV with no CSR. CSR requires premium-tax-credit eligibility and
+      buying a marketplace silver plan; it is not reconciled at tax filing. Out-of-pocket maxima are
+      deliberately not encoded (the engine models no medical spend). Sources: healthcare.gov
+      (https://www.healthcare.gov/lower-costs/save-on-out-of-pocket-costs/) and the Urban Institute
+      "Health Reform Beyond the Basics" CSR FAQ, rev. July 2026, Table 1.
   # 2026 coverage uses the guidelines in force at open enrollment: the 2025 guidelines.
   poverty_guidelines_used:
     guideline_year: 2025

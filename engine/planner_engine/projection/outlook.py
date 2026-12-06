@@ -33,6 +33,9 @@ from planner_engine.rules.models import FilingStatus, TaxRules
 from planner_engine.step import YearResult
 from planner_engine.tax.common import show, whole_dollars
 
+# Display names for cliff kinds whose upper-cased key is not the name ("ACA", "IRMAA" are).
+_CLIFF_MEASURES = {"medicaid": "Medicaid", "aca_silver": "ACA Silver"}
+
 
 def _d(x: Decimal) -> str:
     return f"${x:,.0f}"
@@ -128,7 +131,7 @@ def income_waterfall(res: YearResult, rules: TaxRules, status: FilingStatus) -> 
                 NearbyThreshold(
                     key=h.cliff,
                     label=h.label,
-                    measure=f"{h.cliff.upper() if h.cliff != 'medicaid' else 'Medicaid'} MAGI",
+                    measure=f"{_CLIFF_MEASURES.get(h.cliff, h.cliff.upper())} MAGI",
                     value=h.magi,
                     threshold=h.threshold,
                     distance=h.threshold - h.magi,

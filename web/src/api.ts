@@ -582,7 +582,7 @@ export interface AccountInfo {
 }
 
 export interface Headroom {
-  cliff: "aca" | "medicaid" | "irmaa";
+  cliff: "aca" | "aca_silver" | "medicaid" | "irmaa";
   label: string;
   magi: Dec;
   threshold: Dec | null;
