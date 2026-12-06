@@ -21,6 +21,7 @@ import {
 } from "./api";
 import BalanceChart, { accountLabel } from "./BalanceChart";
 import CliffChart from "./CliffChart";
+import { CapStrategyCompare } from "./ComparePage";
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
@@ -728,6 +729,9 @@ function Editor({
           "compare",
           <>
             <PinnedComparison pins={pins} />
+            {catalog.data && (
+              <CapStrategyCompare scenario={scenario} presets={catalog.data.presets} />
+            )}
             <ComparePanel scenario={scenario} />
             <p className="muted small">
               Other plans and versions: <a href="#/compare">Compare scenarios</a>.

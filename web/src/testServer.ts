@@ -2,6 +2,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { vi, type MockInstance } from "vitest";
 import type {
+  AcaMetrics,
   CumulativeBenefits,
   OptimizerJob,
   RecommendationRun,
@@ -14,6 +15,30 @@ import type {
 import { SIMULATION_DEFAULTS, simulationJob } from "./testSimulation";
 import { PRESETS, REC_DIFF, recommendationRun } from "./testRecommend";
 import { LEVERS, LOCATIONS, RESULT, SAMPLE, TIMELINES } from "./testFixtures";
+
+/** Synthetic ACA metrics for the two sides of the fake strategy comparison. */
+export const ACA_A: AcaMetrics = {
+  lifetime_aca_credit: "10000",
+  lifetime_aca_cliff_loss: "12036",
+  over_aca_cliff_years: [2027],
+  over_aca_target_years: [],
+  lifetime_tax: "250000",
+  ending_balance: "900000",
+  total_conversions: "0",
+  working_year_conversions: "0",
+  retired_year_conversions: "0",
+};
+export const ACA_B: AcaMetrics = {
+  lifetime_aca_credit: "25000",
+  lifetime_aca_cliff_loss: "0",
+  over_aca_cliff_years: [],
+  over_aca_target_years: [2028],
+  lifetime_tax: "240000",
+  ending_balance: "950000",
+  total_conversions: "180000",
+  working_year_conversions: "60000",
+  retired_year_conversions: "120000",
+};
 
 interface FakePlan {
   detail: PlanDetail;
@@ -343,11 +368,12 @@ export function fakeServer(): FakeServer {
     if (path === "/api/strategies/compare") {
       const b = body as { a: unknown; b: unknown };
       return json({
-        a: { strategy: b.a, summary: RESULT.summary, chosen: null },
+        a: { strategy: b.a, summary: RESULT.summary, chosen: null, aca: ACA_A },
         b: {
           strategy: b.b,
           summary: { ...RESULT.summary, strategy: "Proportional", score: "10000" },
           chosen: null,
+          aca: ACA_B,
         },
         score_difference: "-1747",
         better: "b",
