@@ -63,6 +63,7 @@ def accounts(draw: st.DrawFn) -> tuple[Account, ...]:
             balance=bal,
             cost_basis=basis if bal else D(0),
             dividend_yield=draw(st.decimals(min_value=0, max_value=D("0.05"), places=3)),
+            realized_gain_yield=draw(st.decimals(min_value=0, max_value=D("0.05"), places=3)),
         ),
         TraditionalIra(id="ira", balance=draw(money)),
         RothIra(

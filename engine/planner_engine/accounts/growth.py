@@ -6,8 +6,10 @@ contributions and withdrawals. Each sub-balance is rounded to the cent once a ye
 
 Taxable side effects: cash growth is taxable interest; a brokerage account's `dividend_yield` of
 that balance is paid as dividends (ordinary, of which `qualified_dividend_share` is qualified),
-reinvested and added to basis; the rest of its return is unrealized. Growth inside IRAs, plans and
-HSAs goes to earnings (Roth and after-tax) or to the pre-tax balance.
+reinvested and added to basis; its `realized_gain_yield` is realized as long-term capital gain each
+year (Schedule D line 15), likewise reinvested and added to basis; the rest of its return is
+unrealized. Growth inside IRAs, plans and HSAs goes to earnings (Roth and after-tax) or to the
+pre-tax balance.
 """
 
 from __future__ import annotations
@@ -34,13 +36,14 @@ class GrowthRecord(Frozen):
     interest: Cents  # taxable interest (cash)
     dividends: Cents  # ordinary dividends (brokerage), qualified included
     qualified_dividends: Cents
+    realized_gains: Cents  # long-term gains realized inside the account (Schedule D line 15)
     trace: TraceEntry
 
 
 def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
     if rate < -1:
         raise ValueError("a return below -100% is not possible")
-    interest = dividends = qualified = ZERO
+    interest = dividends = qualified = realized = ZERO
     updated: Account
     if isinstance(account, CashAccount):
         interest = max(cents(account.balance * rate), -account.balance)
@@ -50,8 +53,12 @@ def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
         g = max(cents(account.balance * rate), -account.balance)
         dividends = cents(account.balance * account.dividend_yield)
         qualified = cents(dividends * account.qualified_dividend_share)
+        realized = cents(account.balance * account.realized_gain_yield)
         updated = account.model_copy(
-            update={"balance": account.balance + g, "cost_basis": account.cost_basis + dividends}
+            update={
+                "balance": account.balance + g,
+                "cost_basis": account.cost_basis + dividends + realized,
+            }
         )
     elif isinstance(account, (TraditionalIra, Hsa)):
         g = max(cents(account.balance * rate), -account.balance)
@@ -79,6 +86,7 @@ def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
         interest=interest,
         dividends=dividends,
         qualified_dividends=qualified,
+        realized_gains=realized,
         trace=TraceEntry(
             step=f"growth_{account.id}",
             description=f"{account.kind} {account.id}: balance after the year's flows x return",
@@ -90,6 +98,7 @@ def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
                 "interest": interest,
                 "dividends": dividends,
                 "qualified_dividends": qualified,
+                "realized_gains": realized,
             },
         ),
     )
