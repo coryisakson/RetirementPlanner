@@ -65,8 +65,7 @@ export function capStanding(
 ): { text: string; over: boolean } | null {
   const h = row.cliffs.headroom.find((x) => x.cliff === "aca_target");
   if (!h) return null;
-  const pct = /(\d+)% FPL/.exec(h.label)?.[1];
-  const cap = pct ? `${pct}% cap` : "ACA cap";
+  const cap = h.target_fpl_pct != null ? `${h.target_fpl_pct}% cap` : "ACA cap";
   if (h.headroom !== null) {
     return { text: `${m(h.headroom)} of MAGI room left under your ${cap}`, over: false };
   }

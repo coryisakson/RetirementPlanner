@@ -456,6 +456,7 @@ test("with an ACA cap the Cliffs tab and year detail say where MAGI stands in pl
     over_by: over ? "3000" : null,
     near: false,
     applies_to_year: 2026,
+    target_fpl_pct: 250,
   });
   const forced = {
     step: "cap_fill",

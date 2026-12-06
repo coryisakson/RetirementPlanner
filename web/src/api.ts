@@ -604,6 +604,7 @@ export interface Headroom {
   over_by: Dec | null;
   near: boolean;
   applies_to_year: number;
+  target_fpl_pct?: number | null;
 }
 
 export interface CliffYear {
