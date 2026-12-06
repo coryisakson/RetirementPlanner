@@ -1247,11 +1247,13 @@ export default function ScenarioForm({
               }}
             >
               <option value="">Choose a type…</option>
-              {["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"].map((k) => (
-                <option key={k} value={k}>
-                  {KIND_LABELS[k]}
-                </option>
-              ))}
+              {["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"].map(
+                (k) => (
+                  <option key={k} value={k}>
+                    {KIND_LABELS[k]}
+                  </option>
+                ),
+              )}
             </select>
           </Field>
         </fieldset>,
