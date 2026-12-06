@@ -77,6 +77,8 @@ def test_trace_step_and_totals() -> None:
     step = next(t for t in row.local.trace if t.step == KEY)
     assert step.lines["value"] == D("400000.00") and step.lines["property_tax"] == D("1880.00")
     assert any("home_property_rate" in k for k in step.rules)
+    # The year table's "show the math" reads row.trace: per-property tax needs no new column.
+    assert any(t.step == KEY for t in row.trace)
     assert row.asset_tax == row.local.asset_tax
     assert row.local.asset_tax >= D("1880.00")
     assert res.summary.lifetime_asset_tax >= D("1880.00") * 6

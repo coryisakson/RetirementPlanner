@@ -968,7 +968,7 @@ export const INPUT_TABS = [
   {
     id: "mortgage",
     label: "Mortgage and housing",
-    sections: ["Mortgage", "Home (property taxes)"],
+    sections: ["Mortgage", "Home (property taxes)", "Other properties (property taxes)"],
   },
   { id: "assumptions", label: "Assumptions and markets", sections: ["Assumptions"] },
   { id: "estate", label: "Estate and heirs", sections: ["Estate: heirs and beneficiaries"] },
@@ -988,7 +988,7 @@ export function inputTabOf(path: string): InputTab | null {
   if (head === "health" || head === "law") return "health";
   if (head === "locations" || head === "location_timeline") return "locations";
   if (head === "assumptions") return next === "fx" ? "locations" : "assumptions";
-  if (head === "mortgage" || head === "home") return "mortgage";
+  if (head === "mortgage" || head === "home" || head === "properties") return "mortgage";
   if (head === "estate") return "estate";
   return null;
 }

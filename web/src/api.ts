@@ -205,6 +205,17 @@ export interface HomePlan {
   sold_year?: number | null;
 }
 
+/** A property besides the home, taxed at its own location's property-tax rate (schema 13). */
+export interface PropertyPlan {
+  id: string;
+  label: string;
+  location_id: string;
+  value: Dec;
+  growth?: Dec | null;
+  sold_year?: number | null;
+  rented?: boolean;
+}
+
 export interface LocationEntry {
   profile: LocationProfile;
   builtin: boolean;
@@ -248,6 +259,7 @@ export interface Scenario {
   location_timeline?: LocationSegment[];
   mortgage?: MortgagePlan | null;
   home?: HomePlan | null;
+  properties?: PropertyPlan[];
   comparison?: ComparisonWeights;
   estate?: EstatePlan;
   market?: Partial<MarketSettings>;
