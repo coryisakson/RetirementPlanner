@@ -325,6 +325,12 @@ tr.shortfall {
   grid-column: 1 / -1;
 }
 
+/* A long cell scrolls inside its section instead of running into the next one. */
+.detail-grid > section {
+  min-width: 0;
+  overflow-x: auto;
+}
+
 .detail-grid > .wide p {
   max-width: 60rem;
 }
@@ -339,6 +345,14 @@ tr.shortfall {
 
 .detail h4 {
   margin: 0.5rem 0 0.25rem;
+}
+
+.detail summary {
+  cursor: pointer;
+}
+
+.detail summary h4 {
+  display: inline;
 }
 
 dl.lines {
@@ -472,7 +486,8 @@ button.danger {
   font-size: 0.9rem;
 }
 
-.legend .swatch {
+.legend .swatch,
+.chart-tooltip .swatch {
   display: inline-block;
   width: 0.8rem;
   height: 0.8rem;
@@ -842,4 +857,8 @@ ul.profiles {
 tr.chosen > * {
   font-weight: 600;
   background: rgba(127, 127, 127, 0.15);
+}
+
+table.years tr.clickable {
+  cursor: pointer;
 }

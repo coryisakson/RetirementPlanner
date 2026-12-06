@@ -347,6 +347,8 @@ def _local_hook(
     joint: bool,
 ) -> LocalHook:
     active, n, why = regime_state(scenario, profile, year)
+    segment = scenario.segment_index(year)
+    sofa_exempt = segment is not None and scenario.location_timeline[segment].sofa_exemption
     inp = LocalYearInput(
         year=year,
         profile=profile,
@@ -372,9 +374,36 @@ def _local_hook(
         income = income_by_type(
             tax_input, tax, records, growth, pensions=pensions, social_security=social_security
         )
-        return local_year(inp, income, tax.income_tax, tax.total_income, tax.taxable_income)
+        result = local_year(inp, income, tax.income_tax, tax.total_income, tax.taxable_income)
+        return _sofa_exempt(result) if sofa_exempt else result
 
     return hook
+
+
+def _sofa_exempt(r: LocalYearResult) -> LocalYearResult:
+    """SOFA exemption: no local health premiums, no local income tax and so no foreign tax
+    credit. Asset taxes stay. Applied where the local result is made, so the cash need, the
+    row, the lifetime sums and the score all follow."""
+    return r.model_copy(
+        update={
+            "income_tax_local": ZERO,
+            "income_tax": ZERO,
+            "foreign_tax_credit": ZERO,
+            "health_cost_local": ZERO,
+            "health_cost": ZERO,
+            "net_cost": r.asset_tax,
+            "trace": [
+                *r.trace,
+                TraceEntry(
+                    step="sofa_exemption",
+                    description="SOFA exemption elected for this segment: local health "
+                    "premiums, local income tax and the foreign tax credit are set to zero "
+                    f"(computed before the exemption: health {r.health_cost}, local income "
+                    f"tax {r.income_tax}, credit {r.foreign_tax_credit})",
+                ),
+            ],
+        }
+    )
 
 
 def _thresholds(

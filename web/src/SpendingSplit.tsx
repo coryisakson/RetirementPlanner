@@ -42,15 +42,19 @@ export function SpendingDetail({ row, m }: { row: YearRow; m: (v: string) => str
   lines.push(["total spending need", s.total]);
   return (
     <section>
-      <h4>Spending</h4>
-      <dl className="lines" aria-label={`Spending ${row.year}`}>
-        {lines.map(([k, v]) => (
-          <Fragment key={k}>
-            <dt>{k}</dt>
-            <dd>{m(String(v))}</dd>
-          </Fragment>
-        ))}
-      </dl>
+      <details>
+        <summary>
+          <h4>Spending</h4>
+        </summary>
+        <dl className="lines" aria-label={`Spending ${row.year}`}>
+          {lines.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{m(String(v))}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </details>
     </section>
   );
 }

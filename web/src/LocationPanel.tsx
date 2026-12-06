@@ -249,6 +249,23 @@ export function LocationsSection({
               Remove
             </button>
           </div>
+          {byId[seg.location_id]?.country === "DE" && (
+            <label className="check">
+              <input
+                type="checkbox"
+                aria-label={`Segment ${i + 1} SOFA exemption`}
+                checked={seg.sofa_exemption ?? false}
+                onChange={(e) =>
+                  setTimeline(
+                    timeline.map((s, j) =>
+                      j === i ? { ...s, sofa_exemption: e.target.checked } : s,
+                    ),
+                  )
+                }
+              />
+              SOFA exemption (no local health premiums or German income tax for these years)
+            </label>
+          )}
           <FeieSegmentFields
             scenario={scenario}
             index={i}

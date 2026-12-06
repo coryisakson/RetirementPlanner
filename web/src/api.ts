@@ -147,6 +147,8 @@ export interface LocationSegment {
   location_id: string;
   start_year: number;
   feie?: Partial<Record<"taxpayer" | "spouse", FeieClaim>>;
+  /** SOFA status: no German local health premiums or local income tax for the segment's years. */
+  sofa_exemption?: boolean;
 }
 
 export interface FeieLine {

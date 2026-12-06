@@ -278,6 +278,9 @@ class LocationSegment(Frozen):
     start_year: int
     # Form 2555 election per person for this segment's years (schema 10; empty: not claimed).
     feie: dict[OwnerId, FeieClaim] = Field(default_factory=dict)
+    # SOFA status (schema 11): no German local health premiums or local income tax for these
+    # years, and so no foreign tax credit. The user's declaration; the engine applies it as set.
+    sofa_exemption: bool = False
 
 
 class HomePlan(Frozen):

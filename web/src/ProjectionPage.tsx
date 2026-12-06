@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
   discardDraft,
@@ -12,12 +12,13 @@ import {
   runVersion,
   saveDraft,
   saveVersion,
+  type AccountPlan,
   type PlanDetail,
   type ProjectionResult,
   type Scenario,
   type VersionDetail,
 } from "./api";
-import BalanceChart from "./BalanceChart";
+import BalanceChart, { accountLabel } from "./BalanceChart";
 import CliffChart from "./CliffChart";
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
@@ -35,6 +36,7 @@ import InheritancePanel from "./InheritancePanel";
 import { ComparePanel, LeverPanel, RmdCard, SearchTable, WaterfallView } from "./StrategyViews";
 import { Badge, TabBar, TabPanel, useStoredFlag, useTabState } from "./Tabs";
 import VersionHistory from "./VersionHistory";
+import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
 import YearTable from "./YearTable";
 
 /** Edits are autosaved to the server as the plan's draft after this pause (ms). */
@@ -413,6 +415,34 @@ function Editor({
       },
     });
   const names = { taxpayer: scenario.taxpayer.name ?? "", spouse: scenario.spouse?.name ?? "" };
+  const withdrawalAccounts = useMemo(() => {
+    const meta = new Map<string, AccountMeta>();
+    const info = result?.account_info ?? {};
+    for (const entry of scenario.accounts) {
+      // Stored scenarios wrap the account ({account: {...}}); a UI draft may be flat.
+      const plan = ((entry as { account?: AccountPlan["account"] }).account ??
+        entry) as AccountPlan["account"];
+      const owners = { taxpayer: names.taxpayer, spouse: names.spouse };
+      const wrapped = { account: plan } as AccountPlan;
+      meta.set(plan.id, {
+        name: accountLabel(plan.id, info[plan.id], wrapped, owners),
+        kind: info[plan.id]?.kind ?? plan.kind,
+      });
+    }
+    for (const [id, i] of Object.entries(info)) {
+      if (!meta.has(id)) {
+        meta.set(id, {
+          name: accountLabel(id, i, undefined, { taxpayer: names.taxpayer, spouse: names.spouse }),
+          kind: i.kind,
+        });
+      }
+    }
+    return meta;
+  }, [result, scenario.accounts, names.taxpayer, names.spouse]);
+  const accountNames = useMemo(
+    () => Object.fromEntries([...withdrawalAccounts].map(([id, meta]) => [id, meta.name])),
+    [withdrawalAccounts],
+  );
   const savedRef = dirty ? null : { planId: plan.id, version: version.number };
   const inputErrors = errorPaths(run.error).filter((p) => inputTabOf(p) !== null);
 
@@ -621,11 +651,13 @@ function Editor({
                 real={real}
               />
               {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
+              <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />
               <YearTable
                 rows={result.rows}
                 real={real}
                 margin={margin}
                 policy={result.strategy_search?.chosen}
+                labels={accountNames}
               />
             </section>
           ) : (
@@ -638,6 +670,9 @@ function Editor({
           <>
             <StrategyPanel scenario={scenario} onChange={setScenario} />
             {result?.strategy_search && <SearchTable search={result.strategy_search} />}
+            {result && (
+              <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />
+            )}
           </>,
         )}
 
