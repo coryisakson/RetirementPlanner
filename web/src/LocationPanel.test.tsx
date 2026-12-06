@@ -166,3 +166,46 @@ test("year table shows the location and local tax with currency and credit", () 
   fireEvent.click(screen.getByRole("button", { name: /Show math for/ }));
   expect(screen.getByText("foreign tax credit (simplified)")).toBeTruthy();
 });
+
+test("SOFA exemption checkbox shows only for German segments and sets that segment only", () => {
+  fakeServer();
+  const plan: Scenario = {
+    ...PLAN,
+    locations: [MCCALL, SULMONA, STUTTGART],
+    location_timeline: [
+      { location_id: "us-id-mccall", start_year: 2026 },
+      { location_id: "de-stuttgart-copy", start_year: 2030 },
+      { location_id: "de-stuttgart-copy", start_year: 2035 },
+      { location_id: "it-sulmona", start_year: 2040 },
+    ],
+  };
+  let last: Scenario = plan;
+  function Own() {
+    const [s, setS] = useState(plan);
+    return (
+      <LocationPanel
+        scenario={s}
+        onChange={(next) => {
+          setS(next);
+          last = next;
+        }}
+      />
+    );
+  }
+  wrap(<Own />);
+  expect(screen.queryByLabelText("Segment 1 SOFA exemption")).toBeNull();
+  expect(screen.queryByLabelText("Segment 4 SOFA exemption")).toBeNull();
+  const second = screen.getByLabelText("Segment 2 SOFA exemption") as HTMLInputElement;
+  expect(second.checked).toBe(false);
+  fireEvent.click(second);
+  expect(last.location_timeline!.map((s) => s.sofa_exemption ?? false)).toEqual([
+    false,
+    true,
+    false,
+    false,
+  ]);
+  const third = screen.getByLabelText("Segment 3 SOFA exemption") as HTMLInputElement;
+  expect(third.checked).toBe(false);
+  fireEvent.click(screen.getByLabelText("Segment 2 SOFA exemption"));
+  expect(last.location_timeline![1].sofa_exemption).toBe(false);
+});

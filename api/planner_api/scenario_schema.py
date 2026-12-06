@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -227,6 +227,15 @@ def _v9_to_v10(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v10_to_v11(data: ScenarioJson) -> ScenarioJson:
+    """SOFA exemption: a timeline segment may zero German local health premiums and local income
+    tax. Version 10 had no such switch; every segment reads as not exempt, as before."""
+    for seg in data.get("location_timeline") or []:
+        if isinstance(seg, dict):
+            seg.setdefault("sofa_exemption", False)
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -238,6 +247,7 @@ MIGRATIONS: dict[int, Migration] = {
     7: _v7_to_v8,
     8: _v8_to_v9,
     9: _v9_to_v10,
+    10: _v10_to_v11,
 }
 
 
