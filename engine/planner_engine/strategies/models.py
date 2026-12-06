@@ -87,6 +87,10 @@ class ConversionLimits(Frozen):
       premium year has someone on Medicare.
     - aca_cliff / medicaid: MAGI at or under the ACA subsidy cliff / the Medicaid line, in years
       the cliff applies.
+    - aca_fpl_pct: ACA MAGI at or under this percentage of the federal poverty line (250 = the CSR
+      line, 400 = the subsidy cliff), in years with ACA coverage. It wins over `aca_cliff`.
+    - aca_buffer_usd: a safety margin taken off the ACA target (the cliff or `aca_fpl_pct`), so the
+      effective target is `aca_fpl_pct`% x FPL - `aca_buffer_usd`.
     - max_per_year: start-year dollars, inflation-indexed.
     - tax_from_taxable: the conversion may not raise the year's withdrawals from retirement
       accounts (IRAs and plans), nor the year's shortfall: its tax is paid from cash and
@@ -96,6 +100,8 @@ class ConversionLimits(Frozen):
     bracket: BracketCeiling | None = None
     irmaa_tier: Annotated[int, Field(ge=1, le=5)] | None = None
     aca_cliff: bool = False
+    aca_fpl_pct: Annotated[int, Field(ge=100, le=800)] | None = None
+    aca_buffer_usd: Annotated[int, Field(ge=0)] = 0
     medicaid: bool = False
     max_per_year: Cents | None = None
     tax_from_taxable: bool = False

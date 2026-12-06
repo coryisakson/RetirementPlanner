@@ -76,8 +76,12 @@ def describe_limits(limits: ConversionLimits) -> str:
         parts.append(f"under {CEILING_LABELS[limits.bracket]}")
     if limits.irmaa_tier is not None:
         parts.append(f"under IRMAA tier {limits.irmaa_tier}")
-    if limits.aca_cliff:
+    if limits.aca_fpl_pct is not None:
+        parts.append(f"under {limits.aca_fpl_pct}% of the poverty line (ACA MAGI)")
+    elif limits.aca_cliff:
         parts.append("under the ACA cliff")
+    if limits.aca_buffer_usd and (limits.aca_fpl_pct is not None or limits.aca_cliff):
+        parts.append(f"with a ${limits.aca_buffer_usd:,} buffer")
     if limits.medicaid:
         parts.append("under the Medicaid line")
     if limits.max_per_year is not None:
@@ -204,7 +208,7 @@ def year_conversion(
     if lim.irmaa_tier is not None and irmaa_premium_rules is not None:
         limits.append(irmaa_ceiling(lim.irmaa_tier, irmaa_premium_rules, status))
     cliff_limits: list[Literal["aca", "medicaid"]] = []
-    if lim.aca_cliff:
+    if lim.aca_cliff or lim.aca_fpl_pct is not None:
         cliff_limits.append("aca")
     if lim.medicaid:
         cliff_limits.append("medicaid")
@@ -232,6 +236,8 @@ def year_conversion(
             fill_max=fill_max,
             limits=tuple(limits),
             cliff_limits=tuple(cliff_limits),
+            aca_fpl_pct=lim.aca_fpl_pct,
+            aca_buffer_usd=lim.aca_buffer_usd,
             tax_from_taxable=lim.tax_from_taxable,
             label=label,
         )

@@ -235,6 +235,10 @@ class ConversionSpec(Frozen):
     fill_max: bool = False
     limits: tuple[Ceiling, ...] = ()
     cliff_limits: tuple[Literal["aca", "medicaid"], ...] = ()
+    # ACA MAGI cap as a share of the poverty line (wins over "aca" in `cliff_limits`), and a buffer
+    # taken off whichever ACA target applies.
+    aca_fpl_pct: int | None = None
+    aca_buffer_usd: int = 0
     tax_from_taxable: bool = False
     label: str = ""
 
@@ -871,11 +875,28 @@ def step_year(
             )
             if room_h is None or room_h.threshold is None:
                 return None
+            buffer = Decimal(spec.aca_buffer_usd) if cliff == "aca" else ZERO
             return Ceiling(
                 metric="magi_aca" if cliff == "aca" else "magi_medicaid",
-                limit=room_h.threshold,
-                label=room_h.label,
+                limit=max(room_h.threshold - buffer, ZERO),
+                label=room_h.label + (f" less {show(buffer)} buffer" if buffer else ""),
                 rule=f"cliffs.{cliff} headroom",
+            )
+
+        def aca_cap_ceiling(pct: int) -> Ceiling | None:
+            """MAGI target of `pct`% of this year's poverty line less the buffer; None in years
+            without ACA coverage (the cap has nothing to protect)."""
+            base_cliffs = cliffs_of(solve(ZERO)[0])
+            aca = base_cliffs.aca if base_cliffs else None
+            if aca is None:
+                return None
+            buffer = Decimal(spec.aca_buffer_usd)
+            return Ceiling(
+                metric="magi_aca",
+                limit=max(whole_dollars(Decimal(pct) / 100 * aca.poverty_line) - buffer, ZERO),
+                label=f"{pct}% of the poverty line {show(aca.poverty_line)}"
+                + (f" less {show(buffer)} buffer" if buffer else ""),
+                rule="strategy.aca_fpl_pct",
             )
 
         def within(c: Ceiling, top: Decimal) -> Decimal:
@@ -916,7 +937,12 @@ def step_year(
         lines: dict[str, Decimal] = {"convertible": capacity, "before_limits": conversion}
         limit_ceilings = list(spec.limits)
         for cl in spec.cliff_limits:
-            found = cliff_ceiling(cl)
+            # An explicit percentage replaces the 400% cliff bool, never stacks with it.
+            found = (
+                aca_cap_ceiling(spec.aca_fpl_pct)
+                if cl == "aca" and spec.aca_fpl_pct is not None
+                else cliff_ceiling(cl)
+            )
             if found is not None:
                 limit_ceilings.append(found)
         for c in limit_ceilings:
