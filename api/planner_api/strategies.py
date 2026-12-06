@@ -22,6 +22,7 @@ from planner_api.projection import call_engine, rules_dir, rules_hash, verified_
 from planner_engine import engine_version
 from planner_engine.projection import ProjectionResult, Scenario, project
 from planner_engine.projection.models import ProjectionSummary
+from planner_engine.recommend.compare import AcaMetrics, aca_metrics
 from planner_engine.recommend.levers import (
     ClaimingComparison,
     LeverAnalysis,
@@ -29,7 +30,6 @@ from planner_engine.recommend.levers import (
     compare_claiming,
     snapshot,
 )
-from planner_engine.recommend.compare import AcaMetrics, aca_metrics
 from planner_engine.recommend.search import OBJECTIVE, SEARCH_SPACE
 from planner_engine.recommend.timelines import (
     TimelineCandidate,
