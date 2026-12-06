@@ -444,3 +444,50 @@ test("compare two versions shows field changes and headline results side by side
   expect(cliffRow).toHaveTextContent("$1,200 (lost subsidy $1,000, IRMAA $200)");
   expect(calls(server, "/api/plans/1/diff?a=1&b=2&results=true")).toHaveLength(1);
 });
+
+test("with an ACA cap the Cliffs tab and year detail say where MAGI stands in plain English", async () => {
+  const server = setup();
+  const cap = (over: boolean) => ({
+    cliff: "aca_target" as const,
+    label: "ACA cap: 250% FPL less $5,000 buffer",
+    magi: "55000",
+    threshold: "60000",
+    headroom: over ? null : "4000",
+    over_by: over ? "3000" : null,
+    near: false,
+    applies_to_year: 2026,
+  });
+  const forced = {
+    step: "cap_fill",
+    description: "ACA cap fill",
+    rules: {},
+    lines: { over_cap_before_draws: "1" },
+  };
+  server.run = () =>
+    new Response(
+      JSON.stringify({
+        ...RESULT,
+        summary: { ...RESULT.summary, over_aca_target_years: [2027] },
+        rows: RESULT.rows.map((r) => ({
+          ...r,
+          cliffs: { ...r.cliffs, headroom: [...r.cliffs.headroom, cap(r.year === 2027)] },
+          trace: r.year === 2027 ? [...r.trace, forced] : r.trace,
+        })),
+      }),
+    );
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Run projection" }));
+  const table = await screen.findByRole("table", { name: /nominal dollars/ });
+  const row2027 = within(table).getByRole("rowheader", { name: "2027" }).closest("tr")!;
+  expect(within(row2027).getByText("Over ACA cap")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Show math for 2026" }));
+  expect(document.getElementById("detail-2026")).toHaveTextContent(
+    "$4,000 of MAGI room left under your 250% cap",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Show math for 2027" }));
+  expect(document.getElementById("detail-2027")).toHaveTextContent(
+    "$3,000 over your 250% cap: RMDs, wages and benefits alone exceed the cap, so it is unavoidable",
+  );
+  openTab("Cliffs");
+  expect(screen.getByTestId("cap-years")).toHaveTextContent("over your ACA cap in 2027");
+});

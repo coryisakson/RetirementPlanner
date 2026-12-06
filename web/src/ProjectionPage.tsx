@@ -785,6 +785,13 @@ function Editor({
                     `; IRMAA lookback MAGI missing for ${result.summary.irmaa_missing_lookback_years.join(", ")} (enter prior-year MAGI)`}
                 </span>
               </div>
+              {result.rows.some((r) => r.cliffs.headroom.some((h) => h.cliff === "aca_target")) && (
+                <p data-testid="cap-years">
+                  {(result.summary.over_aca_target_years ?? []).length === 0
+                    ? "MAGI stays under your ACA cap in every year it applies."
+                    : `MAGI is over your ACA cap in ${result.summary.over_aca_target_years!.join(", ")}. Open a year's math for the reason.`}
+                </p>
+              )}
               <p className="muted small">
                 Near-cliff badges per year are in the year table on the Projection tab.
               </p>

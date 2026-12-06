@@ -780,6 +780,7 @@ export interface ProjectionResult {
     lifetime_cliff_costs: Dec;
     near_cliff_years: number[];
     over_aca_cliff_years: number[];
+    over_aca_target_years?: number[]; // over the strategy's own cap (empty: none, or no cap set)
     medicaid_years: number[];
     irmaa_years: number[];
     irmaa_missing_lookback_years: number[];

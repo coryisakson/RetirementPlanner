@@ -58,8 +58,34 @@ export function nearCliffs(cliffs: CliffYear, margin: number): Headroom[] {
   return cliffs.headroom.filter((h) => h.headroom !== null && Number(h.headroom) <= margin);
 }
 
+/** Where MAGI stands against the strategy's own ACA cap, in plain English; null with no cap. */
+export function capStanding(
+  row: YearRow,
+  m: (v: string) => string,
+): { text: string; over: boolean } | null {
+  const h = row.cliffs.headroom.find((x) => x.cliff === "aca_target");
+  if (!h) return null;
+  const pct = /(\d+)% FPL/.exec(h.label)?.[1];
+  const cap = pct ? `${pct}% cap` : "ACA cap";
+  if (h.headroom !== null) {
+    return { text: `${m(h.headroom)} of MAGI room left under your ${cap}`, over: false };
+  }
+  if (h.over_by === null) return null;
+  // The cap-fill withdrawal flags years whose income before any withdrawal is already over.
+  const forced = row.trace.some(
+    (t) => t.step === "cap_fill" && Number(t.lines.over_cap_before_draws) === 1,
+  );
+  return {
+    text:
+      `MAGI is ${m(h.over_by)} over your ${cap}` +
+      (forced ? ": RMDs, wages and benefits alone exceed the cap, so it is unavoidable" : ""),
+    over: true,
+  };
+}
+
 function CliffDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
   const c = row.cliffs;
+  const standing = capStanding(row, m);
   return (
     <section>
       <details>
@@ -106,18 +132,28 @@ function CliffDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
               </dd>
             </>
           )}
-          {c.headroom.map((h) => (
-            <Fragment key={h.cliff}>
-              <dt>headroom: {h.label}</dt>
-              <dd>
-                {h.headroom !== null
-                  ? m(h.headroom)
-                  : h.over_by !== null
-                    ? `over by ${m(h.over_by)}`
-                    : "none above"}
+          {standing && (
+            <>
+              <dt>ACA cap</dt>
+              <dd className={standing.over ? "over-cap" : undefined} data-testid="cap-standing">
+                {standing.text}
               </dd>
-            </Fragment>
-          ))}
+            </>
+          )}
+          {c.headroom
+            .filter((h) => h.cliff !== "aca_target")
+            .map((h) => (
+              <Fragment key={h.cliff}>
+                <dt>headroom: {h.label}</dt>
+                <dd>
+                  {h.headroom !== null
+                    ? m(h.headroom)
+                    : h.over_by !== null
+                      ? `over by ${m(h.over_by)}`
+                      : "none above"}
+                </dd>
+              </Fragment>
+            ))}
         </dl>
       </details>
     </section>
@@ -537,6 +573,11 @@ export default function YearTable({
                   <td>
                     {row.shortfall_flag && (
                       <span className="badge danger">Shortfall {m(row.shortfall)}</span>
+                    )}{" "}
+                    {capStanding(row, m)?.over && (
+                      <span className="badge danger" title={capStanding(row, m)?.text}>
+                        Over ACA cap
+                      </span>
                     )}{" "}
                     {nearCliffs(row.cliffs, margin).map((h) => (
                       <span
