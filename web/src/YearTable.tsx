@@ -60,60 +60,64 @@ function CliffDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
   const c = row.cliffs;
   return (
     <section>
-      <h4>Health coverage and cliffs</h4>
-      <dl className="lines">
-        {Object.entries(c.coverage).map(([who, kind]) => (
-          <Fragment key={who}>
-            <dt>coverage {who}</dt>
-            <dd>{kind}</dd>
-          </Fragment>
-        ))}
-        {Object.entries(c.magi).map(([k, v]) => (
-          <Fragment key={k}>
-            <dt>{k} MAGI</dt>
-            <dd>{m(v)}</dd>
-          </Fragment>
-        ))}
-        {c.aca && (
-          <>
-            <dt>
-              ACA (line 5 {c.aca.fpl_percent}% FPL, figure {c.aca.applicable_figure})
-            </dt>
-            <dd>
-              credit {m(c.aca.credit)}
-              {Number(c.aca.cliff_loss) > 0 && `, lost to cliff ${m(c.aca.cliff_loss)}`}
-            </dd>
-          </>
-        )}
-        {c.medicaid && (
-          <>
-            <dt>Medicaid (limit {m(c.medicaid.income_limit)})</dt>
-            <dd>{c.medicaid.people.map((p) => `${p.owner}: ${p.status}`).join(", ")}</dd>
-          </>
-        )}
-        {c.irmaa && (
-          <>
-            <dt>
-              IRMAA ({c.irmaa.lookback_year} MAGI, {c.irmaa.magi_source.replace("_", " ")})
-            </dt>
-            <dd>
-              tier {c.irmaa.tier}, {m(c.irmaa.total_surcharge)}
-            </dd>
-          </>
-        )}
-        {c.headroom.map((h) => (
-          <Fragment key={h.cliff}>
-            <dt>headroom: {h.label}</dt>
-            <dd>
-              {h.headroom !== null
-                ? m(h.headroom)
-                : h.over_by !== null
-                  ? `over by ${m(h.over_by)}`
-                  : "none above"}
-            </dd>
-          </Fragment>
-        ))}
-      </dl>
+      <details>
+        <summary>
+          <h4>Health coverage and cliffs</h4>
+        </summary>
+        <dl className="lines">
+          {Object.entries(c.coverage).map(([who, kind]) => (
+            <Fragment key={who}>
+              <dt>coverage {who}</dt>
+              <dd>{kind}</dd>
+            </Fragment>
+          ))}
+          {Object.entries(c.magi).map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k} MAGI</dt>
+              <dd>{m(v)}</dd>
+            </Fragment>
+          ))}
+          {c.aca && (
+            <>
+              <dt>
+                ACA (line 5 {c.aca.fpl_percent}% FPL, figure {c.aca.applicable_figure})
+              </dt>
+              <dd>
+                credit {m(c.aca.credit)}
+                {Number(c.aca.cliff_loss) > 0 && `, lost to cliff ${m(c.aca.cliff_loss)}`}
+              </dd>
+            </>
+          )}
+          {c.medicaid && (
+            <>
+              <dt>Medicaid (limit {m(c.medicaid.income_limit)})</dt>
+              <dd>{c.medicaid.people.map((p) => `${p.owner}: ${p.status}`).join(", ")}</dd>
+            </>
+          )}
+          {c.irmaa && (
+            <>
+              <dt>
+                IRMAA ({c.irmaa.lookback_year} MAGI, {c.irmaa.magi_source.replace("_", " ")})
+              </dt>
+              <dd>
+                tier {c.irmaa.tier}, {m(c.irmaa.total_surcharge)}
+              </dd>
+            </>
+          )}
+          {c.headroom.map((h) => (
+            <Fragment key={h.cliff}>
+              <dt>headroom: {h.label}</dt>
+              <dd>
+                {h.headroom !== null
+                  ? m(h.headroom)
+                  : h.over_by !== null
+                    ? `over by ${m(h.over_by)}`
+                    : "none above"}
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      </details>
     </section>
   );
 }
@@ -145,15 +149,19 @@ function LocationDetail({ row, m }: { row: YearRow; m: (v: string) => string }) 
     lines.push([`Schedule A offered (${row.deduction_kind} used)`, m(row.itemized_deductions)]);
   return (
     <section>
-      <h4>Location, local tax and mortgage</h4>
-      <dl className="lines">
-        {lines.map(([k, v]) => (
-          <Fragment key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </Fragment>
-        ))}
-      </dl>
+      <details>
+        <summary>
+          <h4>Location, local tax and mortgage</h4>
+        </summary>
+        <dl className="lines">
+          {lines.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </details>
     </section>
   );
 }
@@ -213,126 +221,142 @@ function ContributionDetail({ row, m }: { row: YearRow; m: (v: string) => string
   const sum = (f: (s: ContributionSplit) => number) => splits.reduce((t, s) => t + f(s), 0);
   return (
     <section className="wide">
-      <h4>Contributions</h4>
-      <table className="mini contributions" aria-label={`Contributions ${row.year}`}>
-        <thead>
-          <tr>
-            <th scope="col">Account</th>
-            <th scope="col">Employee deferral</th>
-            <th scope="col">Employer match</th>
-            <th scope="col">After-tax</th>
-            <th scope="col">After-tax converted to Roth</th>
-            <th scope="col">Other</th>
-            <th scope="col">Over limit</th>
-          </tr>
-        </thead>
-        <tbody>
-          {splits.map((s) => (
-            <tr key={s.accountId} title={s.description}>
-              <td>{s.accountId}</td>
-              <td>{s.plan ? mm(s.deferral) : "—"}</td>
-              <td>{s.plan ? mm(s.employer) : "—"}</td>
-              <td>{s.plan ? mm(s.afterTax) : "—"}</td>
-              <td
-                title={
-                  s.convertedTaxed > 0
-                    ? `${mm(s.convertedTaxed)} of earnings taxed as ordinary income`
-                    : undefined
-                }
-              >
-                {s.plan ? mm(s.converted) : "—"}
-              </td>
-              <td>{s.plan ? "—" : mm(s.other)}</td>
-              <td>{mm(s.excess)}</td>
-            </tr>
-          ))}
-        </tbody>
-        {splits.length > 1 && (
-          <tfoot>
+      <details>
+        <summary>
+          <h4>Contributions</h4>
+        </summary>
+        <table className="mini contributions" aria-label={`Contributions ${row.year}`}>
+          <thead>
             <tr>
-              <th scope="row">Total</th>
-              <td>{mm(sum((s) => s.deferral))}</td>
-              <td>{mm(sum((s) => s.employer))}</td>
-              <td>{mm(sum((s) => s.afterTax))}</td>
-              <td>{mm(sum((s) => s.converted))}</td>
-              <td>{mm(sum((s) => s.other))}</td>
-              <td>{mm(sum((s) => s.excess))}</td>
+              <th scope="col">Account</th>
+              <th scope="col">Employee deferral</th>
+              <th scope="col">Employer match</th>
+              <th scope="col">After-tax</th>
+              <th scope="col">After-tax converted to Roth</th>
+              <th scope="col">Other</th>
+              <th scope="col">Over limit</th>
             </tr>
-          </tfoot>
-        )}
-      </table>
-      <p className="muted help">
-        Amounts after the limits (the 415(c) cap cuts after-tax money first, then the match). Where
-        the plan allows in-plan Roth conversion, the whole after-tax sub-balance (basis + earnings,
-        including this year's contribution) is converted to Roth each year: basis is tax-free,
-        earnings are ordinary income that year. The converted column shows that amount; $0 means the
-        plan does not convert.
-      </p>
+          </thead>
+          <tbody>
+            {splits.map((s) => (
+              <tr key={s.accountId} title={s.description}>
+                <td>{s.accountId}</td>
+                <td>{s.plan ? mm(s.deferral) : "—"}</td>
+                <td>{s.plan ? mm(s.employer) : "—"}</td>
+                <td>{s.plan ? mm(s.afterTax) : "—"}</td>
+                <td
+                  title={
+                    s.convertedTaxed > 0
+                      ? `${mm(s.convertedTaxed)} of earnings taxed as ordinary income`
+                      : undefined
+                  }
+                >
+                  {s.plan ? mm(s.converted) : "—"}
+                </td>
+                <td>{s.plan ? "—" : mm(s.other)}</td>
+                <td>{mm(s.excess)}</td>
+              </tr>
+            ))}
+          </tbody>
+          {splits.length > 1 && (
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                <td>{mm(sum((s) => s.deferral))}</td>
+                <td>{mm(sum((s) => s.employer))}</td>
+                <td>{mm(sum((s) => s.afterTax))}</td>
+                <td>{mm(sum((s) => s.converted))}</td>
+                <td>{mm(sum((s) => s.other))}</td>
+                <td>{mm(sum((s) => s.excess))}</td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+        <p className="muted help">
+          Amounts after the limits (the 415(c) cap cuts after-tax money first, then the match).
+          Where the plan allows in-plan Roth conversion, the whole after-tax sub-balance (basis +
+          earnings, including this year's contribution) is converted to Roth each year: basis is
+          tax-free, earnings are ordinary income that year. The converted column shows that amount;
+          $0 means the plan does not convert.
+        </p>
+      </details>
     </section>
   );
 }
 
-function Detail({ row, real, policy }: { row: YearRow; real: boolean; policy?: string }) {
+export function Detail({ row, real, policy }: { row: YearRow; real: boolean; policy?: string }) {
   const m = (v: string) => money(display(row, v, real));
   return (
     <div className="detail">
       <div className="detail-grid">
         <section>
-          <h4>Income</h4>
-          <dl className="lines">
-            {Object.entries(row.income).map(([k, v]) => (
-              <Fragment key={k}>
-                <dt>{k.replaceAll("_", " ")}</dt>
-                <dd>{m(v)}</dd>
-              </Fragment>
-            ))}
-          </dl>
+          <details>
+            <summary>
+              <h4>Income</h4>
+            </summary>
+            <dl className="lines">
+              {Object.entries(row.income).map(([k, v]) => (
+                <Fragment key={k}>
+                  <dt>{k.replaceAll("_", " ")}</dt>
+                  <dd>{m(v)}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          </details>
         </section>
         <section>
-          <h4>Withdrawals by source</h4>
           {policy && <p className="muted">Chosen policy: {policy}</p>}
-          {row.withdrawals.length === 0 ? (
-            <p className="muted">None</p>
-          ) : (
-            <table className="mini">
-              <thead>
-                <tr>
-                  <th scope="col">Account</th>
-                  <th scope="col">Purpose</th>
-                  <th scope="col">Tax treatment</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Taxable</th>
-                </tr>
-              </thead>
-              <tbody>
-                {row.withdrawals.map((w, i) => (
-                  <tr key={i}>
-                    <td>{w.account_id}</td>
-                    <td>{w.purpose}</td>
-                    <td>{w.treatment.replaceAll("_", " ")}</td>
-                    <td>{m(w.amount)}</td>
-                    <td>{m(w.taxable)}</td>
+          <details open>
+            <summary>
+              <h4>Withdrawals by source</h4>
+            </summary>
+            {row.withdrawals.length === 0 ? (
+              <p className="muted">None</p>
+            ) : (
+              <table className="mini">
+                <thead>
+                  <tr>
+                    <th scope="col">Account</th>
+                    <th scope="col">Purpose</th>
+                    <th scope="col">Tax treatment</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">Taxable</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {row.penalties.map((p, i) => (
-            <p key={i} className="warn">
-              {p.rule}: {m(p.tax)} on {m(p.base)} from {p.account_id}
-            </p>
-          ))}
+                </thead>
+                <tbody>
+                  {row.withdrawals.map((w, i) => (
+                    <tr key={i}>
+                      <td>{w.account_id}</td>
+                      <td>{w.purpose}</td>
+                      <td>{w.treatment.replaceAll("_", " ")}</td>
+                      <td>{m(w.amount)}</td>
+                      <td>{m(w.taxable)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {row.penalties.map((p, i) => (
+              <p key={i} className="warn">
+                {p.rule}: {m(p.tax)} on {m(p.base)} from {p.account_id}
+              </p>
+            ))}
+          </details>
         </section>
         <section>
-          <h4>End balances</h4>
-          <dl className="lines">
-            {Object.entries(row.end_balances).map(([k, v]) => (
-              <Fragment key={k}>
-                <dt>{k}</dt>
-                <dd>{m(v)}</dd>
-              </Fragment>
-            ))}
-          </dl>
+          <details>
+            <summary>
+              <h4>End balances</h4>
+            </summary>
+            <dl className="lines">
+              {Object.entries(row.end_balances).map(([k, v]) => (
+                <Fragment key={k}>
+                  <dt>{k}</dt>
+                  <dd>{m(v)}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          </details>
         </section>
         <ContributionDetail row={row} m={m} />
         <CliffDetail row={row} m={m} />

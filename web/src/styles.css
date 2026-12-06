@@ -341,6 +341,14 @@ tr.shortfall {
   margin: 0.5rem 0 0.25rem;
 }
 
+.detail summary {
+  cursor: pointer;
+}
+
+.detail summary h4 {
+  display: inline;
+}
+
 dl.lines {
   display: grid;
   grid-template-columns: auto auto;
