@@ -18,6 +18,9 @@ paying a 72(t) series are never used by a policy.
   - Bracket fill: pre-tax up to `PolicyContext.pretax_room` (the step finds how much pre-tax
     income keeps ordinary taxable income at the ceiling), then cash, taxable, Roth, and pre-tax
     past the ceiling last.
+  - Cap fill: cash, then taxable and pre-tax up to `PolicyContext.pretax_room` (the step finds how
+    much of those keeps ACA MAGI at the cap), then Roth. Nothing past the cap and nothing
+    penalized: what is left over is a shortfall.
 """
 
 from __future__ import annotations
@@ -259,4 +262,54 @@ class PreTaxOnly:
     ) -> list[WithdrawalRequest]:
         d = _Draws(ctx, "probe")
         d.in_order(amount, _flat(_tiered(accounts, ctx), ("pre-tax",)), free=True)
+        return d.out
+
+
+class MagiSourcesOnly:
+    """Probe used by the step to size the cap-fill room: penalty-free taxable then pre-tax money,
+    the two sources that add to MAGI, in the order `MagiCapFill` draws them."""
+
+    name = "probe: penalty-free taxable and pre-tax only"
+
+    def plan(
+        self, amount: Decimal, accounts: Sequence[Account], ctx: PolicyContext
+    ) -> list[WithdrawalRequest]:
+        d = _Draws(ctx, "probe")
+        d.in_order(amount, _flat(_tiered(accounts, ctx), MagiCapFill.MAGI_TIERS), free=True)
+        return d.out
+
+
+class MagiCapFill:
+    """Spending from sources that leave ACA MAGI alone (cash, Roth) plus as much taxable and
+    pre-tax money as keeps MAGI at the cap. The cap is `pct`% of the poverty line less `buffer`,
+    resolved by the step each year (it needs the household size and the guidelines in force);
+    `pretax_room` is None in a year without ACA coverage, and the baseline order applies then."""
+
+    MAGI_TIERS = ("taxable", "pre-tax")
+
+    def __init__(self, pct: int, buffer: int = 0) -> None:
+        self.pct = pct
+        self.buffer = buffer
+        self.name = f"ACA cap fill: MAGI at most {pct}% of the poverty line" + (
+            f" less ${buffer:,}" if buffer else ""
+        )
+
+    def plan(
+        self, amount: Decimal, accounts: Sequence[Account], ctx: PolicyContext
+    ) -> list[WithdrawalRequest]:
+        if ctx.pretax_room is None:
+            return BaselineOrder().plan(amount, accounts, ctx)
+        tiers = _tiered(accounts, ctx)
+        d = _Draws(ctx, "cap fill")
+        left = d.in_order(amount, _flat(tiers, ("cash",)), free=True)
+        room = max(ctx.pretax_room, ZERO)
+        for tier, slot in _flat(tiers, self.MAGI_TIERS):
+            if left <= 0 or room <= 0:
+                break
+            got = d.take(
+                slot, min(left, room, d.left(slot, free=True)), f"{tier} up to the MAGI cap"
+            )
+            left -= got
+            room -= got
+        d.in_order(left, _flat(tiers, ("Roth",)), free=True)
         return d.out

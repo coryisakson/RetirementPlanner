@@ -224,6 +224,10 @@ class LawScenario(Frozen):
 
     # None: the rules' `aca.subsidy_cliff`; False: no 400% FPL limit (as in 2021-2025).
     aca_subsidy_cliff: bool | None = None
+    # True: in years on a marketplace plan, medical spending (`spending.medical_annual`) is the
+    # patient's share for the year's CSR tier (rules `aca.cost_sharing_patient_share`). None or
+    # False: the full amount, as before.
+    aca_cost_sharing: bool | None = None
 
 
 FeieTest = Literal["auto", "bona_fide_residence", "physical_presence"]
@@ -758,6 +762,9 @@ class ProjectionSummary(Frozen):
     lifetime_foreign_tax_credit: Decimal = Decimal(0)
     lifetime_us_tax: Decimal = Decimal(0)  # federal - foreign tax credit
     lifetime_us_and_local_tax: Decimal = Decimal(0)
+    # Years whose ACA MAGI is over the strategy's own cap (a share of the poverty line less a
+    # buffer); empty when the strategy sets none.
+    over_aca_target_years: tuple[int, ...] = ()
     lifetime_asset_tax: Decimal = Decimal(0)
     lifetime_local_health_cost: Decimal = Decimal(0)
     lifetime_mortgage_interest: Decimal = Decimal(0)
@@ -828,6 +835,8 @@ class CandidateRun(Frozen):
     ending_balance: Decimal
     after_tax_ending_balance: Decimal
     shortfall_years: int
+    # Years over the strategy's ACA MAGI cap (0 with no cap set).
+    over_target_years: int = 0
     # After-tax ending balance down by more than the score saved against the baseline order.
     trade_off: bool = False
 

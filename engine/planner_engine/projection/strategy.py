@@ -34,6 +34,7 @@ from planner_engine.strategies.models import (
 )
 from planner_engine.strategies.withdrawal_order import (
     BracketFill,
+    MagiCapFill,
     PreTaxFirst,
     Proportional,
     WithdrawalPolicy,
@@ -46,6 +47,11 @@ def describe(strategy: StrategyPlan) -> str:
     if w.kind == "bracket_fill":
         out += f" ({CEILING_LABELS[w.ceiling]}" + (", past the need" if w.fill_beyond_need else "")
         out += ")"
+    if w.kind == "cap_fill" and w.magi_cap_fpl_pct is not None:
+        out += f" ({w.magi_cap_fpl_pct}% of the poverty line" + (
+            f", ${w.magi_buffer_usd:,} buffer" if w.magi_buffer_usd else ""
+        )
+        out += ")"
     c = strategy.roth_conversion
     if c.kind == "fixed":
         out += f"; Roth conversions {c.amount}/yr"
@@ -53,6 +59,8 @@ def describe(strategy: StrategyPlan) -> str:
         out += f"; Roth conversions to {CEILING_LABELS[c.ceiling]}"
     elif c.kind == "fill_to_threshold":
         out += f"; Roth conversions to {THRESHOLD_LABELS[c.threshold]}"
+        if c.threshold == "aca_target":
+            out += f" ({c.aca_target_fpl_pct}%)"
     elif c.kind == "schedule":
         years = sorted({*c.schedule, *c.fill})
         span = f"{years[0]}-{years[-1]}" if years else "no years"
@@ -76,8 +84,12 @@ def describe_limits(limits: ConversionLimits) -> str:
         parts.append(f"under {CEILING_LABELS[limits.bracket]}")
     if limits.irmaa_tier is not None:
         parts.append(f"under IRMAA tier {limits.irmaa_tier}")
-    if limits.aca_cliff:
+    if limits.aca_fpl_pct is not None:
+        parts.append(f"under {limits.aca_fpl_pct}% of the poverty line (ACA MAGI)")
+    elif limits.aca_cliff:
         parts.append("under the ACA cliff")
+    if limits.aca_buffer_usd and (limits.aca_fpl_pct is not None or limits.aca_cliff):
+        parts.append(f"with a ${limits.aca_buffer_usd:,} buffer")
     if limits.medicaid:
         parts.append("under the Medicaid line")
     if limits.max_per_year is not None:
@@ -131,12 +143,34 @@ def year_policy(
         return Proportional()
     if w.kind == "pretax_first":
         return PreTaxFirst()
+    if w.kind == "cap_fill":
+        # No percentage: nothing to protect, the baseline order (and the step default).
+        if w.magi_cap_fpl_pct is None:
+            return None
+        return MagiCapFill(w.magi_cap_fpl_pct, w.magi_buffer_usd)
     if w.kind == "bracket_fill":
         return BracketFill(
             bracket_ceiling(w.ceiling, rules, status or scenario.filing_status),
             fill_beyond_need=w.fill_beyond_need,
         )
     raise ValueError("the tax-minimizing policy is resolved before the projection runs")
+
+
+def aca_cap(strategy: StrategyPlan) -> tuple[int, int] | None:
+    """The strategy's ACA MAGI cap as (% of the poverty line, buffer in dollars), for reporting
+    headroom to it; None when it names none (the plain 400% cliff bool has its own line). With
+    several (conversion limits, withdrawal policies) the lowest percentage is reported."""
+    caps: list[tuple[int, int]] = []
+    plan = strategy.roth_conversion
+    if plan.kind != "none":
+        if plan.limits.aca_fpl_pct is not None:
+            caps.append((plan.limits.aca_fpl_pct, plan.limits.aca_buffer_usd))
+        elif plan.kind == "fill_to_threshold" and plan.threshold == "aca_target":
+            caps.append((plan.aca_target_fpl_pct, plan.limits.aca_buffer_usd))
+    for w in (strategy.withdrawal, *strategy.withdrawal_by_location.values()):
+        if w.magi_cap_fpl_pct is not None:
+            caps.append((w.magi_cap_fpl_pct, w.magi_buffer_usd))
+    return min(caps, key=lambda c: (c[0], -c[1])) if caps else None
 
 
 def first_rmd_years(scenario: Scenario, rules: TaxRules) -> dict[str, int]:
@@ -204,7 +238,7 @@ def year_conversion(
     if lim.irmaa_tier is not None and irmaa_premium_rules is not None:
         limits.append(irmaa_ceiling(lim.irmaa_tier, irmaa_premium_rules, status))
     cliff_limits: list[Literal["aca", "medicaid"]] = []
-    if lim.aca_cliff:
+    if lim.aca_cliff or lim.aca_fpl_pct is not None:
         cliff_limits.append("aca")
     if lim.medicaid:
         cliff_limits.append("medicaid")
@@ -217,6 +251,7 @@ def year_conversion(
         cliff: Literal["aca", "medicaid"] | None = None,
         fallback: Ceiling | None = None,
         fill_max: bool = False,
+        aca_target_fpl_pct: int | None = None,
         label: str = label,
     ) -> ConversionSpec:
         if cap is not None:
@@ -232,6 +267,9 @@ def year_conversion(
             fill_max=fill_max,
             limits=tuple(limits),
             cliff_limits=tuple(cliff_limits),
+            aca_fpl_pct=lim.aca_fpl_pct,
+            aca_buffer_usd=lim.aca_buffer_usd,
+            aca_target_fpl_pct=aca_target_fpl_pct,
             tax_from_taxable=lim.tax_from_taxable,
             label=label,
         )
@@ -264,10 +302,13 @@ def year_conversion(
             ceiling=irmaa_ceiling(tier, rules_for(year + lookback), status),
             label=f"{label}: {THRESHOLD_LABELS[plan.threshold]}",
         )
+    aca_target = plan.aca_target_fpl_pct if plan.threshold == "aca_target" else None
     return spec(
-        cliff="aca" if plan.threshold == "aca_cliff" else "medicaid",
+        cliff="medicaid" if plan.threshold == "medicaid" else "aca",
+        aca_target_fpl_pct=aca_target,
         fallback=fallback,
-        label=f"{label}: {THRESHOLD_LABELS[plan.threshold]}",
+        label=f"{label}: {THRESHOLD_LABELS[plan.threshold]}"
+        + (f" ({aca_target}%)" if aca_target is not None else ""),
     )
 
 
@@ -287,6 +328,7 @@ def year_qcds(scenario: Scenario, year: int, rules: TaxRules) -> dict[str, Decim
 
 
 __all__ = [
+    "aca_cap",
     "add_conversion_targets",
     "describe",
     "describe_limits",

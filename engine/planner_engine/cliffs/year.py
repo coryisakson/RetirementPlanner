@@ -18,7 +18,7 @@ from pydantic import Field
 
 from planner_engine.accounts.money import Cents
 from planner_engine.cliffs.aca import AcaInput, AcaMember, AcaResult, Month, premium_tax_credit
-from planner_engine.cliffs.common import Headroom
+from planner_engine.cliffs.common import Headroom, headroom
 from planner_engine.cliffs.csr import csr_headroom
 from planner_engine.cliffs.irmaa import (
     IrmaaInput,
@@ -37,7 +37,7 @@ from planner_engine.cliffs.medicaid import (
 )
 from planner_engine.locations.models import LocationProfile
 from planner_engine.rules.models import TaxRules
-from planner_engine.tax.common import ZERO, Frozen, TraceEntry
+from planner_engine.tax.common import ZERO, Frozen, TraceEntry, whole_dollars
 from planner_engine.tax.federal import TaxResult
 from planner_engine.tax.inputs import TaxInput
 
@@ -58,6 +58,10 @@ class HealthYear(Frozen):
     location: LocationProfile | None = None  # None: US resident, 48 states, Medicaid unknown
     people: tuple[PersonHealthYear, ...]
     aca_subsidy_cliff: bool | None = None  # law scenario override
+    # The strategy's own ACA MAGI cap (a share of the poverty line less a buffer), reported as
+    # headroom next to the cliff lines when set.
+    aca_target_fpl_pct: int | None = None
+    aca_target_buffer: Cents = ZERO
     irmaa_lookback_year: int | None = None  # set when someone is on Medicare
     irmaa_lookback_magi: Decimal | None = None
     irmaa_magi_source: MagiSource = "missing"
@@ -196,6 +200,18 @@ def evaluate_cliffs(
     rooms: list[Headroom] = []
     if aca is not None and aca.headroom is not None:
         rooms.append(aca.headroom)
+    if aca is not None and health.aca_target_fpl_pct is not None:
+        pct, buffer = health.aca_target_fpl_pct, health.aca_target_buffer
+        rooms.append(
+            headroom(
+                "aca_target",
+                f"ACA cap: {pct}% FPL" + (f" less ${buffer:,.0f} buffer" if buffer else ""),
+                whole_dollars(magis["aca"].amount),
+                max(whole_dollars(Decimal(pct) / 100 * aca.poverty_line) - buffer, ZERO),
+                margin,
+                year,
+            )
+        )
     if csr_room is not None:
         rooms.append(csr_room)
     if medicaid is not None and medicaid.headroom is not None:

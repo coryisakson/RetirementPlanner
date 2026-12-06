@@ -61,7 +61,14 @@ def test_catalog_lists_policies_and_objective(client: TestClient) -> None:
     assert r.status_code == 200
     body = r.json()
     kinds = {o["key"] for o in body["withdrawal"]}
-    assert kinds == {"baseline", "proportional", "pretax_first", "bracket_fill", "tax_minimizing"}
+    assert kinds == {
+        "baseline",
+        "proportional",
+        "pretax_first",
+        "bracket_fill",
+        "cap_fill",
+        "tax_minimizing",
+    }
     assert "irmaa_tier_1" in {o["key"] for o in body["thresholds"]}
     assert "IRMAA" in body["objective"] and body["search_space"]
 

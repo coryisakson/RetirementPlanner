@@ -85,6 +85,7 @@ from planner_engine.accounts.withdrawals import (
     penalty_free_available,
     withdraw,
 )
+from planner_engine.cliffs.common import poverty_line
 from planner_engine.cliffs.year import CliffYear, HealthYear, evaluate_cliffs
 from planner_engine.locations.tax import LocalYearResult
 from planner_engine.markets.returns import AccountReturns
@@ -99,6 +100,8 @@ from planner_engine.strategies.ceilings import (
 )
 from planner_engine.strategies.withdrawal_order import (
     BaselineOrder,
+    MagiCapFill,
+    MagiSourcesOnly,
     PolicyContext,
     PreTaxOnly,
     WithdrawalPolicy,
@@ -235,6 +238,12 @@ class ConversionSpec(Frozen):
     fill_max: bool = False
     limits: tuple[Ceiling, ...] = ()
     cliff_limits: tuple[Literal["aca", "medicaid"], ...] = ()
+    # ACA MAGI cap as a share of the poverty line (wins over "aca" in `cliff_limits`), and a buffer
+    # taken off whichever ACA target applies.
+    aca_fpl_pct: int | None = None
+    aca_buffer_usd: int = 0
+    # With `cliff="aca"`: the target as a share of the poverty line instead of the cliff's headroom.
+    aca_target_fpl_pct: int | None = None
     tax_from_taxable: bool = False
     label: str = ""
 
@@ -800,20 +809,25 @@ def step_year(
     rmd_year = any(g.required > 0 for g in groups)
     fill_ceiling: Ceiling | None = getattr(policy, "ceiling", None)
     beyond = bool(getattr(policy, "fill_beyond_need", False)) and not rmd_year
+    cap_policy = policy if isinstance(policy, MagiCapFill) else None
+    if cap_policy is not None:
+        fill_ceiling = _aca_cap_ceiling(cap_policy, inp.health, rules)
 
     def pretax_room(conversion: Decimal) -> Decimal | None:
-        """Bracket fill: the pre-tax dollars that bring ordinary taxable income to the ceiling."""
+        """Bracket fill: the pre-tax dollars that bring ordinary taxable income to the ceiling.
+        Cap fill: the taxable and pre-tax dollars that bring ACA MAGI to the cap."""
         if fill_ceiling is None:
             return None
         ceiling = fill_ceiling
-        probe = PreTaxOnly()
+        probe: WithdrawalPolicy = MagiSourcesOnly() if cap_policy is not None else PreTaxOnly()
+        room_tiers = MagiCapFill.MAGI_TIERS if cap_policy is not None else ("pre-tax",)
 
         def value(x: int) -> Decimal:
             a = run(Decimal(x), conversion, use=probe)
             return metric_value(ceiling.metric, a.tax_input, a.tax)
 
         tiers = dict(BaselineOrder().tiers([a for a in ledger.list() if a.id not in pctx.excluded]))
-        capacity = _sum([penalty_free_amount(a, s) for a, s in tiers["pre-tax"]])
+        capacity = _sum([penalty_free_amount(a, s) for t in room_tiers for a, s in tiers[t]])
         # Search all of the free pre-tax money: income inside the deduction does not show in
         # ordinary taxable income, so limit - value(0) is no bound.
         return Decimal(largest_within(value, ceiling.limit, capacity))
@@ -871,11 +885,28 @@ def step_year(
             )
             if room_h is None or room_h.threshold is None:
                 return None
+            buffer = Decimal(spec.aca_buffer_usd) if cliff == "aca" else ZERO
             return Ceiling(
                 metric="magi_aca" if cliff == "aca" else "magi_medicaid",
-                limit=room_h.threshold,
-                label=room_h.label,
+                limit=max(room_h.threshold - buffer, ZERO),
+                label=room_h.label + (f" less ${buffer:,.0f} buffer" if buffer else ""),
                 rule=f"cliffs.{cliff} headroom",
+            )
+
+        def aca_cap_ceiling(pct: int) -> Ceiling | None:
+            """MAGI target of `pct`% of this year's poverty line less the buffer; None in years
+            without ACA coverage (the cap has nothing to protect)."""
+            base_cliffs = cliffs_of(solve(ZERO)[0])
+            aca = base_cliffs.aca if base_cliffs else None
+            if aca is None:
+                return None
+            buffer = Decimal(spec.aca_buffer_usd)
+            return Ceiling(
+                metric="magi_aca",
+                limit=max(whole_dollars(Decimal(pct) / 100 * aca.poverty_line) - buffer, ZERO),
+                label=f"{pct}% of the poverty line ${aca.poverty_line:,.0f}"
+                + (f" less ${buffer:,.0f} buffer" if buffer else ""),
+                rule="strategy.aca_fpl_pct",
             )
 
         def within(c: Ceiling, top: Decimal) -> Decimal:
@@ -891,7 +922,11 @@ def step_year(
         else:
             conversion_ceiling = spec.ceiling
             if spec.cliff is not None:
-                conversion_ceiling = cliff_ceiling(spec.cliff) or spec.fallback
+                conversion_ceiling = (
+                    aca_cap_ceiling(spec.aca_target_fpl_pct)
+                    if spec.cliff == "aca" and spec.aca_target_fpl_pct is not None
+                    else cliff_ceiling(spec.cliff)
+                ) or spec.fallback
             if conversion_ceiling is not None:
                 conversion = within(conversion_ceiling, hi)
         description = (
@@ -916,18 +951,37 @@ def step_year(
         lines: dict[str, Decimal] = {"convertible": capacity, "before_limits": conversion}
         limit_ceilings = list(spec.limits)
         for cl in spec.cliff_limits:
-            found = cliff_ceiling(cl)
+            # An explicit percentage replaces the 400% cliff bool, never stacks with it.
+            found = (
+                aca_cap_ceiling(spec.aca_fpl_pct)
+                if cl == "aca" and spec.aca_fpl_pct is not None
+                else cliff_ceiling(cl)
+            )
             if found is not None:
                 limit_ceilings.append(found)
+        aca_cap_found: Ceiling | None = None
         for c in limit_ceilings:
             if conversion <= 0:
                 break
+            if c.rule == "strategy.aca_fpl_pct":
+                aca_cap_found = c
             capped = within(c, conversion)
             rules_shown[c.rule] = show(c.limit)
             if capped < conversion:
                 description += f"; capped to keep {c.metric} <= {c.limit} ({c.label})"
                 lines[f"cap_{c.metric}"] = capped
             conversion = capped
+        if aca_cap_found is not None and inp.health is not None:
+            # Same margin as the cliff warnings: a conversion landing this close to the cap is one
+            # year-end income surprise from crossing it.
+            landed = solve(conversion)[0]
+            room_left = aca_cap_found.limit - metric_value(
+                aca_cap_found.metric, landed.tax_input, landed.tax
+            )
+            lines["aca_cap_target"] = aca_cap_found.limit
+            lines["aca_cap_room"] = room_left
+            if room_left <= inp.health.near_cliff_margin:
+                description += f"; within ${inp.health.near_cliff_margin:,.0f} of the ACA cap"
         if spec.tax_from_taxable and conversion > 0:
 
             def from_retirement(a: _Attempt) -> Decimal:
@@ -1014,7 +1068,40 @@ def step_year(
 
     work, growth, outcomes = attempt.work, attempt.growth, attempt.outcomes
     tax_input, tax, supplied = attempt.tax_input, attempt.tax, attempt.supplied
-    if attempt.room is not None and fill_ceiling is not None:
+    if cap_policy is not None:
+        if fill_ceiling is None:
+            trace.append(
+                TraceEntry(
+                    step="cap_fill",
+                    description="ACA cap fill: no ACA coverage this year, so the baseline order",
+                )
+            )
+        else:
+            # Income already counted before any withdrawal (wages, Social Security, RMDs, the
+            # conversion): over the cap it is mandatory, so the year is flagged, not drawn against.
+            floor = run(ZERO, conversion, use=MagiSourcesOnly())
+            floor_magi = metric_value(fill_ceiling.metric, floor.tax_input, floor.tax)
+            over = floor_magi > fill_ceiling.limit
+            trace.append(
+                TraceEntry(
+                    step="cap_fill",
+                    description=f"ACA cap fill: cash, then taxable and pre-tax money up to "
+                    f"{fill_ceiling.label}, then Roth; no penalized money"
+                    + (
+                        "; income before any withdrawal (RMDs, wages, benefits) is already over "
+                        "the cap: unavoidable"
+                        if over
+                        else ""
+                    ),
+                    rules={fill_ceiling.rule: show(fill_ceiling.limit)},
+                    lines={
+                        "magi_room": attempt.room if attempt.room is not None else ZERO,
+                        "magi_before_withdrawals": floor_magi,
+                        "over_cap_before_draws": Decimal(int(over)),
+                    },
+                )
+            )
+    elif attempt.room is not None and fill_ceiling is not None:
         trace.append(
             TraceEntry(
                 step="bracket_fill",
@@ -1277,6 +1364,34 @@ def _feie_year(
         foreign_tax_credit_without=credit0,
         tax_saved=cost0 - cost,
         notes=notes,
+    )
+
+
+def _aca_cap_ceiling(
+    policy: MagiCapFill, health: HealthYear | None, rules: TaxRules
+) -> Ceiling | None:
+    """The cap-fill MAGI limit for the year: `pct`% of the poverty line for the household, less
+    the buffer. None when nobody is on an ACA plan (or the household is not US-resident): the
+    cap protects a subsidy that is not there."""
+    if health is None or not any(p.aca_months for p in health.people):
+        return None
+    loc = health.location
+    if loc is not None and not loc.us_resident:
+        return None
+    fpl = poverty_line(
+        rules.aca.poverty_guidelines_used,
+        loc.fpl_area if loc is not None else "contiguous_48_and_dc",
+        health.household_size,
+        rules.tax_year,
+        "aca.poverty_guidelines_used",
+    )
+    limit = max(whole_dollars(Decimal(policy.pct) / 100 * fpl) - Decimal(policy.buffer), ZERO)
+    return Ceiling(
+        metric="magi_aca",
+        limit=limit,
+        label=f"{policy.pct}% of the poverty line ${fpl:,.0f}"
+        + (f" less ${policy.buffer:,} buffer" if policy.buffer else ""),
+        rule="strategy.magi_cap_fpl_pct",
     )
 
 

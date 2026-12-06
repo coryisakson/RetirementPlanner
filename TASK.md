@@ -1,107 +1,82 @@
-# TASK: SOFA exemption — per-segment override for German local health costs + local income tax (plan Task 6)
+# TASK: Run A — ACA cliff strategies, engine Phases 0–2 (plan Tasks 0.1, 1.1–1.4, 2.1–2.3)
 
-Follow the repo's CLAUDE.md. This is ONE task from an approved plan — do ONLY this task.
+Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
+listed below, in order, one task per commit.
 
-**PRIVACY: this is an engine-behaviour change. Verify on SYNTHETIC scenarios only. Never read,
-copy, print or screenshot Cory's live plan data or database contents. Do not modify or delete
-any saved plans or versions.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
+screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
+or versions. Do not touch the live app or database in any way.**
 
 ## Why (user request)
-Cory lives in Stuttgart under SOFA status: he does not pay German local health premiums or
-German local income taxes. He wants a per-timeline-segment "SOFA exemption" toggle that zeroes
-both for the segment's years. **Scope decided — Cory, Dec 6 ("#2"):** zero the health premiums
-(GKV + Zusatzbeitrag + care insurance) AND the German local income tax on pensions/withdrawals.
-The foreign tax credit goes to zero with them (no German tax paid → nothing to credit).
+Cory wants ACA-cliff strategies: keep MAGI under a configurable federal-fpl cap — BOTH the 400%
+PTC cliff and the 250% CSR cliff — via cap-aware Roth conversions during working years and
+cap-aware withdrawals in retirement, with a safety buffer below the caps (his words, Dec 6:
+"safely buffer below the caps"). His ACA-covered years are his Idaho years before Medicare.
+He also asked for a CSR cost-sharing factor on medical spend ("ACA should have some cost
+sharing factor, so yes include that").
 
-## Starting point
-Branch `cc/withdrawal-details`, HEAD `3f4819a` (includes a tooltip-swatch CSS fix — intentional,
-do not revert). Baseline: **pytest 652; vitest 112 across 20 files.** Nothing existing may be
-deleted or weakened.
+## Source of truth
+Full task specs with red/green steps and file lists: read
+`/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md` and implement **Phases 0, 1
+and 2** (Tasks 0.1, 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3) in that order. Line anchors in the plan
+may have drifted — trust grep. Where this brief and the plan disagree, the plan wins.
 
-## Scope
-**In scope:**
-- `engine/planner_engine/projection/models.py` — `LocationSegment`: add `sofa_exemption: bool = False` next to `feie`
-- `api/planner_api/scenario_schema.py` — `SCHEMA_VERSION` 10 → 11 + v10→v11 migration
-- `engine/planner_engine/projection/run.py` — zero local health cost, local income tax and foreign tax credit for exempt years
-- `web/src/api.ts` — `LocationSegment.sofa_exemption?: boolean`
-- `web/src/LocationPanel.tsx` — per-segment checkbox, DE segments only
-- Create `tests/test_sofa_exemption.py`; modify or create `web/src/LocationPanel.test.tsx` (check whether it exists first)
+## Baseline
+Branch `cc/aca-cliff-strategies`, HEAD `941ee94` (= main). Green baseline: **pytest 659 passed;
+vitest 112 across 20 files**; ruff/mypy/tsc clean. Nothing existing may be deleted or weakened.
 
-**Out of scope:** `rules/` YAML (the flag lives on the scenario segment, not the location rules);
-`FeiePanel.tsx` (precedent to copy from, not to change); US federal tax math, ACA/IRMAA cliffs,
-living costs, contribution limits; the Tasks 1–5 UI behaviour (do not regress it); saved plan
-data; repo dependencies (no installs); pushing or deploying.
+## Scope summary (verify each against the plan)
+- **0.1** Identity proof: `aca_cliff=True` behaviour ≡ a parameterized 400% cap (test first).
+- **1.1** `ConversionLimits`: add `aca_fpl_pct: int | None` (100–800) and `aca_buffer_usd: int = 0`;
+  effective MAGI target = `aca_fpl_pct`% × FPL − `aca_buffer_usd`; parameterized bisection;
+  `aca_cliff` bool unchanged.
+- **1.2** Conversion cap honours the parameterized target; precedence: explicit `aca_fpl_pct` > bool.
+- **1.3** API pass-through for the new fields (`scenario_schema.py`, optimizer/schema surface).
+  Repo convention: adding scenario fields bumps `SCHEMA_VERSION` (now 11) with a migration that
+  leaves stored rows untouched (JSON upgrades on read) — follow the v10→v11 SOFA precedent.
+- **1.4** Near-cap warnings/traces for conversions (reuse `near_cliff_margin` patterns).
+- **2.1** `WithdrawalKind.cap_fill` + `WithdrawalStrategy.magi_cap_fpl_pct` +
+  `magi_buffer_usd` (effective cap = pct% × FPL − buffer); withdrawal policy fills the spending
+  gap while keeping MAGI at/below the effective cap; API pass-through.
+- **2.2** `tax_minimizing` optimizer never produces MAGI-over-cap years when a feasible cap_fill
+  exists; levers list the cap lever with engine-run savings.
+- **2.3** CSR cost-sharing factor on medical spend: opt-in flag (default OFF → byte-identical to
+  baseline); in ACA-coverage years patient out-of-pocket = `medical_annual` × tier patient share
+  (≤150% FPL → 0.06, 150–200 → 0.13, 200–250 → 0.27, >250 → 0.30; tier bounds inclusive —
+  exactly 250% FPL keeps the 27% tier, per Cory 2026-12-06; derived from the 94/87/73/70
+  AV tiers already in `rules/2026.yaml`); factors live in rules YAML with provenance entries
+  (HHS CSR/AV definitions; first-order approximation — say so in the provenance note). Apply
+  where `medical_annual` is added to spending in `projection/run.py` (~line 987), ACA-coverage
+  years only. Grep `aca_subsidy_cliff` for the existing law/scenario flag resolution pattern.
 
-## Grounded facts (verified 2026-12-06 — trust these line anchors, re-verify if they drift)
-- Stuttgart `health:` block (`rules/locations/de-stuttgart.yaml:183-227`): `percent_of_income` —
-  GKV general 14.6% (§241 SGB V) + Zusatzbeitrag 3.13% + care 3.6% (4.2% childless), capped at
-  the Beitragsbemessungsgrenze €69,750/person; income types include wages, pensions,
-  pretax/roth distributions, SS, interest/dividends, cap gains.
-- `LocalHealth` docstring (`engine/planner_engine/locations/models.py:349`): health cost is
-  "charged to the cash need" — zeroing it changes withdrawal amounts (intended).
-- Engine flow (`engine/planner_engine/projection/run.py`): `:320` `here = scenario.location_for(year)`;
-  `:485` `credit = loc.foreign_tax_credit`; `:548-553` YearRow takes `local_tax=loc.income_tax`,
-  `local_tax_local`, `foreign_tax_credit`, `us_tax = tax.total_tax - credit`,
-  `local_health_cost=loc.health_cost`; lifetime sums at `:1311` (credit) and `:1351` (health);
-  strategy `score` at `:1345` uses local net.
-- `scenario.segment_index(year)` exists (used at `run.py:794`) — the per-year segment hook.
-- Per-segment election precedent: `LocationSegment.feie` (schema 10), edited per segment in
-  `web/src/FeiePanel.tsx`; `web/src/LocationPanel.tsx:40-50` already iterates
-  `scenario.location_timeline`.
-- Migration pattern (`api/planner_api/scenario_schema.py` header): bump `SCHEMA_VERSION`,
-  register a v10→v11 rewriter; **stored rows are never rewritten in place, JSON upgrades on read.**
-- German tax does not enter federal MAGI, so the exemption cannot move ACA/IRMAA cliffs —
-  US-side math stays untouched.
+## Out of scope (do NOT do)
+- Phase 3: presets (`aca_400`, `aca_250_csr`, `convert_early_shift`), optimizer cap presets,
+  comparison view.
+- Phase 4: ALL UI work (ScenarioForm, projection page, CliffChart, web/src entirely).
+- No chart/deploy changes, no Docker, no servers needed (pytest + vitest only).
 
-## Steps
-1. **RED tests first (mandatory this time — new files, so no revert is needed):** write
-   `tests/test_sofa_exemption.py` covering, on a synthetic de-stuttgart timeline segment:
-   - Flag ON: exempt years have `local_health_cost == 0`, `local_tax == 0`,
-     `foreign_tax_credit == 0`, `us_tax == tax.total_tax`; non-exempt years unchanged;
-     lifetime sums equal the row sums; a strategy run works.
-   - Flag OFF: output identical to the baseline (no behaviour change).
-   - Schema: a v10 JSON scenario reads with `sofa_exemption: false`; round-trip preserves
-     `true`; stored rows are not rewritten in place.
-   Run pytest and confirm the new tests FAIL for the right reasons (missing field / no zeroing).
-   Record the failure output in your report.
-2. **Engine model + schema:** add `sofa_exemption: bool = False` to `LocationSegment`; bump
-   `SCHEMA_VERSION` to 11; register the v10→v11 migration (every `location_timeline` entry
-   gains `"sofa_exemption": false`).
-3. **Engine run:** in `projection/run.py`, where the year's location result is computed
-   (~:320-553), if the year's segment (`scenario.segment_index(year)`) has `sofa_exemption`
-   → zero `income_tax`, `income_tax_local`, `health_cost` and `foreign_tax_credit` BEFORE they
-   feed YearRow / lifetime sums / strategy score. Consequence to preserve:
-   `us_tax = tax.total_tax - credit` becomes the full US tax. Do NOT special-case the lifetime
-   sums or the score — they follow from the zeroed rows. Do not touch US federal tax,
-   ACA/IRMAA cliffs or living costs.
-4. **API/UI:** `api.ts` type (`sofa_exemption?: boolean`); `LocationPanel.tsx` per-segment
-   checkbox — label something like "SOFA exemption (no local health premiums or German income
-   tax for these years)" — rendered ONLY for segments whose profile has `country === "DE"`;
-   wire through the same scenario-persist path as the FEIE elections. The engine applies the
-   flag wherever set (Cory's declaration); the UI gates on DE. The "health cost abroad" row
-   (`YearTable.tsx:135`) and the LocationPanel lifetime figure (`:562`) then show $0
-   automatically — no changes needed there.
-5. **vitest:** `LocationPanel.test.tsx` — checkbox renders only for DE segments; toggling sets
-   the field on that segment only.
-6. **Green + commit:** `make check` from repo root fully green (pytest 652 + your new tests;
-   vitest 112 + your new tests; lint/mypy/prettier clean). Then commit:
-   `git commit -am "SOFA exemption: per-segment override for German local health costs and local income tax"`
+## Rules
+- **Red-first TDD per task**: write the failing tests, run them, record the red output, then
+  implement to green. One task per commit (message per the plan, e.g. `feat: parameterized ACA
+  FPL cap on Roth conversions`).
+- **No-regression**: with new fields at defaults (None/0/flag off), existing behaviour must be
+  unchanged — Task 0.1's identity test and Task 2.3's flag-off identity test prove it.
+- Gate: `make check` fully green before you finish (pytest, vitest, ruff, mypy, tsc). Fix any
+  formatting/lint on files you touched yourself.
+- Strict types; comment why, not what; keep ruff line length clean.
+- If you hit a session limit or a blocker on one task: commit everything green so far, write
+  progress notes into `TASK-REPORT.md`, and stop cleanly — do not leave half-failed tests.
 
 ## Hard constraints
-- Do NOT push, do not deploy, do not restart any app or service.
-- Never `git stash`. Kill any server you start by EXACT PID (never pkill with a pattern);
-  delete `data/planner.db*` ONLY if you created them. (This task should need no servers at
-  all — pytest + vitest only.)
-- Do not modify saved plans, versions, or the database.
-- Do not change engine math beyond the specified zeroing; do not touch contribution limits.
+- Do NOT push, do not open a PR, do not merge, do not deploy, do not restart any app or service.
+- Never `git stash`. Kill any process you start by EXACT PID (never pkill with a pattern).
+  Delete `data/planner.db*` ONLY if you created them (you should not need any server).
+- Do not modify saved plans, versions, or any database.
 
 ## Acceptance
-1. New pytest tests failed first (red), then passed after implementation (green) — both outputs
-   in your report.
-2. Flag OFF is bit-identical to baseline behaviour; flag ON zeroes exactly the four quantities
-   for exempt years only, with lifetime sums and strategy score following automatically.
-3. v10 scenarios read as `sofa_exemption: false`; stored rows never rewritten in place.
-4. UI checkbox renders only for DE segments and persists through the existing scenario path.
-5. `make check` exit 0; commits stay on branch `cc/withdrawal-details`; nothing pushed.
-6. Finish with a short report: red→green evidence, what changed, test counts before/after,
-   caveats, what is left.
+1. Every task's tests failed first (red) then passed (green) — red→green evidence in your report.
+2. `aca_fpl_pct=None` + `aca_buffer_usd=0` + flag-off paths are behaviourally identical to
+   baseline (identity tests pass).
+3. `make check` exit 0; commits stay on branch `cc/aca-cliff-strategies`; nothing pushed.
+4. Finish with a short report: tasks completed, commit list, test counts before/after,
+   make-check status, caveats, and anything left for Run B.

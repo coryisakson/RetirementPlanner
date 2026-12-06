@@ -21,7 +21,7 @@ from planner_engine.accounts.money import ZERO, Cents, Share
 from planner_engine.tax.common import Frozen
 
 WithdrawalKind = Literal[
-    "baseline", "proportional", "pretax_first", "bracket_fill", "tax_minimizing"
+    "baseline", "proportional", "pretax_first", "bracket_fill", "cap_fill", "tax_minimizing"
 ]
 BracketCeiling = Literal[
     "deduction", "bracket_10", "bracket_12", "bracket_22", "bracket_24", "bracket_32", "bracket_35"
@@ -36,7 +36,7 @@ BRACKET_CEILINGS: tuple[BracketCeiling, ...] = (
     "bracket_35",
 )
 ConversionKind = Literal["none", "fixed", "fill_to_bracket", "fill_to_threshold", "schedule"]
-Threshold = Literal["irmaa_tier_1", "irmaa_tier_2", "aca_cliff", "medicaid"]
+Threshold = Literal["irmaa_tier_1", "irmaa_tier_2", "aca_cliff", "aca_target", "medicaid"]
 # A schedule year's fill level: to a bracket top, or "max" (as much as the limits allow).
 FillLevel = BracketCeiling | Literal["max"]
 FILL_LEVELS: tuple[FillLevel, ...] = (*BRACKET_CEILINGS, "max")
@@ -46,6 +46,7 @@ WITHDRAWAL_LABELS: dict[WithdrawalKind, str] = {
     "proportional": "Proportional: every account pro rata to its balance",
     "pretax_first": "Pre-tax first (401(k)/IRA bridge), then taxable, then Roth",
     "bracket_fill": "Bracket fill: pre-tax up to a ceiling, then taxable, then Roth",
+    "cap_fill": "ACA cap fill: cash, then taxable and pre-tax up to the MAGI cap, then Roth",
     "tax_minimizing": "Tax-minimizing: run candidate policies and keep the lowest cost",
 }
 CEILING_LABELS: dict[BracketCeiling, str] = {
@@ -61,6 +62,7 @@ THRESHOLD_LABELS: dict[Threshold, str] = {
     "irmaa_tier_1": "stay under IRMAA tier 1 (premiums two years later)",
     "irmaa_tier_2": "stay under IRMAA tier 2 (premiums two years later)",
     "aca_cliff": "stay under the ACA subsidy cliff (ACA years only)",
+    "aca_target": "stay under a chosen share of the poverty line for ACA (ACA years only)",
     "medicaid": "stay under the Medicaid income line (Medicaid years only)",
 }
 
@@ -74,6 +76,14 @@ class WithdrawalStrategy(Frozen):
     # bracket_fill: in years with no RMD, draw pre-tax up to the ceiling even past the need (the
     # surplus is deposited to cash or taxable): "drawing pre-tax down earlier".
     fill_beyond_need: bool = False
+    # cap_fill: the year's ACA MAGI is kept at or under this share of the poverty line less
+    # `magi_buffer_usd` (250 = the CSR line, 400 = the subsidy cliff), in years with ACA coverage.
+    # Cash and Roth money come first or last as needed; the need beyond them is a shortfall, never
+    # an overrun. No percentage: the baseline order. On any other kind the cap is only reported
+    # against (headroom, over-cap years); tax_minimizing reads it as the cap its search holds
+    # every candidate to.
+    magi_cap_fpl_pct: Annotated[int, Field(ge=100, le=800)] | None = None
+    magi_buffer_usd: Annotated[int, Field(ge=0)] = 0
 
 
 class ConversionLimits(Frozen):
@@ -87,6 +97,10 @@ class ConversionLimits(Frozen):
       premium year has someone on Medicare.
     - aca_cliff / medicaid: MAGI at or under the ACA subsidy cliff / the Medicaid line, in years
       the cliff applies.
+    - aca_fpl_pct: ACA MAGI at or under this percentage of the federal poverty line (250 = the CSR
+      line, 400 = the subsidy cliff), in years with ACA coverage. It wins over `aca_cliff`.
+    - aca_buffer_usd: a safety margin taken off the ACA target (the cliff or `aca_fpl_pct`), so the
+      effective target is `aca_fpl_pct`% x FPL - `aca_buffer_usd`.
     - max_per_year: start-year dollars, inflation-indexed.
     - tax_from_taxable: the conversion may not raise the year's withdrawals from retirement
       accounts (IRAs and plans), nor the year's shortfall: its tax is paid from cash and
@@ -96,6 +110,8 @@ class ConversionLimits(Frozen):
     bracket: BracketCeiling | None = None
     irmaa_tier: Annotated[int, Field(ge=1, le=5)] | None = None
     aca_cliff: bool = False
+    aca_fpl_pct: Annotated[int, Field(ge=100, le=800)] | None = None
+    aca_buffer_usd: Annotated[int, Field(ge=0)] = 0
     medicaid: bool = False
     max_per_year: Cents | None = None
     tax_from_taxable: bool = False
@@ -113,7 +129,9 @@ class RothConversionPlan(Frozen):
     - fill_to_bracket: convert until ordinary taxable income reaches `ceiling`.
     - fill_to_threshold: convert until the MAGI for `threshold` reaches its last dollar; in years
       the threshold does not apply (no ACA coverage, no Medicaid test) convert to
-      `fallback_ceiling`, or nothing when it is None.
+      `fallback_ceiling`, or nothing when it is None. `aca_target` converts up to
+      `aca_target_fpl_pct`% of the poverty line (less the limits' `aca_buffer_usd`); 400 is the
+      same line as `aca_cliff`.
     - schedule: `schedule` nominal dollars in each listed year (the optimizer's output, "apply to
       plan"); a year in `fill` converts to that level instead (capped by `schedule` when listed
       in both). Years in neither convert nothing.
@@ -127,6 +145,7 @@ class RothConversionPlan(Frozen):
     amount: Cents = ZERO
     ceiling: BracketCeiling = "bracket_22"
     threshold: Threshold = "irmaa_tier_1"
+    aca_target_fpl_pct: Annotated[int, Field(ge=100, le=800)] = 400
     fallback_ceiling: BracketCeiling | None = None
     start_year: int | None = None
     end_year: int | None = None

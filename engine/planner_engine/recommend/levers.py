@@ -25,7 +25,7 @@ from planner_engine.accounts.models import EmployerPlan, TraditionalIra
 from planner_engine.projection.models import FeieClaim, ProjectionResult, Scenario
 from planner_engine.projection.run import RuleBook, project_fixed
 from planner_engine.projection.social_security import benefit_for_year
-from planner_engine.projection.strategy import describe
+from planner_engine.projection.strategy import aca_cap, describe
 from planner_engine.recommend.search import OBJECTIVE, resolved
 from planner_engine.rules.models import TaxRules
 from planner_engine.strategies.models import (
@@ -280,6 +280,7 @@ def _candidates(scenario: Scenario) -> list[tuple[str, str, str, Scenario | None
         ("401(k) bridge: pre-tax first", WithdrawalStrategy(kind="pretax_first")),
         ("Baseline order (brokerage bridge)", WithdrawalStrategy(kind="baseline")),
     ]
+    out.extend(_cap_candidates(scenario))
     for label, w in orders:
         if w == s.withdrawal:
             continue
@@ -333,6 +334,36 @@ def _candidates(scenario: Scenario) -> list[tuple[str, str, str, Scenario | None
                     None,
                 )
             )
+    return out
+
+
+def _cap_candidates(
+    scenario: Scenario,
+) -> list[tuple[str, str, str, Scenario | None, str | None]]:
+    """Stay under an ACA MAGI cap with cap-fill withdrawals: the plan's own cap when it has one,
+    else the 400% subsidy cliff and the 250% CSR line, each with the plan's near-cliff margin as
+    the safety buffer."""
+    s = scenario.strategy
+    description = "cash and Roth first; taxable and pre-tax only up to the cap, in ACA years"
+    if not any(c.kind == "aca" for c in scenario.health.coverage):
+        no_years = "no ACA years in the plan"
+        return [("withdrawal_order", "Stay under an ACA cap", description, None, no_years)]
+    buffer = int(scenario.health.near_cliff_margin)
+    own = aca_cap(s)
+    caps = [own] if own is not None else [(400, buffer), (250, buffer)]
+    out: list[tuple[str, str, str, Scenario | None, str | None]] = []
+    for pct, margin in caps:
+        w = WithdrawalStrategy(kind="cap_fill", magi_cap_fpl_pct=pct, magi_buffer_usd=margin)
+        out.append(
+            (
+                "withdrawal_order",
+                f"Stay under your ACA cap: {pct}% of the poverty line"
+                + (f" less ${margin:,}" if margin else ""),
+                description,
+                scenario.model_copy(update={"strategy": s.model_copy(update={"withdrawal": w})}),
+                None,
+            )
+        )
     return out
 
 
