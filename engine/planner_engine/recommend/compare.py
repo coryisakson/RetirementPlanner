@@ -32,6 +32,37 @@ class MetricRow(Frozen):
     weight_key: str | None = None  # the ComparisonWeights field this metric feeds
 
 
+class AcaMetrics(Frozen):
+    """What one projection means for the ACA subsidy and the Roth conversions behind it: the
+    numbers for judging a 400% cap against a 250% cap and no cap."""
+
+    lifetime_aca_credit: Decimal  # premium tax credit received
+    lifetime_aca_cliff_loss: Decimal  # credit lost to the 400% line
+    over_aca_cliff_years: tuple[int, ...]
+    over_aca_target_years: tuple[int, ...]  # over the strategy's own cap (empty: no cap set)
+    lifetime_tax: Decimal  # federal income tax
+    ending_balance: Decimal
+    total_conversions: Decimal
+    working_year_conversions: Decimal  # converted in years someone is still working
+    retired_year_conversions: Decimal  # the rest
+
+
+def aca_metrics(result: ProjectionResult) -> AcaMetrics:
+    s = result.summary
+    working = sum((r.conversions for r in result.rows if any(r.working.values())), ZERO)
+    return AcaMetrics(
+        lifetime_aca_credit=s.lifetime_aca_credit,
+        lifetime_aca_cliff_loss=s.lifetime_aca_cliff_loss,
+        over_aca_cliff_years=s.over_aca_cliff_years,
+        over_aca_target_years=s.over_aca_target_years,
+        lifetime_tax=s.lifetime_federal_tax,
+        ending_balance=s.ending_balance,
+        total_conversions=s.lifetime_conversions,
+        working_year_conversions=working,
+        retired_year_conversions=s.lifetime_conversions - working,
+    )
+
+
 class FeieCompareYear(Frozen):
     """One year in which a compared scenario claims FEIE: tax per column, nominal dollars
     (None: the scenario does not reach that year)."""
@@ -186,6 +217,30 @@ METRICS: tuple[tuple[str, str, Unit, Better | None, str | None, Getter], ...] = 
         None,
         None,
         lambda r: r.summary.lifetime_conversions,
+    ),
+    (
+        "working_year_conversions",
+        "  Roth conversions while still working",
+        "usd",
+        None,
+        None,
+        lambda r: aca_metrics(r).working_year_conversions,
+    ),
+    (
+        "lifetime_aca_credit",
+        "ACA premium tax credit received (lifetime)",
+        "usd",
+        "higher",
+        None,
+        lambda r: r.summary.lifetime_aca_credit,
+    ),
+    (
+        "over_aca_target_years",
+        "Years over the ACA MAGI cap",
+        "count",
+        "lower",
+        None,
+        lambda r: Decimal(len(r.summary.over_aca_target_years)),
     ),
     (
         "first_rmd_year",
@@ -346,9 +401,11 @@ def comparison_rows(c: ScenarioComparison) -> list[list[str]]:
 
 __all__ = [
     "METHOD",
+    "AcaMetrics",
     "FeieCompareYear",
     "MetricRow",
     "ScenarioComparison",
+    "aca_metrics",
     "compare_scenarios",
     "comparison_rows",
 ]

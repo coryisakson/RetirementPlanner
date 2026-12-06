@@ -29,6 +29,7 @@ from planner_engine.recommend.levers import (
     compare_claiming,
     snapshot,
 )
+from planner_engine.recommend.compare import AcaMetrics, aca_metrics
 from planner_engine.recommend.search import OBJECTIVE, SEARCH_SPACE
 from planner_engine.recommend.timelines import (
     TimelineCandidate,
@@ -82,6 +83,7 @@ class CompareSide(BaseModel):
     strategy: StrategyPlan
     summary: ProjectionSummary
     chosen: str | None  # tax-minimizing: the candidate it kept
+    aca: AcaMetrics | None = None  # ACA credit, cliff loss, over-cap years, conversion split
 
 
 class CompareOut(BaseModel):
@@ -135,6 +137,7 @@ def compare_strategies(body: CompareBody) -> CompareOut:
             strategy=strategy,
             summary=r.summary,
             chosen=r.strategy_search.chosen if r.strategy_search else None,
+            aca=aca_metrics(r),
         )
 
     a, b = side(body.a), side(body.b)
