@@ -125,6 +125,76 @@ export function seriesFor(
   return groups.map((g, i) => ({ ...g, color: SERIES_COLORS[i] }));
 }
 
+export interface TooltipRow {
+  label: string;
+  amount: string;
+  total: string;
+}
+
+/** One row per series in `labels` (key -> display label) for a chart point, amounts formatted
+ * with `money()`. Every row carries the same formatted total of the series values. */
+export function tooltipRows(
+  point: Record<string, number>,
+  labels: Record<string, string>,
+): TooltipRow[] {
+  const keys = Object.keys(labels);
+  const total = money(keys.reduce((sum, k) => sum + (point[k] ?? 0), 0));
+  return keys.map((k) => ({ label: labels[k], amount: money(point[k] ?? 0), total }));
+}
+
+/** Hover card: the year, one swatch + label + amount row per series, and a bold Total. */
+export function BalanceTooltipContent({
+  point,
+  labels,
+  colors,
+}: {
+  point: Record<string, number> | undefined;
+  labels: Record<string, string>;
+  colors: Record<string, string>;
+}) {
+  if (!point) return null;
+  const rows = tooltipRows(point, labels);
+  const keys = Object.keys(labels);
+  return (
+    <div
+      className="chart-tooltip"
+      style={{
+        background: "#fcfcfb",
+        border: "1px solid #c3c2b7",
+        padding: "8px 10px",
+        fontSize: 13,
+        maxWidth: 320,
+        whiteSpace: "normal",
+      }}
+    >
+      <div style={{ fontWeight: 600, marginBottom: 4 }}>Year {point.year}</div>
+      {rows.map((r, i) => (
+        <div key={keys[i]} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+          <span>
+            <span className="swatch" style={{ background: colors[keys[i]] }} aria-hidden="true" />{" "}
+            {r.label}
+          </span>
+          <span>{r.amount}</span>
+        </div>
+      ))}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          gap: 12,
+          fontWeight: 700,
+          borderTop: "1px solid #c3c2b7",
+          marginTop: 4,
+          paddingTop: 4,
+        }}
+      >
+        <span>Total</span>
+        <span>{rows[0]?.total ?? money(0)}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function BalanceChart({
   rows,
   accounts,
@@ -154,6 +224,7 @@ export default function BalanceChart({
   const last = data[data.length - 1];
   const lastTotal = last ? series.reduce((s, x) => s + (last[x.key] ?? 0), 0) : 0;
   const labels = Object.fromEntries(series.map((s) => [s.key, s.label]));
+  const colors = Object.fromEntries(series.map((s) => [s.key, s.color]));
 
   // Direct label at the right end of each band large enough to hold it (>= 5% of the total).
   const directLabel = (key: string, label: string, color: string) =>
@@ -215,8 +286,15 @@ export default function BalanceChart({
             width={72}
           />
           <Tooltip
-            formatter={(value, name) => [money(Number(value)), labels[String(name)] ?? name]}
-            labelFormatter={(label) => `Year ${label}`}
+            allowEscapeViewBox={{ x: false, y: false }}
+            wrapperStyle={{ zIndex: 10, maxWidth: 320 }}
+            content={({ payload }) => (
+              <BalanceTooltipContent
+                point={payload?.[0]?.payload as Record<string, number> | undefined}
+                labels={labels}
+                colors={colors}
+              />
+            )}
           />
           {series.map((s) => (
             <Area
