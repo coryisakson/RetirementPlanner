@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from planner_engine.accounts import RothIra, TaxableAccount, TraditionalIra
-from planner_engine.inheritance import EstateContext, EstatePlan, Heir, death_event
+from planner_engine.accounts import Account, Hsa, RothIra, TaxableAccount, TraditionalIra
+from planner_engine.inheritance import DeathEvent, EstateContext, EstatePlan, Heir, death_event
 from planner_engine.inheritance.estate_tax import federal_estate_tax, tentative_tax
 from planner_engine.inheritance.local import local_inheritance_tax
 from planner_engine.inheritance.schedule import HeirTax, inherited_schedule, payout_plan
@@ -262,6 +262,53 @@ def test_spouse_default_beneficiary_and_heir_designation(book: RuleBook) -> None
     )
     assert [a.total for a in to_spouse] == [D(300000)]
     assert event.heirs[0].received == D(100000)
+
+
+def _hsa_death(
+    book: RuleBook, estate: EstatePlan, survivor: str | None
+) -> tuple[DeathEvent, list[Account]]:
+    return death_event(
+        _ctx(estate, book),
+        year=2030,
+        decedents=("taxpayer",),
+        survivor=survivor,
+        accounts=[Hsa(id="hsa", balance=D(60000))],
+        home_value=D(0),
+        debts=D(0),
+        profile=None,
+        usd_per_unit=D(1),
+        dsue=D(0),
+    )
+
+
+def test_hsa_to_the_spouse_stays_an_hsa_with_no_income_tax(book: RuleBook) -> None:
+    """IRC 223(f)(8)(A) / Pub. 969: an HSA whose designated beneficiary is the spouse becomes the
+    spouse's HSA; nothing is income, so the heirs get nothing and no income tax is charged."""
+    event, to_spouse = _hsa_death(book, EstatePlan(heirs=(KID,)), "spouse")
+    assert [(a.kind, a.total) for a in to_spouse] == [("hsa", D(60000))]
+    assert event.heirs == () and event.to_spouse == D(60000)
+
+
+def test_hsa_to_a_non_spouse_is_the_heirs_income_in_the_death_year(book: RuleBook) -> None:
+    """IRC 223(f)(8)(B): to anyone else the account stops being an HSA and its fair market value
+    is the beneficiary's income for the year of death (the Pub. 969 medical-expense offset is not
+    modelled, so the whole value is taxed)."""
+    from planner_engine.inheritance import BeneficiaryShare, Designation
+
+    estate = EstatePlan(
+        heirs=(KID,),
+        designations=(
+            Designation(
+                account_id="hsa", primary=(BeneficiaryShare(beneficiary="kid", share=D(1)),)
+            ),
+        ),
+    )
+    event, to_spouse = _hsa_death(book, estate, "spouse")
+    assert to_spouse == []
+    (heir,) = event.heirs
+    (acct,) = heir.accounts
+    assert acct.kind == "hsa" and acct.rule == "income_now" and acct.value == D(60000)
+    assert acct.income_tax > 0 and acct.after_tax == D(60000) - acct.income_tax
 
 
 # --- estate tax ----------------------------------------------------------------------------------

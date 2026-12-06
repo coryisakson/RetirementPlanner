@@ -37,6 +37,7 @@ export interface ContributionPlan {
   employer?: Dec;
   after_tax?: Dec;
   amount?: Dec;
+  hsa_coverage?: "self_only" | "family";
   [key: string]: unknown;
 }
 
@@ -232,6 +233,8 @@ export interface Scenario {
     indexed: boolean;
     /** Absent on some older saved plans: treated as no items. */
     one_off?: OneOffSpending[];
+    /** Household medical expenses in start-year dollars; HSAs pay first. Absent on older plans: 0. */
+    medical_annual?: Dec;
     strategy?: Partial<SpendingStrategy>;
   };
   assumptions: { inflation: Dec; returns: Record<string, Dec>; fx?: Record<string, Dec> };

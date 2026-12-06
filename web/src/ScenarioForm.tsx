@@ -390,6 +390,20 @@ export function firstContribution(
   return null;
 }
 
+/** An HSA's contribution limit for a coverage tier, from the last run's trace (rules-driven). */
+export function hsaLimit(
+  result: ProjectionResult | null | undefined,
+  accountId: string,
+  coverage: string,
+): { year: number; limit: string } | null {
+  for (const row of result?.rows ?? []) {
+    const entry = row.trace.find((t) => t.step === `contribution_${accountId}`);
+    const limit = entry?.rules[`contributions.hsa_${coverage}`];
+    if (limit !== undefined) return { year: row.year, limit };
+  }
+  return null;
+}
+
 /** Plan features, after-tax contributions and the annual additions total (employer plans). */
 function PlanAfterTaxFields({
   plan,
@@ -593,6 +607,7 @@ function AccountFields({
           }
         />
       )}
+      {a.kind === "hsa" && <HsaCoverageField plan={plan} onChange={onChange} result={result} />}
       {a.kind === "employer_plan" && (
         <MoneyInput
           label="Yearly employer match"
@@ -739,6 +754,46 @@ function CoverageFields({
   );
 }
 
+function HsaCoverageField({
+  plan,
+  onChange,
+  result,
+}: {
+  plan: AccountPlan;
+  onChange: (p: AccountPlan) => void;
+  result?: ProjectionResult | null;
+}) {
+  const coverage = String(plan.contributions?.hsa_coverage ?? "self_only");
+  const applied = hsaLimit(result, plan.account.id, coverage);
+  return (
+    <>
+      <Field label="HSA coverage tier">
+        <select
+          value={coverage}
+          onChange={(e) =>
+            onChange({
+              ...plan,
+              contributions: {
+                ...plan.contributions,
+                hsa_coverage: e.target.value === "family" ? "family" : "self_only",
+              },
+            })
+          }
+        >
+          <option value="self_only">Self-only</option>
+          <option value="family">Family</option>
+        </select>
+      </Field>
+      <p className="muted help">
+        {applied
+          ? `Annual limit ${money(Number(applied.limit))} in ${applied.year}, plus the age-55 catch-up; `
+          : "The annual limit comes from the tax rules and shows after the next run; "}
+        contributions stop in any year the owner has a Medicare coverage period.
+      </p>
+    </>
+  );
+}
+
 function HealthFields({
   scenario,
   owners,
@@ -818,6 +873,15 @@ function HealthFields({
           />
         ))}
       </div>
+      <MoneyInput
+        label="Yearly medical expenses (today's $)"
+        value={scenario.spending.medical_annual ?? "0"}
+        onChange={(v) => onChange({ spending: { ...scenario.spending, medical_annual: v } })}
+      />
+      <p className="muted help">
+        Added to spending and rises with inflation if spending does. HSAs pay it first, tax-free;
+        any excess comes from regular spending.
+      </p>
       <Field label="ACA 400% FPL subsidy cliff (law scenario)">
         <select
           value={cliff === null ? "rules" : cliff ? "on" : "off"}
@@ -1149,7 +1213,7 @@ export default function ScenarioForm({
               }}
             >
               <option value="">Choose a type…</option>
-              {["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan"].map((k) => (
+              {["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"].map((k) => (
                 <option key={k} value={k}>
                   {KIND_LABELS[k]}
                 </option>
