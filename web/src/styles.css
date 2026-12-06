@@ -486,7 +486,8 @@ button.danger {
   font-size: 0.9rem;
 }
 
-.legend .swatch {
+.legend .swatch,
+.chart-tooltip .swatch {
   display: inline-block;
   width: 0.8rem;
   height: 0.8rem;
