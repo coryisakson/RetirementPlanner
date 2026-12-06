@@ -53,6 +53,8 @@ def describe(strategy: StrategyPlan) -> str:
         out += f"; Roth conversions to {CEILING_LABELS[c.ceiling]}"
     elif c.kind == "fill_to_threshold":
         out += f"; Roth conversions to {THRESHOLD_LABELS[c.threshold]}"
+        if c.threshold == "aca_target":
+            out += f" ({c.aca_target_fpl_pct}%)"
     elif c.kind == "schedule":
         years = sorted({*c.schedule, *c.fill})
         span = f"{years[0]}-{years[-1]}" if years else "no years"
@@ -221,6 +223,7 @@ def year_conversion(
         cliff: Literal["aca", "medicaid"] | None = None,
         fallback: Ceiling | None = None,
         fill_max: bool = False,
+        aca_target_fpl_pct: int | None = None,
         label: str = label,
     ) -> ConversionSpec:
         if cap is not None:
@@ -238,6 +241,7 @@ def year_conversion(
             cliff_limits=tuple(cliff_limits),
             aca_fpl_pct=lim.aca_fpl_pct,
             aca_buffer_usd=lim.aca_buffer_usd,
+            aca_target_fpl_pct=aca_target_fpl_pct,
             tax_from_taxable=lim.tax_from_taxable,
             label=label,
         )
@@ -270,10 +274,13 @@ def year_conversion(
             ceiling=irmaa_ceiling(tier, rules_for(year + lookback), status),
             label=f"{label}: {THRESHOLD_LABELS[plan.threshold]}",
         )
+    aca_target = plan.aca_target_fpl_pct if plan.threshold == "aca_target" else None
     return spec(
-        cliff="aca" if plan.threshold == "aca_cliff" else "medicaid",
+        cliff="medicaid" if plan.threshold == "medicaid" else "aca",
+        aca_target_fpl_pct=aca_target,
         fallback=fallback,
-        label=f"{label}: {THRESHOLD_LABELS[plan.threshold]}",
+        label=f"{label}: {THRESHOLD_LABELS[plan.threshold]}"
+        + (f" ({aca_target}%)" if aca_target is not None else ""),
     )
 
 

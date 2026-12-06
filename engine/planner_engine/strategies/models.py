@@ -36,7 +36,7 @@ BRACKET_CEILINGS: tuple[BracketCeiling, ...] = (
     "bracket_35",
 )
 ConversionKind = Literal["none", "fixed", "fill_to_bracket", "fill_to_threshold", "schedule"]
-Threshold = Literal["irmaa_tier_1", "irmaa_tier_2", "aca_cliff", "medicaid"]
+Threshold = Literal["irmaa_tier_1", "irmaa_tier_2", "aca_cliff", "aca_target", "medicaid"]
 # A schedule year's fill level: to a bracket top, or "max" (as much as the limits allow).
 FillLevel = BracketCeiling | Literal["max"]
 FILL_LEVELS: tuple[FillLevel, ...] = (*BRACKET_CEILINGS, "max")
@@ -61,6 +61,7 @@ THRESHOLD_LABELS: dict[Threshold, str] = {
     "irmaa_tier_1": "stay under IRMAA tier 1 (premiums two years later)",
     "irmaa_tier_2": "stay under IRMAA tier 2 (premiums two years later)",
     "aca_cliff": "stay under the ACA subsidy cliff (ACA years only)",
+    "aca_target": "stay under a chosen share of the poverty line for ACA (ACA years only)",
     "medicaid": "stay under the Medicaid income line (Medicaid years only)",
 }
 
@@ -119,7 +120,9 @@ class RothConversionPlan(Frozen):
     - fill_to_bracket: convert until ordinary taxable income reaches `ceiling`.
     - fill_to_threshold: convert until the MAGI for `threshold` reaches its last dollar; in years
       the threshold does not apply (no ACA coverage, no Medicaid test) convert to
-      `fallback_ceiling`, or nothing when it is None.
+      `fallback_ceiling`, or nothing when it is None. `aca_target` converts up to
+      `aca_target_fpl_pct`% of the poverty line (less the limits' `aca_buffer_usd`); 400 is the
+      same line as `aca_cliff`.
     - schedule: `schedule` nominal dollars in each listed year (the optimizer's output, "apply to
       plan"); a year in `fill` converts to that level instead (capped by `schedule` when listed
       in both). Years in neither convert nothing.
@@ -133,6 +136,7 @@ class RothConversionPlan(Frozen):
     amount: Cents = ZERO
     ceiling: BracketCeiling = "bracket_22"
     threshold: Threshold = "irmaa_tier_1"
+    aca_target_fpl_pct: Annotated[int, Field(ge=100, le=800)] = 400
     fallback_ceiling: BracketCeiling | None = None
     start_year: int | None = None
     end_year: int | None = None

@@ -239,6 +239,8 @@ class ConversionSpec(Frozen):
     # taken off whichever ACA target applies.
     aca_fpl_pct: int | None = None
     aca_buffer_usd: int = 0
+    # With `cliff="aca"`: the target as a share of the poverty line instead of the cliff's headroom.
+    aca_target_fpl_pct: int | None = None
     tax_from_taxable: bool = False
     label: str = ""
 
@@ -912,7 +914,11 @@ def step_year(
         else:
             conversion_ceiling = spec.ceiling
             if spec.cliff is not None:
-                conversion_ceiling = cliff_ceiling(spec.cliff) or spec.fallback
+                conversion_ceiling = (
+                    aca_cap_ceiling(spec.aca_target_fpl_pct)
+                    if spec.cliff == "aca" and spec.aca_target_fpl_pct is not None
+                    else cliff_ceiling(spec.cliff)
+                ) or spec.fallback
             if conversion_ceiling is not None:
                 conversion = within(conversion_ceiling, hi)
         description = (
