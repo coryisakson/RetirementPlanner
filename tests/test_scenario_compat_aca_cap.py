@@ -39,6 +39,8 @@ def v11_scenario() -> dict[str, Any]:
     conversion.update({"kind": "fill_to_bracket", "ceiling": "bracket_22"})
     conversion["limits"] = {"aca_cliff": True}
     conversion.pop("aca_target_fpl_pct", None)
+    data["strategy"]["withdrawal"].pop("magi_cap_fpl_pct", None)
+    data["strategy"]["withdrawal"].pop("magi_buffer_usd", None)
     for key in ("aca_fpl_pct", "aca_buffer_usd"):
         conversion["limits"].pop(key, None)
     return data
@@ -57,6 +59,8 @@ def test_v11_json_reads_with_defaults_and_is_not_mutated() -> None:
     assert conversion["aca_target_fpl_pct"] == 400
     assert conversion["limits"]["aca_fpl_pct"] is None
     assert conversion["limits"]["aca_buffer_usd"] == 0
+    assert up["strategy"]["withdrawal"]["magi_cap_fpl_pct"] is None
+    assert up["strategy"]["withdrawal"]["magi_buffer_usd"] == 0
     assert conversion["limits"]["aca_cliff"] is True
     parsed = Scenario.model_validate(up).strategy.roth_conversion
     assert parsed.aca_target_fpl_pct == 400
@@ -145,3 +149,15 @@ def test_optimizer_request_carries_the_cap_limits(client: TestClient) -> None:
     ok = {"limits": {"aca_fpl_pct": 250, "aca_buffer_usd": 5000}, "max_evaluations": 5}
     r = client.post(f"/api/plans/{pid}/versions/1/optimize", json=ok)
     assert r.status_code == 202, r.text
+
+
+def test_strategy_run_accepts_a_cap_fill_withdrawal(client: TestClient) -> None:
+    cap = {"kind": "cap_fill", "magi_cap_fpl_pct": 250, "magi_buffer_usd": 5000}
+    r = client.post(
+        "/api/strategies/run", json={"scenario": small(), "strategy": {"withdrawal": cap}}
+    )
+    assert r.status_code == 200, r.text
+    assert "250% of the poverty line, $5,000 buffer" in r.json()["summary"]["strategy"]
+    bad = {"withdrawal": {"kind": "cap_fill", "magi_cap_fpl_pct": 50}}
+    r = client.post("/api/strategies/run", json={"scenario": small(), "strategy": bad})
+    assert r.status_code == 422

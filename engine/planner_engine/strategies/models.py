@@ -21,7 +21,7 @@ from planner_engine.accounts.money import ZERO, Cents, Share
 from planner_engine.tax.common import Frozen
 
 WithdrawalKind = Literal[
-    "baseline", "proportional", "pretax_first", "bracket_fill", "tax_minimizing"
+    "baseline", "proportional", "pretax_first", "bracket_fill", "cap_fill", "tax_minimizing"
 ]
 BracketCeiling = Literal[
     "deduction", "bracket_10", "bracket_12", "bracket_22", "bracket_24", "bracket_32", "bracket_35"
@@ -46,6 +46,7 @@ WITHDRAWAL_LABELS: dict[WithdrawalKind, str] = {
     "proportional": "Proportional: every account pro rata to its balance",
     "pretax_first": "Pre-tax first (401(k)/IRA bridge), then taxable, then Roth",
     "bracket_fill": "Bracket fill: pre-tax up to a ceiling, then taxable, then Roth",
+    "cap_fill": "ACA cap fill: cash, then taxable and pre-tax up to the MAGI cap, then Roth",
     "tax_minimizing": "Tax-minimizing: run candidate policies and keep the lowest cost",
 }
 CEILING_LABELS: dict[BracketCeiling, str] = {
@@ -75,6 +76,12 @@ class WithdrawalStrategy(Frozen):
     # bracket_fill: in years with no RMD, draw pre-tax up to the ceiling even past the need (the
     # surplus is deposited to cash or taxable): "drawing pre-tax down earlier".
     fill_beyond_need: bool = False
+    # cap_fill: the year's ACA MAGI is kept at or under this share of the poverty line less
+    # `magi_buffer_usd` (250 = the CSR line, 400 = the subsidy cliff), in years with ACA coverage.
+    # Cash and Roth money come first or last as needed; the need beyond them is a shortfall, never
+    # an overrun. No percentage: the baseline order.
+    magi_cap_fpl_pct: Annotated[int, Field(ge=100, le=800)] | None = None
+    magi_buffer_usd: Annotated[int, Field(ge=0)] = 0
 
 
 class ConversionLimits(Frozen):

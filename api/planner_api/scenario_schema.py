@@ -238,9 +238,17 @@ def _v10_to_v11(data: ScenarioJson) -> ScenarioJson:
 
 def _v11_to_v12(data: ScenarioJson) -> ScenarioJson:
     """ACA cliff strategies: a MAGI cap as a share of the poverty line with a safety buffer on
-    conversion limits and the `fill_to_threshold` ACA target. Version 11 had none of them; every
-    plan reads as uncapped with the 400% target, which is how version 11 plans were projected."""
+    conversion limits and the `fill_to_threshold` ACA target, and the same cap on withdrawal
+    policies (`cap_fill`). Version 11 had none of them; every plan reads as uncapped with the 400%
+    target, which is how version 11 plans were projected."""
     strategy = data.get("strategy")
+    withdrawals = [strategy.get("withdrawal")] if isinstance(strategy, dict) else []
+    if isinstance(strategy, dict) and isinstance(strategy.get("withdrawal_by_location"), dict):
+        withdrawals += list(strategy["withdrawal_by_location"].values())
+    for w in withdrawals:
+        if isinstance(w, dict):
+            w.setdefault("magi_cap_fpl_pct", None)
+            w.setdefault("magi_buffer_usd", 0)
     conv = strategy.get("roth_conversion") if isinstance(strategy, dict) else None
     if isinstance(conv, dict):
         conv.setdefault("aca_target_fpl_pct", 400)

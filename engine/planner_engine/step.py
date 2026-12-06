@@ -85,6 +85,7 @@ from planner_engine.accounts.withdrawals import (
     penalty_free_available,
     withdraw,
 )
+from planner_engine.cliffs.common import poverty_line
 from planner_engine.cliffs.year import CliffYear, HealthYear, evaluate_cliffs
 from planner_engine.locations.tax import LocalYearResult
 from planner_engine.markets.returns import AccountReturns
@@ -99,6 +100,8 @@ from planner_engine.strategies.ceilings import (
 )
 from planner_engine.strategies.withdrawal_order import (
     BaselineOrder,
+    MagiCapFill,
+    MagiSourcesOnly,
     PolicyContext,
     PreTaxOnly,
     WithdrawalPolicy,
@@ -806,20 +809,25 @@ def step_year(
     rmd_year = any(g.required > 0 for g in groups)
     fill_ceiling: Ceiling | None = getattr(policy, "ceiling", None)
     beyond = bool(getattr(policy, "fill_beyond_need", False)) and not rmd_year
+    cap_policy = policy if isinstance(policy, MagiCapFill) else None
+    if cap_policy is not None:
+        fill_ceiling = _aca_cap_ceiling(cap_policy, inp.health, rules)
 
     def pretax_room(conversion: Decimal) -> Decimal | None:
-        """Bracket fill: the pre-tax dollars that bring ordinary taxable income to the ceiling."""
+        """Bracket fill: the pre-tax dollars that bring ordinary taxable income to the ceiling.
+        Cap fill: the taxable and pre-tax dollars that bring ACA MAGI to the cap."""
         if fill_ceiling is None:
             return None
         ceiling = fill_ceiling
-        probe = PreTaxOnly()
+        probe: WithdrawalPolicy = MagiSourcesOnly() if cap_policy is not None else PreTaxOnly()
+        room_tiers = MagiCapFill.MAGI_TIERS if cap_policy is not None else ("pre-tax",)
 
         def value(x: int) -> Decimal:
             a = run(Decimal(x), conversion, use=probe)
             return metric_value(ceiling.metric, a.tax_input, a.tax)
 
         tiers = dict(BaselineOrder().tiers([a for a in ledger.list() if a.id not in pctx.excluded]))
-        capacity = _sum([penalty_free_amount(a, s) for a, s in tiers["pre-tax"]])
+        capacity = _sum([penalty_free_amount(a, s) for t in room_tiers for a, s in tiers[t]])
         # Search all of the free pre-tax money: income inside the deduction does not show in
         # ordinary taxable income, so limit - value(0) is no bound.
         return Decimal(largest_within(value, ceiling.limit, capacity))
@@ -1060,7 +1068,40 @@ def step_year(
 
     work, growth, outcomes = attempt.work, attempt.growth, attempt.outcomes
     tax_input, tax, supplied = attempt.tax_input, attempt.tax, attempt.supplied
-    if attempt.room is not None and fill_ceiling is not None:
+    if cap_policy is not None:
+        if fill_ceiling is None:
+            trace.append(
+                TraceEntry(
+                    step="cap_fill",
+                    description="ACA cap fill: no ACA coverage this year, so the baseline order",
+                )
+            )
+        else:
+            # Income already counted before any withdrawal (wages, Social Security, RMDs, the
+            # conversion): over the cap it is mandatory, so the year is flagged, not drawn against.
+            floor = run(ZERO, conversion, use=MagiSourcesOnly())
+            floor_magi = metric_value(fill_ceiling.metric, floor.tax_input, floor.tax)
+            over = floor_magi > fill_ceiling.limit
+            trace.append(
+                TraceEntry(
+                    step="cap_fill",
+                    description=f"ACA cap fill: cash, then taxable and pre-tax money up to "
+                    f"{fill_ceiling.label}, then Roth; no penalized money"
+                    + (
+                        "; income before any withdrawal (RMDs, wages, benefits) is already over "
+                        "the cap: unavoidable"
+                        if over
+                        else ""
+                    ),
+                    rules={fill_ceiling.rule: show(fill_ceiling.limit)},
+                    lines={
+                        "magi_room": attempt.room if attempt.room is not None else ZERO,
+                        "magi_before_withdrawals": floor_magi,
+                        "over_cap_before_draws": Decimal(int(over)),
+                    },
+                )
+            )
+    elif attempt.room is not None and fill_ceiling is not None:
         trace.append(
             TraceEntry(
                 step="bracket_fill",
@@ -1323,6 +1364,34 @@ def _feie_year(
         foreign_tax_credit_without=credit0,
         tax_saved=cost0 - cost,
         notes=notes,
+    )
+
+
+def _aca_cap_ceiling(
+    policy: MagiCapFill, health: HealthYear | None, rules: TaxRules
+) -> Ceiling | None:
+    """The cap-fill MAGI limit for the year: `pct`% of the poverty line for the household, less
+    the buffer. None when nobody is on an ACA plan (or the household is not US-resident): the
+    cap protects a subsidy that is not there."""
+    if health is None or not any(p.aca_months for p in health.people):
+        return None
+    loc = health.location
+    if loc is not None and not loc.us_resident:
+        return None
+    fpl = poverty_line(
+        rules.aca.poverty_guidelines_used,
+        loc.fpl_area if loc is not None else "contiguous_48_and_dc",
+        health.household_size,
+        rules.tax_year,
+        "aca.poverty_guidelines_used",
+    )
+    limit = max(whole_dollars(Decimal(policy.pct) / 100 * fpl) - Decimal(policy.buffer), ZERO)
+    return Ceiling(
+        metric="magi_aca",
+        limit=limit,
+        label=f"{policy.pct}% of the poverty line ${fpl:,.0f}"
+        + (f" less ${policy.buffer:,} buffer" if policy.buffer else ""),
+        rule="strategy.magi_cap_fpl_pct",
     )
 
 
