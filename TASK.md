@@ -1,124 +1,72 @@
-# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
+# TASK: Part C — per-side law flags in strategy compare + cap pct as a Headroom field (plan tasks C1, C2, C3)
 
-Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
-listed below, in order, one task per commit.
+Follow the repo's CLAUDE.md. This is ONE approved plan section (three tasks, one commit each) — do ONLY these tasks.
 
-**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
-screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
-or versions. Do not touch the live app or database in any way.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans or versions. Do not touch the live app or database in any way.**
 
-## Why (user request)
-Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
-fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
-optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
-a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
-NOT expected in this run — if you believe one is needed, STOP and report instead.
+## Why
+Run C (PR #25, merged as de75056) could not change the engine or API. Two gaps remain:
+1. `ComparePage` merges BOTH presets' law flags into one law applied to both sides of a strategy compare, so the `aca_250_csr` preset (cost sharing on) leaks cost sharing onto the other side. It shows a notice, which is honest but coarse.
+2. The web gets the ACA cap percentage by regex-parsing the human-readable headroom label ("ACA cap: 250% FPL…"). If the wording changes, it breaks silently.
 
 ## Source of truth
-Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
-(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
-trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
-deviations below).
+`/opt/data/.hermes/plans/2026-12-06_135818-idaho-property-tax-and-after-tax-roth-heirs.md`, section "Part C" (tasks C1, C2, C3). Where this brief and the plan disagree, the plan wins except the deviations listed below.
 
 ## Baseline
-Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
-vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
-existing test; do not change engine/API behaviour.
+Branch `cc/part-c-compare-law-cap-pct`, from main at 5eea253 (code de75056). Expected green: pytest 736, vitest 123, lint and type checks clean. Nothing may be deleted or weakened.
 
-## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
-- `web/src/api.ts`:
-  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
-    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
-    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
-    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
-  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
-    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
-    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
-  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
-  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
-    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
-    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
-    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
-  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
-    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
-- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
-  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
-  `ScheduleSummary` renders limits incl. aca_cliff.
-- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
-  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
-- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
-  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
-- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
-- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
-  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
-- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
-  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
-- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
-  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
-  the preset's `law` into `scenario.law` (and leave other law flags untouched).
-  Getting this wrong silently loses the CSR modelling.
+## Scope
+**Out of scope — do not touch:**
+- Idaho property tax (Part A), the after-tax / 415(c) / B4–B8 work (Part B), the app icon. Plan sections other than Part C.
+- Chart/values/manifest files under `olares/`. Version bumps. Deploys.
+- Any change to engine math. C2 only ADDS an output field.
 
-## Tasks
-- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
-  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
-  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
-  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
-  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
-  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
-  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
-  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
-  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
-- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
-  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
-  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
-  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
-  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
-  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
-  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
-  in user-facing text — follow labels.ts conventions.
-- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
-  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
-  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
-  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
-  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
-  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
-  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
-  it as A vs B with the presets selectable — and say so in your report.
-- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
-  headroom overlay — conversion amounts vs remaining headroom in working years.
+## Grounded facts (verified 2026-12-06 on main; re-verify with grep before relying)
+- `api/planner_api/strategies.py`: `CompareBody` at ~:75 (`extra="forbid"`, fields `scenario`, `a`, `b`); `compare_strategies` at ~:132 projects the SAME scenario twice, swapping only `strategy`.
+- `LawScenario` in `engine/planner_engine/projection/models.py` ~:222: `aca_subsidy_cliff: bool | None`, `aca_cost_sharing: bool | None` (both default None).
+- `web/src/api.ts` ~:1189 `compareStrategies(scenario, a, b)`; `Headroom` interface at ~:598.
+- `web/src/ComparePage.tsx` ~:242–295, `CapStrategyCompare`: line ~260 `const law = { ...scenario.law, ...preset(pickA)?.law, ...preset(pickB)?.law }`, line ~261 the `costSharing` notice flag, line ~264 the call to `compareStrategies({ ...scenario, law }, ...)`, notice rendered at ~:293.
+- `engine/planner_engine/cliffs/common.py:28` `class Headroom(Frozen)`; helper `headroom()` at :47. `engine/planner_engine/cliffs/year.py` ~:203–210 builds the `aca_target` headroom with label `f"ACA cap: {pct}% FPL" + buffer suffix`; `pct` is in hand there.
+- `web/src/YearTable.tsx` ~:62–84 `capStanding` parses `/(\d+)% FPL/` from `h.label` (~:68) and falls back to "ACA cap". That regex is the ONLY consumer of the label wording. CliffChart and ThresholdLine display the label as-is and stay unchanged.
+- `Headroom` is output-only, not scenario input, so NO schema version bump (schema 12 stays).
+- Reuse existing test helpers/fixtures for synthetic scenarios (look at `tests/` for compare and aca_target tests). Unify, don't duplicate.
 
-## Deviations from the plan (explicit, approved by the task author)
-1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
-2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
-   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
-
-## Out of scope
-- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
-- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
-  genuinely missing, STOP and report).
-- Never `git stash`. Do NOT push. Do not merge.
+## Deviations from plan (explicit)
+- None intended. If a file listed in the plan lives elsewhere, modify only what is needed; say so in the report.
 
 ## Rules
-- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
-  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
-  report which tasks had a clean red run.
-- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
-  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
-  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
-  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
-- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
-- Finish with a short report: what changed per task, red/green evidence, anything left for
-  Run D (verification + ship), and any engine/API gap you found but did not fix.
+- One task per commit with the EXACT messages below. Red first: write the failing test, run it, watch it fail, then implement. New fields/params fail naturally against current code, so no revert and NEVER `git stash`.
+- Run the full gate (`make check`) green before each commit.
+- Do NOT push, do NOT deploy, do NOT restart any app, do NOT run npm install.
+
+## Steps
+### C1 — per-side law flags in compare
+API: add `law_a: LawScenario | None = None` and `law_b: LawScenario | None = None` to `CompareBody` (additive; old payloads must still validate under `extra="forbid"`). In `compare_strategies`, per side: build `s = body.scenario.model_copy(update={"strategy": strategy})`; if that side's override exists, merge ONLY its non-None fields onto `s.law` (`s.law.model_copy(update={k: v for k, v in override.model_dump().items() if v is not None})`), then project. Document the None-merge semantics in the docstring: an override can turn flags ON, never switch a base flag OFF with `None`.
+Web: `compareStrategies(scenario, a, b, lawA?, lawB?)` includes `law_a`/`law_b` in the payload only when given. `CapStrategyCompare` computes each side's law from its own preset (merge onto `scenario.law`), drops the both-sides merge and the `costSharing` notice.
+Tests (synthetic only):
+- RED first: compare with `law_b={"aca_cost_sharing": true}` and `law_a=None` → side B's medical patient-share differs from side A's; side A's summary equals the same-strategy no-law baseline.
+- Golden: no `law_a`/`law_b` → results identical to today's endpoint output (backward compat).
+- A `{"aca_cost_sharing": null}` override must NOT clobber a base flag that is true.
+- Web: picking `aca_250_csr` on side B sends `law_b.aca_cost_sharing === true` and no `law_a`; the both-sides notice no longer renders. Update existing tests that asserted the old behavior only where they encoded the both-sides merge.
+Commit: `feat: per-side law flags in strategy compare`
+
+### C2 — cap percentage as a Headroom field
+Engine: add `target_fpl_pct: int | None = None` as the LAST field of `Headroom` (additive); extend the `headroom()` helper with an optional `target_fpl_pct: int | None = None` kwarg (all existing callers unchanged); pass `pct` in the `aca_target` branch of `cliffs/year.py`. If output-shape pin tests exist, extend them additively — never weaken.
+Web: `target_fpl_pct?: number | null` on the `Headroom` interface in `api.ts`; `capStanding` uses `h.target_fpl_pct` → text "`${pct}% cap`"; DELETE the label regex; keep the "ACA cap" fallback when the field is absent. Update the `capHeadroom` fixture to carry `target_fpl_pct: 250`; add a regression case: label wording changed but field present → still "250% cap".
+Tests: engine — a cap-250 run's `aca_target` headroom has `target_fpl_pct == 250` and other headroom kinds have `None`; web — capStanding reads the field, not the label.
+Commit: `feat: expose ACA cap pct as a Headroom field`
+
+### C3 — docs + full validation
+`BRIEF.md`/README: compare accepts per-side law overrides (`law_a`/`law_b`, None-merge semantics); `Headroom` carries `target_fpl_pct`. Full `make check` (expect pytest 736 + the new tests, vitest 123 + new/updated, lint and type clean). Do not pipe `make check` through `tail` — check its exit code.
+Commit: `docs: compare per-side law + cap pct field`
 
 ## Acceptance
-1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
-   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
-   scenario and the run payload carries cap 250 + buffer 5000.
-2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
-   headroom and over-cap notes; no raw ids in UI text.
-3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
-   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
-4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
-   ruff/mypy/tsc clean.
-5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
-   and TASK.md); no live data touched.
+1. `law_b`-only override changes side B only; side A equals its no-law baseline (test).
+2. Payload without `law_a`/`law_b` returns the same results as before (golden test).
+3. A `None` field in an override never turns off a base flag (test).
+4. The web sends per-side law from each preset; the both-sides notice is gone; tests updated.
+5. `Headroom.target_fpl_pct` is 250 for a cap-250 run, `None` for other kinds; web reads it; the label regex is deleted; wording-change regression test passes.
+6. `make check` exit code 0; pytest and vitest counts at or above baseline.
+7. `git diff --name-only 5eea253..HEAD` shows only api/, engine/planner_engine/cliffs/, engine/planner_engine/projection (only if needed), tests/, web/src/, BRIEF.md/README. No olares/ files.
+8. No live data touched; no push, deploy, restart or stash.
+9. Finish with a short report: what changed, what you verified, what is left, and any deviation from this brief.
