@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import type { CliffYear, Headroom, TraceEntry, YearRow } from "./api";
 import { money, percent, traceValue } from "./format";
+import { capitalize, humanize, purposeLabel, treatmentLabel } from "./labels";
 import { SpendingDetail } from "./SpendingSplit";
 
 export function display(row: YearRow, value: string, real: boolean): number {
@@ -284,7 +285,19 @@ function ContributionDetail({ row, m }: { row: YearRow; m: (v: string) => string
   );
 }
 
-export function Detail({ row, real, policy }: { row: YearRow; real: boolean; policy?: string }) {
+export function Detail({
+  row,
+  real,
+  policy,
+  labels = {},
+}: {
+  row: YearRow;
+  real: boolean;
+  policy?: string;
+  /** Entered account names by internal account id; the id shows only if it has no entry. */
+  labels?: Record<string, string>;
+}) {
+  const acct = (id: string) => (Object.hasOwn(labels, id) ? labels[id] : id);
   const m = (v: string) => money(display(row, v, real));
   return (
     <div className="detail">
@@ -297,14 +310,14 @@ export function Detail({ row, real, policy }: { row: YearRow; real: boolean; pol
             <dl className="lines">
               {Object.entries(row.income).map(([k, v]) => (
                 <Fragment key={k}>
-                  <dt>{k.replaceAll("_", " ")}</dt>
+                  <dt>{capitalize(humanize(k))}</dt>
                   <dd>{m(v)}</dd>
                 </Fragment>
               ))}
             </dl>
           </details>
         </section>
-        <section>
+        <section className="wide">
           {policy && <p className="muted">Chosen policy: {policy}</p>}
           <details open>
             <summary>
@@ -326,9 +339,9 @@ export function Detail({ row, real, policy }: { row: YearRow; real: boolean; pol
                 <tbody>
                   {row.withdrawals.map((w, i) => (
                     <tr key={i}>
-                      <td>{w.account_id}</td>
-                      <td>{w.purpose}</td>
-                      <td>{w.treatment.replaceAll("_", " ")}</td>
+                      <td>{acct(w.account_id)}</td>
+                      <td>{purposeLabel(w.purpose)}</td>
+                      <td>{treatmentLabel(w.treatment)}</td>
                       <td>{m(w.amount)}</td>
                       <td>{m(w.taxable)}</td>
                     </tr>
@@ -338,7 +351,7 @@ export function Detail({ row, real, policy }: { row: YearRow; real: boolean; pol
             )}
             {row.penalties.map((p, i) => (
               <p key={i} className="warn">
-                {p.rule}: {m(p.tax)} on {m(p.base)} from {p.account_id}
+                {p.rule}: {m(p.tax)} on {m(p.base)} from {acct(p.account_id)}
               </p>
             ))}
           </details>
@@ -351,7 +364,7 @@ export function Detail({ row, real, policy }: { row: YearRow; real: boolean; pol
             <dl className="lines">
               {Object.entries(row.end_balances).map(([k, v]) => (
                 <Fragment key={k}>
-                  <dt>{k}</dt>
+                  <dt>{acct(k)}</dt>
                   <dd>{m(v)}</dd>
                 </Fragment>
               ))}
@@ -412,10 +425,13 @@ export default function YearTable({
   real,
   margin = 0,
   policy,
+  labels,
 }: {
   rows: YearRow[];
   real: boolean;
   margin?: number;
+  /** Entered account names by internal account id. */
+  labels?: Record<string, string>;
   /** The tax-minimizing search's chosen policy, when the projection ran one. */
   policy?: string;
 }) {
@@ -551,7 +567,7 @@ export default function YearTable({
                 {isOpen && (
                   <tr id={`detail-${row.year}`}>
                     <td colSpan={COLUMNS.length}>
-                      <Detail row={row} real={real} policy={policy} />
+                      <Detail row={row} real={real} policy={policy} labels={labels} />
                     </td>
                   </tr>
                 )}

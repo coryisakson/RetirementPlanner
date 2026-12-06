@@ -325,6 +325,12 @@ tr.shortfall {
   grid-column: 1 / -1;
 }
 
+/* A long cell scrolls inside its section instead of running into the next one. */
+.detail-grid > section {
+  min-width: 0;
+  overflow-x: auto;
+}
+
 .detail-grid > .wide p {
   max-width: 60rem;
 }

@@ -138,7 +138,7 @@ test("show the math expands the row's trace", () => {
   expect(detail).toHaveTextContent("gross_up");
   expect(detail).toHaveTextContent("Policy withdrawals raised to cover spending plus tax");
   expect(within(detail).getByLabelText("Rule values used")).toHaveTextContent("inflation = 0.025");
-  expect(detail).toHaveTextContent("basis"); // withdrawal by tax source
+  expect(detail).toHaveTextContent("Basis (tax-free)"); // withdrawal by tax source
   fireEvent.click(screen.getByRole("button", { name: "Hide math for 2026" }));
   expect(document.getElementById("detail-2026")).toBeNull();
 });

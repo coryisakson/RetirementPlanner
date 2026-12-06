@@ -58,3 +58,52 @@ test("year detail sections are collapsible; only withdrawals is open and the pol
   const note = screen.getByText("Chosen policy: Brokerage first");
   expect(note.closest("details")).toBeNull();
 });
+
+const detailRow = {
+  year: 2030,
+  income: { social_security: "1000" },
+  withdrawals: [
+    {
+      account_id: "alex-401k",
+      purpose: "conversion",
+      treatment: "qualified_roth",
+      amount: "100",
+      taxable: "0",
+    },
+  ],
+  penalties: [{ rule: "10% early", tax: "10", base: "100", account_id: "alex-401k" }],
+  end_balances: { "alex-401k": "5000", "gone-id": "1" },
+  trace: [],
+  cliffs: { coverage: {}, magi: {}, headroom: [], trace: [] },
+  spending: "2000",
+  deflator: "1",
+} as unknown as YearRow;
+
+test("year detail shows entered account names, never the raw id, when labels resolve", () => {
+  const { container } = render(
+    createElement(Detail, {
+      row: detailRow,
+      real: false,
+      labels: { "alex-401k": "Alex 401(k) - Acme", "gone-id": "Cash" },
+    }),
+  );
+  expect(container.textContent).not.toContain("alex-401k");
+  expect(container.textContent).not.toContain("gone-id");
+  expect(screen.getAllByText(/Alex 401\(k\) - Acme/).length).toBeGreaterThanOrEqual(3);
+  expect(screen.getByText("Conversion (Roth)")).toBeTruthy();
+  expect(screen.getByText("Qualified Roth (tax-free)")).toBeTruthy();
+  expect(screen.getByText("Social security")).toBeTruthy();
+});
+
+test("year detail falls back to the raw id for an unresolvable account", () => {
+  const { container } = render(createElement(Detail, { row: detailRow, real: false }));
+  expect(container.textContent).toContain("alex-401k");
+});
+
+test("the withdrawals section spans the full grid row", () => {
+  const { container } = render(createElement(Detail, { row: detailRow, real: false }));
+  const section = [...container.querySelectorAll(".detail-grid > section")].find((s) =>
+    s.textContent?.includes("Withdrawals by source"),
+  );
+  expect(section?.classList.contains("wide")).toBe(true);
+});

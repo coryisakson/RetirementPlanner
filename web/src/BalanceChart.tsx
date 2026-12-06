@@ -10,6 +10,7 @@ import {
 } from "recharts";
 import type { AccountInfo, AccountPlan, YearRow } from "./api";
 import { money } from "./format";
+import { KIND_LABELS } from "./labels";
 import { display } from "./YearTable";
 
 // Reference categorical palette (dataviz skill), assigned in fixed order by account position so
@@ -27,14 +28,7 @@ export const SERIES_COLORS = [
 
 const OTHER = "__other__";
 
-export const KIND_LABELS: Record<string, string> = {
-  cash: "Cash",
-  taxable: "Brokerage (taxable)",
-  traditional_ira: "Traditional IRA",
-  roth_ira: "Roth IRA",
-  employer_plan: "401(k) / 403(b) / 457(b)",
-  hsa: "HSA",
-};
+export { KIND_LABELS };
 const KIND_ORDER = Object.keys(KIND_LABELS);
 
 const compact = new Intl.NumberFormat("en-US", {

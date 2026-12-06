@@ -439,6 +439,10 @@ function Editor({
     }
     return meta;
   }, [result, scenario.accounts, names.taxpayer, names.spouse]);
+  const accountNames = useMemo(
+    () => Object.fromEntries([...withdrawalAccounts].map(([id, meta]) => [id, meta.name])),
+    [withdrawalAccounts],
+  );
   const savedRef = dirty ? null : { planId: plan.id, version: version.number };
   const inputErrors = errorPaths(run.error).filter((p) => inputTabOf(p) !== null);
 
@@ -653,6 +657,7 @@ function Editor({
                 real={real}
                 margin={margin}
                 policy={result.strategy_search?.chosen}
+                labels={accountNames}
               />
             </section>
           ) : (
