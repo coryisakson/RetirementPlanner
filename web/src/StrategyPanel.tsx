@@ -1,13 +1,20 @@
+import { useState } from "react";
 import {
+  applyPreset,
   DEFAULT_STRATEGY,
   type BracketCeiling,
   type ConversionKind,
   type Scenario,
   type StrategyPlan,
+  type StrategyPreset,
   type Threshold,
   type WithdrawalKind,
 } from "./api";
 import { fromPercent, money, toPercent } from "./format";
+import { CAP_PRESETS } from "./labels";
+
+/** Buffer a cap starts with: the near-cliff margin, so the plan never lands on the exact dollar. */
+const DEFAULT_CAP_BUFFER = 5000;
 
 export const WITHDRAWAL_OPTIONS: [WithdrawalKind, string][] = [
   ["baseline", "Baseline order: cash, taxable, pre-tax, Roth"],
@@ -15,6 +22,7 @@ export const WITHDRAWAL_OPTIONS: [WithdrawalKind, string][] = [
   ["pretax_first", "Pre-tax first (401(k)/IRA bridge)"],
   ["bracket_fill", "Bracket fill: pre-tax to a ceiling, then taxable, then Roth"],
   ["tax_minimizing", "Tax-minimizing: run the candidates, keep the cheapest"],
+  ["cap_fill", "ACA cap fill: spend from cash, basis and Roth first, pre-tax only up to the cap"],
 ];
 export const CEILING_OPTIONS: [BracketCeiling, string][] = [
   ["deduction", "Standard + senior deduction (0% bracket, leaves 0% gains room)"],
@@ -36,6 +44,7 @@ const THRESHOLD_OPTIONS: [Threshold, string][] = [
   ["irmaa_tier_1", "Stay under IRMAA tier 1"],
   ["irmaa_tier_2", "Stay under IRMAA tier 2"],
   ["aca_cliff", "Stay under the ACA subsidy cliff (ACA years)"],
+  ["aca_target", "Stay under an ACA cap you choose (ACA years)"],
   ["medicaid", "Stay under the Medicaid line (Medicaid years)"],
 ];
 
@@ -55,7 +64,8 @@ function ScheduleSummary({ c }: { c: StrategyPlan["roth_conversion"] }) {
   const limits = [
     l.irmaa_tier ? `under IRMAA tier ${l.irmaa_tier}` : "",
     l.bracket ? `under the ${l.bracket.replace("bracket_", "")}% bracket top` : "",
-    l.aca_cliff ? "under the ACA cliff" : "",
+    l.aca_fpl_pct ? `under ${l.aca_fpl_pct}% of the poverty line (ACA)` : "",
+    !l.aca_fpl_pct && l.aca_cliff ? "under the ACA cliff" : "",
     l.medicaid ? "under the Medicaid line" : "",
     l.max_per_year ? `at most ${money(Number(l.max_per_year))}/yr (today's $)` : "",
     l.tax_from_taxable ? "tax paid from taxable" : "",
@@ -75,9 +85,11 @@ function ScheduleSummary({ c }: { c: StrategyPlan["roth_conversion"] }) {
 
 export default function StrategyPanel({
   scenario,
+  presets = [],
   onChange,
 }: {
   scenario: Scenario;
+  presets?: StrategyPreset[];
   onChange: (s: Scenario) => void;
 }) {
   const st = strategyOf(scenario);
@@ -90,6 +102,35 @@ export default function StrategyPanel({
   const setC = (next: Partial<StrategyPlan["roth_conversion"]>) =>
     set({ roth_conversion: { ...c, ...next } });
 
+  // The ACA MAGI cap lives in two places the engine reads: the cap-fill withdrawal and the
+  // conversion limits. The control keeps them equal.
+  const cap = w.magi_cap_fpl_pct ?? c.limits?.aca_fpl_pct ?? null;
+  const buffer = w.magi_buffer_usd ?? c.limits?.aca_buffer_usd ?? 0;
+  const [customCap, setCustomCap] = useState(false);
+  const capMode =
+    customCap || (cap !== null && !CAP_PRESETS.some(([p]) => p === cap))
+      ? "custom"
+      : cap === null
+        ? "off"
+        : String(cap);
+  const setCap = (pct: number | null, usd: number) =>
+    set({
+      withdrawal: {
+        ...w,
+        kind: pct === null ? (w.kind === "cap_fill" ? "baseline" : w.kind) : capKind(w.kind),
+        magi_cap_fpl_pct: pct,
+        magi_buffer_usd: pct === null ? 0 : usd,
+      },
+      roth_conversion: {
+        ...c,
+        ...(pct !== null && c.kind === "fill_to_threshold" && c.threshold === "aca_target"
+          ? { aca_target_fpl_pct: pct }
+          : {}),
+        limits: { ...c.limits, aca_fpl_pct: pct, aca_buffer_usd: pct === null ? 0 : usd },
+      },
+    });
+  const capKind = (k: WithdrawalKind): WithdrawalKind => (k === "baseline" ? "cap_fill" : k);
+
   return (
     <fieldset className="strategy" aria-label="Strategy">
       <legend>Strategy</legend>
@@ -97,6 +138,80 @@ export default function StrategyPanel({
         The spending plan decides how much; the withdrawal policy decides from which accounts. Saved
         with the plan.
       </p>
+      {presets.length > 0 && (
+        <div className="row" role="group" aria-label="Strategy presets">
+          {presets.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              title={p.description}
+              onClick={() => {
+                setCustomCap(false);
+                onChange(applyPreset(scenario, p));
+              }}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="row">
+        <label className="field">
+          <span>ACA MAGI cap</span>
+          <select
+            value={capMode}
+            onChange={(e) => {
+              const v = e.target.value;
+              setCustomCap(v === "custom");
+              if (v === "off") setCap(null, 0);
+              else if (v !== "custom") setCap(Number(v), buffer || DEFAULT_CAP_BUFFER);
+              else if (cap === null) setCap(300, buffer || DEFAULT_CAP_BUFFER);
+            }}
+          >
+            <option value="off">No cap</option>
+            {CAP_PRESETS.map(([pct, label]) => (
+              <option key={pct} value={pct}>
+                {label}
+              </option>
+            ))}
+            <option value="custom">Custom cap…</option>
+          </select>
+        </label>
+        {capMode === "custom" && (
+          <label className="field">
+            <span>Cap (% of poverty line)</span>
+            <input
+              type="number"
+              min={100}
+              max={800}
+              step={10}
+              value={cap ?? ""}
+              onChange={(e) =>
+                setCap(e.target.value === "" ? null : Number(e.target.value), buffer)
+              }
+            />
+          </label>
+        )}
+        {cap !== null && (
+          <label className="field">
+            <span>Safety buffer under the cap ($)</span>
+            <input
+              type="number"
+              min={0}
+              step={500}
+              value={buffer}
+              onChange={(e) => setCap(cap, Number(e.target.value || 0))}
+            />
+          </label>
+        )}
+      </div>
+      {cap !== null && (
+        <p className="help">
+          Keeps ACA income under {cap}% of the poverty line less the buffer, in years on a
+          marketplace plan. Conversions always respect it; withdrawals do when the policy is ACA cap
+          fill. Years without ACA coverage are unaffected.
+        </p>
+      )}
       <div className="row">
         <label className="field">
           <span>Withdrawal policy</span>
@@ -193,6 +308,19 @@ export default function StrategyPanel({
                 ))}
               </select>
             </label>
+            {c.threshold === "aca_target" && (
+              <label className="field">
+                <span>ACA target (% of poverty line)</span>
+                <input
+                  type="number"
+                  min={100}
+                  max={800}
+                  step={10}
+                  value={c.aca_target_fpl_pct ?? 400}
+                  onChange={(e) => setC({ aca_target_fpl_pct: Number(e.target.value || 400) })}
+                />
+              </label>
+            )}
             <label className="field">
               <span>Other years</span>
               <select

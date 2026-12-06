@@ -29,7 +29,9 @@ const CLIFF_INK = "#52514e";
 /** Show threshold lines that fall within this multiple of the highest income plotted. */
 const RANGE = 1.25;
 
-export default function CliffChart({ rows, real }: { rows: YearRow[]; real: boolean }) {
+/** The chart's data points and the threshold lines worth drawing for these rows. A line with no
+ * amount in a year leaves a gap; lines far above everything plotted are dropped (RANGE). */
+export function cliffSeries(rows: YearRow[], real: boolean) {
   const labels = new Map<string, { label: string; basis: string }>();
   for (const r of rows)
     for (const t of r.thresholds)
@@ -57,6 +59,11 @@ export default function CliffChart({ rows, real }: { rows: YearRow[]; real: bool
       shown.map(([k, v]) => [k, `${v.label} (${v.basis === "magi" ? "MAGI" : "taxable income"})`]),
     ),
   };
+  return { data, top, shown, names };
+}
+
+export default function CliffChart({ rows, real }: { rows: YearRow[]; real: boolean }) {
+  const { data, top, shown, names } = cliffSeries(rows, real);
   return (
     <figure className="chart" aria-label="Taxable income and MAGI against bracket and cliff lines">
       <figcaption>
@@ -89,7 +96,7 @@ export default function CliffChart({ rows, real }: { rows: YearRow[]; real: bool
               dataKey={key}
               name={key}
               stroke={v.basis === "magi" ? CLIFF_INK : BRACKET_INK}
-              strokeWidth={v.basis === "magi" ? 2 : 1}
+              strokeWidth={key === "aca_target" ? 3 : v.basis === "magi" ? 2 : 1}
               strokeDasharray={v.basis === "magi" ? "8 3" : "3 3"}
               dot={false}
               activeDot={false}

@@ -5,6 +5,7 @@ import {
   discardDraft,
   fetchCumulativeSocialSecurity,
   getPlan,
+  getStrategyCatalog,
   getVersion,
   planExportUrl,
   restoreVersion,
@@ -20,6 +21,7 @@ import {
 } from "./api";
 import BalanceChart, { accountLabel } from "./BalanceChart";
 import CliffChart from "./CliffChart";
+import { CapStrategyCompare } from "./ComparePage";
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
@@ -315,6 +317,12 @@ function Editor({
   const result = run.data ?? carried?.result;
   // Cumulative Social Security per claim age for the inputs that were run (no projection).
   const [ranScenario, setRanScenario] = useState<Scenario | null>(carried?.scenario ?? null);
+  const catalog = useQuery({
+    queryKey: ["strategy-catalog"],
+    queryFn: getStrategyCatalog,
+    staleTime: Infinity,
+    retry: false,
+  });
   const cumulative = useQuery({
     queryKey: ["ss-cumulative", ranScenario && canonical(ranScenario)],
     queryFn: () => fetchCumulativeSocialSecurity(ranScenario!),
@@ -668,7 +676,11 @@ function Editor({
         {out(
           "strategy",
           <>
-            <StrategyPanel scenario={scenario} onChange={setScenario} />
+            <StrategyPanel
+              scenario={scenario}
+              presets={catalog.data?.presets}
+              onChange={setScenario}
+            />
             {result?.strategy_search && <SearchTable search={result.strategy_search} />}
             {result && (
               <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />
@@ -698,6 +710,7 @@ function Editor({
                   year: r.year,
                   deflator: r.deflator,
                   conversion: r.conversions,
+                  room: r.cliffs.headroom.find((h) => h.cliff === "aca_target")?.headroom,
                 }))}
               />
             )}
@@ -717,6 +730,9 @@ function Editor({
           "compare",
           <>
             <PinnedComparison pins={pins} />
+            {catalog.data && (
+              <CapStrategyCompare scenario={scenario} presets={catalog.data.presets} />
+            )}
             <ComparePanel scenario={scenario} />
             <p className="muted small">
               Other plans and versions: <a href="#/compare">Compare scenarios</a>.
@@ -774,6 +790,13 @@ function Editor({
                     `; IRMAA lookback MAGI missing for ${result.summary.irmaa_missing_lookback_years.join(", ")} (enter prior-year MAGI)`}
                 </span>
               </div>
+              {result.rows.some((r) => r.cliffs.headroom.some((h) => h.cliff === "aca_target")) && (
+                <p data-testid="cap-years">
+                  {(result.summary.over_aca_target_years ?? []).length === 0
+                    ? "MAGI stays under your ACA cap in every year it applies."
+                    : `MAGI is over your ACA cap in ${result.summary.over_aca_target_years!.join(", ")}. Open a year's math for the reason.`}
+                </p>
+              )}
               <p className="muted small">
                 Near-cliff badges per year are in the year table on the Projection tab.
               </p>

@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { expect, test } from "vitest";
 import type { CliffYear, Headroom, YearRow } from "./api";
 import { RESULT } from "./testFixtures";
-import YearTable, { CLIFF_NAMES, Detail, nearCliffs } from "./YearTable";
+import YearTable, { capStanding, CLIFF_NAMES, Detail, nearCliffs } from "./YearTable";
 
 const silver: Headroom = {
   cliff: "aca_silver",
@@ -20,7 +20,13 @@ const year = (h: Headroom) => ({ headroom: [h] }) as unknown as CliffYear;
 
 test("every cliff kind has a display name, including ACA Silver", () => {
   expect(CLIFF_NAMES.aca_silver).toBe("ACA Silver");
-  expect(Object.keys(CLIFF_NAMES).sort()).toEqual(["aca", "aca_silver", "irmaa", "medicaid"]);
+  expect(Object.keys(CLIFF_NAMES).sort()).toEqual([
+    "aca",
+    "aca_silver",
+    "aca_target",
+    "irmaa",
+    "medicaid",
+  ]);
 });
 
 test("nearCliffs picks up the Silver room within the margin and skips it past 250%", () => {
@@ -155,4 +161,44 @@ test("year detail falls back to the raw id for an account with no entered name",
   fireEvent.click(screen.getByRole("button", { name: /math for 2030/ }));
   fireEvent.click(screen.getByText("End balances"));
   expect(screen.getByText("a1")).toBeInTheDocument();
+});
+
+const capHeadroom = (over: boolean): Headroom => ({
+  cliff: "aca_target",
+  label: "ACA cap: 250% FPL less $5,000 buffer",
+  magi: "62000",
+  threshold: "60000",
+  headroom: over ? null : "4000",
+  over_by: over ? "3000" : null,
+  near: false,
+  applies_to_year: 2030,
+});
+
+const capRow = (over: boolean, forced: boolean) =>
+  ({
+    cliffs: year(capHeadroom(over)),
+    trace: forced
+      ? [
+          {
+            step: "cap_fill",
+            description: "ACA cap fill",
+            rules: {},
+            lines: { over_cap_before_draws: "1" },
+          },
+        ]
+      : [],
+  }) as unknown as YearRow;
+
+test("capStanding says the room left, or the overage and why it cannot be avoided", () => {
+  const m = (v: string) => `$${v}`;
+  expect(capStanding(capRow(false, false), m)).toEqual({
+    text: "$4000 of MAGI room left under your 250% cap",
+    over: false,
+  });
+  expect(capStanding(capRow(true, false), m)).toEqual({
+    text: "MAGI is $3000 over your 250% cap",
+    over: true,
+  });
+  expect(capStanding(capRow(true, true), m)?.text).toContain("alone exceed the cap");
+  expect(capStanding({ cliffs: year(silver), trace: [] } as unknown as YearRow, m)).toBeNull();
 });

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  compareStrategies,
   compareVersions,
   DEFAULT_WEIGHTS,
   exportComparison,
@@ -8,12 +9,16 @@ import {
   getVersion,
   listPlans,
   saveVersion,
+  type AcaMetrics,
   type CompareItem,
   type ComparisonWeights,
   type MetricRow,
+  type Scenario,
+  type StrategyPreset,
   type VersionComparison,
 } from "./api";
 import { money } from "./format";
+import { strategyOf } from "./StrategyPanel";
 
 const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
   ["tax", "Lifetime tax"],
@@ -193,6 +198,139 @@ export function FeieYearsTable({ data }: { data: VersionComparison }) {
 }
 
 /** Side-by-side comparison of saved plan versions with winners and user-set weights. */
+const CURRENT = "current";
+
+const yearList = (years: number[]) => (years.length === 0 ? "None" : years.join(", "));
+
+/** The ACA rows of the cap comparison: label, the A/B cell text, and the B − A difference (money
+ * rows only). Conversions are split into the working years and the retired years. */
+const CAP_ROWS: [string, (a: AcaMetrics) => string, ((a: AcaMetrics) => number)?][] = [
+  [
+    "Premium tax credit received (lifetime)",
+    (a) => money(Number(a.lifetime_aca_credit)),
+    (a) => Number(a.lifetime_aca_credit),
+  ],
+  [
+    "Credit lost to the subsidy cliff (lifetime)",
+    (a) => money(Number(a.lifetime_aca_cliff_loss)),
+    (a) => Number(a.lifetime_aca_cliff_loss),
+  ],
+  ["Years over the subsidy cliff", (a) => yearList(a.over_aca_cliff_years)],
+  ["Years over your cap", (a) => yearList(a.over_aca_target_years)],
+  ["Lifetime tax", (a) => money(Number(a.lifetime_tax)), (a) => Number(a.lifetime_tax)],
+  ["Ending balance", (a) => money(Number(a.ending_balance)), (a) => Number(a.ending_balance)],
+  [
+    "Roth conversions, all years",
+    (a) => money(Number(a.total_conversions)),
+    (a) => Number(a.total_conversions),
+  ],
+  [
+    "Roth conversions while working",
+    (a) => money(Number(a.working_year_conversions)),
+    (a) => Number(a.working_year_conversions),
+  ],
+  [
+    "Roth conversions while retired",
+    (a) => money(Number(a.retired_year_conversions)),
+    (a) => Number(a.retired_year_conversions),
+  ],
+];
+
+const signedMoney = (n: number) => `${n > 0 ? "+" : ""}${money(n)}`;
+
+/** Two strategies, each the current one or a catalog preset, side by side on the ACA numbers.
+ * The comparison endpoint takes one scenario and two strategies, so presets' law flags (CSR
+ * cost sharing) are turned on for both sides when either preset asks for them. */
+export function CapStrategyCompare({
+  scenario,
+  presets,
+}: {
+  scenario: Scenario;
+  presets: StrategyPreset[];
+}) {
+  const [pickA, setPickA] = useState(CURRENT);
+  const [pickB, setPickB] = useState(presets[0]?.key ?? CURRENT);
+  const options: [string, string][] = [
+    [CURRENT, "Current strategy"],
+    ...presets.map((p): [string, string] => [p.key, p.label]),
+  ];
+  const label = (key: string) => options.find(([k]) => k === key)?.[1] ?? key;
+  const preset = (key: string) => presets.find((p) => p.key === key);
+  const strategyFor = (key: string) => preset(key)?.strategy ?? strategyOf(scenario);
+  const law = { ...scenario.law, ...preset(pickA)?.law, ...preset(pickB)?.law };
+  const costSharing = law.aca_cost_sharing === true && scenario.law?.aca_cost_sharing !== true;
+  const cmp = useMutation({
+    mutationFn: () =>
+      compareStrategies({ ...scenario, law }, strategyFor(pickA), strategyFor(pickB)),
+  });
+  const d = cmp.data;
+  const picker = (name: string, value: string, set: (v: string) => void) => (
+    <label className="field inline">
+      <span>{name}</span>
+      <select value={value} onChange={(e) => set(e.target.value)}>
+        {options.map(([k, text]) => (
+          <option key={k} value={k}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <section aria-label="Compare ACA cap strategies" className="panel">
+      <h3>Compare ACA cap strategies</h3>
+      <p className="muted">
+        Pick two strategies, the current one or a preset, and see what each costs and saves over the
+        plan.
+      </p>
+      <div className="actions">
+        {picker("Strategy A", pickA, setPickA)}
+        {picker("Strategy B", pickB, setPickB)}
+        <button type="button" onClick={() => cmp.mutate()} disabled={cmp.isPending}>
+          {cmp.isPending ? "Comparing…" : "Compare cap strategies"}
+        </button>
+      </div>
+      {costSharing && (
+        <p className="muted small">
+          A chosen preset models silver-plan cost sharing by income tier; it is applied to both
+          sides so they stay comparable.
+        </p>
+      )}
+      {cmp.error && (
+        <p role="alert" className="error">
+          {cmp.error.message}
+        </p>
+      )}
+      {d && (
+        <div className="table-wrap">
+          <table className="compare" aria-label="ACA cap strategy comparison">
+            <thead>
+              <tr>
+                <th scope="col">Metric</th>
+                <th scope="col">A: {label(pickA)}</th>
+                <th scope="col">B: {label(pickB)}</th>
+                <th scope="col">B − A</th>
+              </tr>
+            </thead>
+            <tbody>
+              {CAP_ROWS.map(([name, text, num]) => (
+                <tr key={name}>
+                  <th scope="row">{name}</th>
+                  <td>{d.a.aca ? text(d.a.aca) : "—"}</td>
+                  <td>{d.b.aca ? text(d.b.aca) : "—"}</td>
+                  <td>
+                    {num && d.a.aca && d.b.aca ? signedMoney(num(d.b.aca) - num(d.a.aca)) : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function ComparePage() {
   const client = useQueryClient();
   const [items, setItems] = useState<(CompareItem | null)[]>([null, null]);

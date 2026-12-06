@@ -293,6 +293,12 @@ tr.shortfall {
   color: #a40e26;
 }
 
+/* A year over the ACA cap: the text says so too, never color alone. */
+.over-cap {
+  color: #a40e26;
+  font-weight: 600;
+}
+
 /* Warning status: text + icon-free label, never color alone (the badge names the cliff). */
 .badge.warn {
   border-color: #9a6700;
