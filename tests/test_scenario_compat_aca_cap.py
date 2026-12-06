@@ -41,6 +41,7 @@ def v11_scenario() -> dict[str, Any]:
     conversion.pop("aca_target_fpl_pct", None)
     data["strategy"]["withdrawal"].pop("magi_cap_fpl_pct", None)
     data["strategy"]["withdrawal"].pop("magi_buffer_usd", None)
+    data["law"].pop("aca_cost_sharing", None)
     for key in ("aca_fpl_pct", "aca_buffer_usd"):
         conversion["limits"].pop(key, None)
     return data
@@ -61,6 +62,7 @@ def test_v11_json_reads_with_defaults_and_is_not_mutated() -> None:
     assert conversion["limits"]["aca_buffer_usd"] == 0
     assert up["strategy"]["withdrawal"]["magi_cap_fpl_pct"] is None
     assert up["strategy"]["withdrawal"]["magi_buffer_usd"] == 0
+    assert up["law"]["aca_cost_sharing"] is None
     assert conversion["limits"]["aca_cliff"] is True
     parsed = Scenario.model_validate(up).strategy.roth_conversion
     assert parsed.aca_target_fpl_pct == 400
