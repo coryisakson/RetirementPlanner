@@ -272,7 +272,7 @@ function ContributionDetail({ row, m }: { row: YearRow; m: (v: string) => string
   );
 }
 
-function Detail({ row, real }: { row: YearRow; real: boolean }) {
+function Detail({ row, real, policy }: { row: YearRow; real: boolean; policy?: string }) {
   const m = (v: string) => money(display(row, v, real));
   return (
     <div className="detail">
@@ -290,6 +290,7 @@ function Detail({ row, real }: { row: YearRow; real: boolean }) {
         </section>
         <section>
           <h4>Withdrawals by source</h4>
+          {policy && <p className="muted">Chosen policy: {policy}</p>}
           {row.withdrawals.length === 0 ? (
             <p className="muted">None</p>
           ) : (
@@ -386,10 +387,13 @@ export default function YearTable({
   rows,
   real,
   margin = 0,
+  policy,
 }: {
   rows: YearRow[];
   real: boolean;
   margin?: number;
+  /** The tax-minimizing search's chosen policy, when the projection ran one. */
+  policy?: string;
 }) {
   const [open, setOpen] = useState<Set<number>>(new Set());
   const toggle = (year: number) =>
@@ -523,7 +527,7 @@ export default function YearTable({
                 {isOpen && (
                   <tr id={`detail-${row.year}`}>
                     <td colSpan={COLUMNS.length}>
-                      <Detail row={row} real={real} />
+                      <Detail row={row} real={real} policy={policy} />
                     </td>
                   </tr>
                 )}

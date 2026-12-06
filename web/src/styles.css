@@ -833,3 +833,13 @@ ul.profiles {
 .copy-form input {
   min-width: 18rem;
 }
+
+.callout {
+  border-left: 4px solid currentColor;
+  padding: 0.25rem 0.75rem;
+  margin: 0.5rem 0;
+}
+tr.chosen > * {
+  font-weight: 600;
+  background: rgba(127, 127, 127, 0.15);
+}

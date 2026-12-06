@@ -621,7 +621,12 @@ function Editor({
                 real={real}
               />
               {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
-              <YearTable rows={result.rows} real={real} margin={margin} />
+              <YearTable
+                rows={result.rows}
+                real={real}
+                margin={margin}
+                policy={result.strategy_search?.chosen}
+              />
             </section>
           ) : (
             <NeedsRun what="balances by account, the income and tax tables and the year table" />
