@@ -22,6 +22,7 @@ from planner_api.projection import call_engine, rules_dir, rules_hash, verified_
 from planner_engine import engine_version
 from planner_engine.projection import ProjectionResult, Scenario, project
 from planner_engine.projection.models import ProjectionSummary
+from planner_engine.recommend.compare import AcaMetrics, aca_metrics
 from planner_engine.recommend.levers import (
     ClaimingComparison,
     LeverAnalysis,
@@ -42,6 +43,7 @@ from planner_engine.strategies.models import (
     WITHDRAWAL_LABELS,
     StrategyPlan,
 )
+from planner_engine.strategies.presets import PRESETS, StrategyPreset
 
 router = APIRouter(prefix="/api/strategies", tags=["strategies"])
 saved_router = APIRouter(prefix="/api/plans", tags=["strategies"])
@@ -59,6 +61,7 @@ class StrategyCatalog(BaseModel):
     ceilings: list[Option]
     conversion_kinds: list[Option]
     thresholds: list[Option]
+    presets: list[StrategyPreset]
     objective: str
     search_space: str
 
@@ -80,6 +83,7 @@ class CompareSide(BaseModel):
     strategy: StrategyPlan
     summary: ProjectionSummary
     chosen: str | None  # tax-minimizing: the candidate it kept
+    aca: AcaMetrics | None = None  # ACA credit, cliff loss, over-cap years, conversion split
 
 
 class CompareOut(BaseModel):
@@ -110,6 +114,7 @@ def list_strategies() -> StrategyCatalog:
             Option(key="fill_to_threshold", label="Fill to a threshold"),
         ],
         thresholds=[Option(key=k, label=v) for k, v in THRESHOLD_LABELS.items()],
+        presets=list(PRESETS),
         objective=OBJECTIVE,
         search_space=SEARCH_SPACE,
     )
@@ -132,6 +137,7 @@ def compare_strategies(body: CompareBody) -> CompareOut:
             strategy=strategy,
             summary=r.summary,
             chosen=r.strategy_search.chosen if r.strategy_search else None,
+            aca=aca_metrics(r),
         )
 
     a, b = side(body.a), side(body.b)

@@ -17,7 +17,7 @@ from planner_engine.strategies.models import (
 )
 from planner_engine.tax.common import ZERO, Frozen, TraceEntry
 
-ConstraintKey = Literal["bracket", "irmaa", "aca_cliff", "medicaid", "max_per_year"]
+ConstraintKey = Literal["bracket", "irmaa", "aca_cliff", "aca_cap", "medicaid", "max_per_year"]
 
 
 class OptimizerRequest(Frozen):
