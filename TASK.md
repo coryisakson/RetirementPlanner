@@ -1,124 +1,68 @@
-# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
+# TASK: Part A — tax non-resident Idaho property (multi-property model) (plan tasks A1–A4)
 
-Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
-listed below, in order, one task per commit.
+Follow the repo's CLAUDE.md. This is ONE approved plan section (four tasks, one commit each) — do ONLY these tasks.
 
-**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
-screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
-or versions. Do not touch the live app or database in any way.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans or versions. Do not touch the live app or database in any way. Use invented property values and locations from the bundled rules; never real figures.**
 
-## Why (user request)
-Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
-fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
-optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
-a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
-NOT expected in this run — if you believe one is needed, STOP and report instead.
+## Why
+The household can own a non-rented property in McCall, Idaho (Valley County) while living in Germany. Idaho/Valley County property tax is a real annual bill, but the engine charges $0: the Stuttgart profile has no `foreign_property_rate`, and McCall's `home_property_rate` only applies when the household lives at the home (`home_here`). The scenario also has exactly one `home`, so two properties cannot be modeled.
 
 ## Source of truth
-Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
-(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
-trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
-deviations below).
+`/opt/data/.hermes/plans/2026-12-06_135818-idaho-property-tax-and-after-tax-roth-heirs.md`, section "Part A" (A1–A4, Phase 2 list, risks). Where this brief and the plan disagree, the plan wins except the deviations below.
 
 ## Baseline
-Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
-vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
-existing test; do not change engine/API behaviour.
+Branch `cc/part-a-property-tax`, from main (Part C may or may not be merged; do not depend on it). Expected green at start: pytest 736 (or more), vitest 123 (or more), lint and type clean. Nothing may be deleted or weakened.
 
-## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
-- `web/src/api.ts`:
-  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
-    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
-    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
-    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
-  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
-    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
-    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
-  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
-  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
-    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
-    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
-    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
-  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
-    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
-- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
-  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
-  `ScheduleSummary` renders limits incl. aca_cliff.
-- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
-  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
-- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
-  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
-- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
-- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
-  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
-- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
-  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
-- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
-  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
-  the preset's `law` into `scenario.law` (and leave other law flags untouched).
-  Getting this wrong silently loses the CSR modelling.
+## Scope
+**Out of scope — do not touch:**
+- Part B (after-tax 415(c) warning/surface) and Part C (compare per-side law, `Headroom.target_fpl_pct`). The files `api/planner_api/strategies.py`, `web/src/ComparePage.tsx`, `web/src/YearTable.tsx` and `engine/planner_engine/cliffs/` belong to other runs.
+- Sale of a property, rental income, estate treatment of property value, assessed-vs-market value (all Phase 2: list them in the docs only).
+- Changing the existing single-`home` behavior. It must stay byte-for-byte identical (golden test).
+- `olares/` chart files, version bumps, deploys.
 
-## Tasks
-- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
-  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
-  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
-  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
-  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
-  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
-  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
-  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
-  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
-- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
-  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
-  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
-  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
-  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
-  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
-  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
-  in user-facing text — follow labels.ts conventions.
-- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
-  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
-  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
-  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
-  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
-  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
-  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
-  it as A vs B with the presets selectable — and say so in your report.
-- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
-  headroom overlay — conversion amounts vs remaining headroom in working years.
+## Grounded facts (verified 2026-12-06 on main; re-verify with grep before relying)
+- `engine/planner_engine/projection/models.py`: `HomePlan` ~:290 (`value`, `location_id`, `growth: ... | None` meaning inflation, `sold_year`); `Scenario.home` ~:393.
+- `engine/planner_engine/projection/run.py`: `_home_value()` ~:633–641 (zero from `sold_year`; growth None → inflation); `LocalYearInput` built ~:354–367 with `home_value` and `home_here`; `home_value = _home_value(...)` ~:1156; `loc.asset_taxes.get("home_property", ZERO)` consumed ~:1342; `lifetime_asset_tax` ~:1425.
+- `engine/planner_engine/locations/tax.py`: `LocalYearInput` ~:229; `local_year()` ~:279; asset-tax block ~:558–627 (keys `financial_assets`, `foreign_property` [only when not `home_here`, suppressed by `regime_exempt`], `home_property` [with homeowner exemption, only when `home_here`]). Leave `local_year` UNCHANGED; add a sibling `property_tax_year()`.
+- Idaho profile: `rules/locations/us-id-mccall.yaml` has `asset_taxes.home_property_rate: 0.0047` and a homeowner exemption (primary residence only). Stuttgart: `rules/locations/de-stuttgart.yaml` (EUR).
+- Currency precedent: Idaho tax is USD while the residence profile may be EUR; `income_tax (USD)` is the existing FX precedent in `local_year`. Follow it; add explicit FX only if the precedent does not cover a USD tax in a EUR-resident year.
+- `api/planner_api/scenario_schema.py`: `SCHEMA_VERSION = 12`. READ its module docstring and follow the repo's rule for additive fields with defaults (old saved JSON must still load). If a bump plus migration is required, do it and say so; if not, say so. Do not guess.
+- Web: `web/src/ScenarioForm.tsx` has a section registry near ~:971 (`"Home (property taxes)"`); the Home section is around ~:376. Reuse the existing location/profile picker; unify, don't duplicate.
 
-## Deviations from the plan (explicit, approved by the task author)
-1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
-2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
-   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
-
-## Out of scope
-- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
-- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
-  genuinely missing, STOP and report).
-- Never `git stash`. Do NOT push. Do not merge.
+## Deviations from plan (explicit)
+- Projection view: prefer the existing local-tax breakdown / trace (`property_tax:<id>`). Add a new table column only if the existing breakdown cannot carry per-property tax; say which you chose.
+- Validator for a property that duplicates the `home`: v1 leaves both and documents it (no validator).
 
 ## Rules
-- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
-  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
-  report which tasks had a clean red run.
-- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
-  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
-  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
-  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
-- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
-- Finish with a short report: what changed per task, red/green evidence, anything left for
-  Run D (verification + ship), and any engine/API gap you found but did not fix.
+- One task per commit with the EXACT messages below. Red first: write the failing test, run it, watch it fail, then implement (new models/fields fail naturally; no revert, NEVER `git stash`).
+- Full gate (`make check`) green before each commit; check its exit code, do not pipe it through `tail`.
+- Do NOT push, deploy or restart any app; no `npm install`.
+
+## Steps
+### A1 — model
+`PropertyPlan` (frozen): `id: str`, `label: str`, `location_id: str`, `value: Decimal` (start of plan, start-year dollars), `growth: Decimal | None` (None → inflation, same as `home`), `sold_year: int | None`, `rented: bool = False`. Add `Scenario.properties: tuple[PropertyPlan, ...] = ()` beside `home`. Validate unique ids and that `location_id` exists where the scenario already validates `home.location_id` (follow that pattern). Test: round-trips through the dict-based scenario schema; default empty tuple leaves existing fixtures identical.
+Commit: `feat: PropertyPlan model and Scenario.properties`
+
+### A2 — engine
+Per property per year: indexed value with the same growth pattern as `home` (`_home_value`), zero from `sold_year`, skipped when `rented` (emit a trace note instead of tax). New `property_tax_year()` in `locations/tax.py`: tax = that property's location profile `asset_taxes.home_property_rate` × value, NO homeowner exemption, NOT suppressed by `regime_exempt` (a US-state tax, not a foreign asset tax); trace step `property_tax:<id>`; return USD following the FX precedent. Aggregate into the year's cash outflows and `lifetime_asset_tax` the same way `asset_tax` is consumed today.
+Tests (synthetic): Stuttgart residence + McCall property value V → tax = 0.0047 × V (indexed) each year; after `sold_year` → 0; `rented: true` → 0 plus trace note; two properties in two profiles → both charged; no exemption applied; GOLDEN: scenarios with `home` and empty `properties` produce an identical full result dump before and after (prove with a dual-run against the base commit via `git worktree add`, never stash).
+Commit: `feat: charge property tax per owned property`
+
+### A3 — API + UI
+API: the scenario schema passthrough validates `properties` (dict-based). Web: in the Home section of `ScenarioForm.tsx`, a property list with add/edit/remove: location picker, label, value, growth, sold year, rented toggle. The projection view shows annual property tax per property (see deviations).
+Tests: the form renders N properties and round-trips them (synthetic fixture); API accepts and returns `properties`; an invalid location id gives a clear validation error.
+Commit: `feat: property list editor and per-property tax display`
+
+### A4 — docs + validation
+`BRIEF.md`/README feature list: multi-property model, rules (own-location rate, no exemption, not regime-exempt), and the Phase 2 list (sale, rental, estate treatment, assessed vs market value, `foreign_property_rate` naming). Full `make check`.
+Commit: `docs: multi-property tax feature and phase 2 list`
 
 ## Acceptance
-1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
-   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
-   scenario and the run payload carries cap 250 + buffer 5000.
-2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
-   headroom and over-cap notes; no raw ids in UI text.
-3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
-   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
-4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
-   ruff/mypy/tsc clean.
-5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
-   and TASK.md); no live data touched.
+1. Stuttgart residence + McCall property: annual tax = rate × indexed value, USD, trace `property_tax:<id>` (test).
+2. `sold_year`, `rented`, two-property cases pass (tests).
+3. Existing `home` scenarios give an identical result dump (dual-run golden, reported with the method used).
+4. Form add/edit/remove round-trips; API validates; schema-version decision stated.
+5. `make check` exit code 0; pytest/vitest counts above baseline.
+6. `git diff --name-only <base>..HEAD` shows only engine projection/locations, api scenario files, web ScenarioForm + its tests/types, tests/, BRIEF.md/README. No strategies/cliffs/Compare/YearTable/olares files.
+7. No live data touched; no push, deploy, restart or stash.
+8. Finish with a short report: what changed, what you verified, what is left, and any deviation.
