@@ -8,7 +8,9 @@ re-verify the plan it picks (CLAUDE.md: report any breach, never assume one away
   gains) over the top of the bracket of that year.
 - irmaa: IRMAA MAGI of tax year Y over the last dollar under the tier, in the table of premium
   year Y + lookback, for years whose premium year has someone on Medicare (from 65).
-- aca_cliff: the ACA result is "over the cliff". medicaid: someone in the adult group is over
+- aca_cliff: the ACA result is "over the cliff". aca_cap (`aca_fpl_pct`, which wins over the
+  `aca_cliff` bool): ACA MAGI over that share of the poverty line less the buffer, in years with
+  an ACA result. medicaid: someone in the adult group is over
   the income line.
 - max_per_year: the conversion is over the cap (start-year dollars, indexed).
 The tax-from-taxable limit has no year figure to check; the step enforces it.
@@ -26,6 +28,7 @@ from planner_engine.projection.run import RuleBook, medicare_start
 from planner_engine.rules.models import TaxRules
 from planner_engine.strategies.ceilings import bracket_ceiling, irmaa_ceiling
 from planner_engine.strategies.models import CEILING_LABELS, ConversionLimits
+from planner_engine.tax.common import whole_dollars
 
 
 def ordinary_taxable_income(row: YearRow) -> Decimal:
@@ -86,7 +89,18 @@ def breaches(
             if row.conversions > limit:
                 out.append(_b(y, "max_per_year", label, row.conversions, limit, row))
         aca = row.cliffs.aca
-        if limits.aca_cliff and aca is not None and aca.status == "over_cliff":
+        if limits.aca_fpl_pct is not None and aca is not None:
+            cap = max(
+                whole_dollars(Decimal(limits.aca_fpl_pct) / 100 * aca.poverty_line)
+                - limits.aca_buffer_usd,
+                ZERO,
+            )
+            if aca.household_income > cap:
+                label = f"ACA MAGI under {limits.aca_fpl_pct}% of the poverty line" + (
+                    f" less ${limits.aca_buffer_usd:,} buffer" if limits.aca_buffer_usd else ""
+                )
+                out.append(_b(y, "aca_cap", label, aca.household_income, cap, row))
+        elif limits.aca_cliff and aca is not None and aca.status == "over_cliff":
             room = aca.headroom
             out.append(
                 _b(
