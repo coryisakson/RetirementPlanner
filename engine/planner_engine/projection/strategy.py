@@ -145,6 +145,19 @@ def year_policy(
     raise ValueError("the tax-minimizing policy is resolved before the projection runs")
 
 
+def aca_cap(strategy: StrategyPlan) -> tuple[int, int] | None:
+    """The strategy's ACA MAGI cap as (% of the poverty line, buffer in dollars), for reporting
+    headroom to it; None when it names none (the plain 400% cliff bool has its own line)."""
+    plan = strategy.roth_conversion
+    if plan.kind == "none":
+        return None
+    if plan.limits.aca_fpl_pct is not None:
+        return plan.limits.aca_fpl_pct, plan.limits.aca_buffer_usd
+    if plan.kind == "fill_to_threshold" and plan.threshold == "aca_target":
+        return plan.aca_target_fpl_pct, plan.limits.aca_buffer_usd
+    return None
+
+
 def first_rmd_years(scenario: Scenario, rules: TaxRules) -> dict[str, int]:
     return {
         o: year_reaching(p.birth_date, rmd_applicable_age(rules, p.birth_date))
@@ -300,6 +313,7 @@ def year_qcds(scenario: Scenario, year: int, rules: TaxRules) -> dict[str, Decim
 
 
 __all__ = [
+    "aca_cap",
     "add_conversion_targets",
     "describe",
     "describe_limits",

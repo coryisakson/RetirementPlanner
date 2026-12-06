@@ -758,6 +758,9 @@ class ProjectionSummary(Frozen):
     lifetime_foreign_tax_credit: Decimal = Decimal(0)
     lifetime_us_tax: Decimal = Decimal(0)  # federal - foreign tax credit
     lifetime_us_and_local_tax: Decimal = Decimal(0)
+    # Years whose ACA MAGI is over the strategy's own cap (a share of the poverty line less a
+    # buffer); empty when the strategy sets none.
+    over_aca_target_years: tuple[int, ...] = ()
     lifetime_asset_tax: Decimal = Decimal(0)
     lifetime_local_health_cost: Decimal = Decimal(0)
     lifetime_mortgage_interest: Decimal = Decimal(0)

@@ -106,6 +106,7 @@ from planner_engine.projection.social_security import (
     survivor_benefit_for_year,
 )
 from planner_engine.projection.strategy import (
+    aca_cap,
     add_conversion_targets,
     describe,
     first_rmd_years,
@@ -677,6 +678,7 @@ def project_fixed(
     book = RuleBook(verified_rules, a.inflation)
     people = scenario.people
     strategy = scenario.strategy
+    cap = aca_cap(strategy)
     rmd_years: dict[str, int] | None = None
     try:
         rmd_years = first_rmd_years(scenario, book.for_year(scenario.start_year))
@@ -1207,6 +1209,8 @@ def project_fixed(
                     location=profile,
                     people=person_health,
                     aca_subsidy_cliff=scenario.law.aca_subsidy_cliff,
+                    aca_target_fpl_pct=cap[0] if cap is not None else None,
+                    aca_target_buffer=Decimal(cap[1]) if cap is not None else ZERO,
                     irmaa_lookback_year=lookback_year,
                     irmaa_lookback_magi=lookback_magi,
                     irmaa_magi_source=source,
@@ -1356,6 +1360,11 @@ def project_fixed(
         near_cliff_years=tuple(r.year for r in rows if r.cliffs.near),
         over_aca_cliff_years=tuple(
             r.year for r in rows if r.cliffs.aca is not None and r.cliffs.aca.status == "over_cliff"
+        ),
+        over_aca_target_years=tuple(
+            r.year
+            for r in rows
+            if any(h.cliff == "aca_target" and h.over_by is not None for h in r.cliffs.headroom)
         ),
         medicaid_years=tuple(r.year for r in rows if r.cliffs.medicaid_eligible),
         irmaa_years=tuple(r.year for r in rows if r.cliffs.irmaa_surcharge > 0),

@@ -9,7 +9,7 @@ from planner_engine.locations.models import FplArea
 from planner_engine.rules.models import Leaf, PovertyGuidelines, PovertyTable
 from planner_engine.tax.common import Frozen, need
 
-CliffKind = Literal["aca", "aca_silver", "medicaid", "irmaa"]
+CliffKind = Literal["aca", "aca_silver", "aca_target", "medicaid", "irmaa"]
 
 
 def poverty_line(

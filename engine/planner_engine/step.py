@@ -881,7 +881,7 @@ def step_year(
             return Ceiling(
                 metric="magi_aca" if cliff == "aca" else "magi_medicaid",
                 limit=max(room_h.threshold - buffer, ZERO),
-                label=room_h.label + (f" less {show(buffer)} buffer" if buffer else ""),
+                label=room_h.label + (f" less ${buffer:,.0f} buffer" if buffer else ""),
                 rule=f"cliffs.{cliff} headroom",
             )
 
@@ -896,8 +896,8 @@ def step_year(
             return Ceiling(
                 metric="magi_aca",
                 limit=max(whole_dollars(Decimal(pct) / 100 * aca.poverty_line) - buffer, ZERO),
-                label=f"{pct}% of the poverty line {show(aca.poverty_line)}"
-                + (f" less {show(buffer)} buffer" if buffer else ""),
+                label=f"{pct}% of the poverty line ${aca.poverty_line:,.0f}"
+                + (f" less ${buffer:,.0f} buffer" if buffer else ""),
                 rule="strategy.aca_fpl_pct",
             )
 
@@ -951,15 +951,29 @@ def step_year(
             )
             if found is not None:
                 limit_ceilings.append(found)
+        aca_cap_found: Ceiling | None = None
         for c in limit_ceilings:
             if conversion <= 0:
                 break
+            if c.rule == "strategy.aca_fpl_pct":
+                aca_cap_found = c
             capped = within(c, conversion)
             rules_shown[c.rule] = show(c.limit)
             if capped < conversion:
                 description += f"; capped to keep {c.metric} <= {c.limit} ({c.label})"
                 lines[f"cap_{c.metric}"] = capped
             conversion = capped
+        if aca_cap_found is not None and inp.health is not None:
+            # Same margin as the cliff warnings: a conversion landing this close to the cap is one
+            # year-end income surprise from crossing it.
+            landed = solve(conversion)[0]
+            room_left = aca_cap_found.limit - metric_value(
+                aca_cap_found.metric, landed.tax_input, landed.tax
+            )
+            lines["aca_cap_target"] = aca_cap_found.limit
+            lines["aca_cap_room"] = room_left
+            if room_left <= inp.health.near_cliff_margin:
+                description += f"; within ${inp.health.near_cliff_margin:,.0f} of the ACA cap"
         if spec.tax_from_taxable and conversion > 0:
 
             def from_retirement(a: _Attempt) -> Decimal:
