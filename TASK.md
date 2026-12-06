@@ -1,114 +1,118 @@
-# Task: ACA Silver (cost-sharing reduction) tier cliffs — run 5
+# TASK: Withdrawal summary by account (plan Task 1)
 
-## Goal
-Add a new cliff family **"ACA Silver"** that models the ACA cost-sharing-reduction (CSR)
-tier cliffs on marketplace silver plans. The user's priority cliff is the **200% FPL line
-where Silver-87 drops to Silver-73** ("keeping AGI under" that line). The engine currently
-models the 400% FPL PTC cliff, the 138% Medicaid line, and IRMAA — CSR is missing entirely.
-
-## Verified rule data (encode exactly this; do not re-research)
-Sources: healthcare.gov "Saving money on health insurance — Cost-sharing reductions"
-(https://www.healthcare.gov/lower-costs/save-on-out-of-pocket-costs/) and the Urban
-Institute "Health Reform Beyond the Basics" CSR FAQ (rev. July 2026), Table 1:
-- income up to **150% FPL**: CSR silver = **94% AV**
-- **151–200% FPL**: **87% AV** ("gold-level")
-- **201–250% FPL**: **73% AV**
-- **above 250% FPL**: standard silver **70% AV, no CSR** (premium tax credit still runs to 400%)
-- CSR requires PTC eligibility AND buying a marketplace silver plan.
-- CSR is NOT reconciled at tax filing (unlike the PTC) — it is an out-of-pocket phenomenon,
-  not a tax phenomenon.
-
-**Do NOT encode out-of-pocket maximum dollar figures.** They vary by source/year/plan and
-the engine models no medical spending. Encode tier boundaries + AV labels only.
+Follow the repo's CLAUDE.md. This is ONE task from an approved plan — do ONLY this task.
 
 ## Scope
+Implement a collapsible **"Withdrawals by account"** summary that aggregates withdrawal
+amounts per account and per account type over the whole projection horizon, and mount it
+on BOTH output tabs (Projection and Strategy).
 
-### 1. Rules — `rules/2026.yaml` (the only rules-year file)
-Add a `cost_sharing_reduction_tiers` key in the existing `aca:` section, following the
-existing RuleEntry shape (`value` + `source:` + `verified:` + `note`). `value` = ordered list:
-- `{max_fpl_pct: 1.50, av_pct: 0.94}`
-- `{max_fpl_pct: 2.00, av_pct: 0.87}`
-- `{max_fpl_pct: 2.50, av_pct: 0.73}`
+**Out of scope — do not touch:**
+- Collapsing the year-detail sections (plan Task 2)
+- The year-detail layout collision fix / friendly account labels (plan Task 3)
+- Whole-row click behavior and hint text (plan Task 4), BalanceChart hover amounts (plan Task 5)
+- The SOFA exemption (plan Task 6) — engine/schema work, separate run
+- `engine/`, `api/`, `rules/`, saved plan data, contribution limits, tax math. **Frontend-only.**
 
-`note` must state: above 2.50 = standard silver 70% AV with no CSR; CSR requires PTC
-eligibility and a marketplace silver purchase; OOP maxima deliberately not encoded (the
-engine models no medical spend); sources = healthcare.gov + Urban Institute FAQ rev.
-July 2026; `verified: 2026-12-05`. Extend the rules schema/loader accordingly.
-**Never hard-code these percentages in Python** (CLAUDE.md: tax law is data).
+## Privacy
+Never read, copy or print real/saved plan data. All fixtures synthetic. The bundled sample
+plan is fine for manual checks.
 
-### 2. Engine — `engine/planner_engine/cliffs/`
-- Extend `CliffKind` (`common.py`) with `"aca_silver"`.
-- New CSR headroom computation (a small `csr.py` module or a function in `aca.py` — your
-  call; follow existing module patterns). Given the ACA MAGI, household size, and the FPL
-  from the **same `poverty_line()` and same guideline table the ACA cliff module uses**,
-  return a `Headroom` for the NEXT CSR boundary at or above current MAGI:
-  - MAGI ≤ 150% FPL → threshold `whole_dollars(1.50 × FPL)`, label
-    `"ACA Silver: 94%→87% AV at 150% FPL"`
-  - ≤ 200% → threshold `whole_dollars(2.00 × FPL)`, label
-    `"ACA Silver: 87%→73% AV at 200% FPL"` ← the user's key line; must be exact
-  - ≤ 250% → threshold `whole_dollars(2.50 × FPL)`, label
-    `"ACA Silver: 73%→none at 250% FPL"`
-  - \> 250% → CSR already gone: threshold `whole_dollars(2.50 × FPL)`, headroom None,
-    `over_by = MAGI − threshold` (mirror how the ACA room reports over_by past 400%)
-  - Use the existing `headroom()` helper in `common.py` so `near`/margin semantics match.
-  - Labels follow existing convention: no dollar figures in the label (the threshold field
-    carries the dollars).
-- Gating in `evaluate_cliffs` (`year.py`): add the CSR room **exactly when `aca is not
-  None`** (household has marketplace-enrolled members who are not Medicaid-eligible) —
-  same gate as the ACA headroom room. For MAGI below the 100% lower bound, handle
-  consistently with the ACA module's existing status semantics and document the choice in
-  a trace note.
-- `cliff_cost` MUST stay `aca_cliff_loss + irmaa_surcharge` — CSR adds NO dollar cost.
-  Tax math, withdrawals, and every existing output must be bit-identical; the only new
-  outputs are the extra headroom room, its `headroom_aca_silver` trace line, and the
-  threshold/waterfall entries.
-- Add a trace entry citing the rule key + source (show-the-math).
-- Grep for exhaustive matches on the cliff-kind union (Python `Literal`, TS `Record`
-  types, any switch) and update every site.
+## Context (grounded facts — verify; line numbers may have drifted)
+- Full plan: `/opt/data/.hermes/plans/2026-12-06_085533-withdrawal-details-collapsible.md`
+  (Task 1 is the source of truth; the steps below are copied from it).
+- Existing per-account withdrawal table (year detail, "Withdrawals by source"):
+  `web/src/YearTable.tsx` ~292-319. `WithdrawalLine` type: `web/src/api.ts` ~681
+  (`account_id`, `purpose`, `treatment`, `amount`, `taxable` — amounts are strings).
+- Reuse, don't reinvent: `KIND_LABELS` (BalanceChart.tsx ~30-37) and `accountLabel()`
+  (~58) for display names/type labels; `money()` from `web/src/format.ts` for amounts.
+- Fixture style: `web/src/testFixtures.ts`, `YearTable.test.ts`.
+- Engine treatment vocabulary: `ordinary | qualified_roth | nonqualified_roth | basis |
+  capital_gain | hsa_medical` — confirm against `api.ts`; the plan's example fixture
+  values (`ordinary_income`, `tax_free`) were illustrative, use the real ones.
+- Account shape: stored scenarios wrap accounts as `{account: {...}, asset_mix,
+  contributions, current_employer}` while the UI draft may be flat — handle both
+  (`entry.account ?? entry`).
 
-### 3. Projection plumbing (near-automatic — verify, don't rewrite)
-- `projection/run.py::_thresholds` already emits one `ThresholdLine` per headroom room →
-  the Silver line should appear on the cliff chart automatically. Verify.
-- `projection/outlook.py` income_waterfall maps headroom rooms → `NearbyThreshold` with
-  measure `f"{cliff.upper() if cliff != 'medicaid' else 'Medicaid'} MAGI"` → would render
-  `"ACA_SILVER MAGI"`. Make it read `"ACA Silver MAGI"` without breaking existing measures.
+## Step 1: Write the failing test (`web/src/WithdrawalSummary.test.tsx`)
+Fixture rows use the real YearRow withdrawal shape; amounts are strings. Sketch:
 
-### 4. UI — `web/src/`
-- `api.ts` (~line 585): add `"aca_silver"` to the `Headroom.cliff` union.
-- `YearTable.tsx` (~line 47): add `aca_silver: "ACA Silver"` to `CLIFF_NAMES`. The dynamic
-  `Headroom.label` carries tier detail; near-cliff warnings and the health-coverage table
-  should pick it up automatically — verify.
-- `CliffChart.tsx` needs no change if thresholds flow through — verify.
+```tsx
+const rows = [
+  { withdrawals: [
+      { account_id: "a1", purpose: "spending", treatment: "ordinary", amount: "10000.00", taxable: "10000.00" },
+      { account_id: "a2", purpose: "spending", treatment: "qualified_roth", amount: "5000.00", taxable: "0.00" } ] },
+  { withdrawals: [
+      { account_id: "a1", purpose: "spending", treatment: "ordinary", amount: "2500.00", taxable: "2500.00" } ] },
+] as never[];
+const accounts = new Map([["a1", { name: "John 401(k)", kind: "pretax" }], ["a2", { name: "Joint Roth", kind: "roth" }]]);
+// expect: by-account totals a1=12,500 and a2=5,000; by-kind subtotals pretax=12,500 roth=5,000;
+// unknown account_id falls back to printing the id; component starts collapsed (<details> without open).
+```
 
-### 5. Tests
-- Engine unit tests: exact boundary dollars with the 2025 guideline table —
-  HH1 ($15,650): 150% = $23,475, 200% = $31,300, 250% = $39,125.
-  HH2 ($21,150): $31,725 / $42,300 / $52,875. Also: over_by past 250%, gating (no room
-  when `aca is None`), `near` flag within margin.
-- Update existing cliff tests that assert exact headroom tuples for marketplace-enrolled
-  years to include the new room. Tax/withdrawal/cliff_cost numbers must not change.
-- Vitest: `CLIFF_NAMES` completeness (the Record type enforces it), nearCliffs rendering
-  with `aca_silver`.
+## Step 2: Run to verify failure
+`cd web && npx vitest run src/WithdrawalSummary.test.tsx` → FAIL (module not found).
 
-## Acceptance criteria
-- `make check` passes (whatever the Makefile runs: tsc, ruff, mypy --strict, pytest, vitest).
-- A plan with NO ACA months produces byte-identical projections (no new room anywhere).
-- A plan with ACA-enrolled years near the 87% tier (e.g. MAGI ≈ $40k, household of 2)
-  shows the headroom room "ACA Silver: 87%→73% AV at 200% FPL" with threshold $42,300 and
-  a chart threshold line.
-- No OOP dollar figures anywhere. No network calls. Engine stays pure.
+## Step 3: Implement `web/src/WithdrawalSummary.tsx`
+Sketch (match real types/helpers from `api.ts`; do not reinvent formatting):
 
-## Out of scope
-- Medical out-of-pocket spend modelling; employer-offer affordability cliff; recommend-
-  engine integration; any change to existing ACA/Medicaid/IRMAA behaviour; saved plan data
-  or DB schema changes.
+```tsx
+import { useMemo } from "react";
+import type { ProjectionResult } from "./api"; // exact type names per api.ts
 
-## Process rules
-- **Do NOT commit or push. Leave all changes in the working tree.** Hermes reviews the
-  diff and takes UI screenshots; the user gates the commit.
-- Do not start a server (no uvicorn / `make run`) — Hermes handles screenshots.
-- Never `git stash`. Do not delete or modify plan data.
-- Follow CLAUDE.md: tax law is data; every rule value carries `source:` + `verified:`;
-  engine is pure; show the math.
-- Finish with a short report: files changed, tests added/updated, `make check` result,
-  any deviation from this brief and why.
+export interface AccountMeta { name: string; kind: string }
+
+export default function WithdrawalSummary({ result, accounts }: {
+  result: ProjectionResult; accounts: Map<string, AccountMeta>;
+}) {
+  const { byAccount, byKind } = useMemo(() => {
+    const acct = new Map<string, number>();
+    const kind = new Map<string, number>();
+    for (const row of result.rows) for (const w of row.withdrawals) {
+      const amt = Number(w.amount);
+      acct.set(w.account_id, (acct.get(w.account_id) ?? 0) + amt);
+      const meta = accounts.get(w.account_id);
+      if (meta) kind.set(meta.kind, (kind.get(meta.kind) ?? 0) + amt);
+    }
+    return { byAccount: [...acct.entries()].sort((a, b) => b[1] - a[1]), byKind }
+  }, [result, accounts]);
+
+  return (
+    <details className="withdrawal-summary">
+      <summary>Withdrawals by account (whole horizon)</summary>
+      {/* two .mini tables: by account (name+kind via accounts map, fallback account_id,
+          total, share of withdrawals_total) and by account type (pretax/roth/taxable/
+          hsa/... subtotals); muted help line noting the per-year breakdown lives in
+          each year's expanded detail */}
+    </details>
+  );
+}
+```
+
+Use the `table.mini` / `dl.lines` class conventions from `YearTable.tsx` and existing
+styles so it matches the app's look without new CSS if possible.
+
+## Step 4: Mount in `ProjectionPage.tsx` on BOTH output tabs
+Above `<YearTable ...>` in the projection section (~line 624) and inside the strategy
+section near the chosen-policy callout (~line 636-642) — same component, same `result`
+data, no duplication. Build the `Map<string, AccountMeta>` from the page's scenario
+accounts using `accountLabel()` and `KIND_LABELS` from `BalanceChart.tsx`. Handle the
+wrapped-vs-flat account shape (see Context).
+
+## Step 5: Run test to verify pass
+`cd web && npx vitest run src/WithdrawalSummary.test.tsx`.
+
+## Step 6: Full check + commit
+`make check` from repo root must be fully green (pytest 652 passing, none deleted or
+weakened; vitest 94 + your new tests; prettier clean — run `cd web && npx prettier --write`
+on files you touched if the check complains). Then commit:
+`git commit -m "Withdrawals by account summary (collapsed by default)"`
+
+## Acceptance
+- Component starts collapsed; totals by account sorted desc; per-kind subtotals; unknown
+  ids fall back to the raw id; amounts formatted with `money()`.
+- Mounted on both Projection and Strategy tabs from the same result data.
+- `make check` exit 0.
+- Do NOT push. Leave commits on the branch `cc/withdrawal-details`.
+- Never `git stash`. Do not modify saved plan data or start any server.
+- Finish with a short report: what changed, what you verified, what is left.
