@@ -249,3 +249,88 @@ test("the card shows entered and applied amounts from the last run", () => {
   expect(applied).toHaveTextContent("$9,500 over the limit");
   expect(within(card).getByText(/415\(c\) limit \(\$72,000 in 2026\)/)).toBeInTheDocument();
 });
+
+// --- B4: warn when after-tax is on but in-plan Roth conversion is off (synthetic balances) ---
+
+const WARNING = /After-tax contributions will NOT be converted to Roth/;
+const ENABLE = "Enable in-plan Roth conversion";
+const CONVERT_BOX = "Plan allows in-plan Roth conversion of after-tax money";
+
+function planWith(
+  after: boolean,
+  convert: boolean,
+  afterTax: string,
+  basis = "0",
+  id = "employer-plan-2",
+): AccountPlan {
+  return {
+    ...EMPOWER,
+    account: {
+      ...EMPOWER.account,
+      id,
+      after_tax_basis: basis,
+      after_tax_earnings: "0",
+      features: {
+        allows_after_tax: after,
+        allows_in_plan_roth_conversion: convert,
+        allows_roth_employer_contributions: false,
+      },
+    },
+    contributions: { employee_deferral: "10000", employer: "2000", after_tax: afterTax },
+  };
+}
+
+test("warns when after-tax is on, conversion is off and the yearly amount is above 0", () => {
+  const card = openCard(withAccounts(planWith(true, false, "5000")), "Empower 401(k)");
+  const warning = within(card).getByRole("alert");
+  expect(warning).toHaveTextContent(WARNING);
+  expect(warning).toHaveTextContent("heirs pay income tax on the earnings, with no step-up");
+});
+
+test("warns when only an after-tax balance exists (yearly amount 0)", () => {
+  const card = openCard(withAccounts(planWith(true, false, "0", "800")), "Empower 401(k)");
+  expect(within(card).getByRole("alert")).toHaveTextContent(WARNING);
+});
+
+test.each([
+  ["conversion is on", planWith(true, true, "5000")],
+  ["after-tax is off", planWith(false, false, "0")],
+  ["there is no amount or balance", planWith(true, false, "0")],
+])("no warning when %s", (_name, plan) => {
+  const card = openCard(withAccounts(plan), "Empower 401(k)");
+  expect(within(card).queryByRole("alert")).toBeNull();
+});
+
+test("the warning disappears when conversion is ticked by hand", () => {
+  const card = openCard(withAccounts(planWith(true, false, "5000")), "Empower 401(k)");
+  fireEvent.click(within(card).getByLabelText(CONVERT_BOX));
+  expect(within(card).queryByRole("alert")).toBeNull();
+});
+
+test("the enable button ticks conversion on that plan only", () => {
+  const other = planWith(true, false, "3000", "0", "employer-plan-3");
+  other.account.name = "Other 401(k)";
+  const card = openCard(withAccounts(planWith(true, false, "5000"), other), "Empower 401(k)");
+  fireEvent.click(within(card).getByRole("button", { name: ENABLE }));
+  expect(latest!.accounts[0].account.features!.allows_in_plan_roth_conversion).toBe(true);
+  expect(latest!.accounts[0].account.features!.allows_after_tax).toBe(true);
+  expect(latest!.accounts[1].account.features!.allows_in_plan_roth_conversion).toBe(false);
+  expect(within(card).queryByRole("alert")).toBeNull();
+});
+
+test("a new 401(k) defaults to conversion off and shows no warning", () => {
+  latest = null;
+  fakeServer();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Harness initial={withAccounts()} />
+    </QueryClientProvider>,
+  );
+  openTab("Accounts and 401(k)s");
+  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
+  const features = latest!.accounts[0].account.features!;
+  expect(features.allows_in_plan_roth_conversion).toBe(false);
+  expect(features.allows_after_tax).toBe(false);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
