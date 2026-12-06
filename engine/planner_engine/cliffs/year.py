@@ -19,6 +19,7 @@ from pydantic import Field
 from planner_engine.accounts.money import Cents
 from planner_engine.cliffs.aca import AcaInput, AcaMember, AcaResult, Month, premium_tax_credit
 from planner_engine.cliffs.common import Headroom
+from planner_engine.cliffs.csr import csr_headroom
 from planner_engine.cliffs.irmaa import (
     IrmaaInput,
     IrmaaPersonInput,
@@ -132,6 +133,7 @@ def evaluate_cliffs(
     on_medicaid = medicaid.eligible if medicaid is not None else ()
 
     aca: AcaResult | None = None
+    csr_room: Headroom | None = None
     enrolled = [p for p in health.people if p.aca_months] if us else []
     members = [p for p in enrolled if p.owner not in on_medicaid]
     for p in enrolled:
@@ -163,6 +165,10 @@ def evaluate_cliffs(
             margin,
         )
         trace.extend(aca.trace)
+        csr_room, csr_trace = csr_headroom(
+            rules, magis["aca"].amount, health.household_size, area, margin
+        )
+        trace.append(csr_trace)
 
     irmaa: IrmaaResult | None = None
     on_medicare = [p for p in health.people if p.medicare_months]
@@ -190,6 +196,8 @@ def evaluate_cliffs(
     rooms: list[Headroom] = []
     if aca is not None and aca.headroom is not None:
         rooms.append(aca.headroom)
+    if csr_room is not None:
+        rooms.append(csr_room)
     if medicaid is not None and medicaid.headroom is not None:
         rooms.append(medicaid.headroom)
     if irmaa_headroom_rules is not None:

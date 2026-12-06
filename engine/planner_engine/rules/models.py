@@ -339,6 +339,14 @@ class AcaBand(Strict):
     to_inclusive: bool = False
 
 
+class CsrTier(Strict):
+    """Silver-plan actuarial value for household income up to `max_fpl_pct` (1.50 = 150% FPL)."""
+
+    UNSCALED = frozenset({"max_fpl_pct", "av_pct"})
+    max_fpl_pct: Decimal
+    av_pct: Rate
+
+
 class Aca(Strict):
     applicable_percentage: Leaf[list[AcaBand]]
     lower_limit_fpl: Leaf[Decimal]
@@ -347,6 +355,8 @@ class Aca(Strict):
     upper_limit_fpl: Leaf[Decimal]
     required_contribution_pct: Leaf[Rate]
     excess_aptc_repayment_capped: Leaf[bool]
+    # Cost-sharing-reduction silver tiers, ascending; above the last bound there is no CSR.
+    cost_sharing_reduction_tiers: Leaf[list[CsrTier]]
     # ACA eligibility for a coverage year uses the guidelines published before open enrollment.
     poverty_guidelines_used: PovertyGuidelines
 
