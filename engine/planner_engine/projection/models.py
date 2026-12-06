@@ -297,6 +297,21 @@ class HomePlan(Frozen):
     sold_year: int | None = None  # no property taxes from this year on
 
 
+class PropertyPlan(Frozen):
+    """A property the household owns besides (or instead of) the `home`, taxed at its OWN
+    location's property-tax rate every year it is owned, wherever the household lives. No
+    homeowner exemption (it is not the primary residence). A rented property is not taxed here
+    yet (rental income and its taxes are not modelled)."""
+
+    id: str
+    label: str
+    location_id: str  # profile of the place the property is in
+    value: Cents  # market value at the start, start-year dollars
+    growth: Annotated[Decimal, Field(ge=-0.5, le=0.5)] | None = None  # None: inflation
+    sold_year: int | None = None  # no property tax from this year on
+    rented: bool = False
+
+
 class ComparisonWeights(Frozen):
     """Weights of the overall winner in a scenario comparison (step 10), saved with the version.
 
@@ -391,6 +406,8 @@ class Scenario(Frozen):
     location_timeline: tuple[LocationSegment, ...] = ()
     mortgage: MortgagePlan | None = None
     home: HomePlan | None = None
+    # Schema 13: further owned properties, each taxed at its own location's rate.
+    properties: tuple[PropertyPlan, ...] = ()
     # Step 10: weights for the scenario comparison's overall winner.
     comparison: ComparisonWeights = ComparisonWeights()
     # Step 11: heirs, beneficiary designations and survivor settings.
@@ -418,6 +435,14 @@ class Scenario(Frozen):
             {self.location.id} if self.location else set()
         ):
             raise ValueError(f"home: no location profile {self.home.location_id!r} in the plan")
+        prop_ids = [x.id for x in self.properties]
+        if len(set(prop_ids)) != len(prop_ids):
+            raise ValueError("property ids must be unique")
+        for x in self.properties:
+            if x.location_id not in known | ({self.location.id} if self.location else set()):
+                raise ValueError(
+                    f"properties[{x.id}]: no location profile {x.location_id!r} in the plan"
+                )
         m = self.mortgage
         if (
             m is not None
