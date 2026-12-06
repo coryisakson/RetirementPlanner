@@ -347,6 +347,24 @@ class CsrTier(Strict):
     av_pct: Rate
 
 
+class CsrPatientShare(Strict):
+    """Share of covered medical cost the patient pays on a silver plan at household income up to
+    `max_fpl_pct` (1 - the tier's actuarial value)."""
+
+    UNSCALED = frozenset({"max_fpl_pct", "patient_share"})
+    max_fpl_pct: Decimal
+    patient_share: Rate
+
+
+class PatientCostShare(Strict):
+    """Patient share by CSR tier (same bounds as `cost_sharing_reduction_tiers`) and above the
+    last one, the standard silver plan."""
+
+    UNSCALED = frozenset({"standard"})
+    tiers: list[CsrPatientShare]
+    standard: Rate
+
+
 class Aca(Strict):
     applicable_percentage: Leaf[list[AcaBand]]
     lower_limit_fpl: Leaf[Decimal]
@@ -357,6 +375,8 @@ class Aca(Strict):
     excess_aptc_repayment_capped: Leaf[bool]
     # Cost-sharing-reduction silver tiers, ascending; above the last bound there is no CSR.
     cost_sharing_reduction_tiers: Leaf[list[CsrTier]]
+    # Patient out-of-pocket share of medical cost by tier (opt-in law scenario `aca_cost_sharing`).
+    cost_sharing_patient_share: Leaf[PatientCostShare]
     # ACA eligibility for a coverage year uses the guidelines published before open enrollment.
     poverty_guidelines_used: PovertyGuidelines
 

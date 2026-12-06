@@ -60,6 +60,7 @@ from planner_engine.accounts.models import (
 )
 from planner_engine.accounts.money import ZERO, cents
 from planner_engine.accounts.withdrawals import WithdrawalRecord
+from planner_engine.cliffs.csr import csr_patient_share
 from planner_engine.cliffs.irmaa import MagiSource
 from planner_engine.cliffs.year import HealthYear, PersonHealthYear
 from planner_engine.inheritance.analyze import EstateContext, death_event, summarize
@@ -1193,42 +1194,78 @@ def project_fixed(
                 conversion = conversion.model_copy(update={"target_ids": target})
             if "spouse" in qcd_giving:
                 qcd_giving = {"taxpayer": qcd_giving["spouse"]}
-        result = step_year(
-            YearInput(
-                year=year,
-                household=household,
-                accounts=tuple(_owners_for_step(accounts, survivor)),
-                spending=spending,
-                medical_expenses=medical,
-                contributions=contributions,
-                strategy_withdrawals=withdrawals_for_payoff,
-                itemized=itemized,
-                treaty_exempt_social_security=treaty_ss,
-                health=HealthYear(
-                    household_size=max(household_size - len(deceased), 1),
-                    location=profile,
-                    people=person_health,
-                    aca_subsidy_cliff=scenario.law.aca_subsidy_cliff,
-                    aca_target_fpl_pct=cap[0] if cap is not None else None,
-                    aca_target_buffer=Decimal(cap[1]) if cap is not None else ZERO,
-                    irmaa_lookback_year=lookback_year,
-                    irmaa_lookback_magi=lookback_magi,
-                    irmaa_magi_source=source,
-                    near_cliff_margin=health.near_cliff_margin,
-                ),
-                conversion=conversion,
-                harvest_gains=strategy.ltcg_harvest,
-                surplus_account_id=surplus_target,
-                qcd_in_spending=bool(qcd_giving),
+        year_input = YearInput(
+            year=year,
+            household=household,
+            accounts=tuple(_owners_for_step(accounts, survivor)),
+            spending=spending,
+            medical_expenses=medical,
+            contributions=contributions,
+            strategy_withdrawals=withdrawals_for_payoff,
+            itemized=itemized,
+            treaty_exempt_social_security=treaty_ss,
+            health=HealthYear(
+                household_size=max(household_size - len(deceased), 1),
+                location=profile,
+                people=person_health,
+                aca_subsidy_cliff=scenario.law.aca_subsidy_cliff,
+                aca_target_fpl_pct=cap[0] if cap is not None else None,
+                aca_target_buffer=Decimal(cap[1]) if cap is not None else ZERO,
+                irmaa_lookback_year=lookback_year,
+                irmaa_lookback_magi=lookback_magi,
+                irmaa_magi_source=source,
+                near_cliff_margin=health.near_cliff_margin,
             ),
+            conversion=conversion,
+            harvest_gains=strategy.ltcg_harvest,
+            surplus_account_id=surplus_target,
+            qcd_in_spending=bool(qcd_giving),
+        )
+        year_args = (
             rules,
             account_returns,
             year_policy(
                 strategy, rules, scenario, status, profile.id if profile is not None else None
             ),
-            irmaa_headroom_rules=headroom_rules,
-            local=hook,
         )
+        result = step_year(year_input, *year_args, irmaa_headroom_rules=headroom_rules, local=hook)
+        if scenario.law.aca_cost_sharing and medical:
+            # Out-of-pocket depends on the tier the year's MAGI lands in, and paying less changes
+            # the withdrawals and so the MAGI: re-run until the tier settles (at most once per
+            # tier, since less spending can only lower MAGI).
+            used = Decimal(1)
+            for _ in range(5):
+                aca = result.cliffs.aca if result.cliffs is not None else None
+                if result.cliffs is None or aca is None:
+                    break
+                share = csr_patient_share(rules, result.cliffs.magi["aca"], aca.poverty_line)
+                if share == used:
+                    break
+                used = share
+                paid = cents(medical * share)
+                result = step_year(
+                    year_input.model_copy(
+                        update={"spending": spending - medical + paid, "medical_expenses": paid}
+                    ),
+                    *year_args,
+                    irmaa_headroom_rules=headroom_rules,
+                    local=hook,
+                )
+            if used != 1:
+                trace.append(
+                    TraceEntry(
+                        step="csr_cost_sharing",
+                        description="ACA cost-sharing reduction: on a marketplace plan the patient "
+                        "pays the tier's share of medical spending (1 - silver actuarial value) "
+                        "instead of all of it; a first-order approximation, not a claims model",
+                        rules={"aca.cost_sharing_patient_share": show(used)},
+                        lines={
+                            "medical_full": medical,
+                            "patient_share": used,
+                            "medical_patient": cents(medical * used),
+                        },
+                    )
+                )
         assert result.cliffs is not None
         irmaa_magi[year] = result.cliffs.magi["irmaa"]
         if result.feie is not None and feie_notes:

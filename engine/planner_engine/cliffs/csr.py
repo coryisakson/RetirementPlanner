@@ -22,6 +22,20 @@ def _pct(fraction: Decimal) -> str:
     return f"{fraction * 100:.0f}"
 
 
+def csr_patient_share(rules: TaxRules, magi: Decimal, poverty_line: Decimal) -> Decimal:
+    """Share of medical cost the patient pays on a silver plan at this ACA MAGI: the tier whose
+    bound is at or above it (inclusive, as `csr_headroom` reads the tiers), else the standard
+    silver plan. First-order: derived from actuarial value, not from deductibles or claims."""
+    leaf = rules.aca.cost_sharing_patient_share.value
+    if leaf is None:
+        raise ValueError("rules have no aca.cost_sharing_patient_share")
+    income = whole_dollars(magi)
+    for tier in sorted(leaf.tiers, key=lambda t: t.max_fpl_pct):
+        if income <= whole_dollars(tier.max_fpl_pct * poverty_line):
+            return tier.patient_share
+    return leaf.standard
+
+
 def csr_headroom(
     rules: TaxRules,
     magi: Decimal,

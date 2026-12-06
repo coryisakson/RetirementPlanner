@@ -437,6 +437,22 @@ aca:
       deliberately not encoded (the engine models no medical spend). Sources: healthcare.gov
       (https://www.healthcare.gov/lower-costs/save-on-out-of-pocket-costs/) and the Urban Institute
       "Health Reform Beyond the Basics" CSR FAQ, rev. July 2026, Table 1.
+  cost_sharing_patient_share:
+    value:
+      tiers:
+        - {max_fpl_pct: 1.50, patient_share: 0.06}
+        - {max_fpl_pct: 2.00, patient_share: 0.13}
+        - {max_fpl_pct: 2.50, patient_share: 0.27}
+      standard: 0.30
+    source: https://www.healthcare.gov/lower-costs/save-on-out-of-pocket-costs/
+    verified: 2026-12-06
+    note: >-
+      Patient share of covered medical cost = 1 - silver actuarial value, from the AV tiers in
+      cost_sharing_reduction_tiers above (94/87/73% AV under CSR, 70% AV for the standard silver
+      plan above 250% FPL; HHS actuarial value and CSR plan variations, 45 CFR 156.420 and 156.140).
+      First-order approximation: real out-of-pocket cost depends on the plan's deductible, copays,
+      out-of-pocket maximum and use; plan AV is an average over a standard population, not a
+      household's own claims. Used only when a law scenario turns on aca_cost_sharing.
   # 2026 coverage uses the guidelines in force at open enrollment: the 2025 guidelines.
   poverty_guidelines_used:
     guideline_year: 2025

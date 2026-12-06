@@ -224,6 +224,10 @@ class LawScenario(Frozen):
 
     # None: the rules' `aca.subsidy_cliff`; False: no 400% FPL limit (as in 2021-2025).
     aca_subsidy_cliff: bool | None = None
+    # True: in years on a marketplace plan, medical spending (`spending.medical_annual`) is the
+    # patient's share for the year's CSR tier (rules `aca.cost_sharing_patient_share`). None or
+    # False: the full amount, as before.
+    aca_cost_sharing: bool | None = None
 
 
 FeieTest = Literal["auto", "bona_fide_residence", "physical_presence"]

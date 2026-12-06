@@ -239,8 +239,12 @@ def _v10_to_v11(data: ScenarioJson) -> ScenarioJson:
 def _v11_to_v12(data: ScenarioJson) -> ScenarioJson:
     """ACA cliff strategies: a MAGI cap as a share of the poverty line with a safety buffer on
     conversion limits and the `fill_to_threshold` ACA target, and the same cap on withdrawal
-    policies (`cap_fill`). Version 11 had none of them; every plan reads as uncapped with the 400%
+    policies (`cap_fill`), and the law-scenario switch for CSR cost sharing on medical spend.
+    Version 11 had none of them; every plan reads as uncapped with the 400%
     target, which is how version 11 plans were projected."""
+    law = data.get("law")
+    if isinstance(law, dict):
+        law.setdefault("aca_cost_sharing", None)
     strategy = data.get("strategy")
     withdrawals = [strategy.get("withdrawal")] if isinstance(strategy, dict) else []
     if isinstance(strategy, dict) and isinstance(strategy.get("withdrawal_by_location"), dict):
