@@ -710,6 +710,7 @@ function Editor({
                   year: r.year,
                   deflator: r.deflator,
                   conversion: r.conversions,
+                  room: r.cliffs.headroom.find((h) => h.cliff === "aca_target")?.headroom,
                 }))}
               />
             )}

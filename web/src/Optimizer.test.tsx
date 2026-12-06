@@ -101,6 +101,26 @@ test("conversion chart: bars with labelled series, or a note when there are none
   expect(screen.getByTestId("no-conversions")).toBeInTheDocument();
 });
 
+test("conversion chart: the cap-room line is explained only when a cap sets it", () => {
+  const { rerender } = render(
+    <ConversionChart
+      real={false}
+      points={[
+        { year: 2026, deflator: "1", conversion: "30000", room: "12000" },
+        { year: 2027, deflator: "1", conversion: "0", room: null },
+      ]}
+    />,
+  );
+  const fig = screen.getByRole("figure", { name: "Roth conversions per year" });
+  expect(fig).toHaveTextContent("MAGI room still left under your ACA cap after converting");
+  rerender(
+    <ConversionChart real={false} points={[{ year: 2026, deflator: "1", conversion: "30000" }]} />,
+  );
+  expect(screen.getByRole("figure", { name: "Roth conversions per year" })).not.toHaveTextContent(
+    "ACA cap",
+  );
+});
+
 test("Social Security chart: one figure per person with the break-even years", () => {
   render(<SocialSecurityChart data={CUMULATIVE} real={false} />);
   const fig = screen.getByRole("figure", { name: /Cumulative Social Security for Cory/ });
