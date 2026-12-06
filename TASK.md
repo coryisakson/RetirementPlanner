@@ -1,124 +1,71 @@
-# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
+# TASK: Part B — after-tax 401(k) guard and 415(c) visibility (plan tasks B3, B4, B5, B6, B8 + brokerage-rule pin)
 
-Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
-listed below, in order, one task per commit.
+Follow the repo's CLAUDE.md. This is ONE approved plan section — do ONLY these tasks, one commit each.
 
-**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
-screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
-or versions. Do not touch the live app or database in any way.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or screenshot Cory's live plan data or database contents. Do not modify or delete saved plans or versions. Do not touch the live app or database. Invented balances only; never real figures.**
 
-## Why (user request)
-Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
-fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
-optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
-a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
-NOT expected in this run — if you believe one is needed, STOP and report instead.
+## Why
+Cory saw "raise after-tax contributions -> net to heirs goes DOWN" in the app. Diagnosed: not a calculation bug. After-tax money is taken from household surplus that would otherwise go to the taxable brokerage, and the 401(k) bucket grows slower than that brokerage in his plan's asset mix; at higher amounts the 415(c) limit also silently cuts the request. Cory decided (B7, Option 1): keep `allows_in_plan_roth_conversion` default `false` and ship a WARNING; no silent change to saved plans. He also set a product rule: the calculator must NOT assume brokerage is sold to fund after-tax contributions, unless the chosen withdrawal strategy directs sales.
 
 ## Source of truth
-Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
-(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
-trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
-deviations below).
+`/opt/data/.hermes/plans/2026-12-06_135818-idaho-property-tax-and-after-tax-roth-heirs.md`, Part B (B3-B8 and the B1 ROOT CAUSE block). Where this brief and the plan disagree, the plan wins except the deviations below.
 
 ## Baseline
-Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
-vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
-existing test; do not change engine/API behaviour.
+Branch `cc/part-b-after-tax`, from main at 5eea253. Expected green at start: pytest 736, vitest 123, lint/types clean. Nothing may be deleted or weakened.
 
-## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
-- `web/src/api.ts`:
-  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
-    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
-    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
-    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
-  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
-    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
-    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
-  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
-  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
-    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
-    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
-    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
-  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
-    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
-- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
-  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
-  `ScheduleSummary` renders limits incl. aca_cliff.
-- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
-  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
-- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
-  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
-- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
-- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
-  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
-- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
-  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
-- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
-  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
-  the preset's `law` into `scenario.law` (and leave other law flags untouched).
-  Getting this wrong silently loses the CSR modelling.
+## Scope
+**Out of scope — do not touch:**
+- Part A (properties, `PropertyPlan`, schema 13) and Part C (compare per-side law, `Headroom.target_fpl_pct`): other branches/PRs (#26, #27). Do not touch `api/planner_api/strategies.py`, `engine/planner_engine/cliffs/`, `web/src/ComparePage.tsx`, `web/src/YearTable.tsx`, `web/src/LocationPanel.tsx`.
+- Engine MATH. B1 verified it is correct. No change to growth, tax, withdrawal or contribution calculations. Do NOT change the default of `allows_in_plan_roth_conversion` (Option 1).
+- `olares/`, version bumps, deploys.
 
-## Tasks
-- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
-  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
-  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
-  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
-  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
-  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
-  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
-  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
-  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
-- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
-  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
-  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
-  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
-  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
-  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
-  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
-  in user-facing text — follow labels.ts conventions.
-- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
-  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
-  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
-  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
-  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
-  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
-  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
-  it as A vs B with the presets selectable — and say so in your report.
-- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
-  headroom overlay — conversion amounts vs remaining headroom in working years.
+## Grounded facts (verified on main; re-verify with grep)
+- 415(c) truncation, `engine/planner_engine/accounts/contributions.py` ~:172-178: `room_415 = max(limit_415c - regular, 0)`; `employer = min(item.employer, room_415)`; `after_tax = min(item.after_tax, room_415 - employer)`; note `"415(c) annual additions limit reached"` when after_tax + employer < requested. So the employer match is protected and after-tax money is cut first; the excess is simply not contributed (stays as household cash). `engine/planner_engine/projection/run.py` ~:205-240 builds the `ContributionInput`.
+- Web `web/src/ScenarioForm.tsx` (~:420-530, the per-plan feature/contribution block): feature checkboxes from `FEATURE_LABELS` (~:376-377: `allows_after_tax`, `allows_in_plan_roth_conversion`); `setFeature` (~:430); yearly after-tax input (~:490); a help paragraph (~:496) already says after-tax money "stays in the plan's after-tax sub-balance and its earnings are taxed when withdrawn" without conversion; `applied = firstContribution(result, a.id)` (~:385-393) drives an "Applied in <year> (last run): accepted of requested ... N over the limit" line and a 415(c) explainer (~:517). So much of B5 ALREADY EXISTS in the UI after a run.
+- Types: `web/src/api.ts` ~:46-47 `allows_after_tax?`, `allows_in_plan_roth_conversion?`.
+- Compare/baseline code for B6: `engine/planner_engine/recommend/compare.py`, `recommend/levers.py`, strategy/optimizer endpoints in `api/planner_api/` (read only unless the audit finds a real bug), `web/src/VersionHistory.tsx`, `StrategyViews.tsx`, `OptimizerPanel.tsx`.
+- Reuse existing synthetic fixtures/builders in `tests/` (look for an employer-plan scenario with `after_tax` contributions). Unify, don't duplicate.
 
-## Deviations from the plan (explicit, approved by the task author)
-1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
-2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
-   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
-
-## Out of scope
-- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
-- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
-  genuinely missing, STOP and report).
-- Never `git stash`. Do NOT push. Do not merge.
+## Deviations from plan (explicit)
+- B5: do not invent new API fields. Verify what the UI already shows. Add only what is missing: a visible "not all applied" notice driven by data the UI already has (the `split.excess` from the last run, or the engine note if it is already exposed). If a notice already renders when excess > 0, say so in the report and only add a test that pins it.
+- B4 copy must be plain and honest, no figures from any real plan. Suggested text: "After-tax contributions will NOT be converted to Roth. At death your heirs pay income tax on the earnings, with no step-up. Enable in-plan Roth conversion?" with a button that ticks `allows_in_plan_roth_conversion` for that plan. Show only when `allows_after_tax` is true AND conversion is false AND the yearly after-tax amount (or the after-tax balance) is greater than 0.
 
 ## Rules
-- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
-  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
-  report which tasks had a clean red run.
-- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
-  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
-  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
-  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
-- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
-- Finish with a short report: what changed per task, red/green evidence, anything left for
-  Run D (verification + ship), and any engine/API gap you found but did not fix.
+- One task per commit, EXACT messages below. Red first where practical (write the test, run it, watch it fail; new UI props fail naturally; never `git stash`). Full gate `make check` green before each commit; check its exit code (do not pipe through `tail`).
+- Do NOT push, deploy or restart any app; no `npm install`.
+
+## Steps
+### B3 — pin the 415(c) truncation behavior
+Synthetic employer-plan scenario: deferral + employer + after-tax requested above the 415(c) limit. Assert: employer is paid in full, after-tax is reduced to the room left, the note `"415(c) annual additions limit reached"` is present, and the excess is not contributed (no error, no silent drop of the employer match). Include a case under the limit (no note).
+Commit: `test: pin 415(c) after-tax truncation behavior`
+
+### B4 — warn when after-tax is on but conversion is off
+Implement in `ScenarioForm.tsx` per the deviations above, with the one-click enable. TDD: component test with a synthetic fixture: warning appears when after-tax on + conversion off + amount > 0; disappears when conversion is ticked, when after-tax is off, or when the amount is 0; clicking the button sets `allows_in_plan_roth_conversion` to true on that plan only. The default must stay `false` (assert a new account's features).
+Commit: `feat: warn when after-tax is on but in-plan Roth conversion is off`
+
+### B5 — make the 415(c) cut visible
+Per the deviations: ensure that when the last run applied less than requested because of the limit, a clear notice appears next to the after-tax field (what was requested, what was applied, why). Reuse `firstContribution`. Test with a synthetic result fixture: notice shown when excess > 0, hidden otherwise.
+Commit: `feat: show when the 415(c) limit cuts after-tax contributions`
+
+### B6 — comparison baseline audit
+Read the compare/lever baseline code and confirm the baseline run differs from the variant only in the lever under test. Add a regression test: identical configs on both sides give `net_to_heirs_change == 0` (and zero difference in the other headline numbers). If you find a REAL defect, do not fix it silently: write it in the report with file and line, keep the test for the working behavior, and leave the fix for Cory's decision.
+Commit: `test: identical comparison configs give zero heirs change`
+
+### Brokerage rule pin (same commit as B6 or its own)
+Cory's rule: the engine must not sell brokerage to fund after-tax contributions unless the withdrawal strategy directs sales. Write a synthetic test: a working household with surplus cash and a taxable brokerage, after-tax contributions on; assert the brokerage balance is not reduced to pay for them (the money comes from household surplus). Also test a year with NO surplus: record what the engine actually does (shortfall, brokerage drawn, or contribution reduced) and report it plainly. Do NOT change engine behavior: if the no-surplus case violates the rule, mark the test as documenting current behavior, and report it.
+Commit: `test: pin that after-tax contributions do not liquidate brokerage`
+
+### B8 — full validation
+Full `make check`. Update `README.md`/`BRIEF.md` only if a user-visible behavior needs a sentence (the warning and the 415(c) notice).
+Commit: `docs: after-tax warning and 415(c) notice`
 
 ## Acceptance
-1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
-   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
-   scenario and the run payload carries cap 250 + buffer 5000.
-2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
-   headroom and over-cap notes; no raw ids in UI text.
-3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
-   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
-4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
-   ruff/mypy/tsc clean.
-5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
-   and TASK.md); no live data touched.
+1. B3 tests pin: employer protected, after-tax cut first, note present, excess not contributed.
+2. B4 warning shows exactly when specified and the one-click enable works; default stays false.
+3. B5 notice renders when the last run cut contributions; hidden otherwise.
+4. B6 identical-config regression test passes; any real defect is reported, not silently fixed.
+5. Brokerage pin tests pass; the no-surplus behavior is reported plainly.
+6. `make check` exit 0; pytest and vitest counts at or above baseline.
+7. `git diff --name-only 5eea253..HEAD` shows only web ScenarioForm (+ its tests/types), tests/, README/BRIEF (and engine/api files ONLY if B5 needs a field, which must be explained). No Part A or Part C files.
+8. No live data touched; no push, deploy, restart or stash.
+9. Short final report: what changed, what you verified, what is left, and any deviation.
