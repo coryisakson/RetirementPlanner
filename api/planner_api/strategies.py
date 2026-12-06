@@ -21,7 +21,7 @@ from planner_api.plans import Db, _stored_scenario, _version
 from planner_api.projection import call_engine, rules_dir, rules_hash, verified_rules
 from planner_engine import engine_version
 from planner_engine.projection import ProjectionResult, Scenario, project
-from planner_engine.projection.models import ProjectionSummary
+from planner_engine.projection.models import LawScenario, ProjectionSummary
 from planner_engine.recommend.compare import AcaMetrics, aca_metrics
 from planner_engine.recommend.levers import (
     ClaimingComparison,
@@ -77,6 +77,9 @@ class CompareBody(BaseModel):
     scenario: Scenario
     a: StrategyPlan
     b: StrategyPlan
+    # Per-side law overrides, merged onto the scenario's law (see `compare_strategies`).
+    law_a: LawScenario | None = None
+    law_b: LawScenario | None = None
 
 
 class CompareSide(BaseModel):
@@ -130,8 +133,18 @@ def run_strategy(body: RunBody) -> ProjectionResult:
 
 @router.post("/compare", response_model=CompareOut)
 def compare_strategies(body: CompareBody) -> CompareOut:
-    def side(strategy: StrategyPlan) -> CompareSide:
+    """Project the same scenario under strategy `a` and strategy `b`.
+
+    `law_a` / `law_b` override the scenario's law flags for that side only. Only the override's
+    non-None fields are merged, so an override can turn a flag ON but a `None` never switches a
+    base flag OFF.
+    """
+
+    def side(strategy: StrategyPlan, law: LawScenario | None) -> CompareSide:
         s = body.scenario.model_copy(update={"strategy": strategy})
+        if law is not None:
+            fields = {k: v for k, v in law.model_dump().items() if v is not None}
+            s = s.model_copy(update={"law": s.law.model_copy(update=fields)})
         r = call_engine(lambda: project(s, _rules()))
         return CompareSide(
             strategy=strategy,
@@ -140,7 +153,7 @@ def compare_strategies(body: CompareBody) -> CompareOut:
             aca=aca_metrics(r),
         )
 
-    a, b = side(body.a), side(body.b)
+    a, b = side(body.a, body.law_a), side(body.b, body.law_b)
     diff = b.summary.score - a.summary.score
     return CompareOut(
         a=a,

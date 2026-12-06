@@ -239,8 +239,7 @@ const CAP_ROWS: [string, (a: AcaMetrics) => string, ((a: AcaMetrics) => number)?
 const signedMoney = (n: number) => `${n > 0 ? "+" : ""}${money(n)}`;
 
 /** Two strategies, each the current one or a catalog preset, side by side on the ACA numbers.
- * The comparison endpoint takes one scenario and two strategies, so presets' law flags (CSR
- * cost sharing) are turned on for both sides when either preset asks for them. */
+ * A preset's law flags (CSR cost sharing) go to the endpoint for its own side only. */
 export function CapStrategyCompare({
   scenario,
   presets,
@@ -257,11 +256,19 @@ export function CapStrategyCompare({
   const label = (key: string) => options.find(([k]) => k === key)?.[1] ?? key;
   const preset = (key: string) => presets.find((p) => p.key === key);
   const strategyFor = (key: string) => preset(key)?.strategy ?? strategyOf(scenario);
-  const law = { ...scenario.law, ...preset(pickA)?.law, ...preset(pickB)?.law };
-  const costSharing = law.aca_cost_sharing === true && scenario.law?.aca_cost_sharing !== true;
+  const lawFor = (key: string) => {
+    const flags = preset(key)?.law;
+    return flags && Object.keys(flags).length > 0 ? { ...scenario.law, ...flags } : undefined;
+  };
   const cmp = useMutation({
     mutationFn: () =>
-      compareStrategies({ ...scenario, law }, strategyFor(pickA), strategyFor(pickB)),
+      compareStrategies(
+        scenario,
+        strategyFor(pickA),
+        strategyFor(pickB),
+        lawFor(pickA),
+        lawFor(pickB),
+      ),
   });
   const d = cmp.data;
   const picker = (name: string, value: string, set: (v: string) => void) => (
@@ -290,12 +297,6 @@ export function CapStrategyCompare({
           {cmp.isPending ? "Comparing…" : "Compare cap strategies"}
         </button>
       </div>
-      {costSharing && (
-        <p className="muted small">
-          A chosen preset models silver-plan cost sharing by income tier; it is applied to both
-          sides so they stay comparable.
-        </p>
-      )}
       {cmp.error && (
         <p role="alert" className="error">
           {cmp.error.message}

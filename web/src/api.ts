@@ -1190,10 +1190,17 @@ export async function compareStrategies(
   scenario: Scenario,
   a: StrategyPlan,
   b: StrategyPlan,
+  lawA?: Scenario["law"],
+  lawB?: Scenario["law"],
 ): Promise<StrategyComparison> {
-  return parse<StrategyComparison>(
-    await fetch("/api/strategies/compare", send("POST", { scenario, a, b })),
-  );
+  const body = {
+    scenario,
+    a,
+    b,
+    ...(lawA ? { law_a: lawA } : {}),
+    ...(lawB ? { law_b: lawB } : {}),
+  };
+  return parse<StrategyComparison>(await fetch("/api/strategies/compare", send("POST", body)));
 }
 
 /** Lever analysis of unsaved inputs (nothing stored). */
