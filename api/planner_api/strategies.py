@@ -42,6 +42,7 @@ from planner_engine.strategies.models import (
     WITHDRAWAL_LABELS,
     StrategyPlan,
 )
+from planner_engine.strategies.presets import PRESETS, StrategyPreset
 
 router = APIRouter(prefix="/api/strategies", tags=["strategies"])
 saved_router = APIRouter(prefix="/api/plans", tags=["strategies"])
@@ -59,6 +60,7 @@ class StrategyCatalog(BaseModel):
     ceilings: list[Option]
     conversion_kinds: list[Option]
     thresholds: list[Option]
+    presets: list[StrategyPreset]
     objective: str
     search_space: str
 
@@ -110,6 +112,7 @@ def list_strategies() -> StrategyCatalog:
             Option(key="fill_to_threshold", label="Fill to a threshold"),
         ],
         thresholds=[Option(key=k, label=v) for k, v in THRESHOLD_LABELS.items()],
+        presets=list(PRESETS),
         objective=OBJECTIVE,
         search_space=SEARCH_SPACE,
     )
