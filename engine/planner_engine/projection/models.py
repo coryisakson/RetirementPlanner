@@ -126,6 +126,9 @@ class SpendingPlan(Frozen):
     annual: Cents  # start-year dollars
     indexed: bool = True
     one_off: tuple[OneOffSpending, ...] = ()
+    # Household qualified medical expenses on top of `annual`, start-year dollars, indexed with
+    # `indexed`. HSAs pay them first, tax-free; the rest comes from regular funding.
+    medical_annual: Cents = Decimal(0)
     # Step 12: the spending strategy from its start year (default: `annual`, indexed, as before).
     strategy: SpendingStrategy = SpendingStrategy()
 

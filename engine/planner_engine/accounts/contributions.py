@@ -52,6 +52,7 @@ class ContributionInput(Frozen):
     after_tax: Cents = ZERO  # plan after-tax (needs the plan feature)
     amount: Cents = ZERO  # IRA, HSA, brokerage or cash deposit
     hsa_coverage: Literal["self_only", "family"] = "self_only"
+    medicare_enrolled: bool = False  # the owner has Medicare this year: no HSA contributions
     deductible: bool = True  # traditional IRA: the user asserts the deduction is allowed
 
 
@@ -248,6 +249,15 @@ def apply_contributions(
             rules_used[f"contributions.hsa_{item.hsa_coverage}"] = show(base)
             if a >= 55:
                 rules_used["contributions.hsa_catch_up_55_plus"] = show(hsa_catch)
+            if item.medicare_enrolled:
+                # Enrollment (even Part A alone) ends eligibility; the first-year proration by
+                # month is not modelled, so the whole Medicare year is stopped.
+                accepted = ZERO
+                notes.append(
+                    f"{year}: contributions stopped, the owner is enrolled in Medicare "
+                    "(enrollment in Medicare ends HSA contribution eligibility, "
+                    "IRC 223(b)(7); Pub. 969)"
+                )
             account = account.model_copy(update={"balance": account.balance + accepted})
             rec = {"adjustment": accepted, "household_cash": accepted}
         elif isinstance(account, TaxableAccount):

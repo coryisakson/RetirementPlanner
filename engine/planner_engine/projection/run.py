@@ -224,6 +224,11 @@ def _contribution(
         after_tax=cents(c.after_tax * scale),
         amount=cents(c.amount * scale),
         hsa_coverage=c.hsa_coverage,
+        # Explicit Medicare periods only; the age-65 default is not treated as enrollment here.
+        medicare_enrolled=any(
+            h.person == plan.account.owner and h.kind == "medicare" and h.covers(year)
+            for h in scenario.health.coverage
+        ),
     )
     total = out.employee_deferral + out.employer + out.after_tax + out.amount
     return out if total else None
@@ -949,7 +954,14 @@ def project_fixed(
                 account_returns.overrides[year] = decision.mix
         one_off = sum((o.amount for o in scenario.spending.one_off if o.year == year), ZERO)
         inheritance_paid = survivor_costs.get(year, ZERO)
-        spending = base_spend + one_off + inheritance_paid
+        medical = (
+            cents(scenario.spending.medical_annual * spend_index)
+            if scenario.spending.medical_annual
+            else ZERO
+        )
+        spending = base_spend + one_off + inheritance_paid + medical
+        # Only when entered, so plans without medical expenses keep their exact trace.
+        medical_line = {"medical_expenses": medical} if medical else {}
         trace.append(
             TraceEntry(
                 step="spending",
@@ -970,13 +982,15 @@ def project_fixed(
                     "inheritance_tax": inheritance_paid,
                     "spending": spending,
                 }
+                | medical_line
                 if decision is None
                 else {
                     "strategy_spending": base_spend,
                     "one_off": one_off,
                     "inheritance_tax": inheritance_paid,
                     "spending": spending,
-                },
+                }
+                | medical_line,
             )
         )
         profile = scenario.location_for(year)
@@ -1154,6 +1168,7 @@ def project_fixed(
                 household=household,
                 accounts=tuple(_owners_for_step(accounts, survivor)),
                 spending=spending,
+                medical_expenses=medical,
                 contributions=contributions,
                 strategy_withdrawals=withdrawals_for_payoff,
                 itemized=itemized,
