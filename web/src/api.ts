@@ -242,7 +242,7 @@ export interface Scenario {
   assumptions: { inflation: Dec; returns: Record<string, Dec>; fx?: Record<string, Dec> };
   health?: HealthPlan;
   location?: LocationProfile | null;
-  law?: { aca_subsidy_cliff: boolean | null };
+  law?: { aca_subsidy_cliff?: boolean | null; aca_cost_sharing?: boolean | null };
   strategy?: StrategyPlan;
   locations?: LocationProfile[];
   location_timeline?: LocationSegment[];
@@ -416,7 +416,7 @@ export interface InheritanceResult {
 }
 
 export type WithdrawalKind =
-  "baseline" | "proportional" | "pretax_first" | "bracket_fill" | "tax_minimizing";
+  "baseline" | "proportional" | "pretax_first" | "bracket_fill" | "tax_minimizing" | "cap_fill";
 export type BracketCeiling =
   | "deduction"
   | "bracket_10"
@@ -428,15 +428,25 @@ export type BracketCeiling =
 export type ConversionKind =
   "none" | "fixed" | "fill_to_bracket" | "fill_to_threshold" | "schedule";
 export type FillLevel = BracketCeiling | "max";
-export type Threshold = "irmaa_tier_1" | "irmaa_tier_2" | "aca_cliff" | "medicaid";
+export type Threshold = "irmaa_tier_1" | "irmaa_tier_2" | "aca_cliff" | "aca_target" | "medicaid";
+
+/** A withdrawal policy and its settings (`cap_fill` keeps ACA MAGI under `magi_cap_fpl_pct`). */
+export interface WithdrawalPlan {
+  kind: WithdrawalKind;
+  ceiling?: BracketCeiling;
+  fill_beyond_need?: boolean;
+  magi_cap_fpl_pct?: number | null; // % of the poverty line, 100-800
+  magi_buffer_usd?: number; // safety margin under the cap
+}
 
 export interface StrategyPlan {
-  withdrawal: { kind: WithdrawalKind; ceiling?: BracketCeiling; fill_beyond_need?: boolean };
+  withdrawal: WithdrawalPlan;
   roth_conversion: {
     kind: ConversionKind;
     amount?: Dec;
     ceiling?: BracketCeiling;
     threshold?: Threshold;
+    aca_target_fpl_pct?: number;
     fallback_ceiling?: BracketCeiling | null;
     start_year?: number | null;
     end_year?: number | null;
@@ -449,10 +459,7 @@ export interface StrategyPlan {
   use_qcd: boolean;
   terminal_tax_rate: Dec;
   /** Step 12b: a withdrawal policy per location profile id (its years only). */
-  withdrawal_by_location?: Record<
-    string,
-    { kind: WithdrawalKind; ceiling?: BracketCeiling; fill_beyond_need?: boolean }
-  >;
+  withdrawal_by_location?: Record<string, WithdrawalPlan>;
 }
 
 /** Constraints every year's Roth conversion must meet (step 10). */
@@ -460,6 +467,8 @@ export interface ConversionLimits {
   bracket?: BracketCeiling | null;
   irmaa_tier?: number | null;
   aca_cliff?: boolean;
+  aca_fpl_pct?: number | null; // wins over aca_cliff
+  aca_buffer_usd?: number;
   medicaid?: boolean;
   max_per_year?: Dec | null; // today's dollars, indexed
   tax_from_taxable?: boolean;
@@ -587,7 +596,7 @@ export interface AccountInfo {
 }
 
 export interface Headroom {
-  cliff: "aca" | "aca_silver" | "medicaid" | "irmaa";
+  cliff: "aca" | "aca_silver" | "aca_target" | "medicaid" | "irmaa";
   label: string;
   magi: Dec;
   threshold: Dec | null;
@@ -896,10 +905,24 @@ export interface ClaimingComparison {
   reason: string;
 }
 
+/** The ACA numbers for one compared strategy (Decimals as strings). */
+export interface AcaMetrics {
+  lifetime_aca_credit: Dec;
+  lifetime_aca_cliff_loss: Dec;
+  over_aca_cliff_years: number[];
+  over_aca_target_years: number[];
+  lifetime_tax: Dec;
+  ending_balance: Dec;
+  total_conversions: Dec;
+  working_year_conversions: Dec;
+  retired_year_conversions: Dec;
+}
+
 export interface CompareSide {
   strategy: StrategyPlan;
   summary: ProjectionSummary;
   chosen: string | null;
+  aca?: AcaMetrics | null;
 }
 
 export interface StrategyComparison {
@@ -1135,6 +1158,32 @@ export const planExportUrl = (id: number) => `/api/plans/${id}/export`;
 export const versionExportUrl = (id: number, n: number) => `/api/plans/${id}/versions/${n}/export`;
 
 // --- Strategies, lever analysis, Social Security claiming ----------------------------------------
+
+/** A one-click strategy from the catalog; `law` holds scenario law flags it needs turned on. */
+export interface StrategyPreset {
+  key: string;
+  label: string;
+  description: string;
+  strategy: StrategyPlan;
+  law: Record<string, boolean>;
+}
+
+export interface StrategyCatalog {
+  presets: StrategyPreset[];
+}
+
+export async function getStrategyCatalog(): Promise<StrategyCatalog> {
+  return parse<StrategyCatalog>(await fetch("/api/strategies"));
+}
+
+/** The scenario with a preset applied: its strategy, and its law flags merged into `law`. */
+export function applyPreset(s: Scenario, p: StrategyPreset): Scenario {
+  return {
+    ...s,
+    strategy: p.strategy,
+    law: Object.keys(p.law).length > 0 ? { ...s.law, ...p.law } : s.law,
+  };
+}
 
 export async function compareStrategies(
   scenario: Scenario,

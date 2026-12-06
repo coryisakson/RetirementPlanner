@@ -34,6 +34,13 @@ export const PURPOSE_LABELS: Record<string, string> = {
   strategy: "Strategy withdrawal",
 };
 
+/** The ACA MAGI cap choices on the strategy panel; 250 is the CSR line, 400 the subsidy cliff. */
+export const CAP_PRESETS: [number, string][] = [
+  [400, "400% of the poverty line (subsidy cliff)"],
+  [250, "250% of the poverty line (cost-sharing line)"],
+];
+export const capLabel = (fplPct: number) => `${fplPct}% cap`;
+
 export const humanize = (s: string) => s.replaceAll("_", " ");
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const treatmentLabel = (t: string) => lookup(TREATMENT_LABELS, t) ?? humanize(t);

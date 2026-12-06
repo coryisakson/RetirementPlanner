@@ -5,6 +5,7 @@ import {
   discardDraft,
   fetchCumulativeSocialSecurity,
   getPlan,
+  getStrategyCatalog,
   getVersion,
   planExportUrl,
   restoreVersion,
@@ -315,6 +316,12 @@ function Editor({
   const result = run.data ?? carried?.result;
   // Cumulative Social Security per claim age for the inputs that were run (no projection).
   const [ranScenario, setRanScenario] = useState<Scenario | null>(carried?.scenario ?? null);
+  const catalog = useQuery({
+    queryKey: ["strategy-catalog"],
+    queryFn: getStrategyCatalog,
+    staleTime: Infinity,
+    retry: false,
+  });
   const cumulative = useQuery({
     queryKey: ["ss-cumulative", ranScenario && canonical(ranScenario)],
     queryFn: () => fetchCumulativeSocialSecurity(ranScenario!),
@@ -668,7 +675,11 @@ function Editor({
         {out(
           "strategy",
           <>
-            <StrategyPanel scenario={scenario} onChange={setScenario} />
+            <StrategyPanel
+              scenario={scenario}
+              presets={catalog.data?.presets}
+              onChange={setScenario}
+            />
             {result?.strategy_search && <SearchTable search={result.strategy_search} />}
             {result && (
               <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />

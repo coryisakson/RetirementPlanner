@@ -20,7 +20,13 @@ const year = (h: Headroom) => ({ headroom: [h] }) as unknown as CliffYear;
 
 test("every cliff kind has a display name, including ACA Silver", () => {
   expect(CLIFF_NAMES.aca_silver).toBe("ACA Silver");
-  expect(Object.keys(CLIFF_NAMES).sort()).toEqual(["aca", "aca_silver", "irmaa", "medicaid"]);
+  expect(Object.keys(CLIFF_NAMES).sort()).toEqual([
+    "aca",
+    "aca_silver",
+    "aca_target",
+    "irmaa",
+    "medicaid",
+  ]);
 });
 
 test("nearCliffs picks up the Silver room within the margin and skips it past 250%", () => {

@@ -48,6 +48,7 @@ export function Trace({
 export const CLIFF_NAMES: Record<Headroom["cliff"], string> = {
   aca: "ACA cliff",
   aca_silver: "ACA Silver",
+  aca_target: "ACA cap",
   medicaid: "Medicaid line",
   irmaa: "IRMAA tier",
 };
