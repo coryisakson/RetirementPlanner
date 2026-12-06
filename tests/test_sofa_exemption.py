@@ -100,7 +100,7 @@ def test_v10_json_reads_with_flag_false_and_is_not_mutated() -> None:
     snapshot = copy.deepcopy(old)
     up = upgrade_scenario(old, 10)
     assert old == snapshot  # the stored row is never rewritten in place
-    assert SCHEMA_VERSION == 11
+    assert SCHEMA_VERSION >= 11  # v12 added the ACA cap fields; v10 files still upgrade
     assert all(s["sofa_exemption"] is False for s in up["location_timeline"])
     assert all(not s.sofa_exemption for s in Scenario.model_validate(up).location_timeline)
 

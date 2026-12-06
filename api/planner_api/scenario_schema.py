@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -236,6 +236,21 @@ def _v10_to_v11(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v11_to_v12(data: ScenarioJson) -> ScenarioJson:
+    """ACA cliff strategies: a MAGI cap as a share of the poverty line with a safety buffer on
+    conversion limits and the `fill_to_threshold` ACA target. Version 11 had none of them; every
+    plan reads as uncapped with the 400% target, which is how version 11 plans were projected."""
+    strategy = data.get("strategy")
+    conv = strategy.get("roth_conversion") if isinstance(strategy, dict) else None
+    if isinstance(conv, dict):
+        conv.setdefault("aca_target_fpl_pct", 400)
+        limits = conv.get("limits")
+        if isinstance(limits, dict):
+            limits.setdefault("aca_fpl_pct", None)
+            limits.setdefault("aca_buffer_usd", 0)
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -248,6 +263,7 @@ MIGRATIONS: dict[int, Migration] = {
     8: _v8_to_v9,
     9: _v9_to_v10,
     10: _v10_to_v11,
+    11: _v11_to_v12,
 }
 
 
