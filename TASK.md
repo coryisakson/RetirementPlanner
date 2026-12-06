@@ -42,7 +42,8 @@ vitest 112 across 20 files**; ruff/mypy/tsc clean. Nothing existing may be delet
   exists; levers list the cap lever with engine-run savings.
 - **2.3** CSR cost-sharing factor on medical spend: opt-in flag (default OFF → byte-identical to
   baseline); in ACA-coverage years patient out-of-pocket = `medical_annual` × tier patient share
-  (≤150% FPL → 0.06, 150–200 → 0.13, 200–250 → 0.27, ≥250 → 0.30, derived from the 94/87/73/70
+  (≤150% FPL → 0.06, 150–200 → 0.13, 200–250 → 0.27, >250 → 0.30; tier bounds inclusive —
+  exactly 250% FPL keeps the 27% tier, per Cory 2026-12-06; derived from the 94/87/73/70
   AV tiers already in `rules/2026.yaml`); factors live in rules YAML with provenance entries
   (HHS CSR/AV definitions; first-order approximation — say so in the provenance note). Apply
   where `medical_annual` is added to spending in `projection/run.py` (~line 987), ACA-coverage
