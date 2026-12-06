@@ -14,6 +14,7 @@ import {
   type SpendingStrategy,
   type StrategyRun,
 } from "./api";
+import { accountNameMap } from "./BalanceChart";
 import FanChart from "./FanChart";
 import { fromPercent, money, percent, toPercent } from "./format";
 import { POLL_MS } from "./OptimizerPanel";
@@ -477,10 +478,16 @@ const worstFirst = (a: PathSummary, b: PathSummary) =>
   (a.first_shortfall_year ?? 1e9) - (b.first_shortfall_year ?? 1e9) ||
   Number(a.ending_balance_real) - Number(b.ending_balance_real);
 
-function Results({ r }: { r: SimulationResult }) {
+function Results({ r, scenario }: { r: SimulationResult; scenario: Scenario }) {
   const m = r.main;
   const [traced, setTraced] = useState(m.traced[0]?.name ?? "");
   const shown = m.traced.find((t) => t.name === traced);
+  const labels = shown
+    ? accountNameMap(scenario.accounts, shown.result.account_info ?? {}, {
+        taxpayer: scenario.taxpayer.name ?? "",
+        spouse: scenario.spouse?.name ?? "",
+      })
+    : undefined;
   return (
     <section aria-label="Monte Carlo results">
       <p className="muted" data-testid="mc-run-facts">
@@ -591,7 +598,7 @@ function Results({ r }: { r: SimulationResult }) {
               ))}
             </select>
           </label>
-          {shown && <YearTable rows={shown.result.rows} real={true} />}
+          {shown && <YearTable rows={shown.result.rows} real={true} labels={labels} />}
         </>
       )}
       <details>
@@ -729,7 +736,7 @@ export default function MonteCarloPanel({
           Monte Carlo failed: {j.error}
         </p>
       )}
-      {j?.status === "done" && j.result && <Results r={j.result} />}
+      {j?.status === "done" && j.result && <Results r={j.result} scenario={scenario} />}
     </section>
   );
 }

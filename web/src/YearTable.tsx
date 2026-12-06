@@ -465,7 +465,10 @@ export default function YearTable({
             const isOpen = open.has(row.year);
             return (
               <Fragment key={row.year}>
-                <tr className={row.shortfall_flag ? "shortfall" : undefined}>
+                <tr
+                  className={row.shortfall_flag ? "shortfall clickable" : "clickable"}
+                  onClick={() => toggle(row.year)}
+                >
                   <th scope="row">{row.year}</th>
                   <td>{Object.values(row.ages).join(" / ")}</td>
                   <td>{m(row.income.wages)}</td>
@@ -558,7 +561,10 @@ export default function YearTable({
                       className="link"
                       aria-expanded={isOpen}
                       aria-controls={`detail-${row.year}`}
-                      onClick={() => toggle(row.year)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggle(row.year);
+                      }}
                     >
                       {isOpen ? "Hide" : "Show"} math for {row.year}
                     </button>
@@ -576,6 +582,7 @@ export default function YearTable({
           })}
         </tbody>
       </table>
+      <p className="help">Click a year for income, per-account withdrawals and end balances.</p>
     </div>
   );
 }

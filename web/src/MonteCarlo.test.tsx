@@ -63,3 +63,31 @@ test("monte carlo: strategy and model are plan inputs; a saved version runs and 
   expect(within(bands).getByRole("row", { name: /2027/ })).toHaveTextContent("$1,100,000");
   expect(within(results).getByLabelText("Path")).toHaveDisplayValue(/50th percentile ending/);
 });
+
+test("monte carlo: the traced path's year table shows entered account names, not ids", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Monte Carlo");
+  const panel = await screen.findByRole("region", { name: "Monte Carlo" });
+  await within(panel).findByTestId("mc-defaults");
+  const market = within(panel).getByRole("group", { name: "Market model" });
+  fireEvent.change(within(market).getByLabelText("Model"), { target: { value: "lognormal" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
+  const again = await screen.findByRole("region", { name: "Monte Carlo" });
+  fireEvent.click(within(again).getByRole("button", { name: "Run Monte Carlo" }));
+  const results = await within(again).findByRole("region", { name: "Monte Carlo results" });
+  const table = within(results).getByRole("table", { name: /Year-by-year projection/ });
+  fireEvent.click(within(table).getAllByRole("button", { name: /math for/ })[0]);
+  const detail = table.querySelector("tr[id^=detail-]") as HTMLElement;
+  fireEvent.click(within(detail).getByText("End balances"));
+  expect(detail).toHaveTextContent("Joint brokerage");
+  expect(detail).toHaveTextContent("Savings");
+  const names = [...detail.querySelectorAll("tbody th, tbody td:first-child")].map(
+    (c) => c.textContent,
+  );
+  expect(names).not.toContain("brokerage");
+  expect(names).not.toContain("cash");
+});

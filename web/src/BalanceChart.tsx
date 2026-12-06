@@ -64,6 +64,25 @@ export function accountLabel(
   return employer ? `${named} - ${employer}` : named;
 }
 
+/** Entered account names by id, as the Projection tab shows them: the scenario's accounts
+ * (stored wrapped as {account}, or flat in a UI draft), then any in the result's account_info. */
+export function accountNameMap(
+  entries: unknown[],
+  info: Record<string, AccountInfo>,
+  owners: Record<string, string>,
+): Record<string, string> {
+  const names: Record<string, string> = {};
+  for (const entry of entries) {
+    const plan = ((entry as { account?: AccountPlan["account"] }).account ??
+      entry) as AccountPlan["account"];
+    names[plan.id] = accountLabel(plan.id, info[plan.id], { account: plan } as AccountPlan, owners);
+  }
+  for (const [id, i] of Object.entries(info)) {
+    if (!(id in names)) names[id] = accountLabel(id, i, undefined, owners);
+  }
+  return names;
+}
+
 /** The chart's series, in a fixed order with fixed colors. Never cycle hues: past eight series,
  * the rest fold into "Other accounts". */
 export function seriesFor(

@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { expect, test } from "vitest";
 import type { CliffYear, Headroom, YearRow } from "./api";
-import { CLIFF_NAMES, Detail, nearCliffs } from "./YearTable";
+import { RESULT } from "./testFixtures";
+import YearTable, { CLIFF_NAMES, Detail, nearCliffs } from "./YearTable";
 
 const silver: Headroom = {
   cliff: "aca_silver",
@@ -106,4 +107,52 @@ test("the withdrawals section spans the full grid row", () => {
     s.textContent?.includes("Withdrawals by source"),
   );
   expect(section?.classList.contains("wide")).toBe(true);
+});
+
+const toggleRow = (year: number) =>
+  ({ ...RESULT.rows[0], year, end_balances: { a1: "5000" } }) as unknown as YearRow;
+
+test("clicking a year row toggles its detail; the button toggles once; detail clicks keep it open", () => {
+  const { container } = render(
+    createElement(YearTable, { rows: [toggleRow(2030), toggleRow(2031)], real: false }),
+  );
+  const mainRow = screen.getByRole("rowheader", { name: "2030" }).closest("tr")!;
+  const button = screen.getByRole("button", { name: /math for 2030/ });
+  expect(container.querySelector("#detail-2030")).toBeNull();
+  fireEvent.click(mainRow);
+  expect(container.querySelector("#detail-2030")).not.toBeNull();
+  expect(button).toHaveAttribute("aria-expanded", "true");
+  expect(container.querySelector("#detail-2031")).toBeNull();
+  // A click inside the detail does not collapse it.
+  fireEvent.click(container.querySelector("#detail-2030 summary")!);
+  fireEvent.click(container.querySelector("#detail-2030")!);
+  expect(container.querySelector("#detail-2030")).not.toBeNull();
+  fireEvent.click(mainRow);
+  expect(container.querySelector("#detail-2030")).toBeNull();
+  // The button alone toggles exactly once per click.
+  fireEvent.click(button);
+  expect(container.querySelector("#detail-2030")).not.toBeNull();
+  expect(button).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(button);
+  expect(container.querySelector("#detail-2030")).toBeNull();
+});
+
+test("a hint line says the year rows expand", () => {
+  render(createElement(YearTable, { rows: [toggleRow(2030)], real: false }));
+  expect(
+    screen.getByText("Click a year for income, per-account withdrawals and end balances."),
+  ).toHaveClass("help");
+});
+
+test("year detail falls back to the raw id for an account with no entered name", () => {
+  render(
+    createElement(YearTable, {
+      rows: [toggleRow(2030)],
+      real: false,
+      labels: { other: "Other account" },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /math for 2030/ }));
+  fireEvent.click(screen.getByText("End balances"));
+  expect(screen.getByText("a1")).toBeInTheDocument();
 });

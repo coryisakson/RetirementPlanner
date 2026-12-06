@@ -857,3 +857,7 @@ tr.chosen > * {
   font-weight: 600;
   background: rgba(127, 127, 127, 0.15);
 }
+
+table.years tr.clickable {
+  cursor: pointer;
+}
