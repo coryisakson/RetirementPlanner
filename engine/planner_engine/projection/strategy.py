@@ -168,7 +168,7 @@ def aca_cap(strategy: StrategyPlan) -> tuple[int, int] | None:
         elif plan.kind == "fill_to_threshold" and plan.threshold == "aca_target":
             caps.append((plan.aca_target_fpl_pct, plan.limits.aca_buffer_usd))
     for w in (strategy.withdrawal, *strategy.withdrawal_by_location.values()):
-        if w.kind == "cap_fill" and w.magi_cap_fpl_pct is not None:
+        if w.magi_cap_fpl_pct is not None:
             caps.append((w.magi_cap_fpl_pct, w.magi_buffer_usd))
     return min(caps, key=lambda c: (c[0], -c[1])) if caps else None
 

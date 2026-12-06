@@ -42,7 +42,7 @@ ACA_2026 = HealthPlan(
 )
 
 
-def run(w: WithdrawalStrategy, *, roth: int = 300_000, wages: int = 0) -> YearRow:
+def build(w: WithdrawalStrategy, *, roth: int = 300_000, wages: int = 0) -> Scenario:
     accounts = [
         AccountPlan(account=CashAccount(id="cash", balance=D(5_000))),
         AccountPlan(
@@ -60,7 +60,7 @@ def run(w: WithdrawalStrategy, *, roth: int = 300_000, wages: int = 0) -> YearRo
                 asset_mix={"bonds": D(1)},
             )
         )
-    s = Scenario(
+    return Scenario(
         start_year=2026,
         end_year=2026,
         filing_status=FilingStatus.SINGLE,
@@ -71,7 +71,10 @@ def run(w: WithdrawalStrategy, *, roth: int = 300_000, wages: int = 0) -> YearRo
         health=ACA_2026,
         strategy=StrategyPlan(withdrawal=w),
     )
-    return project_fixed(s, RULES).rows[0]
+
+
+def run(w: WithdrawalStrategy, *, roth: int = 300_000, wages: int = 0) -> YearRow:
+    return project_fixed(build(w, roth=roth, wages=wages), RULES).rows[0]
 
 
 def drawn(row: YearRow, account: str) -> Decimal:

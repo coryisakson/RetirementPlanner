@@ -831,6 +831,8 @@ class CandidateRun(Frozen):
     ending_balance: Decimal
     after_tax_ending_balance: Decimal
     shortfall_years: int
+    # Years over the strategy's ACA MAGI cap (0 with no cap set).
+    over_target_years: int = 0
     # After-tax ending balance down by more than the score saved against the baseline order.
     trade_off: bool = False
 

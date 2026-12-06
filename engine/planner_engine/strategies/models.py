@@ -79,7 +79,9 @@ class WithdrawalStrategy(Frozen):
     # cap_fill: the year's ACA MAGI is kept at or under this share of the poverty line less
     # `magi_buffer_usd` (250 = the CSR line, 400 = the subsidy cliff), in years with ACA coverage.
     # Cash and Roth money come first or last as needed; the need beyond them is a shortfall, never
-    # an overrun. No percentage: the baseline order.
+    # an overrun. No percentage: the baseline order. On any other kind the cap is only reported
+    # against (headroom, over-cap years); tax_minimizing reads it as the cap its search holds
+    # every candidate to.
     magi_cap_fpl_pct: Annotated[int, Field(ge=100, le=800)] | None = None
     magi_buffer_usd: Annotated[int, Field(ge=0)] = 0
 

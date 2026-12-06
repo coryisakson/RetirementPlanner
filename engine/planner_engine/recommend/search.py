@@ -26,7 +26,7 @@ from planner_engine.projection.models import (
     StrategySearch,
 )
 from planner_engine.projection.run import project_fixed
-from planner_engine.projection.strategy import describe
+from planner_engine.projection.strategy import aca_cap, describe
 from planner_engine.rules.models import TaxRules
 from planner_engine.strategies.models import BracketCeiling, StrategyPlan, WithdrawalStrategy
 
@@ -46,9 +46,15 @@ SEARCH_SPACE = (
     "tops (each with and without filling past the need before RMDs); then the 3 best with the 0% "
     "gains harvest toggled. Roth conversions and QCDs as set in the scenario."
 )
+CAP_SEARCH_SPACE = (
+    " With an ACA MAGI cap set, a cap-fill candidate joins and years over the cap rank before "
+    "score."
+)
 
 
-def candidate_withdrawals() -> list[WithdrawalStrategy]:
+def candidate_withdrawals(cap: tuple[int, int] | None = None) -> list[WithdrawalStrategy]:
+    """The orderings searched. With a MAGI `cap` (percent of the poverty line, buffer dollars) every
+    candidate carries it, so its over-cap years are counted, and a cap_fill candidate joins."""
     out = [
         WithdrawalStrategy(kind="baseline"),
         WithdrawalStrategy(kind="proportional"),
@@ -57,7 +63,11 @@ def candidate_withdrawals() -> list[WithdrawalStrategy]:
     for c in SEARCH_CEILINGS:
         for beyond in (False, True):
             out.append(WithdrawalStrategy(kind="bracket_fill", ceiling=c, fill_beyond_need=beyond))
-    return out
+    if cap is None:
+        return out
+    pct, buffer = cap
+    out.append(WithdrawalStrategy(kind="cap_fill"))
+    return [w.model_copy(update={"magi_cap_fpl_pct": pct, "magi_buffer_usd": buffer}) for w in out]
 
 
 def candidate(result: ProjectionResult, strategy: StrategyPlan) -> CandidateRun:
@@ -72,12 +82,17 @@ def candidate(result: ProjectionResult, strategy: StrategyPlan) -> CandidateRun:
         ending_balance=s.ending_balance,
         after_tax_ending_balance=s.after_tax_ending_balance,
         shortfall_years=len(s.shortfall_years),
+        over_target_years=len(s.over_aca_target_years),
     )
 
 
 def rank(runs: Sequence[CandidateRun]) -> list[CandidateRun]:
-    """Fewest shortfall years first, then no trade-off, then by score, then by label."""
-    return sorted(runs, key=lambda c: (c.shortfall_years, c.trade_off, c.score, c.label))
+    """Fewest shortfall years first, then fewest years over the ACA cap (a cheaper plan that
+    breaks the cap does not beat one that keeps it), then no trade-off, then by score, then by
+    label."""
+    return sorted(
+        runs, key=lambda c: (c.shortfall_years, c.over_target_years, c.trade_off, c.score, c.label)
+    )
 
 
 def with_trade_off(c: CandidateRun, base: CandidateRun) -> CandidateRun:
@@ -101,7 +116,8 @@ def tax_minimizing(
             results[label] = (r, candidate(r, strategy))
         return results[label][1]
 
-    stage1 = [run(base.model_copy(update={"withdrawal": w})) for w in candidate_withdrawals()]
+    cap = aca_cap(base)
+    stage1 = [run(base.model_copy(update={"withdrawal": w})) for w in candidate_withdrawals(cap)]
     reference = stage1[0]  # the baseline order
     for label, (res, c) in list(results.items()):
         results[label] = (res, with_trade_off(c, reference))
@@ -119,6 +135,8 @@ def tax_minimizing(
         reason += "; every candidate trades ending balance for the tax saved"
     if best.shortfall_years:
         reason += f"; every candidate has shortfall years (best: {best.shortfall_years})"
+    if best.over_target_years:
+        reason += f"; every candidate has years over the ACA cap (best: {best.over_target_years})"
     chosen = results[best.label][0]
     return chosen.model_copy(
         update={
@@ -129,7 +147,7 @@ def tax_minimizing(
                 runner_up=runner.label if runner is not None else None,
                 score_gap=gap,
                 reason=reason,
-                search_space=SEARCH_SPACE,
+                search_space=SEARCH_SPACE + (CAP_SEARCH_SPACE if cap is not None else ""),
             )
         }
     )
