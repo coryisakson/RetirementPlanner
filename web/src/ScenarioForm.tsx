@@ -495,6 +495,14 @@ function PlanAfterTaxFields({
             "plan's after-tax sub-balance and its earnings are taxed when withdrawn."
           : "Disabled: tick “Plan allows after-tax (non-Roth) contributions” to enter an amount."}
       </p>
+      {applied && applied.split.excess > 0 && (
+        <p className="warn" role="status">
+          Not all contributions were applied in {applied.year} (last run): the contribution limits
+          cut {money(applied.split.requested)} requested to {money(applied.split.accepted)} applied
+          ({money(applied.split.excess)} not contributed). Under the 415(c) annual additions limit
+          after-tax money is cut first, then the match. The excess stays in household cash.
+        </p>
+      )}
       {allowsAfterTax &&
         !(features.allows_in_plan_roth_conversion ?? false) &&
         (afterTax > 0 || Number(a.after_tax_basis ?? 0) > 0) && (

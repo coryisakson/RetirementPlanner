@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { AccountPlan, ProjectionResult, Scenario, YearRow } from "./api";
@@ -333,4 +333,28 @@ test("a new 401(k) defaults to conversion off and shows no warning", () => {
   expect(features.allows_in_plan_roth_conversion).toBe(false);
   expect(features.allows_after_tax).toBe(false);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// --- B5: the cut is visible next to the after-tax field ---
+
+test("a notice says what was requested and applied when the limit cut contributions", () => {
+  const result: ProjectionResult = { ...RESULT, rows: [contributionRow()] };
+  const card = openCard(withAccounts(EMPOWER), "Empower 401(k)", result);
+  const notice = within(card).getByRole("status");
+  expect(notice).toHaveTextContent("Not all contributions were applied in 2026");
+  expect(notice).toHaveTextContent("$83,500 requested to $74,000 applied");
+  expect(notice).toHaveTextContent("$9,500 not contributed");
+  expect(notice).toHaveTextContent("after-tax money is cut first");
+});
+
+test("no cut notice without a run or when nothing was cut", () => {
+  const none = openCard(withAccounts(EMPOWER), "Empower 401(k)");
+  expect(within(none).queryByRole("status")).toBeNull();
+  cleanup();
+  const row = contributionRow();
+  const entry = row.trace.find((t) => t.step === "contribution_employer-plan-2")!;
+  entry.lines = { ...entry.lines, accepted: "83500.00", excess: "0.00" };
+  const card = openCard(withAccounts(EMPOWER), "Empower 401(k)", { ...RESULT, rows: [row] });
+  expect(within(card).getByText(/Applied in 2026/)).toBeInTheDocument();
+  expect(within(card).queryByRole("status")).toBeNull();
 });
