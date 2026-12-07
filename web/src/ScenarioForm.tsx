@@ -184,10 +184,13 @@ function PersonIncomeFields({
   title,
   person,
   onChange,
+  ssOff = false,
 }: {
   title: string;
   person: PersonPlan;
   onChange: (p: PersonPlan) => void;
+  /** The plan never claims Social Security: the entries stay saved but are ignored. */
+  ssOff?: boolean;
 }) {
   const ss = person.social_security;
   const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
@@ -202,6 +205,7 @@ function PersonIncomeFields({
       <MoneyInput
         label="Social Security PIA, monthly (today's $)"
         value={ss?.pia_monthly ?? ""}
+        disabled={ssOff}
         onChange={(v) =>
           set({
             social_security:
@@ -223,6 +227,7 @@ function PersonIncomeFields({
               min={62}
               max={70}
               value={ss.claim_age_years}
+              disabled={ssOff}
               onChange={(e) =>
                 set({ social_security: { ...ss, claim_age_years: Number(e.target.value) } })
               }
@@ -234,12 +239,18 @@ function PersonIncomeFields({
               min={0}
               max={11}
               value={ss.claim_age_months}
+              disabled={ssOff}
               onChange={(e) =>
                 set({ social_security: { ...ss, claim_age_months: Number(e.target.value) } })
               }
             />
           </Field>
         </div>
+      )}
+      {ssOff && (
+        <p className="muted help">
+          Saved, but ignored while Social Security is switched off for the plan.
+        </p>
       )}
     </fieldset>
   );
@@ -990,7 +1001,11 @@ export const INPUT_TABS = [
   {
     id: "income",
     label: "Income and Social Security",
-    sections: ["Taxpayer wages and Social Security", "Spouse wages and Social Security"],
+    sections: [
+      "Social Security for the plan",
+      "Taxpayer wages and Social Security",
+      "Spouse wages and Social Security",
+    ],
   },
   { id: "spending", label: "Spending", sections: ["Spending"] },
   { id: "health", label: "Health and cliffs", sections: ["Health coverage and cliffs"] },
@@ -1162,15 +1177,32 @@ export default function ScenarioForm({
       {panel(
         "income",
         <>
+          <fieldset>
+            <legend>Social Security for the plan</legend>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={scenario.never_claim_social_security ?? false}
+                onChange={(e) => set({ never_claim_social_security: e.target.checked })}
+              />
+              Never claim Social Security (model retirement without it)
+            </label>
+            <p className="muted help">
+              No Social Security is paid to anyone, including spouse and survivor benefits. Your PIA
+              and claim ages stay saved; untick to use them again.
+            </p>
+          </fieldset>
           <PersonIncomeFields
             title="Taxpayer wages and Social Security"
             person={scenario.taxpayer}
+            ssOff={scenario.never_claim_social_security ?? false}
             onChange={(p) => set({ taxpayer: p })}
           />
           {scenario.spouse && (
             <PersonIncomeFields
               title="Spouse wages and Social Security"
               person={scenario.spouse}
+              ssOff={scenario.never_claim_social_security ?? false}
               onChange={(p) => set({ spouse: p })}
             />
           )}

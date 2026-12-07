@@ -18,6 +18,7 @@ scenarios side by side, and shows the math behind every number.
 - **Accounts:** any number, each with type (pre-tax 401k/403b/457, Roth 401k, after-tax 401k sub-account, traditional IRA, Roth IRA, HSA, taxable brokerage, cash), owner, balance, cost basis (taxable), contribution plan, asset mix, expected return and volatility.
 - **Income:** wages by year range, foreign earned income (with FEIE and housing-exclusion eligibility by year), pensions, rental, other.
 - **Social Security:** each person's PIA (from their SSA statement), candidate claiming ages, spousal and survivor logic.
+- **Never claim Social Security** (plan-level checkbox, `never_claim_social_security`, schema 15): the plan runs as if no Social Security is ever paid to anyone, including spousal and survivor benefits. The entered PIAs and claim ages stay saved and are only ignored, so unticking restores them. Claiming-age options (recommendation decision, lever, comparison, optimizer `optimize_claiming`) report not applicable while it is on. A benefit haircut percentage (a partial cut instead of none) is a possible follow-up and is not built.
 - **Mortgage:** balance, rate, payment, remaining term, extra-payment or lump-sum payoff options, and which account a payoff would draw from.
 - **Spending:** baseline annual spending, one-off goals (e.g. a house purchase), inflation assumption.
 - **Health coverage by year:** employer, ACA marketplace, Medicare, other. Household size for FPL tests.
