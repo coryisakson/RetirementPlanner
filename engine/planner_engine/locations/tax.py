@@ -272,6 +272,68 @@ class LocalYearResult(Frozen):
     unknown: list[str] = Field(default_factory=list)
 
 
+class PropertyTaxResult(Frozen):
+    property_id: str
+    tax: Decimal  # USD
+    trace: TraceEntry
+    unknown: str | None = None
+
+
+def property_tax_year(
+    profile: LocationProfile,
+    property_id: str,
+    label: str,
+    value: Decimal,
+    year: int,
+    rented: bool = False,
+) -> PropertyTaxResult:
+    """Yearly property tax on one owned property, at the property's OWN location profile.
+
+    tax = `asset_taxes.home_property_rate` x value (USD: a rate times a US-dollar value needs no
+    currency conversion, as for the asset taxes in `local_year`). No homeowner exemption (the
+    property is not the primary residence) and not waived by a special regime (a US-state tax,
+    not a foreign asset tax). A rented property is not taxed here (rental income is not
+    modelled) and says so in its trace. A profile without a rate leaves the tax unknown, never
+    zero.
+    """
+    step = f"property_tax:{property_id}"
+    at = profile.asset_taxes
+    if rented:
+        return PropertyTaxResult(
+            property_id=property_id,
+            tax=ZERO,
+            trace=TraceEntry(
+                step=step,
+                description=f"{label}: rented, so no property tax is charged here (rental income "
+                "and its taxes are not modelled)",
+            ),
+        )
+    if at.home_property_rate is None:
+        msg = (
+            f"{step}: {label} is in {profile.id}, which has no asset_taxes.home_property_rate; "
+            "its property tax is UNKNOWN and not counted (not treated as zero tax)"
+        )
+        return PropertyTaxResult(
+            property_id=property_id,
+            tax=ZERO,
+            trace=TraceEntry(step=step, description=msg),
+            unknown=msg,
+        )
+    r = need(at.home_property_rate, profile, "asset_taxes.home_property_rate", year, "property tax")
+    tax = cents(value * r)
+    return PropertyTaxResult(
+        property_id=property_id,
+        tax=tax,
+        trace=TraceEntry(
+            step=step,
+            description=f"{label}: property tax = {profile.id} rate x indexed value, USD, no "
+            "homeowner exemption (not the primary residence), not waived by a special regime",
+            rules={f"location:{profile.id}.asset_taxes.home_property_rate": show(r)},
+            lines={"value": value, "property_tax": tax},
+        ),
+    )
+
+
 def _allowance(v: PerHousehold, joint: bool) -> Decimal:
     return v.joint if joint else v.single
 

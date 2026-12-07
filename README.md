@@ -89,7 +89,9 @@ personalised financial or tax advice.
   weights; CSV/JSON export.
 - **A plan** (one long page, top to bottom):
   - *Inputs*: household, accounts (with 401(k) Roth split and plan-feature checkboxes), income,
-    Social Security, health coverage, spending, mortgage and home, location timeline, estate and
+    Social Security, health coverage, spending, mortgage and home, other owned properties (each
+    taxed at its own location's property-tax rate, no homeowner exemption, even while you live
+    abroad; sale, rental and estate value are not modelled yet), location timeline, estate and
     heirs, strategy settings. *Save version* stores an immutable snapshot; unsaved edits are a
     server-side draft. *Version history* reopens, compares (field-level diff) and restores versions.
   - *Run projection*: the year-by-year table (every number expands to its formula and rule values),

@@ -1,0 +1,98 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { expect, test } from "vitest";
+import type { PropertyPlan, Scenario } from "./api";
+import { LocationPanel } from "./LocationPanel";
+import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
+import { fakeServer } from "./testServer";
+
+function wrap(node: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+}
+
+const LOT: PropertyPlan = {
+  id: "lot",
+  label: "Synthetic lot",
+  location_id: "us-id-mccall",
+  value: "400000.00",
+  growth: null,
+  sold_year: null,
+  rented: false,
+};
+const CABIN: PropertyPlan = { ...LOT, id: "cabin", label: "Synthetic cabin", value: "150000.00" };
+
+function plan(properties?: PropertyPlan[]): Scenario {
+  return {
+    ...SAMPLE,
+    locations: [STUTTGART, MCCALL],
+    location_timeline: [],
+    properties,
+  };
+}
+
+function Harness({ start, onScenario }: { start: Scenario; onScenario: (s: Scenario) => void }) {
+  const [s, setS] = useState(start);
+  return (
+    <LocationPanel
+      scenario={s}
+      onChange={(next) => {
+        setS(next);
+        onScenario(next);
+      }}
+    />
+  );
+}
+
+test("renders N properties with their fields", () => {
+  fakeServer();
+  wrap(<Harness start={plan([LOT, CABIN])} onScenario={() => {}} />);
+  expect(screen.getByDisplayValue("Synthetic lot")).toBeTruthy();
+  expect(screen.getByDisplayValue("Synthetic cabin")).toBeTruthy();
+  expect(screen.getByDisplayValue("400000.00")).toBeTruthy();
+  expect(screen.getByDisplayValue("150000.00")).toBeTruthy();
+  expect(screen.getByLabelText("Property 1 located at")).toBeTruthy();
+  expect(screen.getByLabelText("Property 2 located at")).toBeTruthy();
+});
+
+test("add, edit and remove round-trip through the scenario", () => {
+  fakeServer();
+  let last: Scenario = plan();
+  wrap(<Harness start={plan()} onScenario={(s) => (last = s)} />);
+  fireEvent.click(screen.getByRole("button", { name: "Add a property" }));
+  expect(last.properties).toHaveLength(1);
+  const added = last.properties![0];
+  expect(added.rented).toBe(false);
+  expect(added.location_id).toBe(STUTTGART.id);
+
+  fireEvent.change(screen.getByLabelText("Property 1 label"), { target: { value: "Lake lot" } });
+  fireEvent.change(screen.getByLabelText("Property 1 located at"), {
+    target: { value: "us-id-mccall" },
+  });
+  fireEvent.change(screen.getByLabelText("Property 1 value"), { target: { value: "425000" } });
+  fireEvent.change(screen.getByLabelText("Property 1 growth"), { target: { value: "0.03" } });
+  fireEvent.change(screen.getByLabelText("Property 1 sold year"), { target: { value: "2045" } });
+  fireEvent.click(screen.getByLabelText("Property 1 rented"));
+  expect(last.properties![0]).toEqual({
+    id: added.id,
+    label: "Lake lot",
+    location_id: "us-id-mccall",
+    value: "425000",
+    growth: "0.03",
+    sold_year: 2045,
+    rented: true,
+  });
+
+  // Blank growth means inflation (null); blank sold year means never.
+  fireEvent.change(screen.getByLabelText("Property 1 growth"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Property 1 sold year"), { target: { value: "" } });
+  expect(last.properties![0].growth).toBeNull();
+  expect(last.properties![0].sold_year).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Add a property" }));
+  expect(new Set(last.properties!.map((p) => p.id)).size).toBe(2);
+  fireEvent.click(screen.getByRole("button", { name: "Remove property 1" }));
+  expect(last.properties).toHaveLength(1);
+  expect(last.properties![0].id).not.toBe(added.id);
+});

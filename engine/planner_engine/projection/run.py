@@ -70,9 +70,11 @@ from planner_engine.locations.tax import (
     LocalYearInput,
     LocalYearResult,
     PersonFacts,
+    PropertyTaxResult,
     income_by_type,
     local_year,
     need,
+    property_tax_year,
 )
 from planner_engine.markets.allocation import year_mixes
 from planner_engine.markets.fx import FixedFxPath, FxPath, PathFxPath
@@ -91,6 +93,7 @@ from planner_engine.projection.models import (
     PersonPlan,
     ProjectionResult,
     ProjectionSummary,
+    PropertyPlan,
     Scenario,
     ThresholdLine,
     WithdrawalLine,
@@ -347,6 +350,7 @@ def _local_hook(
     home_value: Decimal,
     home_here: bool,
     joint: bool,
+    property_taxes: list[PropertyTaxResult],
 ) -> LocalHook:
     active, n, why = regime_state(scenario, profile, year)
     segment = scenario.segment_index(year)
@@ -377,6 +381,7 @@ def _local_hook(
             tax_input, tax, records, growth, pensions=pensions, social_security=social_security
         )
         result = local_year(inp, income, tax.income_tax, tax.total_income, tax.taxable_income)
+        result = _with_property_taxes(result, property_taxes)
         return _sofa_exempt(result) if sofa_exempt else result
 
     return hook
@@ -640,6 +645,55 @@ def _home_value(
         return cents(home.value * infl(years_in))
     g = home.growth if home.growth is not None else scenario.assumptions.inflation
     return cents(home.value * _index(g, years_in))
+
+
+def _property_values(
+    scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None
+) -> tuple[tuple[PropertyPlan, Decimal], ...]:
+    """Each owned property with its indexed value this year (zero from `sold_year`); same growth
+    pattern as `_home_value`."""
+    out: list[tuple[PropertyPlan, Decimal]] = []
+    for prop in scenario.properties:
+        if prop.sold_year is not None and year >= prop.sold_year:
+            value = ZERO
+        elif prop.growth is None and infl is not None:
+            value = cents(prop.value * infl(years_in))
+        else:
+            g = prop.growth if prop.growth is not None else scenario.assumptions.inflation
+            value = cents(prop.value * _index(g, years_in))
+        out.append((prop, value))
+    return tuple(out)
+
+
+def _property_tax(
+    scenario: Scenario, year: int, values: tuple[tuple[PropertyPlan, Decimal], ...]
+) -> list[PropertyTaxResult]:
+    profiles = {p.id: p for p in scenario.locations}
+    if scenario.location is not None:
+        profiles.setdefault(scenario.location.id, scenario.location)
+    return [
+        property_tax_year(profiles[prop.location_id], prop.id, prop.label, value, year, prop.rented)
+        for prop, value in values
+        if value > 0
+    ]
+
+
+def _with_property_taxes(r: LocalYearResult, taxes: list[PropertyTaxResult]) -> LocalYearResult:
+    """Add the per-property taxes to a year's local result: asset taxes, total, cash cost,
+    trace and unknowns."""
+    if not taxes:
+        return r
+    charged = {f"property_tax:{t.property_id}": t.tax for t in taxes if t.trace.lines}
+    added = sum(charged.values(), ZERO)
+    return r.model_copy(
+        update={
+            "asset_taxes": {**r.asset_taxes, **charged},
+            "asset_tax": r.asset_tax + added,
+            "net_cost": r.net_cost + added,
+            "trace": [*r.trace, *(t.trace for t in taxes)],
+            "unknown": [*r.unknown, *(t.unknown for t in taxes if t.unknown)],
+        }
+    )
 
 
 def project(
@@ -1174,6 +1228,7 @@ def project_fixed(
                 home_value,
                 home is not None and home.location_id == profile.id,
                 len(alive) == 2,
+                _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
             )
             lt = profile.local_tax
             treaty_ss = lt is not None and not lt.income["social_security"].us_taxes
