@@ -3,9 +3,12 @@ import { useState } from "react";
 import {
   compareStrategies,
   runClaiming,
+  runEarlyClaimCompare,
   runLevers,
   storeClaiming,
   storeLevers,
+  type BalanceAt,
+  type EarlyClaimSide,
   type ProjectionSummary,
   type RmdOutlook,
   type Scenario,
@@ -14,6 +17,7 @@ import {
   type TaxOutlook,
   type YearRow,
 } from "./api";
+import EarlyClaimChart from "./EarlyClaimChart";
 import { money } from "./format";
 import { CEILING_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
 
@@ -264,6 +268,138 @@ export function SearchTable({ search }: { search: StrategySearch }) {
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+/** Why the early-claim comparison cannot run, or null when it can. */
+function earlyClaimBlocker(scenario: Scenario): string | null {
+  if (scenario.never_claim_social_security)
+    return 'Not available while "Never claim Social Security" is on: there is no benefit to claim at 62.';
+  const people = [scenario.taxpayer, scenario.spouse];
+  if (!people.some((p) => p?.social_security?.pia_monthly != null))
+    return "Enter a Social Security PIA for at least one person to compare claiming at 62.";
+  return null;
+}
+
+const NA = "n/a";
+
+/** Claim at 62 and invest the net benefit, against claiming at the plan's ages and spending it. */
+export function EarlyClaimPanel({
+  scenario,
+  real = false,
+}: {
+  scenario: Scenario;
+  real?: boolean;
+}) {
+  const run = useMutation({ mutationFn: () => runEarlyClaimCompare(scenario) });
+  const blocker = earlyClaimBlocker(scenario);
+  const c = run.data;
+  const at = (side: EarlyClaimSide, age: number): BalanceAt | undefined =>
+    side.balances.find((b) => b.age === age);
+  const value = (b: BalanceAt | undefined) => (real ? b?.real : b?.nominal);
+  const bal = (b: BalanceAt | undefined) => {
+    const v = value(b);
+    return v == null ? NA : m(v);
+  };
+  const diff = (age: number) => {
+    if (!c) return NA;
+    const a = value(at(c.baseline, age));
+    const e = value(at(c.early, age));
+    return a == null || e == null ? NA : signed(String(Number(e) - Number(a)));
+  };
+  const cells = (side: EarlyClaimSide, breakeven: string) => (
+    <>
+      {[75, 85, 95].map((age) => (
+        <td key={age}>{bal(at(side, age))}</td>
+      ))}
+      <td>{m(side.lifetime_federal_tax)}</td>
+      <td>{side.shortfall_years.length}</td>
+      <td>{breakeven}</td>
+    </>
+  );
+  return (
+    <section aria-label="Claim at 62 and reinvest comparison">
+      <h3>Claim at 62 and reinvest, or spend the benefit directly</h3>
+      <div className="actions">
+        <button
+          type="button"
+          onClick={() => run.mutate()}
+          disabled={run.isPending || blocker != null}
+        >
+          {run.isPending
+            ? "Running both plans…"
+            : "Compare: claim at 62 and reinvest vs spend directly"}
+        </button>
+        <span className="muted">Runs the unsaved edits; nothing is stored.</span>
+      </div>
+      {blocker && (
+        <p className="muted" data-testid="early-claim-blocker">
+          {blocker}
+        </p>
+      )}
+      {run.error && (
+        <p role="alert" className="error">
+          {run.error.message}
+        </p>
+      )}
+      {c && (
+        <>
+          <p data-testid="early-claim-note">{c.note}</p>
+          <p data-testid="early-claim-breakeven">
+            {c.breakeven_age != null
+              ? `Breakeven age: ${c.breakeven_age}`
+              : "Breakeven age: never within the plan"}
+            {c.overtaken_age != null && `; the baseline overtakes at age ${c.overtaken_age}`}
+          </p>
+          <EarlyClaimChart data={c} real={real} />
+          <div className="table-wrap">
+            <table aria-label="Claim at 62 and reinvest vs baseline">
+              <caption>
+                Total portfolio at your age 75, 85 and 95 ({real ? "start-year" : "nominal"}{" "}
+                dollars)
+              </caption>
+              <thead>
+                <tr>
+                  <th />
+                  <th>At 75</th>
+                  <th>At 85</th>
+                  <th>At 95</th>
+                  <th>Lifetime federal tax</th>
+                  <th>Shortfall years</th>
+                  <th>Breakeven age</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Early claim &amp; reinvest</th>
+                  {cells(c.early, c.breakeven_age != null ? String(c.breakeven_age) : "never")}
+                </tr>
+                <tr>
+                  <th scope="row">Baseline (spend directly)</th>
+                  {cells(c.baseline, "—")}
+                </tr>
+                <tr>
+                  <th scope="row">Difference</th>
+                  <td>{diff(75)}</td>
+                  <td>{diff(85)}</td>
+                  <td>{diff(95)}</td>
+                  <td>
+                    {signed(
+                      String(
+                        Number(c.early.lifetime_federal_tax) -
+                          Number(c.baseline.lifetime_federal_tax),
+                      ),
+                    )}
+                  </td>
+                  <td>{c.early.shortfall_years.length - c.baseline.shortfall_years.length}</td>
+                  <td>—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   );
 }

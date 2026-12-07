@@ -1,5 +1,6 @@
 import type {
   CliffYear,
+  EarlyClaimComparison,
   LeverAnalysis,
   LocationEntry,
   LocationProfile,
@@ -495,4 +496,55 @@ export const TIMELINES: TimelineComparison = {
       score: null,
     },
   ],
+};
+
+/** Synthetic early-claim comparison: the plan ends at the primary person's 90, so 95 is n/a. */
+export const EARLY_CLAIM: EarlyClaimComparison = {
+  baseline: {
+    label: "Baseline (spend directly)",
+    balances: [
+      { age: 75, nominal: "1000000.00", real: "700000.00" },
+      { age: 85, nominal: "1400000.00", real: "800000.00" },
+      { age: 95, nominal: null, real: null },
+    ],
+    lifetime_federal_tax: "300000.00",
+    shortfall_years: [],
+    ending_balance: "1500000.00",
+  },
+  early: {
+    label: "Early claim & reinvest",
+    balances: [
+      { age: 75, nominal: "1100000.00", real: "770000.00" },
+      { age: 85, nominal: "1300000.00", real: "740000.00" },
+      { age: 95, nominal: null, real: null },
+    ],
+    lifetime_federal_tax: "280000.00",
+    shortfall_years: [2060],
+    ending_balance: "1350000.00",
+  },
+  years: [
+    {
+      year: 2030,
+      age: 66,
+      baseline: "900000.00",
+      early: "950000.00",
+      difference: "50000.00",
+      baseline_real: "800000.00",
+      early_real: "840000.00",
+      difference_real: "40000.00",
+    },
+    {
+      year: 2040,
+      age: 76,
+      baseline: "1010000.00",
+      early: "1105000.00",
+      difference: "95000.00",
+      baseline_real: "710000.00",
+      early_real: "775000.00",
+      difference_real: "65000.00",
+    },
+  ],
+  breakeven_age: 66,
+  overtaken_age: 80,
+  note: "Total portfolio, age 75: $1,100,000 claiming at 62 and reinvesting vs $1,000,000 spending directly.",
 };
