@@ -88,14 +88,26 @@ personalised financial or tax advice.
   worth, value to heirs, shortfall years, Monte Carlo success rate) with an overall winner by
   weights; CSV/JSON export.
 - **Claim at 62 and reinvest** (plan checkbox `ss_claim_early_reinvest`, schema 16, exclusive with
-  never-claim; needs a brokerage account, or a cash account if there is none): everyone with a PIA
+  never-claim; no brokerage or cash account needed): everyone with a PIA
   is projected as claiming at 62y0m (the saved claim ages are kept and shown locked in the form;
   a benefit already being received is unchanged). The benefit is taxed as usual but not spent. The
   amount invested each year is the benefit paid (after the earnings test) minus the tax it causes:
   the year's federal and local income tax with the benefit in income, minus the same year's taxes
-  with it left out (same other income and withdrawals). That net is deposited in the brokerage
-  account at year end (basis rises by the deposit; brokerage growth, yields and drag are the
-  engine's own) and the spending need is met from the other accounts by the normal withdrawal order.
+  with it left out (same other income and withdrawals). That net is deposited at year end in its
+  **own taxable account**, `ss-reinvest` ("Social Security reinvestment"), which the projection adds
+  (the saved plan does not change; the account shows in the balances and year table). Basis rises
+  by the deposit; growth, yields and tax drag are those of a taxable account. **Ring-fence:** every
+  withdrawal policy (baseline, pre-tax first, proportional, bracket fill, ACA cap fill) draws it
+  after every other account, penalized pre-tax and Roth money included, and only for what they
+  cannot cover (the last resort); it is never a bracket-fill, gain-harvest or Roth-conversion
+  source, and surplus cash never goes into it. A last-resort sale realizes gain or loss on the
+  average-cost basis like any taxable account. It is part of the gross estate and gets the normal
+  step-up at death. Without the ring-fence the default order (taxable first) sold the whole
+  balance every year once the household's own brokerage was gone, so the money never compounded.
+  **Asset mix** (`ss_reinvest_asset_mix`, schema 17, form field shown while the box is ticked): blank
+  mirrors the plan's first taxable account (its mix and its yields), or 60% stocks / 40% bonds if
+  the plan has none; otherwise stocks % with the rest in bonds. The spending need is met from the
+  other accounts by the normal withdrawal order.
   The year's trace has an `ss_reinvest` step: gross benefit, earnings-test withheld, tax caused,
   net reinvested. The **earnings test** applies only while this is on: under full retirement age
   $1 is withheld per $2 of wages over the annual exempt amount; in the year FRA is reached $1 per
@@ -103,7 +115,8 @@ personalised financial or tax advice.
   months before it). Amounts come from `rules/<year>.yaml` (`social_security.earnings_test_exempt`).
   The Strategies output has a **comparison** against the baseline (the plan's own claim ages, the
   benefit spent): total portfolio at your age 75, 85 and 95 (n/a past the plan's end), year by
-  year, lifetime federal tax and shortfall years. The **breakeven age** is the first age at which
+  year, lifetime federal tax and shortfall years, and "of which reinvested Social Security" (the
+  `ss-reinvest` balance at 75/85/95, inside the totals). The **breakeven age** is the first age at which
   claiming at 62 and reinvesting is at or ahead of the baseline, counted from the first year the two
   plans differ; the age at which the baseline overtakes it is shown beside it.
   Limits: withheld benefits are lost (the recalculation at FRA that credits them is not modelled,
