@@ -44,8 +44,8 @@ def test_asset_mix_default_none_and_migration_from_v16() -> None:
     assert Scenario.model_validate(sample_scenario()).ss_reinvest_asset_mix is None
     data = sample_scenario()
     data.pop("ss_reinvest_asset_mix", None)
-    up = upgrade_scenario(data, 16)
-    assert SCHEMA_VERSION == 17
+    up = upgrade_scenario(data, 16, target=17)  # the v16 -> v17 step itself
+    assert SCHEMA_VERSION >= 17
     assert up["ss_reinvest_asset_mix"] is None
 
 

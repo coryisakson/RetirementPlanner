@@ -379,6 +379,9 @@ def _local_hook(
         account_value=account_value,
         home_value=home_value,
         home_here=home_here,
+        home_assessed_ratio=scenario.home.assessed_ratio
+        if scenario.home is not None
+        else Decimal(1),
     )
 
     def hook(
@@ -861,7 +864,13 @@ def _property_tax(
         if value <= 0:
             continue
         r = property_tax_year(
-            profiles[prop.location_id], prop.id, prop.label, value, year, prop.rented
+            profiles[prop.location_id],
+            prop.id,
+            prop.label,
+            value,
+            year,
+            prop.rented,
+            prop.assessed_ratio,
         )
         if home is not None and home_here and prop.location_id == home.location_id:
             r = r.model_copy(
