@@ -91,7 +91,11 @@ personalised financial or tax advice.
   - *Inputs*: household, accounts (with 401(k) Roth split and plan-feature checkboxes), income,
     Social Security, health coverage, spending, mortgage and home, other owned properties (each
     taxed at its own location's property-tax rate, no homeowner exemption, even while you live
-    abroad; sale, rental and estate value are not modelled yet), location timeline, estate and
+    abroad; the tax counts toward next year's SALT deduction when the property is in a US
+    profile, and a property in the same place as the home gets a possible-duplicate note; sale,
+    rental, estate value and assessed vs market value are not modelled yet), location timeline,
+    *state of domicile* (Idaho keeps taxing its residents on all income while you live abroad; no
+    credit for German tax; blank if non-residency is established), estate and
     heirs, strategy settings. *Save version* stores an immutable snapshot; unsaved edits are a
     server-side draft. *Version history* reopens, compares (field-level diff) and restores versions.
   - *Run projection*: the year-by-year table (every number expands to its formula and rule values),

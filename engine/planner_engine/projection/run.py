@@ -67,13 +67,17 @@ from planner_engine.inheritance.analyze import EstateContext, death_event, summa
 from planner_engine.inheritance.models import DeathEvent
 from planner_engine.locations.models import LocationProfile
 from planner_engine.locations.tax import (
+    DomicileTaxResult,
+    IncomeByType,
     LocalYearInput,
     LocalYearResult,
     PersonFacts,
     PropertyTaxResult,
+    domicile_tax_year,
     income_by_type,
     local_year,
     need,
+    none_result,
     property_tax_year,
 )
 from planner_engine.markets.allocation import year_mixes
@@ -351,6 +355,7 @@ def _local_hook(
     home_here: bool,
     joint: bool,
     property_taxes: list[PropertyTaxResult],
+    domicile: LocationProfile | None = None,
 ) -> LocalHook:
     active, n, why = regime_state(scenario, profile, year)
     segment = scenario.segment_index(year)
@@ -382,7 +387,73 @@ def _local_hook(
         )
         result = local_year(inp, income, tax.income_tax, tax.total_income, tax.taxable_income)
         result = _with_property_taxes(result, property_taxes)
-        return _sofa_exempt(result) if sofa_exempt else result
+        if sofa_exempt:
+            result = _sofa_exempt(result)
+        if domicile is not None and domicile.id != profile.id:
+            result = _domicile_step(
+                scenario, domicile, year, joint, people_facts, income, tax, result
+            )
+        return result
+
+    return hook
+
+
+def _domicile_step(
+    scenario: Scenario,
+    domicile: LocationProfile,
+    year: int,
+    joint: bool,
+    people_facts: tuple[PersonFacts, ...],
+    income: IncomeByType,
+    tax: TaxResult,
+    result: LocalYearResult,
+) -> LocalYearResult:
+    """`result` plus the domicile state's income tax on this year's income (USD, no regime,
+    assets or home: only its income tax counts)."""
+    dom_inp = LocalYearInput(
+        year=year,
+        profile=domicile,
+        joint=joint,
+        people=people_facts,
+        usd_per_unit=Decimal(1),
+        inflation=scenario.assumptions.inflation,
+        start_year=scenario.start_year,
+    )
+    dom = domicile_tax_year(
+        domicile, dom_inp, income, tax.income_tax, tax.total_income, tax.taxable_income
+    )
+    return _with_domicile_tax(result, dom)
+
+
+def _extras_hook(
+    scenario: Scenario,
+    year: int,
+    people_facts: tuple[PersonFacts, ...],
+    pensions: Decimal,
+    social_security: Decimal,
+    joint: bool,
+    property_taxes: list[PropertyTaxResult],
+    domicile: LocationProfile | None,
+) -> LocalHook:
+    """Years with no location timeline in force: no local tax is run (as before), but owned
+    properties and the domicile state still owe their taxes. A neutral local result carries
+    only those lines."""
+
+    def hook(
+        tax_input: TaxInput,
+        tax: TaxResult,
+        records: Sequence[WithdrawalRecord],
+        growth: Sequence[GrowthRecord],
+    ) -> LocalYearResult:
+        result = _with_property_taxes(none_result(None), property_taxes)
+        if domicile is not None:
+            income = income_by_type(
+                tax_input, tax, records, growth, pensions=pensions, social_security=social_security
+            )
+            result = _domicile_step(
+                scenario, domicile, year, joint, people_facts, income, tax, result
+            )
+        return result
 
     return hook
 
@@ -665,17 +736,42 @@ def _property_values(
     return tuple(out)
 
 
+def _domicile_profile(scenario: Scenario) -> LocationProfile | None:
+    if scenario.domicile_state_id is None:
+        return None
+    profiles = {p.id: p for p in scenario.locations}
+    if scenario.location is not None:
+        profiles.setdefault(scenario.location.id, scenario.location)
+    return profiles[scenario.domicile_state_id]
+
+
 def _property_tax(
     scenario: Scenario, year: int, values: tuple[tuple[PropertyPlan, Decimal], ...]
 ) -> list[PropertyTaxResult]:
     profiles = {p.id: p for p in scenario.locations}
     if scenario.location is not None:
         profiles.setdefault(scenario.location.id, scenario.location)
-    return [
-        property_tax_year(profiles[prop.location_id], prop.id, prop.label, value, year, prop.rented)
-        for prop, value in values
-        if value > 0
-    ]
+    home = scenario.home
+    home_here = home is not None and (home.sold_year is None or year < home.sold_year)
+    out: list[PropertyTaxResult] = []
+    for prop, value in values:
+        if value <= 0:
+            continue
+        r = property_tax_year(
+            profiles[prop.location_id], prop.id, prop.label, value, year, prop.rented
+        )
+        if home is not None and home_here and prop.location_id == home.location_id:
+            r = r.model_copy(
+                update={
+                    "note": TraceEntry(
+                        step=f"property_same_place_as_home:{prop.id}",
+                        description=f"{prop.label} is in the same place as the home; if it is "
+                        "the same property, remove it so it is not taxed twice",
+                    )
+                }
+            )
+        out.append(r)
+    return out
 
 
 def _with_property_taxes(r: LocalYearResult, taxes: list[PropertyTaxResult]) -> LocalYearResult:
@@ -690,9 +786,61 @@ def _with_property_taxes(r: LocalYearResult, taxes: list[PropertyTaxResult]) -> 
             "asset_taxes": {**r.asset_taxes, **charged},
             "asset_tax": r.asset_tax + added,
             "net_cost": r.net_cost + added,
-            "trace": [*r.trace, *(t.trace for t in taxes)],
+            "trace": [*r.trace, *(t.trace for t in taxes), *(t.note for t in taxes if t.note)],
             "unknown": [*r.unknown, *(t.unknown for t in taxes if t.unknown)],
         }
+    )
+
+
+def _with_domicile_tax(r: LocalYearResult, d: DomicileTaxResult) -> LocalYearResult:
+    """Add the domicile state's income tax to a year's local result: income tax, cash cost, trace
+    and unknowns. The foreign tax credit is not touched (no credit applies to this tax)."""
+    return r.model_copy(
+        update={
+            "income_tax": r.income_tax + d.tax,
+            "net_cost": r.net_cost + d.tax,
+            "trace": [*r.trace, d.trace],
+            "unknown": [*r.unknown, *([d.unknown] if d.unknown else [])],
+        }
+    )
+
+
+def _prior_us_salt(scenario: Scenario, loc: LocalYearResult | None) -> Decimal:
+    """State and local tax paid last year that Schedule A can take: US-resident years' income
+    tax and home property tax, the domicile state's income tax while abroad, and the tax on
+    owned properties located in US profiles (foreign real property tax is excluded, IRC
+    164(b)(6))."""
+    if loc is None:
+        return ZERO
+    us_props = {
+        f"property_tax:{p.id}"
+        for p in scenario.properties
+        if _profile_by_id(scenario, p.location_id).us_resident
+    }
+    properties = sum((v for k, v in loc.asset_taxes.items() if k in us_props), ZERO)
+    if loc.us_resident:
+        return loc.income_tax + loc.asset_taxes.get("home_property", ZERO) + properties
+    return domicile_tax_of(loc) + properties
+
+
+def _profile_by_id(scenario: Scenario, profile_id: str) -> LocationProfile:
+    profiles = {p.id: p for p in scenario.locations}
+    if scenario.location is not None:
+        profiles.setdefault(scenario.location.id, scenario.location)
+    return profiles[profile_id]
+
+
+def domicile_tax_of(r: LocalYearResult | None) -> Decimal:
+    """The domicile state income tax already inside `r.income_tax` (zero when none)."""
+    if r is None:
+        return ZERO
+    return sum(
+        (
+            t.lines.get("income_tax", ZERO)
+            for t in r.trace
+            if t.step.startswith("domicile_income_tax:")
+        ),
+        ZERO,
     )
 
 
@@ -1229,9 +1377,31 @@ def project_fixed(
                 home is not None and home.location_id == profile.id,
                 len(alive) == 2,
                 _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
+                _domicile_profile(scenario),
             )
             lt = profile.local_tax
             treaty_ss = lt is not None and not lt.income["social_security"].us_taxes
+        elif scenario.properties or scenario.domicile_state_id is not None:
+            # No timeline segment in force: no local tax is run, but owned properties and the
+            # domicile state still owe theirs.
+            hook = _extras_hook(
+                scenario,
+                year,
+                tuple(
+                    PersonFacts(
+                        owner=o,
+                        age=year - py.birth_date.year,
+                        social_security=py.social_security_benefits,
+                        social_security_start=ss_start[o],
+                    )
+                    for o, py in person_years.items()
+                ),
+                sum((py.pension for py in person_years.values()), ZERO),
+                sum((py.social_security_benefits for py in person_years.values()), ZERO),
+                len(alive) == 2,
+                _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
+                _domicile_profile(scenario),
+            )
         conversion = year_conversion(
             scenario,
             year,
@@ -1393,11 +1563,7 @@ def project_fixed(
         # Cash basis: state income and home property taxes paid in a US-resident year are
         # deducted (SALT) the next year.
         loc = result.local
-        prior_us_salt = (
-            loc.income_tax + loc.asset_taxes.get("home_property", ZERO)
-            if loc is not None and loc.us_resident
-            else ZERO
-        )
+        prior_us_salt = _prior_us_salt(scenario, loc)
 
     last = rows[-1]
     # The final estate: everyone still living is treated as dying at the end of the last year.

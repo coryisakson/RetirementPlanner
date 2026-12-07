@@ -177,6 +177,27 @@ export function LocationsSection({
           </li>
         ))}
       </ul>
+      <label className="field">
+        <span>State of domicile</span>
+        <select
+          value={scenario.domicile_state_id ?? ""}
+          onChange={(e) => onChange({ ...scenario, domicile_state_id: e.target.value || null })}
+        >
+          <option value="">None</option>
+          {profiles
+            .filter((p) => p.us_resident)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {nameOf(p, p.id)}
+              </option>
+            ))}
+        </select>
+      </label>
+      <p className="help">
+        Idaho taxes its residents on all income, even while you live abroad. Choose it if you have
+        kept Idaho domicile; leave blank if you have established non-residency. No credit is given
+        for German tax. Social Security is exempt in Idaho.
+      </p>
       <div className="row">
         <label className="field">
           <span>Add a profile from the library</span>

@@ -11,7 +11,7 @@ import pytest
 from pydantic import ValidationError
 
 from planner_api.sample import sample_scenario
-from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
+from planner_api.scenario_schema import upgrade_scenario
 from planner_engine.locations import load_location_dir
 from planner_engine.projection import PropertyPlan, Scenario
 
@@ -70,6 +70,6 @@ def test_unknown_location_is_a_clear_error() -> None:
 def test_old_json_upgrades_with_empty_properties() -> None:
     old = sample_scenario()
     old.pop("properties", None)
-    up = upgrade_scenario(old, SCHEMA_VERSION - 1)
+    up = upgrade_scenario(old, 12)
     assert up["properties"] == []
     assert Scenario.model_validate(up).properties == ()
