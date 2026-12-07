@@ -827,6 +827,18 @@ def _property_values(
     return tuple(out)
 
 
+def _estate_properties(
+    scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None, half: bool = False
+) -> tuple[tuple[str, str, Decimal], ...]:
+    """Properties in the estate at a death (id, label, indexed MARKET value; the decedents' half
+    at a first death). Sold properties have zero value and are left out; rented ones count."""
+    return tuple(
+        (p.id, p.label, cents(v / 2) if half else v)
+        for p, v in _property_values(scenario, year, years_in, infl)
+        if v > 0
+    )
+
+
 def _domicile_profile(scenario: Scenario) -> LocationProfile | None:
     if scenario.domicile_state_id is None:
         return None
@@ -1694,6 +1706,7 @@ def project_fixed(
                 profile=profile,
                 usd_per_unit=_fx_rate(fx, year, profile),
                 dsue=ZERO,
+                properties=_estate_properties(scenario, year, years_in + 1, infl, half=True),
             )
             events.append(event)
             if estate.portability and o in event.estate_taxes:
@@ -1729,6 +1742,9 @@ def project_fixed(
         profile=final_profile,
         usd_per_unit=_fx_rate(fx, final_year, final_profile),
         dsue=dsue,
+        properties=_estate_properties(
+            scenario, final_year, final_year - scenario.start_year + 1, infl
+        ),
     )
     events.append(final_event)
     inheritance = summarize(events, estate, last.deflator)
