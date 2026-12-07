@@ -41,3 +41,6 @@ Commit: `docs: early-claim awareness in the claim-age tools`
 
 ## Acceptance
 1. Flag on: every claim-age tool reports n/a with the lock reason; optimizer ignores `optimize_claiming` with the reason. 2. Flag off: identical dumps and identical `compare_claiming` output to base. 3. Chart shows the third series with correct values. 4. `make check` exit 0, counts at or above baseline. 5. `git diff --name-only 43f02d7..HEAD` only in engine recommend/optimize/projection models, api strategies, web chart/api/tests, tests/, README/BRIEF (+TASK.md); no olares/, no schema file. 6. No live data touched; no push/deploy/restart/stash. 7. Final report incl. any deviations.
+
+## Environment (important)
+The Python env already exists: use `/opt/data/repos/RetirementPlanner/.venv/bin/python -m pytest ...` for tests and `make check` for the gate (it uses the repo `.venv`; never run bare `python`/`pytest`, never create a venv or pip install). A first test file `tests/test_early_claim_lock.py` already exists untracked from an aborted run: review it, keep what is correct, and commit it with I1.
