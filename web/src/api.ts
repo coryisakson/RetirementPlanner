@@ -264,8 +264,10 @@ export interface Scenario {
   domicile_state_id?: string | null;
   /** Schema 15: no Social Security of any kind is paid; the entered PIAs and claim ages are kept. */
   never_claim_social_security?: boolean;
-  /** Schema 16: claim at 62 (saved claim ages kept) and invest the net benefit in the brokerage account. */
+  /** Schema 16: claim at 62 (saved claim ages kept) and invest the net benefit in its own account. */
   ss_claim_early_reinvest?: boolean;
+  /** Schema 17: asset mix of that account (null: the mix of the plan's first brokerage account). */
+  ss_reinvest_asset_mix?: Record<string, Dec> | null;
   comparison?: ComparisonWeights;
   estate?: EstatePlan;
   market?: Partial<MarketSettings>;
@@ -1242,6 +1244,9 @@ export interface BalanceAt {
   age: number;
   nominal: Dec | null; // null: the plan ends before this age
   real: Dec | null;
+  /** Of which the reinvested Social Security account (0 on the baseline side). */
+  reinvested?: Dec | null;
+  reinvested_real?: Dec | null;
 }
 
 export interface EarlyClaimSide {
@@ -1261,6 +1266,8 @@ export interface EarlyClaimYear {
   baseline_real: Dec;
   early_real: Dec;
   difference_real: Dec;
+  early_reinvested?: Dec;
+  early_reinvested_real?: Dec;
 }
 
 export interface EarlyClaimComparison {

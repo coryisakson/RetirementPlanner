@@ -16,10 +16,8 @@ from pydantic import Field, model_validator
 
 from planner_engine.accounts.models import (
     Account,
-    CashAccount,
     EmployerPlan,
     OwnerId,
-    TaxableAccount,
 )
 from planner_engine.accounts.money import Cents, Rate, Share, SignedCents
 from planner_engine.cliffs.year import CliffYear
@@ -425,6 +423,9 @@ class Scenario(Frozen):
     # causes and of the earnings test, in the taxable brokerage account instead of spending it.
     # Exclusive with `never_claim_social_security`.
     ss_claim_early_reinvest: bool = False
+    # Schema 17: asset mix of the ring-fenced account that holds the reinvested benefit (None:
+    # the mix of the plan's first taxable account). Only read while `ss_claim_early_reinvest`.
+    ss_reinvest_asset_mix: dict[AssetClass, Share] | None = None
     # Step 10: weights for the scenario comparison's overall winner.
     comparison: ComparisonWeights = ComparisonWeights()
     # Step 11: heirs, beneficiary designations and survivor settings.
@@ -437,18 +438,19 @@ class Scenario(Frozen):
     recommendation: RecommendationSettings = RecommendationSettings()
 
     @model_validator(mode="after")
+    def _reinvest_mix(self) -> Self:
+        if self.ss_reinvest_asset_mix is not None and (
+            sum(self.ss_reinvest_asset_mix.values(), Decimal(0)) != 1
+        ):
+            raise ValueError("ss_reinvest_asset_mix: weights must sum to 1")
+        return self
+
+    @model_validator(mode="after")
     def _social_security_switches(self) -> Self:
         if self.ss_claim_early_reinvest and self.never_claim_social_security:
             raise ValueError(
                 "ss_claim_early_reinvest and never_claim_social_security cannot both be on: "
                 "claiming at 62 and reinvesting needs a benefit to claim"
-            )
-        if self.ss_claim_early_reinvest and not any(
-            isinstance(p.account, (TaxableAccount, CashAccount)) for p in self.accounts
-        ):
-            raise ValueError(
-                "ss_claim_early_reinvest needs a taxable account (a brokerage account to invest "
-                "the benefit in; a cash account is used only if there is no brokerage account)"
             )
         return self
 

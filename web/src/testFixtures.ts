@@ -514,9 +514,21 @@ export const EARLY_CLAIM: EarlyClaimComparison = {
   early: {
     label: "Early claim & reinvest",
     balances: [
-      { age: 75, nominal: "1100000.00", real: "770000.00" },
-      { age: 85, nominal: "1300000.00", real: "740000.00" },
-      { age: 95, nominal: null, real: null },
+      {
+        age: 75,
+        nominal: "1100000.00",
+        real: "770000.00",
+        reinvested: "400000.00",
+        reinvested_real: "280000.00",
+      },
+      {
+        age: 85,
+        nominal: "1300000.00",
+        real: "740000.00",
+        reinvested: "600000.00",
+        reinvested_real: "340000.00",
+      },
+      { age: 95, nominal: null, real: null, reinvested: null, reinvested_real: null },
     ],
     lifetime_federal_tax: "280000.00",
     shortfall_years: [2060],
@@ -532,6 +544,8 @@ export const EARLY_CLAIM: EarlyClaimComparison = {
       baseline_real: "800000.00",
       early_real: "840000.00",
       difference_real: "40000.00",
+      early_reinvested: "150000.00",
+      early_reinvested_real: "130000.00",
     },
     {
       year: 2040,
@@ -542,9 +556,11 @@ export const EARLY_CLAIM: EarlyClaimComparison = {
       baseline_real: "710000.00",
       early_real: "775000.00",
       difference_real: "65000.00",
+      early_reinvested: "420000.00",
+      early_reinvested_real: "300000.00",
     },
   ],
   breakeven_age: 66,
   overtaken_age: 80,
-  note: "Total portfolio, age 75: $1,100,000 claiming at 62 and reinvesting vs $1,000,000 spending directly.",
+  note: "Total portfolio, age 75: $1,100,000 claiming at 62 and reinvesting (of which $400,000 reinvested Social Security) vs $1,000,000 spending directly. The reinvested benefit sits in its own account, drawn only after every other account.",
 };

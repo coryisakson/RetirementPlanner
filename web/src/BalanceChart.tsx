@@ -55,6 +55,7 @@ export function accountLabel(
   plan: AccountPlan | undefined,
   owners: Record<string, string>,
 ): string {
+  if (id === "ss-reinvest" && info?.name) return info.name; // the household's, not a person's
   const kind = info?.kind ?? plan?.account.kind ?? "";
   const owner = info?.owner ?? plan?.account.owner ?? "taxpayer";
   const who = owners[owner] || (owner === "spouse" ? "Spouse" : "Taxpayer");

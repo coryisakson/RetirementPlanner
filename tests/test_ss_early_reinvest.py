@@ -1,4 +1,8 @@
-"""Claim Social Security at 62 and reinvest the net benefit in the brokerage account (schema 16).
+"""Claim Social Security at 62 and reinvest the net benefit in its own account (schema 16, 17).
+
+The benefit goes to the projection's ring-fenced taxable account `ss-reinvest`, never to the
+plan's own brokerage account (`brk` here); the ring-fence and last-resort rules are in
+test_ss_reinvest_account.py.
 
 Synthetic couple only. Rules: the 2026 tables carried forward at 0% inflation, so every year's
 brackets, the benefit index and the earnings-test amounts equal 2026's. Growth is zero except in
@@ -44,6 +48,7 @@ FLAT = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
 TP_BORN = date(1964, 7, 2)
 SP_BORN = date(1965, 3, 2)
 START = 2028
+SS = "ss-reinvest"
 
 
 @pytest.fixture(scope="module")
@@ -150,11 +155,11 @@ def test_retired_household_reinvests_the_whole_benefit_when_it_causes_no_tax(
 ) -> None:
     """No other income: provisional income is half the benefit (18,900), under the 32,000 MFJ base
     amount, so none of it is taxable and the benefit causes no tax. Spending (50,000) comes from
-    cash; the brokerage gains the whole 37,800 every year."""
+    cash; the reinvestment account gains the whole 37,800 every year; the brokerage is untouched."""
     result = project(household(), rules)
     assert [r.federal_tax for r in result.rows] == [D(0)] * 4
     cash = D(300000)
-    brk = D(100000)
+    reinvested = D(0)
     for row in result.rows:
         lines = reinvest_lines(row)
         assert lines["gross_benefit"] == D("37800.00")
@@ -162,9 +167,10 @@ def test_retired_household_reinvests_the_whole_benefit_when_it_causes_no_tax(
         assert lines["tax_caused"] == 0
         assert lines["net_reinvested"] == D("37800.00")
         cash -= D(50000)
-        brk += D("37800.00")
+        reinvested += D("37800.00")
         assert row.end_balances["cash"] == cash
-        assert row.end_balances["brk"] == brk
+        assert row.end_balances["brk"] == D(100000)
+        assert row.end_balances[SS] == reinvested
         assert row.end_balances["ira"] == D(400000)
         assert row.shortfall == 0
         assert all(w.account_id == "cash" for w in row.withdrawals)
@@ -198,7 +204,8 @@ def test_trace_lines_add_up_and_85_percent_taxability_reduces_the_deposit(
     )
     # Cash pays spending plus the tax without the benefit, less the pension.
     assert row.start_balances["cash"] - row.end_balances["cash"] == D(90000) + without - D(pension)
-    assert row.end_balances["brk"] - row.start_balances["brk"] == ss - caused
+    assert row.end_balances[SS] - row.start_balances[SS] == ss - caused
+    assert row.end_balances["brk"] == row.start_balances["brk"]
     assert row.shortfall == 0
 
 
@@ -221,18 +228,19 @@ def test_earnings_test_withholds_while_working_and_nothing_when_retired(
     assert reinvest_lines(retired.rows[0])["earnings_test_withheld"] == 0
 
 
-def test_brokerage_compounds_the_deposit_stream(rules: list[TaxRules]) -> None:
+def test_reinvestment_account_compounds_the_deposit_stream(rules: list[TaxRules]) -> None:
     """Stocks return 5% as unrealized appreciation (no yield: no tax on growth); the other
-    accounts return 0. Each year's deposit lands at year end, after that year's growth, so
-    ending balance after N years = B0 (1 + r)^N + sum over k = 1..N of d_k (1 + r)^(N - k)."""
+    accounts return 0; the reinvestment account mirrors the brokerage's all-stock mix. Each
+    year's deposit lands at year end, after that year's growth, so the balance after N years =
+    B0 (1 + r)^N + sum over k = 1..N of d_k (1 + r)^(N - k), with B0 = 0."""
     r = D("0.05")
     result = project(household(returns={**FLAT, "stocks": r}), rules)
     n = len(result.rows)
-    expected = D(100000) * (1 + r) ** n
+    expected = D(0)
     for k, row in enumerate(result.rows, start=1):
         expected += reinvest_lines(row)["net_reinvested"] * (1 + r) ** (n - k)
-    assert abs(result.rows[-1].end_balances["brk"] - expected) <= 1
-    assert result.rows[-1].end_balances["brk"] > D(100000) + D("37800.00") * n
+    assert abs(result.rows[-1].end_balances[SS] - expected) <= 1
+    assert result.rows[-1].end_balances[SS] > D("37800.00") * n
 
 
 def test_flag_off_is_the_same_as_absent_and_validation(rules: list[TaxRules]) -> None:
@@ -253,12 +261,13 @@ def test_flag_off_is_the_same_as_absent_and_validation(rules: list[TaxRules]) ->
                 "never_claim_social_security": True,
             }
         )
-    no_brokerage = household().model_dump(mode="json")
-    no_brokerage["accounts"] = [
-        a for a in no_brokerage["accounts"] if a["account"]["kind"] == "traditional_ira"
+    # The ring-fenced account removed the need for a brokerage or cash account in the plan.
+    only_ira = household().model_dump(mode="json")
+    only_ira["accounts"] = [
+        a for a in only_ira["accounts"] if a["account"]["kind"] == "traditional_ira"
     ]
-    with pytest.raises(ValidationError, match="needs a taxable account"):
-        Scenario.model_validate(no_brokerage)
+    scenario = Scenario.model_validate(only_ira)
+    assert project(scenario, rules).rows[0].end_balances[SS] > 0
 
 
 def total(result: ProjectionResult) -> Decimal:
@@ -291,7 +300,7 @@ def test_survivor_years_reinvest_the_benefit_actually_paid(rules: list[TaxRules]
     lines = reinvest_lines(after)
     assert lines["gross_benefit"] == after.income.social_security
     assert lines["net_reinvested"] == lines["gross_benefit"] - lines["tax_caused"]
-    assert after.end_balances["brk"] - after.start_balances["brk"] == lines["net_reinvested"]
+    assert after.end_balances[SS] - after.start_balances[SS] == lines["net_reinvested"]
 
 
 def claims_at_62(s: Scenario) -> Scenario:
@@ -321,4 +330,5 @@ def test_money_is_conserved_against_claiming_at_62_and_spending(
     ]
     assert on.summary.lifetime_federal_tax == off.summary.lifetime_federal_tax
     assert on.rows[-1].end_total == off.rows[-1].end_total
-    assert on.rows[-1].end_balances["brk"] > off.rows[-1].end_balances["brk"]
+    assert on.rows[-1].end_balances[SS] > 0
+    assert on.rows[-1].end_balances["brk"] == off.rows[-1].end_balances["brk"]

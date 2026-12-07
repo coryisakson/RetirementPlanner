@@ -86,6 +86,37 @@ def test_balances_at_75_85_95_nominal_and_real(rules: list[TaxRules]) -> None:
     assert all(b.real == b.nominal for b in c.early.balances)
 
 
+def test_reinvestment_account_balance_is_reported_and_inside_the_totals(
+    rules: list[TaxRules], client: TestClient
+) -> None:
+    """ "Of which reinvested Social Security": the flag-on run's `ss-reinvest` balance at 75, 85 and
+    95 (none on the baseline side). It is part of B's total, so breakeven (which compares totals)
+    counts it."""
+    s = long_household()
+    c = compare_early_claim(s, rules)
+    flagged = project_fixed(s.model_copy(update={"ss_claim_early_reinvest": True}), rules)
+    by_age = {r.ages["taxpayer"]: r for r in flagged.rows}
+    for b in c.early.balances:
+        row = by_age[b.age]
+        assert b.reinvested == row.end_balances["ss-reinvest"] > 0
+        assert b.reinvested <= row.end_total == b.nominal
+        assert b.reinvested_real == b.reinvested  # zero inflation
+    assert all(b.reinvested == 0 for b in c.baseline.balances)
+    assert [y.early_reinvested for y in c.years] == [
+        r.end_balances["ss-reinvest"] for r in flagged.rows
+    ]
+    assert "reinvested Social Security" in c.note and "own account" in c.note
+    out = client.post(
+        "/api/strategies/early-claim-compare", json={"scenario": s.model_dump(mode="json")}
+    ).json()
+    assert [b["reinvested"] for b in out["early"]["balances"]] == [
+        str(b.reinvested) for b in c.early.balances
+    ]
+    assert out["years"][-1]["early_reinvested"] == str(c.years[-1].early_reinvested)
+    short = compare_early_claim(household(years=6, on=False), rules)  # ends before 75
+    assert [b.reinvested for b in short.early.balances] == [None, None, None]
+
+
 def test_ages_beyond_the_plan_are_not_available(rules: list[TaxRules]) -> None:
     c = compare_early_claim(household(years=6, on=False), rules)  # ages 64 to 69
     assert [(b.age, b.nominal, b.real) for b in c.early.balances] == [

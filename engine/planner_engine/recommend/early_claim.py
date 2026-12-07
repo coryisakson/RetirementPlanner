@@ -2,11 +2,13 @@
 
 A (baseline) is the scenario with `ss_claim_early_reinvest` off: the plan's own claim ages, the
 benefit spent. B is the same scenario with it on: everyone with a PIA claims at 62, the benefit net
-of the tax it causes and of the earnings test is invested in the brokerage account, and spending
-comes from the other accounts. Both are `project_fixed` runs; the scenario given is not changed.
+of the tax it causes and of the earnings test is invested in its own account (`ss-reinvest`,
+ring-fenced: drawn only after every other account), and spending comes from the other accounts.
+Both are `project_fixed` runs; the scenario given is not changed.
 
-The yardstick is the total portfolio (all accounts, year end) at the primary person's (the
-taxpayer's) ages 75, 85 and 95, nominal and real, and year by year.
+The yardstick is the total portfolio (all accounts, year end, the reinvestment account included)
+at the primary person's (the taxpayer's) ages 75, 85 and 95, nominal and real, and year by year.
+B's reinvestment account balance is reported next to it as "of which reinvested Social Security".
 
 Breakeven age: the first age at which B's total is at least A's, counting only the years from
 the first one in which the two differ (until anyone claims, the plans are identical, which would
@@ -19,8 +21,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from decimal import Decimal
 
-from planner_engine.accounts.models import CashAccount, TaxableAccount
-from planner_engine.accounts.money import Cents, SignedCents
+from planner_engine.accounts.models import SS_REINVEST_ID
+from planner_engine.accounts.money import ZERO, Cents, SignedCents
 from planner_engine.projection.models import ProjectionResult, Scenario
 from planner_engine.projection.run import project_fixed
 from planner_engine.recommend.search import resolved
@@ -35,6 +37,9 @@ class BalanceAt(Frozen):
     age: int  # the primary person's age
     nominal: SignedCents | None  # None: the plan ends before this age
     real: SignedCents | None
+    # Of which the reinvested Social Security account (None: the plan ends before this age).
+    reinvested: SignedCents | None = None
+    reinvested_real: SignedCents | None = None
 
 
 class EarlyClaimSide(Frozen):
@@ -54,6 +59,8 @@ class EarlyClaimYear(Frozen):
     baseline_real: SignedCents
     early_real: SignedCents
     difference_real: SignedCents
+    early_reinvested: SignedCents = ZERO  # B: the reinvestment account's balance, year end
+    early_reinvested_real: SignedCents = ZERO
 
 
 class EarlyClaimComparison(Frozen):
@@ -96,6 +103,8 @@ def _side(
                 age=age,
                 nominal=(y.early if early else y.baseline) if y else None,
                 real=(y.early_real if early else y.baseline_real) if y else None,
+                reinvested=(y.early_reinvested if early else ZERO) if y else None,
+                reinvested_real=(y.early_reinvested_real if early else ZERO) if y else None,
             )
         )
     return EarlyClaimSide(
@@ -129,10 +138,6 @@ def compare_early_claim(
         )
     base = resolved(scenario.model_copy(update={"ss_claim_early_reinvest": False}), verified_rules)
     early = base.model_copy(update={"ss_claim_early_reinvest": True})
-    if not any(isinstance(p.account, (TaxableAccount, CashAccount)) for p in early.accounts):
-        raise ValueError(
-            "claim at 62 and reinvest needs a taxable account to invest the benefit in"
-        )
     ra = project_fixed(base, verified_rules)
     rb = project_fixed(early, verified_rules)
     years = tuple(
@@ -145,6 +150,10 @@ def compare_early_claim(
             baseline_real=(a.end_total / a.deflator).quantize(CENT),
             early_real=(b.end_total / b.deflator).quantize(CENT),
             difference_real=(b.end_total / b.deflator - a.end_total / a.deflator).quantize(CENT),
+            early_reinvested=b.end_balances.get(SS_REINVEST_ID, ZERO),
+            early_reinvested_real=(b.end_balances.get(SS_REINVEST_ID, ZERO) / b.deflator).quantize(
+                CENT
+            ),
         )
         for a, b in zip(ra.rows, rb.rows, strict=True)
     )
@@ -172,7 +181,8 @@ def _note(a: EarlyClaimSide, b: EarlyClaimSide, even: int | None, over: int | No
             parts.append(f"age {x.age}: n/a (the plan ends before it)")
         else:
             parts.append(
-                f"age {x.age}: {_money(y.nominal)} claiming at 62 and reinvesting vs "
+                f"age {x.age}: {_money(y.nominal)} claiming at 62 and reinvesting (of which "
+                f"{_money(y.reinvested or ZERO)} reinvested Social Security) vs "
                 f"{_money(x.nominal)} spending directly"
             )
     text = "Total portfolio, " + "; ".join(parts) + ". "
@@ -188,6 +198,8 @@ def _note(a: EarlyClaimSide, b: EarlyClaimSide, even: int | None, over: int | No
     if over is not None:
         text += f"The baseline overtakes it at age {over}. "
     text += (
+        "The reinvested benefit sits in its own account, drawn only after every other account "
+        "(and then only for what they cannot cover). "
         "Benefits the earnings test withholds are lost (the recalculation at full retirement age "
         "is not modelled), so the early claim is shown conservatively."
     )

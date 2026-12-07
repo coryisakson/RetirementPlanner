@@ -1211,12 +1211,44 @@ export default function ScenarioForm({
             <p className="muted help">
               Everyone with a PIA claims at 62, so the benefit is reduced for the early claim. The
               benefit is still taxed as Social Security normally is; what is left after the tax it
-              causes goes into your brokerage account instead of being spent, and your spending
-              comes from your other accounts. While you work before full retirement age, the
-              earnings test withholds part of the benefit (those withheld months are not credited
-              back at full retirement age in this model). Your saved claim ages are kept; untick to
-              use them again. Needs a brokerage (taxable) account.
+              causes goes into its own reinvestment account instead of being spent, and your
+              spending comes from your other accounts; that account is drawn only after all your
+              other accounts, and only for what they cannot cover. While you work before full
+              retirement age, the earnings test withholds part of the benefit (those withheld months
+              are not credited back at full retirement age in this model). Your saved claim ages are
+              kept; untick to use them again.
             </p>
+            {scenario.ss_claim_early_reinvest && (
+              <Field label="Reinvestment account: stocks (%), rest bonds">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={5}
+                  placeholder="same as brokerage"
+                  value={
+                    scenario.ss_reinvest_asset_mix
+                      ? Math.round(Number(scenario.ss_reinvest_asset_mix.stocks ?? 0) * 100)
+                      : ""
+                  }
+                  onChange={(e) => {
+                    if (e.target.value === "") return set({ ss_reinvest_asset_mix: null });
+                    const s = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
+                    set({
+                      ss_reinvest_asset_mix: {
+                        stocks: (s / 100).toFixed(2),
+                        bonds: ((100 - s) / 100).toFixed(2),
+                      },
+                    });
+                  }}
+                />
+              </Field>
+            )}
+            {scenario.ss_claim_early_reinvest && (
+              <p className="muted help">
+                Blank: same mix as your brokerage account (60% stocks, 40% bonds if you have none).
+              </p>
+            )}
           </fieldset>
           <PersonIncomeFields
             title="Taxpayer wages and Social Security"

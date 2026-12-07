@@ -58,6 +58,7 @@ from planner_engine.accounts.models import (
     RothIra,
     TaxableAccount,
     TraditionalIra,
+    is_ss_reinvest,
 )
 from planner_engine.accounts.money import (
     ZERO,
@@ -1072,7 +1073,7 @@ def step_year(
             [
                 max(a.balance - a.cost_basis, ZERO)
                 for a in base.work.list()
-                if isinstance(a, TaxableAccount)
+                if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)
             ]
         )
         top = ltcg_zero_ceiling(rules, hh.filing_status)
@@ -1215,7 +1216,10 @@ def step_year(
     if surplus:
         target_id = inp.surplus_account_id or next(
             (a.id for a in ended if isinstance(a, CashAccount)),
-            next((a.id for a in ended if isinstance(a, TaxableAccount)), None),
+            next(
+                (a.id for a in ended if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)),
+                None,
+            ),
         )
         if target_id is None:
             trace.append(
@@ -1471,7 +1475,11 @@ def _irmaa_state(c: CliffYear) -> list[tuple[str, bool]]:
 def _harvest(work: _Ledger, amount: Decimal) -> Decimal:
     """Realize `amount` of long-term gain across taxable accounts pro rata to their unrealized
     gain (a sale and buy-back: balance unchanged, basis raised). Returns the gain realized."""
-    ids = [i for i in work.order if isinstance(work.accounts[i], TaxableAccount)]
+    ids = [
+        i
+        for i in work.order
+        if isinstance(work.accounts[i], TaxableAccount) and not is_ss_reinvest(work.accounts[i])
+    ]
     accts = [work.accounts[i] for i in ids]
     gains = [max(a.balance - a.cost_basis, ZERO) for a in accts if isinstance(a, TaxableAccount)]
     want = min(amount, _sum(gains))
