@@ -260,6 +260,8 @@ export interface Scenario {
   mortgage?: MortgagePlan | null;
   home?: HomePlan | null;
   properties?: PropertyPlan[];
+  /** Schema 14: US state whose income tax runs while living abroad (a `us_resident` profile). */
+  domicile_state_id?: string | null;
   comparison?: ComparisonWeights;
   estate?: EstatePlan;
   market?: Partial<MarketSettings>;

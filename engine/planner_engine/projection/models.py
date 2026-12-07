@@ -408,6 +408,9 @@ class Scenario(Frozen):
     home: HomePlan | None = None
     # Schema 13: further owned properties, each taxed at its own location's rate.
     properties: tuple[PropertyPlan, ...] = ()
+    # Schema 14: a US state whose income tax keeps running while the household lives elsewhere
+    # (None: no domicile tax). Must be a profile in the plan with `us_resident` true.
+    domicile_state_id: str | None = None
     # Step 10: weights for the scenario comparison's overall winner.
     comparison: ComparisonWeights = ComparisonWeights()
     # Step 11: heirs, beneficiary designations and survivor settings.
@@ -442,6 +445,20 @@ class Scenario(Frozen):
             if x.location_id not in known | ({self.location.id} if self.location else set()):
                 raise ValueError(
                     f"properties[{x.id}]: no location profile {x.location_id!r} in the plan"
+                )
+        if self.domicile_state_id is not None:
+            known_profiles = {p.id: p for p in self.locations}
+            if self.location is not None:
+                known_profiles.setdefault(self.location.id, self.location)
+            dom = known_profiles.get(self.domicile_state_id)
+            if dom is None:
+                raise ValueError(
+                    f"domicile_state_id: no location profile {self.domicile_state_id!r} in the plan"
+                )
+            if not dom.us_resident:
+                raise ValueError(
+                    f"domicile_state_id: {dom.id!r} must be a US-resident profile "
+                    "(us_resident true)"
                 )
         m = self.mortgage
         if (
