@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -277,6 +277,13 @@ def _v13_to_v14(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v14_to_v15(data: ScenarioJson) -> ScenarioJson:
+    """A plan-level "never claim Social Security" switch. Version 14 had none; every plan reads as
+    paying Social Security from the entered PIAs, as before."""
+    data.setdefault("never_claim_social_security", False)
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -292,6 +299,7 @@ MIGRATIONS: dict[int, Migration] = {
     11: _v11_to_v12,
     12: _v12_to_v13,
     13: _v13_to_v14,
+    14: _v14_to_v15,
 }
 
 

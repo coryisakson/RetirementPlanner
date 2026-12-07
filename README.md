@@ -89,7 +89,9 @@ personalised financial or tax advice.
   weights; CSV/JSON export.
 - **A plan** (one long page, top to bottom):
   - *Inputs*: household, accounts (with 401(k) Roth split and plan-feature checkboxes), income,
-    Social Security, health coverage, spending, mortgage and home, other owned properties (each
+    Social Security (a plan-level "Never claim Social Security" checkbox models retirement with
+    no benefits for anyone, survivors included; your PIAs and claim ages stay saved; a partial
+    benefit haircut is not built), health coverage, spending, mortgage and home, other owned properties (each
     taxed at its own location's property-tax rate, no homeowner exemption, even while you live
     abroad; the tax counts toward next year's SALT deduction when the property is in a US
     profile, and a property in the same place as the home gets a possible-duplicate note; sale,

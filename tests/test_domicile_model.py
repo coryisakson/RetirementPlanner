@@ -24,8 +24,9 @@ def _scenario(*ids: str, **update: Any) -> dict[str, Any]:
     return data
 
 
-def test_schema_version_is_14() -> None:
-    assert SCHEMA_VERSION == 14
+def test_schema_version_is_at_least_14() -> None:
+    # Schema 14 added domicile_state_id; later versions (15: never_claim_social_security) keep it.
+    assert SCHEMA_VERSION >= 14
 
 
 def test_default_none_and_sample_unchanged() -> None:

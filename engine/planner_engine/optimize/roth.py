@@ -58,7 +58,7 @@ from planner_engine.optimize.verify import (
     ordinary_taxable_income,
     year_limits,
 )
-from planner_engine.projection.models import ProjectionResult, Scenario
+from planner_engine.projection.models import SS_OFF, ProjectionResult, Scenario
 from planner_engine.projection.run import RuleBook, project_fixed
 from planner_engine.projection.strategy import describe_limits, first_rmd_years
 from planner_engine.recommend.levers import snapshot
@@ -505,6 +505,8 @@ def optimize_roth(
         reason += f"; runner-up {runner.label} is {gap:,.0f} higher"
     if truncated_reason:
         reason += f"; search truncated ({truncated_reason})"
+    if req.optimize_claiming and base.never_claim_social_security:
+        reason += f"; claiming ages not searched ({SS_OFF})"
     if not ok:
         reason += "; WARNING: the re-verified run breaks a limit (see breaches)"
 
@@ -518,7 +520,7 @@ def optimize_roth(
             + ", half the current amount; seeds: uniform levels, no conversions, 9a policies"
             + (
                 "; Social Security claim ages " + "/".join(map(str, req.claim_ages))
-                if req.optimize_claiming
+                if req.optimize_claiming and not base.never_claim_social_security
                 else ""
             )
             + ("; withdrawal orders from 9a" if req.optimize_withdrawal else "")
@@ -558,7 +560,7 @@ def _outers(base: Scenario, req: OptimizerRequest) -> list[Outer]:
         if p.social_security is not None and p.social_security.pia_monthly is not None
     ]
     claims: list[dict[str, int] | None] = [None]
-    if req.optimize_claiming and people:
+    if req.optimize_claiming and people and not base.never_claim_social_security:
         claims = [
             dict(zip(people, combo, strict=True))
             for combo in product(sorted(set(req.claim_ages)), repeat=len(people))

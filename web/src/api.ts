@@ -262,6 +262,8 @@ export interface Scenario {
   properties?: PropertyPlan[];
   /** Schema 14: US state whose income tax runs while living abroad (a `us_resident` profile). */
   domicile_state_id?: string | null;
+  /** Schema 15: no Social Security of any kind is paid; the entered PIAs and claim ages are kept. */
+  never_claim_social_security?: boolean;
   comparison?: ComparisonWeights;
   estate?: EstatePlan;
   market?: Partial<MarketSettings>;

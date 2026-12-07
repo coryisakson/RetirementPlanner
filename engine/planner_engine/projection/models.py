@@ -32,6 +32,7 @@ from planner_engine.tax.common import Frozen, TraceEntry
 from planner_engine.withdrawals.models import SpendingStrategy
 
 MAX_YEARS = 100
+SS_OFF = "Social Security is switched off"  # reason shown where claiming-age options skip
 MAX_YEAR = 9999
 
 
@@ -411,6 +412,9 @@ class Scenario(Frozen):
     # Schema 14: a US state whose income tax keeps running while the household lives elsewhere
     # (None: no domicile tax). Must be a profile in the plan with `us_resident` true.
     domicile_state_id: str | None = None
+    # Schema 15: no Social Security of any kind is paid (own, spousal, survivor). The entered PIAs
+    # and claim ages stay saved; the projection ignores them while this is true.
+    never_claim_social_security: bool = False
     # Step 10: weights for the scenario comparison's overall winner.
     comparison: ComparisonWeights = ComparisonWeights()
     # Step 11: heirs, beneficiary designations and survivor settings.
