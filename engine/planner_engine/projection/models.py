@@ -415,6 +415,10 @@ class Scenario(Frozen):
     # Schema 15: no Social Security of any kind is paid (own, spousal, survivor). The entered PIAs
     # and claim ages stay saved; the projection ignores them while this is true.
     never_claim_social_security: bool = False
+    # Schema 16: claim at 62 (the saved claim ages stay) and invest the benefit, net of the tax it
+    # causes and of the earnings test, in the taxable brokerage account instead of spending it.
+    # Exclusive with `never_claim_social_security`.
+    ss_claim_early_reinvest: bool = False
     # Step 10: weights for the scenario comparison's overall winner.
     comparison: ComparisonWeights = ComparisonWeights()
     # Step 11: heirs, beneficiary designations and survivor settings.
@@ -425,6 +429,15 @@ class Scenario(Frozen):
     # own mix, as before), and the recommendation weights and settings.
     allocation: AllocationPlan | None = None
     recommendation: RecommendationSettings = RecommendationSettings()
+
+    @model_validator(mode="after")
+    def _social_security_switches(self) -> Self:
+        if self.ss_claim_early_reinvest and self.never_claim_social_security:
+            raise ValueError(
+                "ss_claim_early_reinvest and never_claim_social_security cannot both be on: "
+                "claiming at 62 and reinvesting needs a benefit to claim"
+            )
+        return self
 
     @model_validator(mode="after")
     def _locations(self) -> Self:

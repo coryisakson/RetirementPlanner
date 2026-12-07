@@ -75,7 +75,7 @@ def test_migration_from_v14() -> None:
     data = with_ss().model_dump(mode="json")
     data.pop("never_claim_social_security", None)
     up = upgrade_scenario(data, 14)
-    assert SCHEMA_VERSION == 15
+    assert SCHEMA_VERSION >= 15  # later schemas keep the field
     assert up["never_claim_social_security"] is False
 
 

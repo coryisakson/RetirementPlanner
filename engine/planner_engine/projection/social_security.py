@@ -15,7 +15,10 @@ Engine conventions (not rule values):
 - The PIA is in start-year dollars and rises each later year by the inflation assumption (the
   COLA stand-in). Benefits count in the year of the month they are for, not the month paid.
 - Survivor benefits (step 11): `survivor_benefit_for_year`. SSA's rounding down to the dime and
-  dollar, the earnings test, spousal and family maximum benefits are not modelled.
+  dollar, spousal and family maximum benefits are not modelled.
+- The earnings test (`earnings_test`) is applied only while the plan's "claim at 62 and reinvest"
+  setting is on. v1 simplification: withheld benefits are lost; the recalculation at FRA that
+  credits the withheld months is not modelled, so the result is conservative.
 """
 
 from __future__ import annotations
@@ -184,6 +187,83 @@ def benefit_for_year(
                 "monthly": monthly,
                 "months": Decimal(months),
                 "annual": annual,
+            },
+        ),
+    )
+
+
+class EarningsTestResult(Frozen):
+    withheld: Cents
+    trace: TraceEntry
+
+
+def earnings_test(
+    owner: str,
+    year: int,
+    *,
+    birth_date: date,
+    wages: Decimal,
+    monthly: Decimal,
+    months: int,
+    rules: TaxRules,
+) -> EarningsTestResult:
+    """Benefits withheld in `year` under the Social Security earnings test (20 CFR 404.415,
+    404.430), from the person's gross `wages` for the year and the benefit paid (`monthly` for
+    `months`, the last months of the year).
+
+    Before the year the full retirement age (FRA) is reached: $1 withheld per $2 of wages over the
+    annual exempt amount. In the FRA year: $1 per $3 over the higher amount, counting only wages
+    before the month of FRA, approximated as the share of the year before that month (`(month -
+    1) / 12`) times the year's wages; the exempt amount is not prorated. No test from the FRA
+    year's later months on. Withholding cannot exceed the benefits for the months the test covers.
+    Both amounts are rule values (`social_security.earnings_test_exempt`, indexed).
+
+    v1 simplification: withheld benefits are lost. SSA's recalculation at FRA that credits the
+    withheld months is not modelled, so the result is conservative."""
+    exempt = rules.social_security.earnings_test_exempt.value
+    assert exempt is not None
+    fra_year, fra_month = claim_adjustment(birth_date, 62, 0, rules).fra_month
+    used = {"social_security.earnings_test_exempt": show(exempt)}
+    zero = EarningsTestResult(
+        withheld=ZERO,
+        trace=TraceEntry(
+            step=f"earnings_test_{owner}",
+            description=f"{owner}: earnings test does not apply (FRA {fra_year}-{fra_month:02d}"
+            " reached or passed, or no benefit this year)",
+            rules=used,
+            lines={"withheld": ZERO},
+        ),
+    )
+    if year > fra_year or months <= 0 or monthly <= 0:
+        return zero
+    if year < fra_year:
+        counted, limit, per, covered = wages, exempt.under_nra_annual, 2, months
+        label = "under FRA: $1 withheld per $2 over the annual exempt amount"
+    else:
+        before = fra_month - 1  # whole months of the year before the FRA month
+        counted = cents(wages * Decimal(before) / 12)
+        limit, per = exempt.year_reaching_nra_annual, 3
+        covered = max(min(before, 12) - (12 - months), 0)
+        label = (
+            "year FRA is reached: $1 withheld per $3 over the higher amount, wages prorated to "
+            f"the {before} months before the FRA month"
+        )
+    excess = max(counted - limit, ZERO)
+    cap = monthly * covered
+    withheld = min(cents(excess / per), cap)
+    return EarningsTestResult(
+        withheld=withheld,
+        trace=TraceEntry(
+            step=f"earnings_test_{owner}",
+            description=f"{owner}: earnings test, {label}; withheld benefits are lost (the FRA "
+            "recalculation that credits them is not modelled)",
+            rules=used,
+            lines={
+                "counted_wages": counted,
+                "exempt_amount": limit,
+                "excess": excess,
+                "benefit_in_test_months": cap,
+                "withheld": withheld,
             },
         ),
     )
