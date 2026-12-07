@@ -520,9 +520,9 @@ function PlanAfterTaxFields({
       {allowsAfterTax && (
         <p className="muted help">
           Funding: after-tax contributions are paid from household cash flow. In a year when wages
-          and other income do not cover spending plus the contribution, the default withdrawal
-          order sells taxable brokerage to close the gap (the calculator applies the full
-          contribution). Cash you hold elsewhere that is not entered in the plan is not counted.
+          and other income do not cover spending plus the contribution, the default withdrawal order
+          sells taxable brokerage to close the gap (the calculator applies the full contribution).
+          Cash you hold elsewhere that is not entered in the plan is not counted.
         </p>
       )}
       <p className="total-additions">
