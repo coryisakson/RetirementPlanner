@@ -880,6 +880,10 @@ def project_fixed(
     infl = InflationIndex(path, a.inflation, scenario.start_year)
     book = RuleBook(verified_rules, a.inflation)
     people = scenario.people
+    if scenario.never_claim_social_security:
+        # One choke point: with no Social Security entries, no own, spousal or survivor benefit
+        # is computed. The scenario itself keeps the entered PIAs and claim ages.
+        people = {o: p.model_copy(update={"social_security": None}) for o, p in people.items()}
     strategy = scenario.strategy
     cap = aca_cap(strategy)
     rmd_years: dict[str, int] | None = None
@@ -1023,6 +1027,14 @@ def project_fixed(
                 )
             )
         fractions = {o: _work_fraction(p, year) if o in alive else ZERO for o, p in people.items()}
+        if scenario.never_claim_social_security:
+            trace.append(
+                TraceEntry(
+                    step="never_claim_social_security",
+                    description="Social Security is switched off by the plan setting: no own, "
+                    "spousal or survivor benefit is paid to anyone",
+                )
+            )
         person_years: dict[str, PersonYear] = {}
         # Form 2555: the FEIE boxes of the timeline segment in force, for years abroad.
         here = scenario.location_for(year) if scenario.segment_index(year) is not None else None
