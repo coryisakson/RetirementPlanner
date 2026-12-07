@@ -32,6 +32,7 @@ from planner_engine.tax.common import Frozen, TraceEntry
 from planner_engine.withdrawals.models import SpendingStrategy
 
 MAX_YEARS = 100
+SS_OFF = "Social Security is switched off"  # reason shown where claiming-age options skip
 MAX_YEAR = 9999
 
 

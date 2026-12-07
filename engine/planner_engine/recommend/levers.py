@@ -22,7 +22,7 @@ from itertools import product
 from typing import Any
 
 from planner_engine.accounts.models import EmployerPlan, TraditionalIra
-from planner_engine.projection.models import FeieClaim, ProjectionResult, Scenario
+from planner_engine.projection.models import SS_OFF, FeieClaim, ProjectionResult, Scenario
 from planner_engine.projection.run import RuleBook, project_fixed
 from planner_engine.projection.social_security import benefit_for_year
 from planner_engine.projection.strategy import aca_cap, describe
@@ -307,6 +307,9 @@ def _candidates(scenario: Scenario) -> list[tuple[str, str, str, Scenario | None
     for owner, p in people.items():
         ss = p.social_security
         who = p.name or owner
+        if scenario.never_claim_social_security:
+            out.append(("delay_social_security", f"{who}: claim at 70", "", None, SS_OFF))
+            continue
         if ss is None or ss.pia_monthly is None:
             out.append(
                 (
@@ -571,13 +574,16 @@ def compare_claiming(
     people = {
         o: p
         for o, p in base.people.items()
-        if p.social_security is not None and p.social_security.pia_monthly is not None
+        if p.social_security is not None
+        and p.social_security.pia_monthly is not None
+        and not base.never_claim_social_security
     }
     current: dict[str, int] = {
         o: p.social_security.claim_age_years for o, p in people.items() if p.social_security
     }
     rows: list[ClaimingRow] = []
-    for combo in product(ages, repeat=len(people)):
+    combos = [] if base.never_claim_social_security else product(ages, repeat=len(people))
+    for combo in combos:
         update: dict[str, Any] = {}
         for (owner, p), age in zip(people.items(), combo, strict=True):
             assert p.social_security is not None
@@ -605,7 +611,9 @@ def compare_claiming(
     rows.sort(key=lambda x: (x.shortfall_years, -x.after_tax_ending_real, x.score))
     best = rows[0].claim_ages if rows else None
     reason = (
-        "No one has a PIA entered."
+        f"Not applicable: {SS_OFF}."
+        if base.never_claim_social_security
+        else "No one has a PIA entered."
         if not rows
         else f"Best of {len(rows)} runs by after-tax ending balance (today's $): "
         + ", ".join(f"{o} at {a}" for o, a in rows[0].claim_ages.items())
@@ -650,7 +658,7 @@ def cumulative_social_security(
     out: list[CumulativeSeries] = []
     for owner, p in scenario.people.items():
         ss = p.social_security
-        if ss is None or ss.pia_monthly is None:
+        if ss is None or ss.pia_monthly is None or scenario.never_claim_social_security:
             continue
         by_age: dict[int, tuple[Decimal, ...]] = {}
         for age in ages:

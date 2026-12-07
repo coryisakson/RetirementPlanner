@@ -48,6 +48,7 @@ from planner_engine.markets.allocation import (
     household_stock_share,
 )
 from planner_engine.projection.models import (
+    SS_OFF,
     AccountPlan,
     ContributionPlan,
     PersonPlan,
@@ -698,6 +699,18 @@ def _social_security(base: Scenario) -> list[DecisionSpec]:
         who = p.name or owner
         key = f"social_security:{owner}"
         title = f"{who}: Social Security claiming age"
+        if base.never_claim_social_security:
+            out.append(
+                DecisionSpec(
+                    key,
+                    "retirement",
+                    title,
+                    "",
+                    lambda s: ("none", "Social Security switched off", None),
+                    not_applicable=SS_OFF,
+                )
+            )
+            continue
 
         def current(s: Scenario, owner: OwnerId = owner) -> tuple[str, str, Any]:
             ss = s.people[owner].social_security
