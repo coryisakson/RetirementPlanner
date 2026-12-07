@@ -95,7 +95,12 @@ personalised financial or tax advice.
   - *Run projection*: the year-by-year table (every number expands to its formula and rule values),
     balance, cliff, conversion and Social Security charts, near-cliff warnings, inheritance.
   - *Strategy results*: income waterfall, RMD tax threshold, the tax-minimizing search.
-  - *Compare strategies*, *Compare locations* (timelines) and the *Lever analysis*.
+  - *Compare strategies*, *Compare locations* (timelines) and the *Lever analysis*. The strategy
+    compare endpoint (`POST /api/strategies/compare`) takes optional per-side law overrides
+    (`law_a`, `law_b`): only an override's non-`null` fields are merged onto the scenario's law, so
+    an override can turn a flag on but a `null` never switches a base flag off. Each cliff
+    headroom row carries `target_fpl_pct` (the ACA cap as a percent of FPL, set on `aca_target`
+    rows only).
   - *Monte Carlo*: the spending strategy (4% rule, guardrails, buckets, VPW, ...) and market model
     (lognormal Monte Carlo, bootstrap, historical replay, stress tests), with a seed.
   - *Roth conversion optimizer*: a per-year schedule under constraints (bracket, IRMAA tier, ACA

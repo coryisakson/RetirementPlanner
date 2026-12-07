@@ -51,7 +51,6 @@ test("two chosen strategies go to the compare endpoint and the ACA metrics show 
   fireEvent.change(screen.getByLabelText("Strategy B"), {
     target: { value: "aca_250_csr" },
   });
-  expect(screen.getByText(/applied to both sides/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Compare cap strategies" }));
   const table = await screen.findByRole("table", { name: "ACA cap strategy comparison" });
 
@@ -62,10 +61,15 @@ test("two chosen strategies go to the compare endpoint and the ACA metrics show 
     scenario: Scenario;
     a: StrategyPlan;
     b: StrategyPlan;
+    law_a?: unknown;
+    law_b?: { aca_cost_sharing?: boolean };
   };
   expect(sent.a.withdrawal.magi_cap_fpl_pct).toBe(400);
   expect(sent.b.withdrawal.magi_cap_fpl_pct).toBe(250);
-  expect(sent.scenario.law?.aca_cost_sharing).toBe(true);
+  expect(sent.law_b?.aca_cost_sharing).toBe(true);
+  expect(sent.law_a).toBeUndefined();
+  expect(sent.scenario.law?.aca_cost_sharing).toBeUndefined();
+  expect(screen.queryByText(/applied to both sides/)).toBeNull();
 
   const row = (name: string) => within(table).getByRole("rowheader", { name }).closest("tr")!;
   expect(row("Premium tax credit received (lifetime)")).toHaveTextContent("$10,000$25,000+$15,000");

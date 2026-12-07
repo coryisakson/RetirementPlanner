@@ -210,6 +210,7 @@ def evaluate_cliffs(
                 max(whole_dollars(Decimal(pct) / 100 * aca.poverty_line) - buffer, ZERO),
                 margin,
                 year,
+                target_fpl_pct=pct,
             )
         )
     if csr_room is not None:

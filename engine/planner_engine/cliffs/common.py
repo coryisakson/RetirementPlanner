@@ -42,6 +42,7 @@ class Headroom(Frozen):
     over_by: Decimal | None = None
     near: bool = False
     applies_to_year: int  # the year whose costs it affects (IRMAA: two years later)
+    target_fpl_pct: int | None = None  # aca_target only: the cap as a percent of FPL
 
 
 def headroom(
@@ -51,6 +52,7 @@ def headroom(
     last_ok: Decimal | None,
     margin: Decimal,
     applies_to_year: int,
+    target_fpl_pct: int | None = None,
 ) -> Headroom:
     """Distance from `magi` up to `last_ok`, the highest MAGI that keeps the current result."""
     if last_ok is None:
@@ -61,6 +63,7 @@ def headroom(
             threshold=None,
             headroom=None,
             applies_to_year=applies_to_year,
+            target_fpl_pct=target_fpl_pct,
         )
     room = last_ok - magi
     if room < 0:
@@ -72,6 +75,7 @@ def headroom(
             headroom=None,
             over_by=-room,
             applies_to_year=applies_to_year,
+            target_fpl_pct=target_fpl_pct,
         )
     return Headroom(
         cliff=cliff,
@@ -81,4 +85,5 @@ def headroom(
         headroom=room,
         near=room <= margin,
         applies_to_year=applies_to_year,
+        target_fpl_pct=target_fpl_pct,
     )

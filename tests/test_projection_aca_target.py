@@ -66,3 +66,10 @@ def test_no_target_gives_the_output_it_always_did() -> None:
         assert all(h.cliff != "aca_target" for h in res.rows[0].cliffs.headroom)
         assert all(t.key != "aca_target" for t in res.rows[0].thresholds)
         assert res.summary.over_aca_target_years == ()
+
+
+def test_target_headroom_carries_the_cap_percentage_and_other_kinds_do_not() -> None:
+    res = project_fixed(scenario(ConversionLimits(aca_fpl_pct=250), amount=10_000), RULES)
+    rooms = res.rows[0].cliffs.headroom
+    assert [h.target_fpl_pct for h in rooms if h.cliff == "aca_target"] == [250]
+    assert all(h.target_fpl_pct is None for h in rooms if h.cliff != "aca_target")

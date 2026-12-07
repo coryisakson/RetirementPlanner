@@ -172,6 +172,7 @@ const capHeadroom = (over: boolean): Headroom => ({
   over_by: over ? "3000" : null,
   near: false,
   applies_to_year: 2030,
+  target_fpl_pct: 250,
 });
 
 const capRow = (over: boolean, forced: boolean) =>
@@ -188,6 +189,15 @@ const capRow = (over: boolean, forced: boolean) =>
         ]
       : [],
   }) as unknown as YearRow;
+
+test("capStanding reads the cap percentage from the field, not the label wording", () => {
+  const m = (v: string) => `$${v}`;
+  const reworded = (h: Headroom): YearRow =>
+    ({ cliffs: year({ ...h, label: "Target line" }), trace: [] }) as unknown as YearRow;
+  expect(capStanding(reworded(capHeadroom(false)), m)?.text).toContain("250% cap");
+  const noPct = { ...capHeadroom(false), target_fpl_pct: undefined };
+  expect(capStanding(reworded(noPct), m)?.text).toContain("your ACA cap");
+});
 
 test("capStanding says the room left, or the overage and why it cannot be avoided", () => {
   const m = (v: string) => `$${v}`;
