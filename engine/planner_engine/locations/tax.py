@@ -277,6 +277,7 @@ class PropertyTaxResult(Frozen):
     tax: Decimal  # USD
     trace: TraceEntry
     unknown: str | None = None
+    note: TraceEntry | None = None  # extra trace line (e.g. a possible duplicate of the home)
 
 
 def property_tax_year(
