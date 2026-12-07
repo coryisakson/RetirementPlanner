@@ -111,6 +111,7 @@ from planner_engine.projection.outlook import (
 )
 from planner_engine.projection.social_security import (
     benefit_for_year,
+    earnings_test,
     survivor_benefit_for_year,
 )
 from planner_engine.projection.strategy import (
@@ -692,6 +693,79 @@ def _to_survivor(
     return a.model_copy(update=update)
 
 
+def _year_hook(
+    scenario: Scenario,
+    year: int,
+    years_in: int,
+    infl: InflationIndex,
+    fx: FxPath,
+    profile: LocationProfile | None,
+    in_timeline: bool,
+    accounts: Sequence[Account],
+    alive: Sequence[str],
+    ss_start: dict[str, int | None],
+    pys: dict[str, PersonYear],
+) -> LocalHook | None:
+    """The year's local-tax hook for the people's facts `pys` (None: no local tax or extras)."""
+    if in_timeline and profile is not None:
+        home = scenario.home
+        home_value = _home_value(scenario, year, years_in, infl)
+        return _local_hook(
+            scenario,
+            profile,
+            year,
+            fx,
+            tuple(
+                PersonFacts(
+                    owner=o,
+                    age=year - py.birth_date.year,
+                    social_security=py.social_security_benefits,
+                    social_security_start=ss_start[o],
+                )
+                for o, py in pys.items()
+            ),
+            sum((py.pension for py in pys.values()), ZERO),
+            sum((py.social_security_benefits for py in pys.values()), ZERO),
+            sum((x.total for x in accounts), ZERO),
+            home_value,
+            home is not None and home.location_id == profile.id,
+            len(alive) == 2,
+            _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
+            _domicile_profile(scenario),
+        )
+    if scenario.properties or scenario.domicile_state_id is not None:
+        # No timeline segment in force: no local tax is run, but owned properties and the
+        # domicile state still owe theirs.
+        return _extras_hook(
+            scenario,
+            year,
+            tuple(
+                PersonFacts(
+                    owner=o,
+                    age=year - py.birth_date.year,
+                    social_security=py.social_security_benefits,
+                    social_security_start=ss_start[o],
+                )
+                for o, py in pys.items()
+            ),
+            sum((py.pension for py in pys.values()), ZERO),
+            sum((py.social_security_benefits for py in pys.values()), ZERO),
+            len(alive) == 2,
+            _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
+            _domicile_profile(scenario),
+        )
+    return None
+
+
+def _reinvest_target(accounts: Sequence[Account]) -> str | None:
+    """Where reinvested Social Security goes: the first taxable (brokerage) account, else the first
+    cash account (the plan validation requires one of them), else nowhere (spent as usual)."""
+    return next(
+        (a.id for a in accounts if isinstance(a, TaxableAccount)),
+        next((a.id for a in accounts if isinstance(a, CashAccount)), None),
+    )
+
+
 def _owners_for_step(accounts: Sequence[Account], survivor: str | None) -> list[Account]:
     """The step keys its one person "taxpayer": a surviving spouse's accounts are relabelled
     for the step and back afterwards (`_owners_back`)."""
@@ -884,6 +958,21 @@ def project_fixed(
         # One choke point: with no Social Security entries, no own, spousal or survivor benefit
         # is computed. The scenario itself keeps the entered PIAs and claim ages.
         people = {o: p.model_copy(update={"social_security": None}) for o, p in people.items()}
+    elif scenario.ss_claim_early_reinvest:
+        # One choke point: everyone with a PIA claims at 62y0m. A copy only; the scenario keeps
+        # the saved claim ages. People already receiving a benefit are unchanged.
+        people = {
+            o: p.model_copy(
+                update={
+                    "social_security": p.social_security.model_copy(
+                        update={"claim_age_years": 62, "claim_age_months": 0}
+                    )
+                }
+            )
+            if p.social_security is not None and p.social_security.pia_monthly is not None
+            else p
+            for o, p in people.items()
+        }
     strategy = scenario.strategy
     cap = aca_cap(strategy)
     rmd_years: dict[str, int] | None = None
@@ -1035,7 +1124,19 @@ def project_fixed(
                     "spousal or survivor benefit is paid to anyone",
                 )
             )
+        if scenario.ss_claim_early_reinvest:
+            trace.append(
+                TraceEntry(
+                    step="ss_claim_early_reinvest",
+                    description="Plan setting: everyone with a PIA claims at 62y0m (the saved "
+                    "claim "
+                    "ages are kept); the benefit, net of the tax it causes, is invested in the "
+                    "brokerage account and spending comes from the other accounts. Earnings test "
+                    "applied; benefits it withholds are lost (no recalculation at FRA)",
+                )
+            )
         person_years: dict[str, PersonYear] = {}
+        ss_withheld = ZERO
         # Form 2555: the FEIE boxes of the timeline segment in force, for years abroad.
         here = scenario.location_for(year) if scenario.segment_index(year) is not None else None
         abroad = here if here is not None and not here.us_resident else None
@@ -1050,6 +1151,7 @@ def project_fixed(
             wages = cents(p.wages * wage_index * fractions[owner])
             wages_total += wages
             ss = ZERO
+            held = ZERO
             if p.social_security is not None:
                 plan = p.social_security
                 b = benefit_for_year(
@@ -1067,6 +1169,18 @@ def project_fixed(
                 )
                 ss = b.annual
                 trace.append(b.trace)
+                if scenario.ss_claim_early_reinvest:
+                    et = earnings_test(
+                        owner,
+                        year,
+                        birth_date=p.birth_date,
+                        wages=wages,
+                        monthly=b.monthly,
+                        months=b.months,
+                        rules=rules,
+                    )
+                    held = et.withheld
+                    trace.append(et.trace)
             pension = pension_for(p, years_in, year)
             if owner == survivor:
                 dead = people[deceased[0]]
@@ -1099,6 +1213,12 @@ def project_fixed(
                     pension += cents(dead_pension * share)
             if ss and ss_start[owner] is None:
                 ss_start[owner] = year
+            if scenario.ss_claim_early_reinvest:
+                # Earnings test: what is withheld is not paid (not income, not reinvested). A
+                # survivor's own-benefit withholding comes off the benefit they receive.
+                held = min(held, ss)
+                ss_withheld += held
+                ss -= held
             if wages:
                 trace.append(
                     TraceEntry(
@@ -1363,57 +1483,42 @@ def project_fixed(
             )
             else None
         )
-        hook: LocalHook | None = None
+        reinvest_to = (
+            _reinvest_target(_owners_for_step(accounts, survivor))
+            if scenario.ss_claim_early_reinvest
+            else None
+        )
         treaty_ss = False
         if in_timeline and profile is not None:
-            home = scenario.home
-            home_value = _home_value(scenario, year, years_in, infl)
-            hook = _local_hook(
-                scenario,
-                profile,
-                year,
-                fx,
-                tuple(
-                    PersonFacts(
-                        owner=o,
-                        age=year - py.birth_date.year,
-                        social_security=py.social_security_benefits,
-                        social_security_start=ss_start[o],
-                    )
-                    for o, py in person_years.items()
-                ),
-                sum((py.pension for py in person_years.values()), ZERO),
-                sum((py.social_security_benefits for py in person_years.values()), ZERO),
-                sum((x.total for x in accounts), ZERO),
-                home_value,
-                home is not None and home.location_id == profile.id,
-                len(alive) == 2,
-                _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
-                _domicile_profile(scenario),
-            )
             lt = profile.local_tax
             treaty_ss = lt is not None and not lt.income["social_security"].us_taxes
-        elif scenario.properties or scenario.domicile_state_id is not None:
-            # No timeline segment in force: no local tax is run, but owned properties and the
-            # domicile state still owe theirs.
-            hook = _extras_hook(
-                scenario,
-                year,
-                tuple(
-                    PersonFacts(
-                        owner=o,
-                        age=year - py.birth_date.year,
-                        social_security=py.social_security_benefits,
-                        social_security_start=ss_start[o],
-                    )
+
+        hook_args = (
+            scenario,
+            year,
+            years_in,
+            infl,
+            fx,
+            profile,
+            in_timeline,
+            accounts,
+            alive,
+            ss_start,
+        )
+        hook = _year_hook(*hook_args, person_years)
+        # Reinvested Social Security: the local tax the benefit causes needs the hook without it.
+        hook_without_ss = (
+            _year_hook(
+                *hook_args,
+                {
+                    o: py.model_copy(update={"social_security_benefits": ZERO})
                     for o, py in person_years.items()
-                ),
-                sum((py.pension for py in person_years.values()), ZERO),
-                sum((py.social_security_benefits for py in person_years.values()), ZERO),
-                len(alive) == 2,
-                _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
-                _domicile_profile(scenario),
+                },
             )
+            if reinvest_to is not None
+            and any(py.social_security_benefits for py in person_years.values())
+            else None
+        )
         conversion = year_conversion(
             scenario,
             year,
@@ -1457,6 +1562,9 @@ def project_fixed(
             harvest_gains=strategy.ltcg_harvest,
             surplus_account_id=surplus_target,
             qcd_in_spending=bool(qcd_giving),
+            reinvest_social_security=reinvest_to is not None,
+            reinvest_account_id=reinvest_to,
+            ss_earnings_test_withheld=ss_withheld,
         )
         year_args = (
             rules,
@@ -1465,7 +1573,13 @@ def project_fixed(
                 strategy, rules, scenario, status, profile.id if profile is not None else None
             ),
         )
-        result = step_year(year_input, *year_args, irmaa_headroom_rules=headroom_rules, local=hook)
+        result = step_year(
+            year_input,
+            *year_args,
+            irmaa_headroom_rules=headroom_rules,
+            local=hook,
+            local_without_ss=hook_without_ss,
+        )
         if scenario.law.aca_cost_sharing and medical:
             # Out-of-pocket depends on the tier the year's MAGI lands in, and paying less changes
             # the withdrawals and so the MAGI: re-run until the tier settles (at most once per
@@ -1487,6 +1601,7 @@ def project_fixed(
                     *year_args,
                     irmaa_headroom_rules=headroom_rules,
                     local=hook,
+                    local_without_ss=hook_without_ss,
                 )
             if used != 1:
                 trace.append(
