@@ -122,9 +122,14 @@ personalised financial or tax advice.
   Limits: withheld benefits are lost (the recalculation at FRA that credits them is not modelled,
   so the early claim is conservative); the deposit lands at year end, so it earns no growth in
   the year it is paid; spousal and family-maximum benefits are not modelled; a survivor's own-benefit
-  withholding is taken off the survivor benefit they receive; the claiming-age lever and
-  comparison, the optimizer and the recommender do not know about the setting (they vary the saved
-  claim ages, which the setting overrides); no stored-version variant of the comparison.
+  withholding is taken off the survivor benefit they receive; no stored-version variant of
+  the comparison.
+  While the setting is on, claiming is locked to 62, so every claim-age tool is not applicable
+  with the reason "claim age is locked to 62 by the early-claim setting" (as with never-claim):
+  the claiming-age lever, the claiming comparison and cumulative series (no rows), the
+  recommender's Social Security candidates, and the Roth optimizer (`optimize_claiming` is
+  ignored and the reason is shown). The comparison chart plots three series: the two totals and a
+  dashed "of which reinvested Social Security" line (the `ss-reinvest` balance, 0 when absent).
 - **A plan** (one long page, top to bottom):
   - *Inputs*: household, accounts (with 401(k) Roth split and plan-feature checkboxes), income,
     Social Security (a plan-level "Never claim Social Security" checkbox models retirement with

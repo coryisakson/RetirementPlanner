@@ -32,10 +32,12 @@ export default function EarlyClaimChart({
     age: y.age,
     early: Number(real ? y.early_real : y.early),
     baseline: Number(real ? y.baseline_real : y.baseline),
+    reinvested: Number((real ? y.early_reinvested_real : y.early_reinvested) ?? 0),
   }));
   const names: Record<string, string> = {
     early: data.early.label,
     baseline: data.baseline.label,
+    reinvested: "of which reinvested Social Security",
   };
   return (
     <figure className="chart" aria-label="Total portfolio: claim at 62 and reinvest vs baseline">
@@ -73,6 +75,16 @@ export default function EarlyClaimChart({
             name="baseline"
             stroke={SERIES_COLORS[1]}
             strokeWidth={2}
+            dot={false}
+            isAnimationActive={false}
+          />
+          <Line
+            type="monotone"
+            dataKey="reinvested"
+            name="reinvested"
+            stroke={SERIES_COLORS[0]}
+            strokeWidth={2}
+            strokeDasharray="6 4"
             dot={false}
             isAnimationActive={false}
           />
