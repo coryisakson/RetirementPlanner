@@ -425,6 +425,9 @@ class Scenario(Frozen):
     # causes and of the earnings test, in the taxable brokerage account instead of spending it.
     # Exclusive with `never_claim_social_security`.
     ss_claim_early_reinvest: bool = False
+    # Schema 17: asset mix of the ring-fenced account that holds the reinvested benefit (None:
+    # the mix of the plan's first taxable account). Only read while `ss_claim_early_reinvest`.
+    ss_reinvest_asset_mix: dict[AssetClass, Share] | None = None
     # Step 10: weights for the scenario comparison's overall winner.
     comparison: ComparisonWeights = ComparisonWeights()
     # Step 11: heirs, beneficiary designations and survivor settings.
@@ -435,6 +438,14 @@ class Scenario(Frozen):
     # own mix, as before), and the recommendation weights and settings.
     allocation: AllocationPlan | None = None
     recommendation: RecommendationSettings = RecommendationSettings()
+
+    @model_validator(mode="after")
+    def _reinvest_mix(self) -> Self:
+        if self.ss_reinvest_asset_mix is not None and (
+            sum(self.ss_reinvest_asset_mix.values(), Decimal(0)) != 1
+        ):
+            raise ValueError("ss_reinvest_asset_mix: weights must sum to 1")
+        return self
 
     @model_validator(mode="after")
     def _social_security_switches(self) -> Self:
