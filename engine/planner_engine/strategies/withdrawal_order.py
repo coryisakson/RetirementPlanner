@@ -8,6 +8,10 @@ paying a 72(t) series are never used by a policy.
   (traditional IRAs and the pre-tax and after-tax parts of plans), then Roth (Roth IRAs, then
   designated Roth). Inside a tier, accounts a withdrawal would not be penalized from come first,
   then input order.
+- The reinvested-Social-Security account (`SS_REINVEST_ID`) is ring-fenced: it is in no tier of
+  the other accounts but in its own "reserve" tier, which every policy draws last (after the
+  penalized pre-tax and Roth money too) and only for what the other accounts cannot cover. The
+  bracket-fill and cap-fill rooms and the 0% gain harvest never count it.
 - The tax-aware policies first use only money that comes out without the 10% additional tax
   (`PolicyContext.penalty_free_amount`: 59½, rule of 55 for that plan, 457(b), Roth IRA
   contributions and seasoned conversions), and touch penalized money only when that runs out
@@ -38,6 +42,7 @@ from planner_engine.accounts.models import (
     RothIra,
     TaxableAccount,
     TraditionalIra,
+    is_ss_reinvest,
 )
 from planner_engine.accounts.money import ZERO, Cents, split_pro_rata
 from planner_engine.accounts.withdrawals import available
@@ -84,7 +89,10 @@ class BaselineOrder:
 
     def tiers(self, accounts: Sequence[Account]) -> list[tuple[str, list[Slot]]]:
         cash: list[Slot] = [(a, None) for a in accounts if isinstance(a, CashAccount)]
-        taxable: list[Slot] = [(a, None) for a in accounts if isinstance(a, TaxableAccount)]
+        taxable: list[Slot] = [
+            (a, None) for a in accounts if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)
+        ]
+        reserve: list[Slot] = [(a, None) for a in accounts if is_ss_reinvest(a)]
         pre: list[Slot] = []
         roth: list[Slot] = []
         for a in accounts:
@@ -101,7 +109,13 @@ class BaselineOrder:
             for a in accounts
             if isinstance(a, EmployerPlan) and not a.forces_pro_rata
         ]
-        return [("cash", cash), ("taxable", taxable), ("pre-tax", pre), ("Roth", roth)]
+        return [
+            ("cash", cash),
+            ("taxable", taxable),
+            ("pre-tax", pre),
+            ("Roth", roth),
+            ("reserve", reserve),
+        ]
 
     def plan(
         self, amount: Decimal, accounts: Sequence[Account], ctx: PolicyContext
@@ -192,7 +206,8 @@ class PreTaxFirst:
         tiers = _tiered(accounts, ctx)
         d = _Draws(ctx, "pre-tax first")
         left = d.in_order(amount, _flat(tiers, ("pre-tax", "cash", "taxable", "Roth")), free=True)
-        d.in_order(left, _flat(tiers, ("pre-tax", "Roth")), free=False)
+        left = d.in_order(left, _flat(tiers, ("pre-tax", "Roth")), free=False)
+        d.in_order(left, _flat(tiers, ("reserve",)), free=True)
         return d.out
 
 
@@ -217,6 +232,7 @@ class Proportional:
                 left -= d.take(
                     slot, part, f"{tier} share" + ("" if free else " (early: penalized)")
                 )
+        d.in_order(left, _flat(_tiered(accounts, ctx), ("reserve",)), free=True)
         return d.out
 
 
@@ -248,7 +264,8 @@ class BracketFill:
             left -= got
             room -= got
         left = d.in_order(left, _flat(tiers, ("cash", "taxable", "Roth", "pre-tax")), free=True)
-        d.in_order(left, _flat(tiers, ("pre-tax", "Roth")), free=False)
+        left = d.in_order(left, _flat(tiers, ("pre-tax", "Roth")), free=False)
+        d.in_order(left, _flat(tiers, ("reserve",)), free=True)
         return d.out
 
 
@@ -311,5 +328,6 @@ class MagiCapFill:
             )
             left -= got
             room -= got
-        d.in_order(left, _flat(tiers, ("Roth",)), free=True)
+        left = d.in_order(left, _flat(tiers, ("Roth",)), free=True)
+        d.in_order(left, _flat(tiers, ("reserve",)), free=True)  # a shortfall would go unfunded
         return d.out

@@ -19,7 +19,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from decimal import Decimal
 
-from planner_engine.accounts.models import CashAccount, TaxableAccount
 from planner_engine.accounts.money import Cents, SignedCents
 from planner_engine.projection.models import ProjectionResult, Scenario
 from planner_engine.projection.run import project_fixed
@@ -129,10 +128,6 @@ def compare_early_claim(
         )
     base = resolved(scenario.model_copy(update={"ss_claim_early_reinvest": False}), verified_rules)
     early = base.model_copy(update={"ss_claim_early_reinvest": True})
-    if not any(isinstance(p.account, (TaxableAccount, CashAccount)) for p in early.accounts):
-        raise ValueError(
-            "claim at 62 and reinvest needs a taxable account to invest the benefit in"
-        )
     ra = project_fixed(base, verified_rules)
     rb = project_fixed(early, verified_rules)
     years = tuple(

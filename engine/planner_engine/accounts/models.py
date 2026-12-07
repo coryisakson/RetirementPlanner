@@ -67,6 +67,16 @@ class TaxableAccount(_Account):
         return self.balance
 
 
+# The projection's own taxable account for reinvested Social Security ("claim at 62 and reinvest").
+# Withdrawal policies draw it only after every other account (`is_ss_reinvest`).
+SS_REINVEST_ID = "ss-reinvest"
+SS_REINVEST_NAME = "Social Security reinvestment"
+
+
+def is_ss_reinvest(account: _Account) -> bool:
+    return account.id == SS_REINVEST_ID
+
+
 class InheritedFrom(Frozen):
     """A surviving spouse keeps the account as a beneficiary (inherited IRA) rather than as their
     own: distributions are penalty-free (death, IRC 72(t)(2)(A)(ii)) and RMDs start the year the

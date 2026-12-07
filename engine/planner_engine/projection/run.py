@@ -51,12 +51,15 @@ from decimal import Decimal
 from planner_engine.accounts.contributions import ContributionInput
 from planner_engine.accounts.growth import GrowthRecord
 from planner_engine.accounts.models import (
+    SS_REINVEST_ID,
+    SS_REINVEST_NAME,
     Account,
     CashAccount,
     EmployerPlan,
     InheritedFrom,
     TaxableAccount,
     TraditionalIra,
+    is_ss_reinvest,
 )
 from planner_engine.accounts.money import ZERO, cents
 from planner_engine.accounts.withdrawals import WithdrawalRecord
@@ -83,6 +86,7 @@ from planner_engine.locations.tax import (
 from planner_engine.markets.allocation import year_mixes
 from planner_engine.markets.fx import FixedFxPath, FxPath, PathFxPath
 from planner_engine.markets.returns import (
+    AssetClass,
     FixedReturnPath,
     InflationIndex,
     MixReturns,
@@ -757,13 +761,26 @@ def _year_hook(
     return None
 
 
-def _reinvest_target(accounts: Sequence[Account]) -> str | None:
-    """Where reinvested Social Security goes: the first taxable (brokerage) account, else the first
-    cash account (the plan validation requires one of them), else nowhere (spent as usual)."""
-    return next(
-        (a.id for a in accounts if isinstance(a, TaxableAccount)),
-        next((a.id for a in accounts if isinstance(a, CashAccount)), None),
+def _reinvest_account(scenario: Scenario) -> tuple[TaxableAccount, dict[AssetClass, Decimal]]:
+    """The ring-fenced account for reinvested Social Security and its asset mix: the scenario's
+    `ss_reinvest_asset_mix`, else the mix of the plan's first taxable account, else 60% stocks and
+    40% bonds (the form's default for a new account). Empty, with no basis; it takes the
+    brokerage's yields so it is taxed like a taxable account of the same kind."""
+    plan = next((p for p in scenario.accounts if isinstance(p.account, TaxableAccount)), None)
+    like = plan.account if plan is not None else None
+    assert like is None or isinstance(like, TaxableAccount)
+    mix = scenario.ss_reinvest_asset_mix
+    if mix is None:
+        mix = plan.mix if plan is not None else {"stocks": Decimal("0.6"), "bonds": Decimal("0.4")}
+    account = TaxableAccount(
+        id=SS_REINVEST_ID,
+        name=SS_REINVEST_NAME,
+        owner="taxpayer",
+        dividend_yield=like.dividend_yield if like is not None else ZERO,
+        qualified_dividend_share=like.qualified_dividend_share if like is not None else Decimal(1),
+        realized_gain_yield=like.realized_gain_yield if like is not None else ZERO,
     )
+    return account, dict(mix)
 
 
 def _owners_for_step(accounts: Sequence[Account], survivor: str | None) -> list[Account]:
@@ -942,6 +959,12 @@ def project_fixed(
     path: ReturnPath = returns or FixedReturnPath(a.returns)
     mixes = {p.account.id: p.mix for p in scenario.accounts}
     accounts = add_conversion_targets(scenario, _initial_accounts(scenario), mixes)
+    if scenario.ss_claim_early_reinvest:
+        # The benefit is invested only here: a taxable account of the projection (not of the saved
+        # plan) that every withdrawal policy draws last.
+        ss_account, ss_mix = _reinvest_account(scenario)
+        accounts.append(ss_account)
+        mixes[SS_REINVEST_ID] = ss_mix
     account_returns = MixReturns(path, mixes)
     if isinstance(path, YearlyPath) and path.end_year < scenario.horizon_end:
         raise ValueError(
@@ -985,7 +1008,10 @@ def project_fixed(
     # Drawing pre-tax past the need: invest the surplus in the brokerage account rather than
     # leaving it in cash (the step's default target).
     surplus_target = (
-        next((x.id for x in accounts if isinstance(x, TaxableAccount)), None)
+        next(
+            (x.id for x in accounts if isinstance(x, TaxableAccount) and not is_ss_reinvest(x)),
+            None,
+        )
         if any(
             w.kind == "bracket_fill" and w.fill_beyond_need
             for w in (strategy.withdrawal, *strategy.withdrawal_by_location.values())
@@ -1483,11 +1509,7 @@ def project_fixed(
             )
             else None
         )
-        reinvest_to = (
-            _reinvest_target(_owners_for_step(accounts, survivor))
-            if scenario.ss_claim_early_reinvest
-            else None
-        )
+        reinvest_to = SS_REINVEST_ID if scenario.ss_claim_early_reinvest else None
         treaty_ss = False
         if in_timeline and profile is not None:
             lt = profile.local_tax

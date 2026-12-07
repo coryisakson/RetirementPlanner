@@ -16,10 +16,8 @@ from pydantic import Field, model_validator
 
 from planner_engine.accounts.models import (
     Account,
-    CashAccount,
     EmployerPlan,
     OwnerId,
-    TaxableAccount,
 )
 from planner_engine.accounts.money import Cents, Rate, Share, SignedCents
 from planner_engine.cliffs.year import CliffYear
@@ -453,13 +451,6 @@ class Scenario(Frozen):
             raise ValueError(
                 "ss_claim_early_reinvest and never_claim_social_security cannot both be on: "
                 "claiming at 62 and reinvesting needs a benefit to claim"
-            )
-        if self.ss_claim_early_reinvest and not any(
-            isinstance(p.account, (TaxableAccount, CashAccount)) for p in self.accounts
-        ):
-            raise ValueError(
-                "ss_claim_early_reinvest needs a taxable account (a brokerage account to invest "
-                "the benefit in; a cash account is used only if there is no brokerage account)"
             )
         return self
 
