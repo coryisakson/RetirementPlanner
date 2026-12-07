@@ -358,3 +358,11 @@ test("no cut notice without a run or when nothing was cut", () => {
   expect(within(card).getByText(/Applied in 2026/)).toBeInTheDocument();
   expect(within(card).queryByRole("status")).toBeNull();
 });
+
+test("explains how after-tax contributions are funded, only when after-tax is on", () => {
+  const on = openCard(withAccounts(planWith(true, true, "5000")), "Empower 401(k)");
+  expect(on.textContent).toContain("sells taxable brokerage to close the gap");
+  cleanup();
+  const off = openCard(withAccounts(planWith(false, false, "0")), "Empower 401(k)");
+  expect(off.textContent).not.toContain("sells taxable brokerage to close the gap");
+});

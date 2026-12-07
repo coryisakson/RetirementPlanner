@@ -7,7 +7,7 @@ metadata:
   appid: retirementplanner
   title: Retirement Planner
   description: Year-by-year retirement and tax projections. Results are estimates; check with a tax professional.
-  icon: https://app.cdn.olares.com/appstore/default/defaulticon.webp
+  icon: https://raw.githubusercontent.com/coryisakson/RetirementPlanner/main/olares/retirementplanner-icon.png
   version: 0.0.19
   categories:
   - Utilities
@@ -17,7 +17,7 @@ entrances:
   host: retirementplanner-svc
   port: 8080
   title: Retirement Planner
-  icon: https://app.cdn.olares.com/appstore/default/defaulticon.webp
+  icon: https://raw.githubusercontent.com/coryisakson/RetirementPlanner/main/olares/retirementplanner-icon.png
   authLevel: private
   invisible: false
 
