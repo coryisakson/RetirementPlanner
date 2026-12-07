@@ -155,3 +155,39 @@ test("heirs and beneficiary designations are edited into the scenario", () => {
   fireEvent.click(screen.getAllByText("Remove heir").slice(-1)[0]);
   expect(last.estate?.designations).toEqual([]);
 });
+
+test("heirs breakdown shows a property line and the properties note", () => {
+  const first = INHERITANCE.events[0];
+  const heir = first.heirs[0];
+  const event = {
+    ...first,
+    notes: ["Properties: Synthetic lot 400,000.00 passes with step-up; sale not modelled"],
+    heirs: [
+      {
+        ...heir,
+        accounts: [
+          {
+            ...heir.accounts[0],
+            account_id: "property:lot",
+            account_name: "Synthetic lot",
+            kind: "property",
+            value: "400000",
+            share: "400000",
+            rule: "none",
+            rule_text: "Property: basis stepped up to the value at death (IRC 1014)",
+            income_tax: "0",
+            after_tax: "400000",
+            schedule: [],
+            candidates: {},
+          },
+        ],
+      },
+    ],
+  };
+  const inh = { ...INHERITANCE, events: [event] };
+  render(<InheritancePanel result={{ ...RESULT, inheritance: inh }} real={false} />);
+  const table = screen.getByRole("table", { name: "Inherited by Jordan" });
+  expect(within(table).getByText("Synthetic lot").closest("tr")?.textContent).toContain("$400,000");
+  expect(within(table).getByText("(property)")).toBeTruthy();
+  expect(screen.getByText(/Properties: Synthetic lot/)).toBeTruthy();
+});
