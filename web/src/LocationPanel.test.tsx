@@ -209,3 +209,36 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
   fireEvent.click(screen.getByLabelText("Segment 2 SOFA exemption"));
   expect(last.location_timeline![1].sofa_exemption).toBe(false);
 });
+
+test("state of domicile lists only US-resident profiles and round-trips", () => {
+  fakeServer();
+  let last: Scenario = PLAN;
+  function Own() {
+    const [s, setS] = useState<Scenario>({ ...PLAN, locations: [MCCALL, SULMONA, STUTTGART] });
+    return (
+      <LocationPanel
+        scenario={s}
+        onChange={(next) => {
+          setS(next);
+          last = next;
+        }}
+      />
+    );
+  }
+  wrap(<Own />);
+  const select = screen.getByLabelText("State of domicile") as HTMLSelectElement;
+  const options = within(select)
+    .getAllByRole("option")
+    .map((o) => (o as HTMLOptionElement).value);
+  expect(options).toEqual(["", "us-id-mccall"]); // blank = none; no Sulmona, no Stuttgart
+  expect(select.value).toBe("");
+  expect(screen.getByText(/Idaho taxes its residents on all income/)).toBeTruthy();
+  expect(screen.getByText(/No credit is given for German tax/)).toBeTruthy();
+  fireEvent.change(select, { target: { value: "us-id-mccall" } });
+  expect(last.domicile_state_id).toBe("us-id-mccall");
+  expect((screen.getByLabelText("State of domicile") as HTMLSelectElement).value).toBe(
+    "us-id-mccall",
+  );
+  fireEvent.change(screen.getByLabelText("State of domicile"), { target: { value: "" } });
+  expect(last.domicile_state_id).toBeNull();
+});
