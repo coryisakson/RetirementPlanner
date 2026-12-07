@@ -37,6 +37,7 @@ from planner_engine.withdrawals.models import SpendingStrategy
 
 MAX_YEARS = 100
 SS_OFF = "Social Security is switched off"  # reason shown where claiming-age options skip
+SS_EARLY_LOCKED = "claim age is locked to 62 by the early-claim setting"  # same, early-claim on
 MAX_YEAR = 9999
 
 
