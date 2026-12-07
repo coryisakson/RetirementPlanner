@@ -308,7 +308,15 @@ export function EarlyClaimPanel({
     const e = value(at(c.early, age));
     return a == null || e == null ? NA : signed(String(Number(e) - Number(a)));
   };
-  const cells = (side: EarlyClaimSide, breakeven: string) => (
+  const reinvestedCell = (side: EarlyClaimSide) =>
+    [75, 85, 95]
+      .map((age) => {
+        const b = at(side, age);
+        const v = real ? b?.reinvested_real : b?.reinvested;
+        return v == null ? NA : m(v);
+      })
+      .join(" / ");
+  const cells = (side: EarlyClaimSide, breakeven: string, reinvested: string) => (
     <>
       {[75, 85, 95].map((age) => (
         <td key={age}>{bal(at(side, age))}</td>
@@ -316,6 +324,7 @@ export function EarlyClaimPanel({
       <td>{m(side.lifetime_federal_tax)}</td>
       <td>{side.shortfall_years.length}</td>
       <td>{breakeven}</td>
+      <td>{reinvested}</td>
     </>
   );
   return (
@@ -368,16 +377,21 @@ export function EarlyClaimPanel({
                   <th>Lifetime federal tax</th>
                   <th>Shortfall years</th>
                   <th>Breakeven age</th>
+                  <th>Of which reinvested Social Security (75 / 85 / 95)</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <th scope="row">Early claim &amp; reinvest</th>
-                  {cells(c.early, c.breakeven_age != null ? String(c.breakeven_age) : "never")}
+                  {cells(
+                    c.early,
+                    c.breakeven_age != null ? String(c.breakeven_age) : "never",
+                    reinvestedCell(c.early),
+                  )}
                 </tr>
                 <tr>
                   <th scope="row">Baseline (spend directly)</th>
-                  {cells(c.baseline, "—")}
+                  {cells(c.baseline, "—", "—")}
                 </tr>
                 <tr>
                   <th scope="row">Difference</th>
@@ -393,6 +407,7 @@ export function EarlyClaimPanel({
                     )}
                   </td>
                   <td>{c.early.shortfall_years.length - c.baseline.shortfall_years.length}</td>
+                  <td>—</td>
                   <td>—</td>
                 </tr>
               </tbody>
