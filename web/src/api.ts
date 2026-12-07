@@ -203,6 +203,8 @@ export interface HomePlan {
   location_id: string;
   growth?: Dec | null;
   sold_year?: number | null;
+  /** Assessed / market value (schema 18): the home's tax base is value x ratio. Default 1. */
+  assessed_ratio?: Dec;
 }
 
 /** A property besides the home, taxed at its own location's property-tax rate (schema 13). */
@@ -214,6 +216,8 @@ export interface PropertyPlan {
   growth?: Dec | null;
   sold_year?: number | null;
   rented?: boolean;
+  /** Assessed / market value (schema 18). Default 1. The estate always uses market value. */
+  assessed_ratio?: Dec;
 }
 
 export interface LocationEntry {

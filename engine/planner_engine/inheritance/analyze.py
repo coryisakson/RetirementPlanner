@@ -217,8 +217,13 @@ def death_event(
     profile: LocationProfile | None,
     usd_per_unit: Decimal,
     dsue: Decimal,
+    properties: Sequence[tuple[str, str, Decimal]] = (),
 ) -> tuple[DeathEvent, list[Account]]:
-    """The event and the accounts (or parts) passing to the surviving spouse."""
+    """The event and the accounts (or parts) passing to the surviving spouse.
+
+    `properties` are the owned properties (id, label, market value) like the home: each value is
+    the decedents' part (half at a first death, the caller decides), passed on by the home's rule.
+    """
     estate = ctx.estate
     heirs = {h.id: h for h in estate.heirs}
     spouse_alive = survivor is not None
@@ -256,20 +261,30 @@ def death_event(
             p.gain = cents(p.gain * left / (left + (sp.value if sp is not None else ZERO)))
             p.shares = {s.beneficiary: v for s, v in zip(heir_shares, parts, strict=True) if v}
             pieces.append(p)
-    # Home: `home_value` is the decedents' part (half at a first death, the caller decides);
-    # it passes to the spouse at a first death (joint ownership assumed), else to the heirs.
+    # Home and properties: each value is the decedents' part (half at a first death, the caller
+    # decides); it passes to the spouse at a first death (joint ownership assumed), else to the
+    # heirs. Real estate: (name, id, value) in one list, the home first.
+    real_estate: list[tuple[str, str, Decimal]] = [("Home", "home", home_value)]
+    real_estate += [(label, f"property:{pid}", v) for pid, label, v in properties if v > 0]
+    estate_value = sum((v for _, _, v in real_estate), ZERO)
     home_heirs = ZERO
     debts_heirs = debts
     if spouse_alive:
-        to_spouse += home_value
-        per_decedent_spouse[decedents[0]] += home_value
+        to_spouse += estate_value
+        per_decedent_spouse[decedents[0]] += estate_value
         debts_heirs = ZERO  # the spouse keeps the home and its mortgage
     else:
-        home_heirs = home_value
+        home_heirs = estate_value
     for o, part in zip(
-        decedents, split_pro_rata(home_value, [Decimal(1)] * len(decedents)), strict=True
+        decedents, split_pro_rata(estate_value, [Decimal(1)] * len(decedents)), strict=True
     ):
         per_decedent_gross[o] += part
+    if properties and any(v > 0 for _, _, v in properties):
+        listed = "; ".join(f"{label} {v:,.2f}" for _, label, v in properties if v > 0)
+        notes.append(
+            f"Properties: {listed} passes with step-up; sale not modelled (market value at the "
+            "end of the year, not the assessed value)"
+        )
     gross = sum(per_decedent_gross.values(), ZERO)
 
     # Federal estate tax, per decedent (each has an exclusion; DSUE goes to the survivor's).
@@ -302,9 +317,15 @@ def death_event(
     for p in pieces:
         for h, v in p.shares.items():
             received[h] += v
+    real_estate_by_heir: dict[str, list[tuple[str, str, Decimal]]] = {h: [] for h in heirs}
     if home_heirs and heirs:
-        for h, v in zip(heirs, split_pro_rata(home_heirs, [Decimal(1)] * len(heirs)), strict=True):
-            received[h] += v
+        for name, rid, value in real_estate:
+            if value <= 0:
+                continue
+            parts = split_pro_rata(value, [Decimal(1)] * len(heirs))
+            for h, v in zip(heirs, parts, strict=True):
+                received[h] += v
+                real_estate_by_heir[h].append((name, rid, v))
     total_to_heirs = sum(received.values(), ZERO)
     weights = [received[h] for h in heirs]
     debt_split = (
@@ -475,19 +496,19 @@ def death_event(
         et = heir_estate_tax.get(h, ZERO)
         lt = local_heir.get(h, ZERO)
         d = heir_debts.get(h, ZERO)
-        if home_heirs:
-            share = received[h] - sum((x.value for x in by_heir[h]), ZERO)
+        for name, rid, share in real_estate_by_heir[h]:
             if share > 0:
                 by_heir[h].append(
                     InheritedAccount(
-                        account_id="home",
-                        account_name="Home",
-                        kind="home",
+                        account_id=rid,
+                        account_name=name,
+                        kind="home" if rid == "home" else "property",
                         heir_id=h,
                         share=share,
                         value=share,
                         rule="none",
-                        rule_text="Home: basis stepped up to the value at death (IRC 1014)",
+                        rule_text=f"{'Home' if rid == 'home' else 'Property'}: basis stepped up "
+                        "to the value at death (IRC 1014)",
                         policy="",
                         growth_rate=ZERO,
                         income_tax=ZERO,

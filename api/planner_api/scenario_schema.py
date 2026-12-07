@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -298,6 +298,20 @@ def _v16_to_v17(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v17_to_v18(data: ScenarioJson) -> ScenarioJson:
+    """Assessed-to-market ratio on the home and on each property. Version 17 had none; every home
+    and property reads as assessed at market value (1), as before. The ratio is a default on
+    nested models, so reading would fill it anyway; it is written here so the stored shape is
+    explicit."""
+    home = data.get("home")
+    if isinstance(home, dict):
+        home.setdefault("assessed_ratio", "1")
+    for prop in data.get("properties") or []:
+        if isinstance(prop, dict):
+            prop.setdefault("assessed_ratio", "1")
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -316,6 +330,7 @@ MIGRATIONS: dict[int, Migration] = {
     14: _v14_to_v15,
     15: _v15_to_v16,
     16: _v16_to_v17,
+    17: _v17_to_v18,
 }
 
 

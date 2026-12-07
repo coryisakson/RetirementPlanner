@@ -301,6 +301,9 @@ class HomePlan(Frozen):
     location_id: str  # profile of the place the home is in
     growth: Annotated[Decimal, Field(ge=-0.5, le=0.5)] | None = None  # None: inflation
     sold_year: int | None = None  # no property taxes from this year on
+    # Assessed / market value: counties tax the assessed value. The exemption (Idaho homeowner
+    # exemption and cap) is taken on the assessed value. The estate always uses market value.
+    assessed_ratio: Annotated[Decimal, Field(gt=0, le=Decimal("1.5"))] = Decimal(1)
 
 
 class PropertyPlan(Frozen):
@@ -316,6 +319,9 @@ class PropertyPlan(Frozen):
     growth: Annotated[Decimal, Field(ge=-0.5, le=0.5)] | None = None  # None: inflation
     sold_year: int | None = None  # no property tax from this year on
     rented: bool = False
+    # Assessed / market value: the tax base is value x ratio (no exemption). The estate always
+    # uses market value.
+    assessed_ratio: Annotated[Decimal, Field(gt=0, le=Decimal("1.5"))] = Decimal(1)
 
 
 class ComparisonWeights(Frozen):

@@ -461,6 +461,14 @@ export function MortgageSection({
                 }
               />
             </label>
+            <AssessedField
+              label="Assessed / market value (%)"
+              ariaLabel="Home assessed ratio"
+              ratio={scenario.home.assessed_ratio}
+              onRatio={(r) =>
+                onChange({ ...scenario, home: { ...scenario.home!, assessed_ratio: r } })
+              }
+            />
             <label className="field">
               <span>Located at</span>
               <select
@@ -513,6 +521,58 @@ function propertiesSummary(scenario: Scenario): string {
 
 /** Other owned properties: each is taxed at its own location's property-tax rate every year it
  * is owned, wherever the household lives (no homeowner exemption). */
+const ASSESSED_HELP =
+  "Counties tax assessed value. If your assessor values the property below market, enter the " +
+  "ratio (e.g. 80). The estate always uses market value.";
+
+const toPct = (ratio: string | undefined) =>
+  String(Number((Number(ratio ?? "1") * 100).toFixed(2)));
+
+/** Percent entry for an assessed / market ratio (stored as a decimal, 1 = 100%). Keeps its own
+ * text while typing and commits only values in (0, 150]. */
+function AssessedField({
+  label,
+  ariaLabel,
+  ratio,
+  onRatio,
+}: {
+  label: string;
+  ariaLabel: string;
+  ratio: string | undefined;
+  onRatio: (r: string) => void;
+}) {
+  const shown = toPct(ratio);
+  const [text, setText] = useState(shown);
+  const [seen, setSeen] = useState(shown);
+  if (shown !== seen) {
+    setSeen(shown);
+    setText(shown);
+  }
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type="number"
+        step="1"
+        min="1"
+        max="150"
+        aria-label={ariaLabel}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const pct = Number(e.target.value);
+          if (e.target.value !== "" && pct > 0 && pct <= 150) {
+            const r = String(Number((pct / 100).toFixed(4)));
+            setSeen(toPct(r));
+            onRatio(r);
+          }
+        }}
+      />
+      <small className="help">{ASSESSED_HELP}</small>
+    </label>
+  );
+}
+
 function PropertiesBlock({
   scenario,
   onChange,
@@ -539,6 +599,7 @@ function PropertiesBlock({
           growth: null,
           sold_year: null,
           rented: false,
+          assessed_ratio: "1",
         },
       ],
     });
@@ -594,6 +655,12 @@ function PropertiesBlock({
                 onChange={(e) => set(i, { growth: e.target.value === "" ? null : e.target.value })}
               />
             </label>
+            <AssessedField
+              label="Assessed / market value (%)"
+              ariaLabel={`Property ${n} assessed ratio`}
+              ratio={x.assessed_ratio}
+              onRatio={(r) => set(i, { assessed_ratio: r })}
+            />
             <label className="field">
               <span>Sold in (blank: never)</span>
               <input
@@ -632,7 +699,8 @@ function PropertiesBlock({
         Taxed at the property&apos;s own location profile&apos;s property-tax rate on its value,
         every year it is owned, wherever you live. No homeowner exemption (it is not your primary
         residence). Add the location to this plan first. A rented property is not taxed here (rental
-        income is not modelled). Sale gains and estate value are not modelled.
+        income is not modelled). Sale and sale proceeds are not modelled; at death the property
+        passes to the heirs at market value with a step-up in basis.
       </p>
     </Collapsible>
   );

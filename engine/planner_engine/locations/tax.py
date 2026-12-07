@@ -240,6 +240,7 @@ class LocalYearInput(Frozen):
     account_value: Decimal = ZERO  # December 31 of the prior year, all accounts (USD)
     home_value: Decimal = ZERO  # USD, this year
     home_here: bool = False  # the home is at this location
+    home_assessed_ratio: Decimal = Decimal(1)  # assessed / market value of the home
 
 
 class LocalYearResult(Frozen):
@@ -287,10 +288,12 @@ def property_tax_year(
     value: Decimal,
     year: int,
     rented: bool = False,
+    assessed_ratio: Decimal = Decimal(1),
 ) -> PropertyTaxResult:
     """Yearly property tax on one owned property, at the property's OWN location profile.
 
-    tax = `asset_taxes.home_property_rate` x value (USD: a rate times a US-dollar value needs no
+    tax = `asset_taxes.home_property_rate` x assessed value, where assessed value = market value x
+    `assessed_ratio` (USD: a rate times a US-dollar value needs no
     currency conversion, as for the asset taxes in `local_year`). No homeowner exemption (the
     property is not the primary residence) and not waived by a special regime (a US-state tax,
     not a foreign asset tax). A rented property is not taxed here (rental income is not
@@ -321,7 +324,16 @@ def property_tax_year(
             unknown=msg,
         )
     r = need(at.home_property_rate, profile, "asset_taxes.home_property_rate", year, "property tax")
-    tax = cents(value * r)
+    assessed = cents(value * assessed_ratio)
+    tax = cents(assessed * r)
+    lines = {"value": value, "property_tax": tax}
+    if assessed_ratio != 1:
+        lines = {
+            "value": value,
+            "assessed_ratio": assessed_ratio,
+            "assessed_value": assessed,
+            "property_tax": tax,
+        }
     return PropertyTaxResult(
         property_id=property_id,
         tax=tax,
@@ -330,7 +342,7 @@ def property_tax_year(
             description=f"{label}: property tax = {profile.id} rate x indexed value, USD, no "
             "homeowner exemption (not the primary residence), not waived by a special regime",
             rules={f"location:{profile.id}.asset_taxes.home_property_rate": show(r)},
-            lines={"value": value, "property_tax": tax},
+            lines=lines,
         ),
     )
 
@@ -692,19 +704,21 @@ def local_year(
         and at.foreign_property_rate is not None
     ):
         r = need(at.foreign_property_rate, p, "asset_taxes.foreign_property_rate", year, "IVIE")
-        assets["foreign_property"] = cents(inp.home_value * r)
+        assets["foreign_property"] = cents(cents(inp.home_value * inp.home_assessed_ratio) * r)
     if inp.home_value > 0 and inp.home_here and at.home_property_rate is not None:
         r = need(at.home_property_rate, p, "asset_taxes.home_property_rate", year, "property tax")
+        # The exemption is defined on the assessed value: the ratio comes first.
+        assessed_home = cents(inp.home_value * inp.home_assessed_ratio)
         exempt = ZERO
         if at.home_exemption_share is not None:
             share = need(at.home_exemption_share, p, "asset_taxes.home_exemption_share", year, "")
-            exempt = inp.home_value * share
+            exempt = assessed_home * share
             if at.home_exemption_cap is not None:
                 exempt = min(
                     exempt,
                     need(at.home_exemption_cap, p, "asset_taxes.home_exemption_cap", year, ""),
                 )
-        assets["home_property"] = cents(max(inp.home_value - exempt, ZERO) * r)
+        assets["home_property"] = cents(max(assessed_home - exempt, ZERO) * r)
     if inp.home_value > 0 and inp.home_here and at.home_multiplier is not None:
         hebesatz = need(at.home_multiplier, p, "asset_taxes.home_multiplier", year, "property tax")
         if at.home_base_amount is None:
@@ -746,6 +760,14 @@ def local_year(
                 lines={
                     "account_value": inp.account_value,
                     "home_value": inp.home_value,
+                    **(
+                        {
+                            "home_assessed_ratio": inp.home_assessed_ratio,
+                            "home_assessed_value": cents(inp.home_value * inp.home_assessed_ratio),
+                        }
+                        if inp.home_assessed_ratio != 1
+                        else {}
+                    ),
                     **{k: v for k, v in assets.items()},
                 },
             )

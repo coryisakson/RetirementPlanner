@@ -183,3 +183,29 @@ def test_optimizer_can_weight_net_to_heirs() -> None:
     assert out.after_objective == -out.after.net_to_heirs
     assert all(c.net_to_heirs is not None for c in out.candidates)
     assert "net to heirs" in out.reason
+
+
+def test_run_lists_properties_in_the_heirs_breakdown_and_notes(client: TestClient) -> None:
+    data = with_deaths()
+    data["properties"] = [
+        {
+            "id": "lot",
+            "label": "Synthetic lot",
+            "location_id": "us-id-mccall",
+            "value": "400000.00",
+            "growth": "0",
+            "rented": True,
+        }
+    ]
+    plain = client.post("/api/projection/run", json=with_deaths()).json()
+    body = client.post("/api/projection/run", json=data).json()
+    last = body["inheritance"]["events"][1]
+    lines = [a for h in last["heirs"] for a in h["accounts"] if a["kind"] == "property"]
+    assert sum(Decimal(a["value"]) for a in lines) == Decimal("400000.00")
+    assert any(
+        "Properties: Synthetic lot" in n for e in body["inheritance"]["events"] for n in e["notes"]
+    )
+    # Gross estate and net to heirs in the summary include the property (no tax at this size).
+    for key in ("gross_estate", "net_to_heirs"):
+        diff = Decimal(body["summary"][key]) - Decimal(plain["summary"][key])
+        assert diff == Decimal("400000.00"), key

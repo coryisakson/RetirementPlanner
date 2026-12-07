@@ -82,6 +82,7 @@ test("add, edit and remove round-trip through the scenario", () => {
     growth: "0.03",
     sold_year: 2045,
     rented: true,
+    assessed_ratio: "1",
   });
 
   // Blank growth means inflation (null); blank sold year means never.
@@ -95,4 +96,33 @@ test("add, edit and remove round-trip through the scenario", () => {
   fireEvent.click(screen.getByRole("button", { name: "Remove property 1" }));
   expect(last.properties).toHaveLength(1);
   expect(last.properties![0].id).not.toBe(added.id);
+});
+
+test("assessed / market value (%) per property: default 100, stored as a ratio, help shown", () => {
+  fakeServer();
+  let last: Scenario = plan([LOT]);
+  wrap(<Harness start={plan([LOT])} onScenario={(s) => (last = s)} />);
+  const field = screen.getByLabelText("Property 1 assessed ratio") as HTMLInputElement;
+  expect(field.value).toBe("100"); // a plan saved before schema 18 has no ratio
+  expect(screen.getAllByText(/Counties tax assessed value/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/The estate always uses market value/).length).toBeGreaterThan(0);
+  fireEvent.change(field, { target: { value: "80" } });
+  expect(last.properties![0].assessed_ratio).toBe("0.8");
+  expect(field.value).toBe("80");
+  // Out-of-range input is not committed.
+  fireEvent.change(field, { target: { value: "0" } });
+  fireEvent.change(field, { target: { value: "200" } });
+  expect(last.properties![0].assessed_ratio).toBe("0.8");
+});
+
+test("assessed / market value (%) for the home", () => {
+  fakeServer();
+  let last: Scenario = plan();
+  const start = { ...plan(), home: { value: "500000.00", location_id: "us-id-mccall" } };
+  wrap(<Harness start={start} onScenario={(s) => (last = s)} />);
+  const field = screen.getByLabelText("Home assessed ratio") as HTMLInputElement;
+  expect(field.value).toBe("100");
+  fireEvent.change(field, { target: { value: "85" } });
+  expect(last.home?.assessed_ratio).toBe("0.85");
+  expect(last.home?.value).toBe("500000.00");
 });
