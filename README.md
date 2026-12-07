@@ -178,7 +178,12 @@ trace, blocked by a null, or listed here.
   growth; basis tax-free, earnings ordinary income that year; the result is designated Roth, so
   RMD-exempt), with no separate in-service rollover event, no plan-specific conversion limits, and
   no row in the Show-math table for a year without contributions; unticked plans keep the money
-  taxable on withdrawal; traditional IRA contributions are not offered (deduction limits
+  taxable on withdrawal (the plan card warns when after-tax money is on but conversion is off, with
+  a one-click enable; the default stays off, and saved plans are never changed); the card also
+  says when the contribution limits (415(c) cuts after-tax money first, then the match) applied
+  less than you entered in the last run; after-tax contributions are paid from household cash
+  flow, and in a year with no surplus the default withdrawal order sells brokerage to cover
+  them; traditional IRA contributions are not offered (deduction limits
   are not modelled); one allocation and one spending strategy apply to the whole plan (the spending
   settings are shown per location in its currency); per-location conversion candidates use bracket
   fill levels only, and the optimizer is not run inside the search (refine with it afterwards);

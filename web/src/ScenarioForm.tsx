@@ -495,6 +495,28 @@ function PlanAfterTaxFields({
             "plan's after-tax sub-balance and its earnings are taxed when withdrawn."
           : "Disabled: tick “Plan allows after-tax (non-Roth) contributions” to enter an amount."}
       </p>
+      {applied && applied.split.excess > 0 && (
+        <p className="warn" role="status">
+          Not all contributions were applied in {applied.year} (last run): the contribution limits
+          cut {money(applied.split.requested)} requested to {money(applied.split.accepted)} applied
+          ({money(applied.split.excess)} not contributed). Under the 415(c) annual additions limit
+          after-tax money is cut first, then the match. The excess stays in household cash.
+        </p>
+      )}
+      {allowsAfterTax &&
+        !(features.allows_in_plan_roth_conversion ?? false) &&
+        (afterTax > 0 || Number(a.after_tax_basis ?? 0) > 0) && (
+          <p className="warn" role="alert">
+            After-tax contributions will NOT be converted to Roth. At death your heirs pay income
+            tax on the earnings, with no step-up. Enable in-plan Roth conversion?{" "}
+            <button
+              type="button"
+              onClick={() => setFeature("allows_in_plan_roth_conversion", true)}
+            >
+              Enable in-plan Roth conversion
+            </button>
+          </p>
+        )}
       <p className="total-additions">
         Total annual additions: <strong>{money(deferral + employer + afterTax)}</strong>{" "}
         <span className="muted">
