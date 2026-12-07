@@ -23,6 +23,7 @@ from planner_engine import engine_version
 from planner_engine.projection import ProjectionResult, Scenario, project
 from planner_engine.projection.models import LawScenario, ProjectionSummary
 from planner_engine.recommend.compare import AcaMetrics, aca_metrics
+from planner_engine.recommend.early_claim import EarlyClaimComparison, compare_early_claim
 from planner_engine.recommend.levers import (
     ClaimingComparison,
     LeverAnalysis,
@@ -183,6 +184,15 @@ def run_timelines(body: TimelinesBody) -> TimelineComparison:
 @router.post("/social-security", response_model=ClaimingComparison)
 def run_claiming(body: ScenarioBody) -> ClaimingComparison:
     return call_engine(lambda: compare_claiming(body.scenario, _rules()))
+
+
+@router.post("/early-claim-compare", response_model=EarlyClaimComparison)
+def run_early_claim_compare(body: ScenarioBody) -> EarlyClaimComparison:
+    """Baseline (the plan's own claim ages, benefit spent) against claiming at 62 and investing the
+    net benefit in the brokerage account: total portfolio at the primary person's 75, 85 and 95,
+    year by year, and the breakeven age. Runs the unsaved scenario given; stores nothing (there is
+    no stored-version variant: the two runs take seconds, so the UI just re-runs them)."""
+    return call_engine(lambda: compare_early_claim(body.scenario, _rules()))
 
 
 # --- stored analyses of saved versions -----------------------------------------------------------
