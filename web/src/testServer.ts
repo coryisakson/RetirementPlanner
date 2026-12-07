@@ -14,7 +14,7 @@ import type {
 } from "./api";
 import { SIMULATION_DEFAULTS, simulationJob } from "./testSimulation";
 import { PRESETS, REC_DIFF, recommendationRun } from "./testRecommend";
-import { LEVERS, LOCATIONS, RESULT, SAMPLE, TIMELINES } from "./testFixtures";
+import { EARLY_CLAIM, LEVERS, LOCATIONS, RESULT, SAMPLE, TIMELINES } from "./testFixtures";
 
 /** Synthetic ACA metrics for the two sides of the fake strategy comparison. */
 export const ACA_A: AcaMetrics = {
@@ -383,6 +383,7 @@ export function fakeServer(): FakeServer {
     if (path === "/api/locations" && method === "POST")
       return json({ profile: body, builtin: false, unverified: [], assumptions: [] }, 201);
     if (path === "/api/strategies/timelines") return json(TIMELINES);
+    if (path === "/api/strategies/early-claim-compare") return json(EARLY_CLAIM);
     if (path === "/api/strategies/social-security/cumulative") return json(CUMULATIVE);
     if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)\/optimize$/.exec(path)) && method === "POST") {
       server.optimizerRequests.push(body);

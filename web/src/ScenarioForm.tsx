@@ -185,15 +185,19 @@ function PersonIncomeFields({
   person,
   onChange,
   ssOff = false,
+  claimLocked = false,
 }: {
   title: string;
   person: PersonPlan;
   onChange: (p: PersonPlan) => void;
   /** The plan never claims Social Security: the entries stay saved but are ignored. */
   ssOff?: boolean;
+  /** The plan claims at 62 and reinvests: the claim age shows 62 and the saved one is kept. */
+  claimLocked?: boolean;
 }) {
   const ss = person.social_security;
   const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
+  const locked = claimLocked && ss?.pia_monthly != null; // a benefit already received is unchanged
   return (
     <fieldset>
       <legend>{title}</legend>
@@ -226,8 +230,8 @@ function PersonIncomeFields({
               type="number"
               min={62}
               max={70}
-              value={ss.claim_age_years}
-              disabled={ssOff}
+              value={locked ? 62 : ss.claim_age_years}
+              disabled={ssOff || locked}
               onChange={(e) =>
                 set({ social_security: { ...ss, claim_age_years: Number(e.target.value) } })
               }
@@ -238,8 +242,8 @@ function PersonIncomeFields({
               type="number"
               min={0}
               max={11}
-              value={ss.claim_age_months}
-              disabled={ssOff}
+              value={locked ? 0 : ss.claim_age_months}
+              disabled={ssOff || locked}
               onChange={(e) =>
                 set({ social_security: { ...ss, claim_age_months: Number(e.target.value) } })
               }
@@ -251,6 +255,9 @@ function PersonIncomeFields({
         <p className="muted help">
           Saved, but ignored while Social Security is switched off for the plan.
         </p>
+      )}
+      {locked && !ssOff && (
+        <p className="muted help">Locked to 62 while this is on; your saved claim age is kept</p>
       )}
     </fieldset>
   );
@@ -1183,6 +1190,7 @@ export default function ScenarioForm({
               <input
                 type="checkbox"
                 checked={scenario.never_claim_social_security ?? false}
+                disabled={scenario.ss_claim_early_reinvest ?? false}
                 onChange={(e) => set({ never_claim_social_security: e.target.checked })}
               />
               Never claim Social Security (model retirement without it)
@@ -1191,11 +1199,30 @@ export default function ScenarioForm({
               No Social Security is paid to anyone, including spouse and survivor benefits. Your PIA
               and claim ages stay saved; untick to use them again.
             </p>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={scenario.ss_claim_early_reinvest ?? false}
+                disabled={scenario.never_claim_social_security ?? false}
+                onChange={(e) => set({ ss_claim_early_reinvest: e.target.checked })}
+              />
+              Claim as early as possible (Age 62) and invest 100% into brokerage/investment account
+            </label>
+            <p className="muted help">
+              Everyone with a PIA claims at 62, so the benefit is reduced for the early claim. The
+              benefit is still taxed as Social Security normally is; what is left after the tax it
+              causes goes into your brokerage account instead of being spent, and your spending
+              comes from your other accounts. While you work before full retirement age, the
+              earnings test withholds part of the benefit (those withheld months are not credited
+              back at full retirement age in this model). Your saved claim ages are kept; untick to
+              use them again. Needs a brokerage (taxable) account.
+            </p>
           </fieldset>
           <PersonIncomeFields
             title="Taxpayer wages and Social Security"
             person={scenario.taxpayer}
             ssOff={scenario.never_claim_social_security ?? false}
+            claimLocked={scenario.ss_claim_early_reinvest ?? false}
             onChange={(p) => set({ taxpayer: p })}
           />
           {scenario.spouse && (
@@ -1203,6 +1230,7 @@ export default function ScenarioForm({
               title="Spouse wages and Social Security"
               person={scenario.spouse}
               ssOff={scenario.never_claim_social_security ?? false}
+              claimLocked={scenario.ss_claim_early_reinvest ?? false}
               onChange={(p) => set({ spouse: p })}
             />
           )}

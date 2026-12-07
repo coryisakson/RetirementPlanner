@@ -176,6 +176,13 @@ class YearInput(Frozen):
     harvest_gains: bool = False  # realize gains in the 0% bracket (see `step_year`)
     # The household's QCD giving is part of `spending`: the QCDs pay that part directly.
     qcd_in_spending: bool = False
+    # "Claim at 62 and reinvest": the household cannot spend the Social Security paid this year.
+    # Net of the tax the benefit causes it is deposited in `reinvest_account_id` at year end, and
+    # the spending is funded from the other buckets. `ss_earnings_test_withheld` is the benefit
+    # already withheld (not in the persons' benefits); it is only reported in the trace.
+    reinvest_social_security: bool = False
+    reinvest_account_id: str | None = None
+    ss_earnings_test_withheld: Cents = ZERO
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -202,6 +209,10 @@ class YearInput(Frozen):
             target = by_id.get(self.surplus_account_id)
             if not isinstance(target, (CashAccount, TaxableAccount)):
                 raise ValueError("surplus goes to a cash or taxable account")
+        if self.reinvest_social_security:
+            reinvest = by_id.get(self.reinvest_account_id or "")
+            if not isinstance(reinvest, (CashAccount, TaxableAccount)):
+                raise ValueError("reinvested Social Security goes to a taxable or cash account")
         if self.distribution_date is not None and self.distribution_date.year != self.year:
             raise ValueError("distribution_date must be in the year")
         if self.conversion is not None:
@@ -265,6 +276,9 @@ class _Attempt:
     room: Decimal | None
     local: LocalYearResult | None = None
     itemized: ItemizedResult | None = None
+    # Reinvested Social Security: the part of `cost` the benefit itself causes (paid out of the
+    # benefit before it is reinvested, so the withdrawals do not cover it).
+    ss_tax_caused: Decimal = ZERO
 
     @property
     def cost(self) -> Decimal:
@@ -439,12 +453,15 @@ def step_year(
     *,
     irmaa_headroom_rules: TaxRules | None = None,
     local: LocalHook | None = None,
+    local_without_ss: LocalHook | None = None,
 ) -> YearResult:
     """Run one year. `rules` must be the rule set for `inp.year` (verified or projected).
 
     `irmaa_headroom_rules` is the rule set of the premium year this year's MAGI sets (IRMAA
     lookback); give it to get the IRMAA headroom. `local` computes the year's local tax and costs
-    (location profile); its net cost is part of the need the withdrawals gross up for."""
+    (location profile); its net cost is part of the need the withdrawals gross up for.
+    `local_without_ss` is `local` with the benefit left out of the local income (reinvested
+    Social Security only: the local tax the benefit causes)."""
     policy = policy or BaselineOrder()
     year = inp.year
     if rules.tax_year != year:
@@ -660,7 +677,17 @@ def step_year(
     ss = _sum([p.social_security_benefits for p in people.values()])
     pension = _sum([p.pension for p in people.values()])
     paid_in = _sum([c.household_cash for c in contributions])
-    base_cash = wages + ss + pension - paid_in + required_cash + medical + strategy_cash
+    reinvest = inp.reinvest_social_security and ss > 0
+    # With the benefit reinvested it is not cash the household can spend (`reinvest` below).
+    base_cash = (
+        wages
+        + (ZERO if reinvest else ss)
+        + pension
+        - paid_in
+        + required_cash
+        + medical
+        + strategy_cash
+    )
     if inp.qcd_in_spending:
         base_cash += qcds  # the giving inside `spending` was paid straight from the IRAs
 
@@ -687,6 +714,21 @@ def step_year(
         )
         for o, p in people.items()
     }
+
+    def taxes_of(ti: TaxInput) -> tuple[TaxInput, TaxResult, ItemizedResult | None]:
+        """The year's federal tax on `ti`, itemizing when that beats the standard deduction."""
+        result = compute_federal_tax(ti, rules)
+        found: ItemizedResult | None = None
+        facts = inp.itemized
+        if facts is not None and (
+            facts.mortgage_interest + facts.salt_taxes + facts.other
+            > result.standard_deduction.amount
+        ):
+            # Itemizing can win only above the standard deduction; the SALT limit reads MAGI.
+            found = itemized_deductions(facts, result.magi, hh.filing_status, rules)
+            ti = ti.model_copy(update={"itemized_deductions": found.total})
+            result = compute_federal_tax(ti, rules)
+        return ti, result, found
 
     def run(
         amount: Decimal,
@@ -773,18 +815,21 @@ def step_year(
             sepp_recapture_tax=recapture,
             foreign_earned_income=tuple(feie_facts.values()),
         )
-        tax = compute_federal_tax(tax_input, rules)
-        itemized: ItemizedResult | None = None
-        facts = inp.itemized
-        if facts is not None and (
-            facts.mortgage_interest + facts.salt_taxes + facts.other > tax.standard_deduction.amount
-        ):
-            # Itemizing can win only above the standard deduction; the SALT limit reads MAGI.
-            itemized = itemized_deductions(facts, tax.magi, hh.filing_status, rules)
-            tax_input = tax_input.model_copy(update={"itemized_deductions": itemized.total})
-            tax = compute_federal_tax(tax_input, rules)
+        without_ss = tax_input.model_copy(update={"social_security_benefits": ZERO})
+        tax_input, tax, itemized = taxes_of(tax_input)
         local_year = local(tax_input, tax, records, growth) if local is not None else None
+        caused = ZERO
+        if reinvest:
+            # The tax the benefit causes: the year's federal and local tax with it in income minus
+            # the same taxes with it left out (same other income and withdrawals).
+            wo_input, wo_tax, _ = taxes_of(without_ss)
+            wo_hook = local_without_ss or local
+            wo_local = wo_hook(wo_input, wo_tax, records, growth) if wo_hook is not None else None
+            with_cost = tax.total_tax + (local_year.net_cost if local_year is not None else ZERO)
+            wo_cost = wo_tax.total_tax + (wo_local.net_cost if wo_local is not None else ZERO)
+            caused = max(with_cost - wo_cost, ZERO)
         return _Attempt(
+            ss_tax_caused=caused,
             work=work,
             growth=growth,
             outcomes=outcomes,
@@ -847,7 +892,7 @@ def step_year(
         while True:
             rounds += 1
             a = run(need_from_policy, conversion, room=room)
-            gap = inp.spending + a.cost - (base_cash + a.supplied)
+            gap = inp.spending + a.cost - a.ss_tax_caused - (base_cash + a.supplied)
             ran_out = a.supplied < need_from_policy
             if gap <= 0 or ran_out or rounds >= MAX_GROSS_UP_ROUNDS:
                 break
@@ -1189,6 +1234,30 @@ def step_year(
                     lines={"surplus": surplus},
                 )
             )
+
+    if reinvest:
+        # The benefit is paid, taxed and invested: it never reaches `base_cash`, and the tax it
+        # causes is paid out of it (the gross-up above leaves that tax out of the withdrawals).
+        # A deposit like the surplus, at year end (no growth in the year it is made), with basis
+        # equal to the amount; never netted against the gap.
+        net = max(ss - attempt.ss_tax_caused, ZERO)
+        target = inp.reinvest_account_id
+        ended = [_deposit(a, net) if a.id == target else a for a in ended]
+        trace.append(
+            TraceEntry(
+                step="ss_reinvest",
+                description=f"Social Security reinvested in {target}: the benefit paid (after the "
+                "earnings test) less the federal and local income tax it causes (the year's tax "
+                "with the benefit in income minus the same year without it), deposited at year "
+                "end; spending is funded from the other accounts",
+                lines={
+                    "gross_benefit": ss + inp.ss_earnings_test_withheld,
+                    "earnings_test_withheld": inp.ss_earnings_test_withheld,
+                    "tax_caused": attempt.ss_tax_caused,
+                    "net_reinvested": net,
+                },
+            )
+        )
 
     penalties = [
         PenaltyLine(

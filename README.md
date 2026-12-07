@@ -87,11 +87,38 @@ personalised financial or tax advice.
 - **Compare scenarios**: saved versions of any plans side by side (lifetime tax, cliff costs, net
   worth, value to heirs, shortfall years, Monte Carlo success rate) with an overall winner by
   weights; CSV/JSON export.
+- **Claim at 62 and reinvest** (plan checkbox `ss_claim_early_reinvest`, schema 16, exclusive with
+  never-claim; needs a brokerage account, or a cash account if there is none): everyone with a PIA
+  is projected as claiming at 62y0m (the saved claim ages are kept and shown locked in the form;
+  a benefit already being received is unchanged). The benefit is taxed as usual but not spent. The
+  amount invested each year is the benefit paid (after the earnings test) minus the tax it causes:
+  the year's federal and local income tax with the benefit in income, minus the same year's taxes
+  with it left out (same other income and withdrawals). That net is deposited in the brokerage
+  account at year end (basis rises by the deposit; brokerage growth, yields and drag are the
+  engine's own) and the spending need is met from the other accounts by the normal withdrawal order.
+  The year's trace has an `ss_reinvest` step: gross benefit, earnings-test withheld, tax caused,
+  net reinvested. The **earnings test** applies only while this is on: under full retirement age
+  $1 is withheld per $2 of wages over the annual exempt amount; in the year FRA is reached $1 per
+  $3 over the higher amount, counting wages before the FRA month (the year's wages prorated by the
+  months before it). Amounts come from `rules/<year>.yaml` (`social_security.earnings_test_exempt`).
+  The Strategies output has a **comparison** against the baseline (the plan's own claim ages, the
+  benefit spent): total portfolio at your age 75, 85 and 95 (n/a past the plan's end), year by
+  year, lifetime federal tax and shortfall years. The **breakeven age** is the first age at which
+  claiming at 62 and reinvesting is at or ahead of the baseline, counted from the first year the two
+  plans differ; the age at which the baseline overtakes it is shown beside it.
+  Limits: withheld benefits are lost (the recalculation at FRA that credits them is not modelled,
+  so the early claim is conservative); the deposit lands at year end, so it earns no growth in
+  the year it is paid; spousal and family-maximum benefits are not modelled; a survivor's own-benefit
+  withholding is taken off the survivor benefit they receive; the claiming-age lever and
+  comparison, the optimizer and the recommender do not know about the setting (they vary the saved
+  claim ages, which the setting overrides); no stored-version variant of the comparison.
 - **A plan** (one long page, top to bottom):
   - *Inputs*: household, accounts (with 401(k) Roth split and plan-feature checkboxes), income,
     Social Security (a plan-level "Never claim Social Security" checkbox models retirement with
     no benefits for anyone, survivors included; your PIAs and claim ages stay saved; a partial
-    benefit haircut is not built), health coverage, spending, mortgage and home, other owned properties (each
+    benefit haircut is not built; a second checkbox, "Claim as early as possible (Age 62) and
+    invest 100% into brokerage/investment account", claims everyone with a PIA at 62 and invests
+    the net benefit, see the early-claim comparison below), health coverage, spending, mortgage and home, other owned properties (each
     taxed at its own location's property-tax rate, no homeowner exemption, even while you live
     abroad; the tax counts toward next year's SALT deduction when the property is in a US
     profile, and a property in the same place as the home gets a possible-duplicate note; sale,

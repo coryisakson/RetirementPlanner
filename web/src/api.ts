@@ -264,6 +264,8 @@ export interface Scenario {
   domicile_state_id?: string | null;
   /** Schema 15: no Social Security of any kind is paid; the entered PIAs and claim ages are kept. */
   never_claim_social_security?: boolean;
+  /** Schema 16: claim at 62 (saved claim ages kept) and invest the net benefit in the brokerage account. */
+  ss_claim_early_reinvest?: boolean;
   comparison?: ComparisonWeights;
   estate?: EstatePlan;
   market?: Partial<MarketSettings>;
@@ -1233,6 +1235,46 @@ export async function storeLevers(id: number, n: number): Promise<LeverAnalysis>
 export async function runClaiming(scenario: Scenario): Promise<ClaimingComparison> {
   return parse<ClaimingComparison>(
     await fetch("/api/strategies/social-security", send("POST", { scenario })),
+  );
+}
+
+export interface BalanceAt {
+  age: number;
+  nominal: Dec | null; // null: the plan ends before this age
+  real: Dec | null;
+}
+
+export interface EarlyClaimSide {
+  label: string;
+  balances: BalanceAt[]; // at 75, 85 and 95
+  lifetime_federal_tax: Dec;
+  shortfall_years: number[];
+  ending_balance: Dec;
+}
+
+export interface EarlyClaimYear {
+  year: number;
+  age: number;
+  baseline: Dec;
+  early: Dec;
+  difference: Dec;
+  baseline_real: Dec;
+  early_real: Dec;
+  difference_real: Dec;
+}
+
+export interface EarlyClaimComparison {
+  baseline: EarlyClaimSide;
+  early: EarlyClaimSide;
+  years: EarlyClaimYear[];
+  breakeven_age: number | null;
+  overtaken_age: number | null;
+  note: string;
+}
+
+export async function runEarlyClaimCompare(scenario: Scenario): Promise<EarlyClaimComparison> {
+  return parse<EarlyClaimComparison>(
+    await fetch("/api/strategies/early-claim-compare", send("POST", { scenario })),
   );
 }
 

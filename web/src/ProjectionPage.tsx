@@ -35,7 +35,14 @@ import SocialSecurityChart from "./SocialSecurityChart";
 import { MAX_PINS, PinnedComparison, StrategyBar, strategyLabel, type Pin } from "./StrategyBar";
 import StrategyPanel from "./StrategyPanel";
 import InheritancePanel from "./InheritancePanel";
-import { ComparePanel, LeverPanel, RmdCard, SearchTable, WaterfallView } from "./StrategyViews";
+import {
+  ComparePanel,
+  EarlyClaimPanel,
+  LeverPanel,
+  RmdCard,
+  SearchTable,
+  WaterfallView,
+} from "./StrategyViews";
 import { Badge, TabBar, TabPanel, useStoredFlag, useTabState } from "./Tabs";
 import VersionHistory from "./VersionHistory";
 import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
@@ -724,7 +731,13 @@ function Editor({
           </>,
         )}
 
-        {out("levers", <LeverPanel scenario={scenario} saved={savedRef} />)}
+        {out(
+          "levers",
+          <>
+            <LeverPanel scenario={scenario} saved={savedRef} />
+            <EarlyClaimPanel scenario={scenario} real={real} />
+          </>,
+        )}
 
         {out(
           "compare",
