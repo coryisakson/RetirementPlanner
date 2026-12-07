@@ -139,8 +139,11 @@ personalised financial or tax advice.
     the net benefit, see the early-claim comparison below), health coverage, spending, mortgage and home, other owned properties (each
     taxed at its own location's property-tax rate, no homeowner exemption, even while you live
     abroad; the tax counts toward next year's SALT deduction when the property is in a US
-    profile, and a property in the same place as the home gets a possible-duplicate note; sale,
-    rental, estate value and assessed vs market value are not modelled yet), location timeline,
+    profile, and a property in the same place as the home gets a possible-duplicate note; an
+    *Assessed / market value (%)* field on each property and on the home sets the tax base
+    (counties tax assessed value; the home's exemption is taken on the assessed value); owned
+    properties pass to the heirs at market value, see Inheritance; sale and rental income are not
+    modelled yet), location timeline,
     *state of domicile* (Idaho keeps taxing its residents on all income while you live abroad; no
     credit for German tax; blank if non-residency is established), estate and
     heirs, strategy settings. *Save version* stores an immutable snapshot; unsaved edits are a
@@ -215,6 +218,17 @@ trace, blocked by a null, or listed here.
   the MEF tables (kept, marked TODO(verify)); Sulmona's population vs the 7% regime limit, Roth
   treatment abroad and the 2027 TUIR recodification are open; the Italian succession tax is null;
   the foreign tax credit is one pro-rata limit.
+- **Properties at death:** every property owned at a death (not sold on or before that year;
+  rented ones count) is in the estate at its indexed MARKET value (never the assessed value), like
+  the home: half to the surviving spouse at a first death (marital deduction), all to the heirs at
+  the last. Real estate gets a step-up in basis (IRC 1014), so heirs owe no income tax on the
+  gain; each death event notes "Properties: ... passes with step-up; sale not modelled". Sale of a
+  property and its proceeds are not modelled (a property sold before the death simply drops out of
+  the estate), nor is rental income. Values are USD as entered (no FX).
+- **Assessed ratio:** `assessed_ratio` (schema 18, default 1, 0 < ratio <= 1.5) scales the tax base
+  of a property (rate x value x ratio, no exemption) and of the home. On the home the ratio comes
+  first, then the homeowner exemption (Idaho: 50% of the assessed value, capped) and the
+  foreign-property (IVIE) rate; a Messbetrag-based tax (Grundsteuer) does not read the value.
 - **Inheritance:** heirs' state tax, estate tax treaties and 691(c) relief are not modelled;
   overlapping inheritance events are taxed per heir independently.
 - **Optimizer and comparison:** objectives are in nominal dollars (no discounting); the joint search
