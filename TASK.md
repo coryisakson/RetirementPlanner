@@ -1,61 +1,124 @@
-# TASK: Ring-fence the reinvested Social Security in its own account (plan tasks H1-H4)
+# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
 
-Follow the repo's CLAUDE.md. ONE approved fix (four tasks, one commit each). Do ONLY these.
+Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
+listed below, in order, one task per commit.
 
-**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or screenshot Cory's live plan data or database contents. Do not modify or delete saved plans or versions. Do not touch the live app or database. Invented figures only.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
+screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
+or versions. Do not touch the live app or database in any way.**
 
-## Why (verified defect in PR #32)
-With `ss_claim_early_reinvest` on, the net benefit is deposited into the plan's existing taxable (brokerage) account, but the default withdrawal order draws taxable FIRST. Once the household's own brokerage runs out, every year the engine sells the entire brokerage balance to pay expenses and refills it with that year's benefit, so the reinvested money never compounds (observed: balance start 40,726 -> sold 40,726 -> end 41,981 = the year's deposit). This violates the requirement "fund expenses from the existing buckets first so the reinvested benefit compounds without immediately being withdrawn."
+## Why (user request)
+Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
+fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
+optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
+a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
+NOT expected in this run — if you believe one is needed, STOP and report instead.
 
-## Design (decided)
-- When the flag is on, the projection (not the saved scenario) adds one synthetic taxable account, id `ss-reinvest` (display name "Social Security reinvestment"), balance 0, cost basis 0, owned by the household (follow how a joint/taxpayer taxable account is represented), asset mix = `Scenario.ss_reinvest_asset_mix` if set, else the mix of the plan's first taxable account, else the cash-free default the engine uses for a taxable account (state which). All net reinvested benefit goes ONLY into this account (replace `_reinvest_target`). The dedicated account removes the old need for the "plan needs a taxable/cash account" fallback; delete that validation if it existed and say so.
-- Withdrawals: `ss-reinvest` is drawn LAST, after every other account (including Roth and HSA if those are in the order), and only for what the other accounts cannot cover (true shortfall). Implement in the withdrawal ordering/policy code, not by special-casing the year loop; every strategy/policy in `planner_engine/withdrawals` must respect it. It is excluded from bracket-fill/harvest/"fill the bracket" style voluntary sales and from Roth-conversion sources. Selling in the last-resort case realizes gain/loss per normal taxable-account rules (basis tracked: deposits add basis).
-- Growth: normal asset-mix growth and tax drag (dividends/cap gains) as any taxable account.
-- Estate: included in the gross estate and gets the normal step-up at death like other taxable accounts (reuse existing logic; test it).
-- New optional field `Scenario.ss_reinvest_asset_mix: dict[str, Decimal] | None = None` (None = mirror the brokerage). Validate: classes known, weights sum to 1. Schema 17 + `_v16_to_v17` (setdefault None), per the schema module docstring. UI: in the same fieldset as the checkbox, a small "Reinvestment account asset mix" control shown only when the box is ticked (stocks % slider/number with the rest in bonds is acceptable if simplest; blank = same as brokerage). Add the type to `api.ts`.
-- Balances: the account appears in year rows' `end_balances` under `ss-reinvest` automatically; make sure the year table / balances charts show it with a readable label (look at how account names are mapped) and that "total portfolio" figures in the comparison include it.
-- Comparison endpoint/view (`recommend/early_claim.py`, `strategies.py`, `StrategyViews.tsx`/`EarlyClaimChart.tsx`): include the reinvestment account's balance at ages 75/85/95 as an extra column ("of which reinvested Social Security") and keep breakeven logic as is (it uses totals). Update the comparison's explanatory note if it described the old behavior.
-- Out of scope: haircut, spousal/family max, FRA recalculation, olares/, version bumps, deploys. NO change for flag-off plans (dual-run).
+## Source of truth
+Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
+(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
+trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
+deviations below).
 
 ## Baseline
-Branch `cc/ss-reinvest-account` from main (chart 0.0.23, 96d968b). Expected green: pytest 829, vitest 147, lint/types clean. Nothing deleted or weakened (tests that encode the old target may be CHANGED where they asserted deposits into the existing brokerage; list each).
+Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
+vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
+existing test; do not change engine/API behaviour.
 
-## Grounded facts (verify by reading)
-- `engine/planner_engine/projection/run.py`: `_reinvest_target`, `reinvest_to` (~:1486), `reinvest_social_security`, `reinvest_account_id` passed to `YearInput`; `step.py` consumes them (search `reinvest`).
-- Withdrawal policy: `engine/planner_engine/withdrawals/` (default order cash > taxable > pre-tax > Roth, bracket-fill, policies), `step.py` `run()`/ledger.
-- Account model: `engine/planner_engine/accounts/models.py` (`TaxableAccount`), how scenario accounts become ledger accounts (`AccountPlan`), how the projection builds `accounts` and applies growth/mix.
-- `tests/test_ss_early_reinvest.py` (existing hand-checked tests) and `tests/test_early_claim_compare.py`.
+## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
+- `web/src/api.ts`:
+  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
+    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
+    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
+    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
+  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
+    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
+    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
+  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
+  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
+    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
+    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
+    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
+  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
+    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
+- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
+  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
+  `ScheduleSummary` renders limits incl. aca_cliff.
+- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
+  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
+- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
+  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
+- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
+- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
+  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
+- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
+  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
+- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
+  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
+  the preset's `law` into `scenario.law` (and leave other law flags untouched).
+  Getting this wrong silently loses the CSR modelling.
+
+## Tasks
+- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
+  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
+  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
+  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
+  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
+  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
+  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
+  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
+  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
+- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
+  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
+  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
+  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
+  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
+  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
+  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
+  in user-facing text — follow labels.ts conventions.
+- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
+  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
+  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
+  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
+  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
+  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
+  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
+  it as A vs B with the presets selectable — and say so in your report.
+- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
+  headroom overlay — conversion amounts vs remaining headroom in working years.
+
+## Deviations from the plan (explicit, approved by the task author)
+1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
+2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
+   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
+
+## Out of scope
+- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
+- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
+  genuinely missing, STOP and report).
+- Never `git stash`. Do NOT push. Do not merge.
 
 ## Rules
-- One task per commit, EXACT messages. Red first (write the failing test, run it, see it fail, implement; never `git stash`). `make check` green before each commit; check its exit code, never pipe it.
-- Do NOT push, deploy or restart anything; no `npm install`.
-
-## Steps
-### H1 - schema + model
-`Scenario.ss_reinvest_asset_mix`, validation, schema 17 + migration; pinned schema-version tests adjusted to `>=` style if needed.
-Commit: `feat: ss_reinvest_asset_mix setting (schema 17)`
-
-### H2 - ring-fenced account and withdrawal order
-Implement as designed. Tests (synthetic; make them REALISTIC, i.e. the household's own brokerage is exhausted early and spending continues for decades; the old tests missed this):
-- red test first: after the household brokerage is gone, `ss-reinvest` balance is NOT sold while pre-tax/Roth balances cover spending; its balance in year N+1 = (prior balance + growth) + deposit (hand-computed with zero tax drag, known return).
-- compounding: FV of the deposit stream within $1 over 15+ years in a draw-down scenario (state the formula).
-- last resort: when every other account is empty it IS sold to cover spending, with basis/gain handled.
-- every withdrawal policy (default, bracket-fill, any others in the repo) leaves it alone until last; it is not a Roth-conversion source.
-- estate: step-up at death applied.
-- asset-mix override: mix set to a single class with a known return changes only this account's growth; None mirrors the brokerage mix.
-- flag off: no `ss-reinvest` key anywhere, identical dump.
-Commit: `fix: reinvested Social Security goes to its own account and is withdrawn last`
-
-### H3 - comparison + UI
-Comparison fields/column/note updates; the mix control in the form; account label in the year table/charts. Component and API tests.
-Commit: `feat: show the reinvestment account and its asset mix`
-
-### H4 - docs + validation
-README/BRIEF: the ring-fence rule, last-resort selling, the mix setting. Full `make check`.
-Commit: `docs: ring-fenced Social Security reinvestment account`
-
-## Dual-run proof (required)
-`git worktree add` the base commit (96d968b) into scratch (never stash). Same synthetic couple scenario with the flag OFF and no mix field: base vs branch full dump hash and length. Report method; remove the worktree.
+- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
+  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
+  report which tasks had a clean red run.
+- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
+  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
+  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
+  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
+- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
+- Finish with a short report: what changed per task, red/green evidence, anything left for
+  Run D (verification + ship), and any engine/API gap you found but did not fix.
 
 ## Acceptance
-1. Flag off: identical dump. 2. Flag on, realistic draw-down: reinvested balance compounds and is not sold while other accounts have funds. 3. Last-resort selling works. 4. Mix override works. 5. Comparison/UI show the account. 6. `make check` exit 0, counts at or above baseline. 7. `git diff --name-only 96d968b..HEAD` only in engine, api, web, tests, README/BRIEF (+TASK.md); no olares/. 8. No live data touched; no push/deploy/restart/stash. 9. Final report incl. any deviations and every existing test you changed and why.
+1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
+   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
+   scenario and the run payload carries cap 250 + buffer 5000.
+2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
+   headroom and over-cap notes; no raw ids in UI text.
+3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
+   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
+4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
+   ruff/mypy/tsc clean.
+5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
+   and TASK.md); no live data touched.
