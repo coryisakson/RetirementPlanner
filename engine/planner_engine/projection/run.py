@@ -67,10 +67,12 @@ from planner_engine.inheritance.analyze import EstateContext, death_event, summa
 from planner_engine.inheritance.models import DeathEvent
 from planner_engine.locations.models import LocationProfile
 from planner_engine.locations.tax import (
+    DomicileTaxResult,
     LocalYearInput,
     LocalYearResult,
     PersonFacts,
     PropertyTaxResult,
+    domicile_tax_year,
     income_by_type,
     local_year,
     need,
@@ -351,6 +353,7 @@ def _local_hook(
     home_here: bool,
     joint: bool,
     property_taxes: list[PropertyTaxResult],
+    domicile: LocationProfile | None = None,
 ) -> LocalHook:
     active, n, why = regime_state(scenario, profile, year)
     segment = scenario.segment_index(year)
@@ -382,7 +385,23 @@ def _local_hook(
         )
         result = local_year(inp, income, tax.income_tax, tax.total_income, tax.taxable_income)
         result = _with_property_taxes(result, property_taxes)
-        return _sofa_exempt(result) if sofa_exempt else result
+        if sofa_exempt:
+            result = _sofa_exempt(result)
+        if domicile is not None and domicile.id != profile.id:
+            dom_inp = LocalYearInput(
+                year=year,
+                profile=domicile,
+                joint=joint,
+                people=people_facts,
+                usd_per_unit=Decimal(1),
+                inflation=scenario.assumptions.inflation,
+                start_year=scenario.start_year,
+            )
+            dom = domicile_tax_year(
+                domicile, dom_inp, income, tax.income_tax, tax.total_income, tax.taxable_income
+            )
+            result = _with_domicile_tax(result, dom)
+        return result
 
     return hook
 
@@ -665,6 +684,15 @@ def _property_values(
     return tuple(out)
 
 
+def _domicile_profile(scenario: Scenario) -> LocationProfile | None:
+    if scenario.domicile_state_id is None:
+        return None
+    profiles = {p.id: p for p in scenario.locations}
+    if scenario.location is not None:
+        profiles.setdefault(scenario.location.id, scenario.location)
+    return profiles[scenario.domicile_state_id]
+
+
 def _property_tax(
     scenario: Scenario, year: int, values: tuple[tuple[PropertyPlan, Decimal], ...]
 ) -> list[PropertyTaxResult]:
@@ -693,6 +721,33 @@ def _with_property_taxes(r: LocalYearResult, taxes: list[PropertyTaxResult]) -> 
             "trace": [*r.trace, *(t.trace for t in taxes)],
             "unknown": [*r.unknown, *(t.unknown for t in taxes if t.unknown)],
         }
+    )
+
+
+def _with_domicile_tax(r: LocalYearResult, d: DomicileTaxResult) -> LocalYearResult:
+    """Add the domicile state's income tax to a year's local result: income tax, cash cost, trace
+    and unknowns. The foreign tax credit is not touched (no credit applies to this tax)."""
+    return r.model_copy(
+        update={
+            "income_tax": r.income_tax + d.tax,
+            "net_cost": r.net_cost + d.tax,
+            "trace": [*r.trace, d.trace],
+            "unknown": [*r.unknown, *([d.unknown] if d.unknown else [])],
+        }
+    )
+
+
+def domicile_tax_of(r: LocalYearResult | None) -> Decimal:
+    """The domicile state income tax already inside `r.income_tax` (zero when none)."""
+    if r is None:
+        return ZERO
+    return sum(
+        (
+            t.lines.get("income_tax", ZERO)
+            for t in r.trace
+            if t.step.startswith("domicile_income_tax:")
+        ),
+        ZERO,
     )
 
 
@@ -1229,6 +1284,7 @@ def project_fixed(
                 home is not None and home.location_id == profile.id,
                 len(alive) == 2,
                 _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
+                _domicile_profile(scenario),
             )
             lt = profile.local_tax
             treaty_ss = lt is not None and not lt.income["social_security"].us_taxes
@@ -1396,7 +1452,7 @@ def project_fixed(
         prior_us_salt = (
             loc.income_tax + loc.asset_taxes.get("home_property", ZERO)
             if loc is not None and loc.us_resident
-            else ZERO
+            else domicile_tax_of(loc)
         )
 
     last = rows[-1]

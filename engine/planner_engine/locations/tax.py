@@ -334,6 +334,64 @@ def property_tax_year(
     )
 
 
+class DomicileTaxResult(Frozen):
+    profile_id: str
+    tax: Decimal  # USD
+    trace: TraceEntry
+    unknown: str | None = None
+
+
+def domicile_tax_year(
+    profile: LocationProfile,
+    inp: LocalYearInput,
+    income: IncomeByType,
+    us_income_tax: Decimal,
+    us_total_income: Decimal,
+    federal_taxable_income: Decimal,
+) -> DomicileTaxResult:
+    """Income tax a US state charges its domiciliaries while the household lives elsewhere.
+
+    Runs `local_year` for the DOMICILE profile (`inp.profile`, a US profile: USD, no regime, no
+    assets, no home) and keeps only its `income_tax`: not its asset taxes, health costs or
+    regime. No foreign tax credit: a state like Idaho credits only income tax paid to another
+    STATE (Idaho Code 63-3029; Rule 700 excludes city and county taxes), never a foreign one. A
+    profile without a tax table leaves the tax unknown, never zero.
+    """
+    step = f"domicile_income_tax:{profile.id}"
+    if profile.local_tax is None:
+        msg = (
+            f"{step}: {profile.id} has no local_tax table; the domicile income tax is UNKNOWN "
+            "and not counted (not treated as zero tax)"
+        )
+        return DomicileTaxResult(
+            profile_id=profile.id,
+            tax=ZERO,
+            trace=TraceEntry(step=step, description=msg),
+            unknown=msg,
+        )
+    r = local_year(inp, income, us_income_tax, us_total_income, federal_taxable_income)
+    base = next((t for t in r.trace if t.step == "local_base"), None)
+    lines: dict[str, Decimal] = {
+        "federal_taxable_income": federal_taxable_income,
+        "exempt_subtracted": base.lines.get("exempt_subtracted", ZERO) if base else ZERO,
+        "base": r.base_local,
+        "joint": ONE if inp.joint else ZERO,
+        "income_tax": r.income_tax,
+    }
+    return DomicileTaxResult(
+        profile_id=profile.id,
+        tax=r.income_tax,
+        trace=TraceEntry(
+            step=step,
+            description=f"{profile.name or profile.id} taxes its domiciliaries on worldwide "
+            "income while the household lives elsewhere. No credit for foreign (e.g. German) "
+            "tax: Idaho Code 63-3029 credits only income tax paid to another state",
+            rules={f"location:{profile.id}.local_tax.table_year": str(r.table_year)},
+            lines=lines,
+        ),
+    )
+
+
 def _allowance(v: PerHousehold, joint: bool) -> Decimal:
     return v.joint if joint else v.single
 
