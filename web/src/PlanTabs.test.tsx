@@ -764,7 +764,7 @@ test("?out=history opens the history tab", async () => {
   expect(screen.getByRole("table", { name: "Versions" })).toBeVisible();
 });
 
-test("a server error on a spending path counts as an issue and opens the What-if panel", async () => {
+test("a server error on a spending path counts as an issue and opens the Budget and Market panel", async () => {
   const server = setup();
   server.run = () =>
     new Response(
@@ -773,10 +773,10 @@ test("a server error on a spending path counts as an issue and opens the What-if
       }),
       { status: 422 },
     );
-  window.localStorage.setItem("rp.whatIfOpen.1", "0");
+  window.localStorage.setItem("rp.budgetMarketOpen.1", "0");
   await openPage({ hidden: true });
   await screen.findByRole("alert");
-  const toggle = screen.getByRole("button", { name: /What if/ });
+  const toggle = screen.getByRole("button", { name: /Budget and Market/ });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(screen.getByRole("button", { name: "1 issue, open the first" }));
   expect(toggle).toHaveAttribute("aria-expanded", "true");

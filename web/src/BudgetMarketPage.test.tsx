@@ -21,8 +21,8 @@ function openPage() {
   );
 }
 
-const panel = () => screen.getByRole("region", { name: "What if: spending and investments" });
-const toggle = () => within(panel()).getByRole("button", { name: /What if/ });
+const panel = () => screen.getByRole("region", { name: "Budget and Market" });
+const toggle = () => within(panel()).getByRole("button", { name: /Budget and Market/ });
 
 test("the panel sits under the strategy bar on every output and input tab", async () => {
   fakeServer().addPlan("Synthetic plan");
@@ -41,7 +41,7 @@ test("collapsed with a summary for a populated plan; every former Spending and A
   openPage();
   await screen.findByRole("region", { name: "Strategy bar" });
   expect(toggle()).toHaveAttribute("aria-expanded", "false");
-  expect(screen.getByTestId("what-if-summary")).toHaveTextContent(
+  expect(screen.getByTestId("budget-market-summary")).toHaveTextContent(
     "Spend $105,000/yr, rises with inflation · Stocks 6.0%, Bonds 3.5%, Cash 2.0%, Real estate 4.0% · Inflation 2.5%",
   );
 
@@ -59,7 +59,7 @@ test("collapsed with a summary for a populated plan; every former Spending and A
   });
   expect(within(panel()).getByLabelText("Inflation rate (%)")).toHaveValue(3);
   fireEvent.click(toggle());
-  expect(screen.getByTestId("what-if-summary")).toHaveTextContent(
+  expect(screen.getByTestId("budget-market-summary")).toHaveTextContent(
     "Spend $88,000/yr, rises with inflation · Stocks 6.0%, Bonds 3.5%, Cash 2.0%, Real estate 4.0% · Inflation 3.0%",
   );
 });

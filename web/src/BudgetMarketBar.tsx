@@ -17,7 +17,7 @@ const RETURN_CLASSES = [
   ["real_estate", "Real estate"],
 ] as const;
 
-const TITLE = "What if: spending and investments";
+const TITLE = "Budget and Market";
 
 /** Spending and assumptions have values: the panel starts collapsed to its summary. A new or empty
  * plan (nothing to summarize) starts expanded so there is something to fill in. */
@@ -31,7 +31,7 @@ export function isPopulated(s: Scenario): boolean {
 }
 
 /** "Spend $90,000/yr, rises with inflation · Stocks 6.0%, Bonds 3.5% ... · Inflation 2.5%". */
-export function whatIfSummary(s: Scenario): string {
+export function budgetMarketSummary(s: Scenario): string {
   const r = s.assumptions.returns;
   const spend = `Spend ${money(Number(s.spending.annual))}/yr, ${
     s.spending.indexed ? "rises with inflation" : "stays flat"
@@ -47,7 +47,7 @@ export function whatIfSummary(s: Scenario): string {
 }
 
 /** The fields this panel edits, as one comparable string (this panel keeps no copy of them). */
-function whatIfKey(s: Scenario): string {
+function budgetMarketKey(s: Scenario): string {
   return JSON.stringify([
     s.spending.annual,
     s.spending.indexed,
@@ -62,7 +62,7 @@ const shift = (value: string | undefined, by: number) =>
 /** Spending and market assumptions to experiment with, on every plan page under the Active strategy
  * bar. The controls edit the plan's own scenario fields; the projection reruns through the editor's
  * debounced run, and the saved version's result gives the change line. */
-export default function WhatIfBar({
+export default function BudgetMarketBar({
   planId,
   scenario,
   onChange,
@@ -87,11 +87,15 @@ export default function WhatIfBar({
   /** A counter the page bumps to ask for the panel to be opened and scrolled into view. */
   openSignal?: number;
 }) {
-  const [open, setOpen] = useStoredFlag(`whatIfOpen.${planId}`, !isPopulated(scenario));
+  const [open, setOpen] = useStoredFlag(
+    `budgetMarketOpen.${planId}`,
+    !isPopulated(scenario),
+    `whatIfOpen.${planId}`,
+  );
   const root = useRef<HTMLElement>(null);
   const [invalid, setInvalid] = useState(0);
   const recount = () => {
-    const body = root.current?.querySelector("#what-if-body");
+    const body = root.current?.querySelector("#budget-market-body");
     const n =
       Array.from(body?.querySelectorAll("input, select") ?? []).filter(
         (el) => !(el as HTMLInputElement).validity.valid,
@@ -115,7 +119,7 @@ export default function WhatIfBar({
     onChange({ ...scenario, assumptions: { ...scenario.assumptions, ...patch } });
   const setReturn = (cls: string, v: string) =>
     setAssumptions({ returns: { ...returns, [cls]: v } });
-  const changed = whatIfKey(scenario) !== whatIfKey(saved);
+  const changed = budgetMarketKey(scenario) !== budgetMarketKey(saved);
 
   const nudgeSpending = (factor: number) =>
     setSpending({ annual: String(Math.round(Number(scenario.spending.annual) * factor)) });
@@ -161,33 +165,38 @@ export default function WhatIfBar({
   const strategyName = SPENDING_LABELS[scenario.spending.strategy?.kind ?? "fixed"];
 
   return (
-    <section className="what-if" aria-label={TITLE} ref={root}>
-      <div className="what-if-head">
+    <section className="budget-market" aria-label={TITLE} ref={root}>
+      <div className="budget-market-head">
         <button
           type="button"
-          className="what-if-toggle"
+          className="budget-market-toggle"
           aria-expanded={shown}
-          aria-controls="what-if-body"
+          aria-controls="budget-market-body"
           onClick={() => setOpen(!shown)}
         >
           <Icon name="flask" size={18} />
           <strong>{TITLE}</strong> <span aria-hidden="true">{shown ? "▴" : "▾"}</span>
         </button>
         {!shown && (
-          <span className="what-if-summary" data-testid="what-if-summary">
-            {whatIfSummary(scenario)}
+          <span className="budget-market-summary" data-testid="budget-market-summary">
+            {budgetMarketSummary(scenario)}
           </span>
         )}
         {!shown && delta !== null && changed && (
-          <span className="what-if-delta" data-testid="what-if-delta-collapsed">
+          <span className="budget-market-delta" data-testid="budget-market-delta-collapsed">
             {deltaText}
           </span>
         )}
       </div>
       {/* Hidden, not unmounted: the fields keep their place and validity while collapsed. */}
-      <div id="what-if-body" className="what-if-body" hidden={!shown} onChange={recount}>
-        <div className="what-if-cols">
-          <fieldset className="what-if-group">
+      <div
+        id="budget-market-body"
+        className="budget-market-body"
+        hidden={!shown}
+        onChange={recount}
+      >
+        <div className="budget-market-cols">
+          <fieldset className="budget-market-group">
             <legend>Spending</legend>
             <Explainer id="spending" />
             <p className="spending-note small" data-testid="spending-note">
@@ -215,7 +224,7 @@ export default function WhatIfBar({
               />
             </RecountContext.Provider>
           </fieldset>
-          <fieldset className="what-if-group">
+          <fieldset className="budget-market-group">
             <legend>Assumptions</legend>
             <Explainer id="assumptions" />
             <PercentInput
@@ -235,7 +244,7 @@ export default function WhatIfBar({
             ))}
           </fieldset>
         </div>
-        <div className="what-if-nudges" role="group" aria-label="Quick changes">
+        <div className="budget-market-nudges" role="group" aria-label="Quick changes">
           <button type="button" className="secondary" onClick={() => nudgeSpending(0.9)}>
             Spending -10%
           </button>
@@ -260,7 +269,7 @@ export default function WhatIfBar({
             </button>
           )}
         </div>
-        <p className="what-if-delta-line" role="status" data-testid="what-if-delta">
+        <p className="budget-market-delta-line" role="status" data-testid="budget-market-delta">
           {delta !== null
             ? deltaText
             : changed

@@ -171,7 +171,7 @@ collapses to one line). Below it a left sidebar lists the INPUTS tabs and the RE
 labels; the full names are the tooltips, panel headings and accessible names). One group's panel
 is shown at a time: picking an INPUTS item shows that input tab, picking a RESULTS item shows that
 result, and *Run projection* switches to the results. The strategy bar stays above both, with the
-**What if: spending and investments** panel directly under it on every page. The panel is where
+**Budget and Market** panel directly under it on every page. The panel is where
 spending and assumptions are edited (yearly spending, rises with inflation, the one-off spending
 items, inflation and the four fixed returns, plus their "How this works" notes; there are no
 Spending or Assumptions input tabs, and the panel opens itself when one of its fields is invalid),

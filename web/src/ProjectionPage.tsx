@@ -38,7 +38,7 @@ import OptimizerPanel from "./OptimizerPanel";
 import RecommendationsPanel from "./RecommendationsPanel";
 import ScenarioForm, {
   INPUT_TAB_IDS,
-  WHATIF_AREAS,
+  BUDGET_MARKET_AREAS,
   inputTabDefs,
   inputTabOf,
 } from "./ScenarioForm";
@@ -63,7 +63,7 @@ import {
   WaterfallView,
 } from "./StrategyViews";
 import { Badge, TabPanel, useStoredFlag, useTabState } from "./Tabs";
-import WhatIfBar from "./WhatIfBar";
+import BudgetMarketBar from "./BudgetMarketBar";
 import VersionHistory from "./VersionHistory";
 import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
 import YearTable from "./YearTable";
@@ -290,12 +290,12 @@ function Editor({
   const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview", false);
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
   const [invalid, setInvalid] = useState<Record<string, number>>({});
-  // The What-if panel counts its own rejected fields; a bumped signal opens and scrolls to it.
-  const [whatIfInvalid, setWhatIfInvalid] = useState(0);
-  const [whatIfSignal, setWhatIfSignal] = useState(0);
-  const openWhatIf = () => {
+  // The Budget and Market panel counts its own rejected fields; a bumped signal opens and scrolls to it.
+  const [budgetMarketInvalid, setBudgetMarketInvalid] = useState(0);
+  const [budgetMarketSignal, setBudgetMarketSignal] = useState(0);
+  const openBudgetMarket = () => {
     setDrawerOpen(false);
-    setWhatIfSignal((n) => n + 1);
+    setBudgetMarketSignal((n) => n + 1);
   };
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -577,20 +577,22 @@ function Editor({
   // The header's issues button: the first input tab with an error, else the recommendations.
   const errorCount = (id: string) =>
     (invalid[id] ?? 0) + inputErrors.filter((p) => inputTabOf(p) === id).length;
-  const whatIfCount =
-    whatIfInvalid + inputErrors.filter((p) => WHATIF_AREAS.includes(inputTabOf(p) ?? "")).length;
+  const budgetMarketCount =
+    budgetMarketInvalid +
+    inputErrors.filter((p) => BUDGET_MARKET_AREAS.includes(inputTabOf(p) ?? "")).length;
   const issues =
     INPUT_TAB_IDS.reduce((n, id) => n + errorCount(id), 0) +
-    whatIfCount +
+    budgetMarketCount +
     (run.error && inputErrors.length === 0 ? 1 : 0);
   const openIssues = () => {
     const first = INPUT_TAB_IDS.find((id) => errorCount(id) > 0);
     if (first) setInTab(first);
-    else if (whatIfCount > 0) openWhatIf();
+    else if (budgetMarketCount > 0) openBudgetMarket();
     else setTab("recommendations");
   };
-  // Links to the removed Spending and Assumptions tabs land on the What-if panel.
-  const openInput = (id: string) => (WHATIF_AREAS.includes(id) ? openWhatIf() : setInTab(id));
+  // Links to the removed Spending and Assumptions tabs land on the Budget and Market panel.
+  const openInput = (id: string) =>
+    BUDGET_MARKET_AREAS.includes(id) ? openBudgetMarket() : setInTab(id);
   const navGroups: NavGroup[] = [
     {
       id: "inputs",
@@ -759,7 +761,7 @@ function Editor({
             onUnpin={(p) => setPins(pins.filter((x) => x !== p))}
             pinState={pinState}
           />
-          <WhatIfBar
+          <BudgetMarketBar
             planId={plan.id}
             scenario={scenario}
             onChange={setScenario}
@@ -767,8 +769,8 @@ function Editor({
             result={ranCurrent ? (result ?? null) : null}
             savedResult={dirty ? savedRun.data : null}
             real={real}
-            onInvalid={setWhatIfInvalid}
-            openSignal={whatIfSignal}
+            onInvalid={setBudgetMarketInvalid}
+            openSignal={budgetMarketSignal}
           />
           {run.error && (
             <p role="alert" className="error">

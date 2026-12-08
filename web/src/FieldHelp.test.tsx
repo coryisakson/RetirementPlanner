@@ -6,7 +6,7 @@ import { DEFAULT_ESTATE, type Scenario } from "./api";
 import { HELP, HELP_EXEMPT } from "./help";
 import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import WhatIfBar from "./WhatIfBar";
+import BudgetMarketBar from "./BudgetMarketBar";
 import { fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
 
 // Synthetic household only.
@@ -168,9 +168,9 @@ test("locations and housing fields all have a ? or are exempt, drawers included"
   expect(unhelped(screen.getByRole("dialog")), "property").toEqual([]);
 });
 
-test("spending and assumptions fields in the What-if panel all have a ? or are exempt", () => {
+test("spending and assumptions fields in the Budget and Market panel all have a ? or are exempt", () => {
   render(
-    <WhatIfBar
+    <BudgetMarketBar
       planId={1}
       scenario={SAMPLE}
       onChange={() => {}}
@@ -180,5 +180,5 @@ test("spending and assumptions fields in the What-if panel all have a ? or are e
       real={false}
     />,
   );
-  expect(unhelped(screen.getByRole("region", { name: /What if/ }))).toEqual([]);
+  expect(unhelped(screen.getByRole("region", { name: /Budget and Market/ }))).toEqual([]);
 });

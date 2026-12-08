@@ -3,7 +3,7 @@ import { useState } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { ProjectionResult, Scenario } from "./api";
 import { RESULT, SAMPLE } from "./testFixtures";
-import WhatIfBar, { isPopulated, whatIfSummary } from "./WhatIfBar";
+import BudgetMarketBar, { isPopulated, budgetMarketSummary } from "./BudgetMarketBar";
 
 beforeEach(() => window.localStorage.clear());
 
@@ -29,7 +29,7 @@ function Harness({
   const [scenario, setScenario] = useState(initial);
   return (
     <>
-      <WhatIfBar
+      <BudgetMarketBar
         planId={1}
         scenario={scenario}
         onChange={setScenario}
@@ -54,30 +54,42 @@ const EMPTY: Scenario = {
 
 test("collapsed with a one-line summary when the plan is populated", () => {
   render(<Harness />);
-  const toggle = screen.getByRole("button", { name: /What if: spending and investments/ });
+  const toggle = screen.getByRole("button", { name: /Budget and Market/ });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
-  expect(screen.getByTestId("what-if-summary")).toHaveTextContent(
+  expect(screen.getByTestId("budget-market-summary")).toHaveTextContent(
     "Spend $105,000/yr, rises with inflation · Stocks 6.0%, Bonds 3.5%, Cash 2.0%, Real estate 4.0% · Inflation 2.5%",
   );
-  expect(screen.getByRole("region", { name: "What if: spending and investments" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Budget and Market" })).toBeVisible();
 });
 
 test("expanded for an empty plan, collapsed for a populated one", () => {
   expect(isPopulated(SAMPLE)).toBe(true);
   expect(isPopulated(EMPTY)).toBe(false);
   render(<Harness initial={EMPTY} />);
-  expect(screen.getByRole("button", { name: /What if/ })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+});
+
+test("a state remembered under the old What-if key still applies", () => {
+  window.localStorage.setItem("rp.whatIfOpen.1", "1");
+  render(<Harness initial={SAMPLE} />);
+  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
 });
 
 test("summary says flat spending when it does not rise with inflation", () => {
   const flat = { ...SAMPLE, spending: { ...SAMPLE.spending, indexed: false } };
-  expect(whatIfSummary(flat)).toContain("stays flat");
+  expect(budgetMarketSummary(flat)).toContain("stays flat");
 });
 
 test("the fields stay mounted while collapsed and edit the scenario when expanded", () => {
   render(<Harness />);
   expect(screen.getByLabelText("Yearly spending (today's $)")).not.toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /What if/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "90000" },
   });
@@ -85,15 +97,15 @@ test("the fields stay mounted while collapsed and edit the scenario when expande
   fireEvent.change(screen.getByLabelText("Stocks yearly return (%)"), { target: { value: "5" } });
   expect(screen.getByTestId("stocks")).toHaveTextContent("0.05");
   fireEvent.click(screen.getByLabelText("Rises with inflation"));
-  fireEvent.click(screen.getByRole("button", { name: /What if/ }));
-  expect(screen.getByTestId("what-if-summary")).toHaveTextContent(
+  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
+  expect(screen.getByTestId("budget-market-summary")).toHaveTextContent(
     "Spend $90,000/yr, stays flat · Stocks 5.0%",
   );
 });
 
 test("nudge buttons change spending, returns and inflation", () => {
   render(<Harness />);
-  fireEvent.click(screen.getByRole("button", { name: /What if/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
   fireEvent.click(screen.getByRole("button", { name: "Spending -10%" }));
   expect(screen.getByTestId("annual")).toHaveTextContent("94500");
   fireEvent.click(screen.getByRole("button", { name: "Spending +10%" }));
@@ -112,7 +124,7 @@ test("nudge buttons change spending, returns and inflation", () => {
 
 test("Reset to saved appears only when changed and restores the saved values", () => {
   render(<Harness />);
-  fireEvent.click(screen.getByRole("button", { name: /What if/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
   expect(screen.queryByRole("button", { name: "Reset to saved" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Spending -10%" }));
   fireEvent.click(screen.getByRole("button", { name: "Returns +1 pt" }));
@@ -124,8 +136,10 @@ test("Reset to saved appears only when changed and restores the saved values", (
 
 test("shows the net-to-heirs change against the saved version", () => {
   render(<Harness result={withHeirs("512340")} savedResult={withHeirs("500000")} />);
-  fireEvent.click(screen.getByRole("button", { name: /What if/ }));
-  expect(screen.getByTestId("what-if-delta")).toHaveTextContent("Net to heirs +$12,340 vs saved");
+  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
+  expect(screen.getByTestId("budget-market-delta")).toHaveTextContent(
+    "Net to heirs +$12,340 vs saved",
+  );
 });
 
 const WITH_ROOF = {
@@ -138,8 +152,8 @@ const WITH_ROOF = {
 
 test("the one-off list lives in the panel, and the strategy is named", () => {
   render(<Harness initial={WITH_ROOF} />);
-  fireEvent.click(screen.getByRole("button", { name: /What if/ }));
-  const region = screen.getByRole("region", { name: "What if: spending and investments" });
+  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
+  const region = screen.getByRole("region", { name: "Budget and Market" });
   expect(within(region).getByText("Roof")).toBeInTheDocument();
   expect(within(region).getByText(/1 item, \$12,000 in total/)).toBeInTheDocument();
   fireEvent.click(within(region).getByRole("button", { name: "Add item" }));
@@ -148,8 +162,8 @@ test("the one-off list lives in the panel, and the strategy is named", () => {
 });
 
 test("the collapsed summary mentions the one-offs when there are any", () => {
-  expect(whatIfSummary(SAMPLE)).not.toContain("one-off");
-  expect(whatIfSummary(WITH_ROOF)).toContain("1 one-off, $12,000 total");
+  expect(budgetMarketSummary(SAMPLE)).not.toContain("one-off");
+  expect(budgetMarketSummary(WITH_ROOF)).toContain("1 one-off, $12,000 total");
   const two = {
     ...WITH_ROOF,
     spending: {
@@ -160,12 +174,12 @@ test("the collapsed summary mentions the one-offs when there are any", () => {
       ],
     },
   } as Scenario;
-  expect(whatIfSummary(two)).toContain("2 one-offs, $45,000 total");
+  expect(budgetMarketSummary(two)).toContain("2 one-offs, $45,000 total");
 });
 
 test("both explainers are in the panel", () => {
   render(<Harness />);
-  const region = screen.getByRole("region", { name: "What if: spending and investments" });
+  const region = screen.getByRole("region", { name: "Budget and Market" });
   expect(region.querySelectorAll("details.explainer")).toHaveLength(2);
 });
 
@@ -173,13 +187,22 @@ test("opens itself and reports the count when a field is invalid", () => {
   const onInvalid = vi.fn();
   const bad = { ...SAMPLE, spending: { ...SAMPLE.spending, annual: "-5" } } as Scenario;
   render(<Harness initial={bad} onInvalid={onInvalid} />);
-  expect(screen.getByRole("button", { name: /What if/ })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
   expect(onInvalid).toHaveBeenLastCalledWith(1);
 });
 
 test("an open signal expands a collapsed panel", () => {
   const { rerender } = render(<Harness openSignal={0} />);
-  expect(screen.getByRole("button", { name: /What if/ })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   rerender(<Harness openSignal={1} />);
-  expect(screen.getByRole("button", { name: /What if/ })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
 });

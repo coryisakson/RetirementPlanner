@@ -904,8 +904,8 @@ ul.profiles {
   font-weight: 600;
 }
 
-/* What-if panel: the strategy bar's family, raised and with an accent bar so it stands out. */
-.what-if {
+/* Budget and Market panel: the strategy bar's family, raised and with an accent bar so it stands out. */
+.budget-market {
   margin-top: 0.5rem;
   border: 1px solid #9ec5ee;
   border-left: 5px solid #0b5cad;
@@ -915,14 +915,14 @@ ul.profiles {
   padding: 0.5rem 0.75rem;
 }
 
-.what-if-head {
+.budget-market-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 0.75rem;
 }
 
-.what-if-toggle {
+.budget-market-toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -934,30 +934,30 @@ ul.profiles {
   cursor: pointer;
 }
 
-.what-if-summary {
+.budget-market-summary {
   flex: 1 1 20rem;
   min-width: 0;
 }
 
-.what-if-delta {
+.budget-market-delta {
   font-weight: 600;
 }
 
-.what-if-cols {
+.budget-market-cols {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 1rem;
   margin-top: 0.5rem;
 }
 
-.what-if-nudges {
+.budget-market-nudges {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   margin: 0.5rem 0;
 }
 
-.what-if-delta-line {
+.budget-market-delta-line {
   margin: 0.25rem 0 0;
   font-weight: 600;
 }
@@ -1029,7 +1029,7 @@ ul.profiles {
   }
 }
 
-/* --- one-time spending items (What-if panel) ------------------------------ */
+/* --- one-time spending items (Budget and Market panel) ------------------------------ */
 .tab-grid > .spending {
   grid-column: 1 / -1;
 }
@@ -1609,7 +1609,7 @@ html {
   .skip-link,
   .toolbar,
   .strategy-bar,
-  .what-if,
+  .budget-market,
   .glossary-backdrop,
   .no-print,
   button:not(.summary-link) {
@@ -1868,7 +1868,7 @@ html {
 }
 
 @media (max-width: 899px) {
-  .what-if-cols {
+  .budget-market-cols {
     grid-template-columns: minmax(0, 1fr);
   }
 }

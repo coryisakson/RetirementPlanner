@@ -1005,11 +1005,11 @@ export const INPUT_TABS = [
 export type InputTab = (typeof INPUT_TABS)[number]["id"];
 export const INPUT_TAB_IDS: string[] = INPUT_TABS.map((t) => t.id);
 
-/** Spending and assumptions are not input tabs: the What-if panel holds them (the wizard still has
+/** Spending and assumptions are not input tabs: the Budget and Market panel holds them (the wizard still has
  * a step for each). */
-export const WHATIF_AREAS: readonly string[] = ["spending", "assumptions"];
+export const BUDGET_MARKET_AREAS: readonly string[] = ["spending", "assumptions"];
 
-/** The input tab (or What-if area) holding a scenario field, from a validation path like
+/** The input tab (or Budget and Market area) holding a scenario field, from a validation path like
  * "taxpayer.birth_date". */
 export function inputTabOf(path: string): InputTab | "spending" | "assumptions" | null {
   const [head, next] = path.split(".");

@@ -21,9 +21,14 @@ function store(key: string, value: string) {
 }
 
 /** A remembered on/off switch (collapsed sections, the inputs area). */
-export function useStoredFlag(key: string, initial: boolean): [boolean, (v: boolean) => void] {
+export function useStoredFlag(
+  key: string,
+  initial: boolean,
+  /** An older key still read when `key` has no value, so remembered state survives a rename. */
+  legacyKey?: string,
+): [boolean, (v: boolean) => void] {
   const [on, setOn] = useState(() => {
-    const v = load(key);
+    const v = load(key) ?? (legacyKey ? load(legacyKey) : null);
     return v === null ? initial : v === "1";
   });
   const set = (v: boolean) => {

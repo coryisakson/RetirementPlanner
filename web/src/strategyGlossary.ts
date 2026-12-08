@@ -19,7 +19,7 @@ export const STRATEGY_GLOSSARY: {
   spending: {
     fixed: {
       definition:
-        "Spend the amount you entered in the What-if panel, raised with inflation each year if that box is ticked. Simple and predictable; it ignores how the portfolio is doing.",
+        "Spend the amount you entered in the Budget and Market panel, raised with inflation each year if that box is ticked. Simple and predictable; it ignores how the portfolio is doing.",
     },
     fixed_real: {
       definition:
@@ -105,7 +105,7 @@ export const STRATEGY_GLOSSARY: {
   market: {
     fixed: {
       definition:
-        "One steady return per asset class, as entered in the What-if panel. Quick and easy to read, with no range of outcomes and no success rate.",
+        "One steady return per asset class, as entered in the Budget and Market panel. Quick and easy to read, with no range of outcomes and no success rate.",
     },
     lognormal: {
       definition:
