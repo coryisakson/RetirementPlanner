@@ -233,3 +233,16 @@ class RecommendationRun(Base):
     applied_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class ProjectionCacheRow(Base):
+    """A serialized projection result keyed by (scenario, engine version, schema, rules) hash.
+
+    Pure function of its key, so rows are never invalidated, only pruned to the newest 500."""
+
+    __tablename__ = "projection_cache"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    result_json: Mapped[str] = mapped_column(Text)
+    engine_version: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(Text)  # ISO-8601 UTC text
