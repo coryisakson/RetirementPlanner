@@ -113,6 +113,7 @@ from planner_engine.projection.outlook import (
     rmd_subject_balance,
     tax_outlook,
 )
+from planner_engine.projection.property_sale import home_sale_exclusion, sale_of
 from planner_engine.projection.social_security import (
     benefit_for_year,
     earnings_test,
@@ -134,6 +135,7 @@ from planner_engine.step import (
     Household,
     LocalHook,
     PersonYear,
+    PropertySaleInput,
     YearInput,
     YearResult,
     step_year,
@@ -800,16 +802,27 @@ def _owners_back(accounts: Sequence[Account], survivor: str | None) -> list[Acco
     return [a.model_copy(update={"owner": "spouse"}) for a in accounts]
 
 
+def _indexed_value(
+    scenario: Scenario,
+    value: Decimal,
+    growth: Decimal | None,
+    years_in: int,
+    infl: InflationIndex | None,
+) -> Decimal:
+    """A start-year market value indexed to `years_in` years on (inflation unless `growth`)."""
+    if growth is None and infl is not None:
+        return cents(value * infl(years_in))
+    g = growth if growth is not None else scenario.assumptions.inflation
+    return cents(value * _index(g, years_in))
+
+
 def _home_value(
     scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None = None
 ) -> Decimal:
     home = scenario.home
     if home is None or (home.sold_year is not None and year >= home.sold_year):
         return ZERO
-    if home.growth is None and infl is not None:
-        return cents(home.value * infl(years_in))
-    g = home.growth if home.growth is not None else scenario.assumptions.inflation
-    return cents(home.value * _index(g, years_in))
+    return _indexed_value(scenario, home.value, home.growth, years_in, infl)
 
 
 def _property_values(
@@ -821,12 +834,77 @@ def _property_values(
     for prop in scenario.properties:
         if prop.sold_year is not None and year >= prop.sold_year:
             value = ZERO
-        elif prop.growth is None and infl is not None:
-            value = cents(prop.value * infl(years_in))
         else:
-            g = prop.growth if prop.growth is not None else scenario.assumptions.inflation
-            value = cents(prop.value * _index(g, years_in))
+            value = _indexed_value(scenario, prop.value, prop.growth, years_in, infl)
         out.append((prop, value))
+    return tuple(out)
+
+
+def _sale_account(
+    scenario: Scenario, chosen: str | None, accounts: Sequence[Account]
+) -> str | None:
+    """Where a sale's net proceeds go: the chosen account while it is still there, else the first
+    taxable account, else the first cash account (None: the plan has neither)."""
+    sinks = [a for a in accounts if isinstance(a, (TaxableAccount, CashAccount))]
+    if chosen is not None and any(a.id == chosen for a in sinks):
+        return chosen
+    taxable = [a.id for a in sinks if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)]
+    cash = [a.id for a in sinks if isinstance(a, CashAccount)]
+    first = taxable or cash
+    return first[0] if first else None
+
+
+def _property_sales(
+    scenario: Scenario,
+    year: int,
+    years_in: int,
+    infl: InflationIndex | None,
+    rules: TaxRules,
+    status: FilingStatus,
+    accounts: Sequence[Account],
+) -> tuple[PropertySaleInput, ...]:
+    """The home and properties whose `sold_year` is this year, as sales the step taxes and
+    deposits (`property_sale.sale_of`): price = the value indexed to the sale year."""
+    out: list[PropertySaleInput] = []
+    home = scenario.home
+    if home is not None and home.sold_year == year:
+        dest = _sale_account(scenario, home.sale_proceeds_to, accounts)
+        if dest is not None:
+            out.append(
+                sale_of(
+                    id="home",
+                    label="the home",
+                    account_id=dest,
+                    price=_indexed_value(scenario, home.value, home.growth, years_in, infl),
+                    selling_cost_pct=home.selling_cost_pct,
+                    basis=home.purchase_basis if home.purchase_basis is not None else home.value,
+                    exclusion_cap=home_sale_exclusion(rules, status)
+                    if home.primary_residence
+                    else ZERO,
+                    notes=(
+                        "the 2-of-5-year test is not modelled; the household needs no "
+                        "replacement home in the model",
+                    ),
+                )
+            )
+    for prop in scenario.properties:
+        if prop.sold_year != year:
+            continue
+        dest = _sale_account(scenario, prop.sale_proceeds_to, accounts)
+        if dest is None:
+            continue
+        out.append(
+            sale_of(
+                id=prop.id,
+                label=prop.label,
+                account_id=dest,
+                price=_indexed_value(scenario, prop.value, prop.growth, years_in, infl),
+                selling_cost_pct=prop.selling_cost_pct,
+                basis=prop.purchase_basis if prop.purchase_basis is not None else prop.value,
+                exclusion_cap=ZERO,
+                notes=("no IRC 121 exclusion on a property; IRC 1031 is not modelled",),
+            )
+        )
     return tuple(out)
 
 
@@ -1579,6 +1657,7 @@ def project_fixed(
                 conversion = conversion.model_copy(update={"target_ids": target})
             if "spouse" in qcd_giving:
                 qcd_giving = {"taxpayer": qcd_giving["spouse"]}
+        property_sales = _property_sales(scenario, year, years_in, infl, rules, status, accounts)
         year_input = YearInput(
             year=year,
             household=household,
@@ -1586,6 +1665,7 @@ def project_fixed(
             spending=spending,
             medical_expenses=medical,
             contributions=contributions,
+            property_sales=property_sales,
             strategy_withdrawals=withdrawals_for_payoff,
             itemized=itemized,
             treaty_exempt_social_security=treaty_ss,

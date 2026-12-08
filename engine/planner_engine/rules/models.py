@@ -298,6 +298,8 @@ class Federal(Strict):
     ordinary_brackets: Leaf[ByStatus[Brackets]]
     tax_table: Leaf[TaxTable]
     capital_loss_limit: Leaf[ByStatus[Money]]
+    # IRC 121(b): gain excluded on the sale of a principal residence, by filing status.
+    home_sale_exclusion: Leaf[ByStatus[Money]]
     standard_deduction: StandardDeduction
     senior_deduction: SeniorDeduction
     ltcg_qd_brackets: Leaf[ByStatus[Brackets]]

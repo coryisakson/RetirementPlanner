@@ -154,6 +154,25 @@ class Household(Frozen):
         return out
 
 
+class PropertySaleInput(Frozen):
+    """A property or home sold this year (figured by `projection.property_sale`). The sale price
+    less selling costs is cash that is NOT available to this year's spending: like reinvested
+    Social Security it is taxed (`taxable_gain` is long-term capital gain through the year's whole
+    federal and local computation) and what is left after the tax it causes is deposited in
+    `account_id` at year end with basis equal to the amount."""
+
+    id: str
+    label: str
+    account_id: str  # a cash or taxable account
+    price: Cents
+    selling_costs: Cents
+    basis: Cents
+    exclusion: Cents = ZERO  # IRC 121, already taken off `taxable_gain`
+    gain: SignedCents  # price - selling costs - basis (negative: a loss, not taxed)
+    taxable_gain: Cents  # long-term gain after the exclusion, never negative
+    notes: tuple[str, ...] = ()
+
+
 class YearInput(Frozen):
     year: int
     household: Household
@@ -184,6 +203,7 @@ class YearInput(Frozen):
     reinvest_social_security: bool = False
     reinvest_account_id: str | None = None
     ss_earnings_test_withheld: Cents = ZERO
+    property_sales: tuple[PropertySaleInput, ...] = ()
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -214,6 +234,9 @@ class YearInput(Frozen):
             reinvest = by_id.get(self.reinvest_account_id or "")
             if not isinstance(reinvest, (CashAccount, TaxableAccount)):
                 raise ValueError("reinvested Social Security goes to a taxable or cash account")
+        for sale in self.property_sales:
+            if not isinstance(by_id.get(sale.account_id), (CashAccount, TaxableAccount)):
+                raise ValueError(f"sale of {sale.id!r}: proceeds go to a cash or taxable account")
         if self.distribution_date is not None and self.distribution_date.year != self.year:
             raise ValueError("distribution_date must be in the year")
         if self.conversion is not None:
@@ -280,6 +303,8 @@ class _Attempt:
     # Reinvested Social Security: the part of `cost` the benefit itself causes (paid out of the
     # benefit before it is reinvested, so the withdrawals do not cover it).
     ss_tax_caused: Decimal = ZERO
+    # Property sales: the part of `cost` the sales' gains cause (paid out of the proceeds).
+    sale_tax_caused: Decimal = ZERO
 
     @property
     def cost(self) -> Decimal:
@@ -679,6 +704,7 @@ def step_year(
     pension = _sum([p.pension for p in people.values()])
     paid_in = _sum([c.household_cash for c in contributions])
     reinvest = inp.reinvest_social_security and ss > 0
+    sale_gain = _sum([x.taxable_gain for x in inp.property_sales])
     # With the benefit reinvested it is not cash the household can spend (`reinvest` below).
     base_cash = (
         wages
@@ -803,7 +829,8 @@ def step_year(
             qualified_dividends=_sum([g.qualified_dividends for g in growth]),
             long_term_capital_gain=_sum([r.capital_gain for r in records])
             + _sum([g.realized_gains for g in growth])
-            + harvested,
+            + harvested
+            + sale_gain,
             retirement_distributions=_sum([r.ordinary_income for r in records])
             + pension
             + _sum([c.taxable_income for c in contributions]),
@@ -817,6 +844,9 @@ def step_year(
             foreign_earned_income=tuple(feie_facts.values()),
         )
         without_ss = tax_input.model_copy(update={"social_security_benefits": ZERO})
+        without_sale = tax_input.model_copy(
+            update={"long_term_capital_gain": tax_input.long_term_capital_gain - sale_gain}
+        )
         tax_input, tax, itemized = taxes_of(tax_input)
         local_year = local(tax_input, tax, records, growth) if local is not None else None
         caused = ZERO
@@ -829,8 +859,22 @@ def step_year(
             with_cost = tax.total_tax + (local_year.net_cost if local_year is not None else ZERO)
             wo_cost = wo_tax.total_tax + (wo_local.net_cost if wo_local is not None else ZERO)
             caused = max(with_cost - wo_cost, ZERO)
+        sale_caused = ZERO
+        if sale_gain > 0:
+            # Same idea for the sales: the year's federal and local tax with the gains in income
+            # minus the same year without them (same withdrawals). The proceeds pay it.
+            sw_input, sw_tax, _ = taxes_of(without_sale)
+            sw_local = local(sw_input, sw_tax, records, growth) if local is not None else None
+            sale_caused = max(
+                tax.total_tax
+                + (local_year.net_cost if local_year is not None else ZERO)
+                - sw_tax.total_tax
+                - (sw_local.net_cost if sw_local is not None else ZERO),
+                ZERO,
+            )
         return _Attempt(
             ss_tax_caused=caused,
+            sale_tax_caused=sale_caused,
             work=work,
             growth=growth,
             outcomes=outcomes,
@@ -893,7 +937,13 @@ def step_year(
         while True:
             rounds += 1
             a = run(need_from_policy, conversion, room=room)
-            gap = inp.spending + a.cost - a.ss_tax_caused - (base_cash + a.supplied)
+            gap = (
+                inp.spending
+                + a.cost
+                - a.ss_tax_caused
+                - a.sale_tax_caused
+                - (base_cash + a.supplied)
+            )
             ran_out = a.supplied < need_from_policy
             if gap <= 0 or ran_out or rounds >= MAX_GROSS_UP_ROUNDS:
                 break
@@ -1263,6 +1313,40 @@ def step_year(
             )
         )
 
+    for sale in inp.property_sales:
+        # The proceeds never reach `base_cash`; the tax the gains cause comes out of them, split
+        # over the sales by taxable gain. A deposit like the surplus, at year end, basis = amount.
+        tax_share = (
+            cents(attempt.sale_tax_caused * sale.taxable_gain / sale_gain)
+            if sale_gain > 0
+            else ZERO
+        )
+        net = max(sale.price - sale.selling_costs - tax_share, ZERO)
+        ended = [_deposit(a, net) if a.id == sale.account_id else a for a in ended]
+        trace.append(
+            TraceEntry(
+                step=f"property_sale:{sale.id}",
+                description=f"Sale of {sale.label}: price less selling costs less basis is the "
+                "gain; any IRC 121 exclusion comes off; the taxable gain is long-term capital "
+                "gain in the year's tax (stacked on ordinary income, NIIT, state); the net "
+                "proceeds (price - costs - the tax the gain causes: the year's federal and "
+                "local tax with it minus without it) are deposited in "
+                f"{sale.account_id} at year end with basis equal to the amount. A loss is not "
+                "taxed and not carried over. Foreign tax on the gain is not modelled"
+                + "".join(f"; {n}" for n in sale.notes),
+                lines={
+                    "price": sale.price,
+                    "selling_costs": sale.selling_costs,
+                    "basis": sale.basis,
+                    "exclusion": sale.exclusion,
+                    "gain": sale.gain,
+                    "taxable_gain": sale.taxable_gain,
+                    "tax": tax_share,
+                    "net_proceeds": net,
+                },
+            )
+        )
+
     penalties = [
         PenaltyLine(
             account_id=r.account_id,
@@ -1506,6 +1590,7 @@ __all__ = [
     "LocalHook",
     "PenaltyLine",
     "PersonYear",
+    "PropertySaleInput",
     "YearInput",
     "YearResult",
     "step_year",

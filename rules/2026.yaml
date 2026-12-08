@@ -82,6 +82,18 @@ federal:
     verified: 2026-11-29
     note: '"the lesser of $3,000 ($1,500 if married filing separately) or your total net loss". Not indexed.'
 
+  # IRC 121(b)(1)-(2): gain excluded on the sale of a principal residence. Not indexed.
+  home_sale_exclusion:
+    value: {single: 250000, mfj: 500000, hoh: 250000, qss: 250000, mfs: 250000}
+    source: https://www.irs.gov/taxtopics/tc701
+    verified: 2026-12-08
+    note: >-
+      Statutory amounts ($250,000; $500,000 on a joint return), not indexed. TODO(verify): the IRS
+      page could not be fetched when this row was added, so the amounts are from the statute text
+      (https://www.law.cornell.edu/uscode/text/26/121) and are unchecked against the page. The
+      2-of-5-year test, the partial exclusion and the 2-year surviving-spouse $500,000 rule
+      (121(b)(4)) are not modelled; qss uses $250,000.
+
   standard_deduction:
     base: # Rev. Proc. 2025-32 sec. 4.14(1)
       value: {mfj: 32200, qss: 32200, hoh: 24150, single: 16100, mfs: 16100}

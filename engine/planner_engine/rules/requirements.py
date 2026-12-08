@@ -40,6 +40,7 @@ class Feature(StrEnum):
     INHERITED_RMD = "inherited_rmd"
     SS_SURVIVOR = "ss_survivor"
     SURVIVOR_FILING = "survivor_filing_status"
+    PROPERTY_SALE = "property_sale"
 
 
 # Each feature needs every leaf at or under these dotted paths.
@@ -52,6 +53,7 @@ FEATURE_PATHS: Mapping[Feature, tuple[str, ...]] = {
         "federal.ltcg_qd_brackets",
     ),
     Feature.SENIOR_DEDUCTION: ("federal.senior_deduction",),
+    Feature.PROPERTY_SALE: ("federal.home_sale_exclusion",),
     Feature.NIIT: ("federal.niit",),
     Feature.SS_TAXABILITY: ("federal.ss_taxability",),
     # Location housing limits are checked for the location actually used (Form 2555 line 29b).

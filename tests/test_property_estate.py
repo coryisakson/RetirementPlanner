@@ -82,20 +82,40 @@ def test_two_properties_add() -> None:
     assert two.inheritance.gross_estate - one.inheritance.gross_estate == V
 
 
+def _property_lines(res: ProjectionResult) -> list[str]:
+    assert res.inheritance
+    return [
+        a.account_id
+        for e in res.inheritance.events
+        for h in e.heirs
+        for a in h.accounts
+        if a.kind == "property"
+    ]
+
+
 def test_sold_before_death_is_excluded_and_rented_is_counted() -> None:
+    # K2 changed this test: a sold property used to vanish (estate == base); now its net proceeds
+    # (400,000 less 6% selling costs = 376,000, a loss so no tax) sit in the brokerage account, so
+    # the estate is HIGHER than base, but the property itself is no longer in it.
     base = _run([])
     sold = _run([_prop(sold_year=2040)])  # rented too: no tax drag before the sale
     rented = _run([_prop()])
     assert sold.inheritance and base.inheritance and rented.inheritance
-    assert sold.inheritance.gross_estate == base.inheritance.gross_estate
+    assert _property_lines(sold) == [] and _property_lines(rented) != []
+    assert sold.inheritance.gross_estate > base.inheritance.gross_estate
     assert rented.inheritance.gross_estate - base.inheritance.gross_estate == V
 
 
 def test_sold_in_the_death_year_is_excluded() -> None:
-    # sold_year <= death year: the property is not in the estate (proceeds are not modelled).
+    # sold_year <= death year: the property is not in the estate. K2 changed this test: the net
+    # proceeds (400,000 - 24,000 selling costs, a loss so no tax) are deposited in the brokerage
+    # at the end of the sale year, with no growth that year, so they are in the estate instead.
     base, sold = _run([]), _run([_prop(sold_year=2050)])
     assert sold.inheritance and base.inheritance
-    assert sold.inheritance.events[0].gross_estate == base.inheritance.events[0].gross_estate
+    assert _property_lines(sold) == []
+    assert sold.inheritance.events[0].gross_estate - base.inheritance.events[0].gross_estate == D(
+        "376000.00"
+    )
 
 
 def test_value_is_indexed_to_the_death_year() -> None:
