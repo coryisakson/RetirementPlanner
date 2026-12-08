@@ -126,6 +126,18 @@ const SHAPES: Record<string, ReactNode> = {
       <path d="M9 18h6M10 22h4" />
     </>
   ),
+  flask: (
+    <>
+      <path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3" />
+      <path d="M7.5 15h9" />
+    </>
+  ),
+  book: (
+    <>
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" />
+      <path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
+    </>
+  ),
   target: (
     <>
       <circle cx="12" cy="12" r="10" />

@@ -825,6 +825,64 @@ ul.profiles {
   margin: 0.5rem 0;
 }
 
+/* What-if panel: the strategy bar's family, raised and with an accent bar so it stands out. */
+.what-if {
+  margin-top: 0.5rem;
+  border: 1px solid #9ec5ee;
+  border-left: 5px solid #0b5cad;
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(31 35 40 / 14%);
+  padding: 0.5rem 0.75rem;
+}
+
+.what-if-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.what-if-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  background: none;
+  color: #0b5cad;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.what-if-summary {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.what-if-delta {
+  font-weight: 600;
+}
+
+.what-if-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1rem;
+  margin-top: 0.5rem;
+}
+
+.what-if-nudges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+
+.what-if-delta-line {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+}
+
 .headline {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -1472,6 +1530,7 @@ html {
   .skip-link,
   .toolbar,
   .strategy-bar,
+  .what-if,
   .no-print,
   button:not(.summary-link) {
     display: none !important;
@@ -1725,5 +1784,11 @@ html {
 
   .ov-funded {
     flex-basis: auto;
+  }
+}
+
+@media (max-width: 899px) {
+  .what-if-cols {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

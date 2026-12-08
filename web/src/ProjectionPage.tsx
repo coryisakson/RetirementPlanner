@@ -51,6 +51,7 @@ import {
   WaterfallView,
 } from "./StrategyViews";
 import { Badge, TabPanel, useStoredFlag, useTabState } from "./Tabs";
+import WhatIfBar from "./WhatIfBar";
 import VersionHistory from "./VersionHistory";
 import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
 import YearTable from "./YearTable";
@@ -727,6 +728,16 @@ function Editor({
             onPin={() => pin.mutate()}
             onUnpin={(p) => setPins(pins.filter((x) => x !== p))}
             pinState={pinState}
+          />
+          <WhatIfBar
+            planId={plan.id}
+            scenario={scenario}
+            onChange={setScenario}
+            saved={version.scenario}
+            result={ranCurrent ? (result ?? null) : null}
+            savedResult={dirty ? savedRun.data : null}
+            real={real}
+            onOpenInput={setInTab}
           />
           {run.error && (
             <p role="alert" className="error">

@@ -1,0 +1,235 @@
+import type { ProjectionResult, Scenario } from "./api";
+import { Check, MoneyInput, PercentInput } from "./FormFields";
+import { money, percent } from "./format";
+import { Icon } from "./icons";
+import { SPENDING_LABELS } from "./MonteCarloPanel";
+import { useStoredFlag } from "./Tabs";
+
+const RETURN_CLASSES = [
+  ["stocks", "Stocks"],
+  ["bonds", "Bonds"],
+  ["cash", "Cash"],
+  ["real_estate", "Real estate"],
+] as const;
+
+const TITLE = "What if: spending and investments";
+
+/** Spending and assumptions have values: the panel starts collapsed to its summary. A new or empty
+ * plan (nothing to summarize) starts expanded so there is something to fill in. */
+export function isPopulated(s: Scenario): boolean {
+  const r = s.assumptions.returns;
+  return (
+    Number(s.spending.annual) > 0 &&
+    s.assumptions.inflation !== "" &&
+    RETURN_CLASSES.every(([k]) => r[k] != null && r[k] !== "")
+  );
+}
+
+/** "Spend $90,000/yr, rises with inflation · Stocks 6.0%, Bonds 3.5% ... · Inflation 2.5%". */
+export function whatIfSummary(s: Scenario): string {
+  const r = s.assumptions.returns;
+  const spend = `Spend ${money(Number(s.spending.annual))}/yr, ${
+    s.spending.indexed ? "rises with inflation" : "stays flat"
+  }`;
+  const returns = RETURN_CLASSES.map(([k, name]) => `${name} ${percent(r[k] ?? "0")}`).join(", ");
+  return `${spend} · ${returns} · Inflation ${percent(s.assumptions.inflation)}`;
+}
+
+/** The fields this panel edits, as one comparable string (the same fields the Spending and
+ * Assumptions tabs edit: this panel keeps no copy of them). */
+function whatIfKey(s: Scenario): string {
+  return JSON.stringify([
+    s.spending.annual,
+    s.spending.indexed,
+    s.assumptions.inflation,
+    ...RETURN_CLASSES.map(([k]) => s.assumptions.returns[k]),
+  ]);
+}
+
+const shift = (value: string | undefined, by: number) =>
+  String(Number((Number(value ?? "0") + by).toFixed(6)));
+
+/** Spending and market assumptions to experiment with, on every plan page under the Active strategy
+ * bar. The controls edit the plan's own scenario fields; the projection reruns through the editor's
+ * debounced run, and the saved version's result gives the change line. */
+export default function WhatIfBar({
+  planId,
+  scenario,
+  onChange,
+  saved,
+  result,
+  savedResult,
+  real,
+  onOpenInput,
+}: {
+  planId: number;
+  scenario: Scenario;
+  onChange: (s: Scenario) => void;
+  /** The last saved version's inputs: what "Reset to saved" restores. */
+  saved: Scenario;
+  result: ProjectionResult | null;
+  /** The saved version's result, present only while the inputs are unsaved. */
+  savedResult: ProjectionResult | null | undefined;
+  real: boolean;
+  onOpenInput: (id: string) => void;
+}) {
+  const [open, setOpen] = useStoredFlag(`whatIfOpen.${planId}`, !isPopulated(scenario));
+  const returns = scenario.assumptions.returns;
+  const setSpending = (patch: Partial<Scenario["spending"]>) =>
+    onChange({ ...scenario, spending: { ...scenario.spending, ...patch } });
+  const setAssumptions = (patch: Partial<Scenario["assumptions"]>) =>
+    onChange({ ...scenario, assumptions: { ...scenario.assumptions, ...patch } });
+  const setReturn = (cls: string, v: string) =>
+    setAssumptions({ returns: { ...returns, [cls]: v } });
+  const changed = whatIfKey(scenario) !== whatIfKey(saved);
+
+  const nudgeSpending = (factor: number) =>
+    setSpending({ annual: String(Math.round(Number(scenario.spending.annual) * factor)) });
+  const nudgeReturns = (by: number) =>
+    setAssumptions({
+      returns: {
+        ...returns,
+        ...Object.fromEntries(RETURN_CLASSES.map(([k]) => [k, shift(returns[k], by)])),
+      },
+    });
+  const nudgeInflation = (by: number) =>
+    setAssumptions({ inflation: shift(scenario.assumptions.inflation, by) });
+  const reset = () =>
+    onChange({
+      ...scenario,
+      spending: {
+        ...scenario.spending,
+        annual: saved.spending.annual,
+        indexed: saved.spending.indexed,
+      },
+      assumptions: {
+        ...scenario.assumptions,
+        inflation: saved.assumptions.inflation,
+        returns: {
+          ...returns,
+          ...Object.fromEntries(RETURN_CLASSES.map(([k]) => [k, saved.assumptions.returns[k]])),
+        },
+      },
+    });
+
+  const heirs = (r: ProjectionResult | null | undefined) =>
+    r?.summary.net_to_heirs == null
+      ? null
+      : Number(real ? r.summary.net_to_heirs_real : r.summary.net_to_heirs);
+  const nowHeirs = heirs(result);
+  const savedHeirs = heirs(savedResult);
+  const delta = nowHeirs !== null && savedHeirs !== null ? Math.round(nowHeirs - savedHeirs) : null;
+  const deltaText =
+    delta === 0
+      ? "Net to heirs: no change vs saved"
+      : `Net to heirs ${(delta ?? 0) > 0 ? "+" : "-"}${money(Math.abs(delta ?? 0))} vs saved`;
+
+  const oneOffTotal = (scenario.spending.one_off ?? []).reduce((n, i) => n + Number(i.amount), 0);
+  const strategyName = SPENDING_LABELS[scenario.spending.strategy?.kind ?? "fixed"];
+
+  return (
+    <section className="what-if" aria-label={TITLE}>
+      <div className="what-if-head">
+        <button
+          type="button"
+          className="what-if-toggle"
+          aria-expanded={open}
+          aria-controls="what-if-body"
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name="flask" size={18} />
+          <strong>{TITLE}</strong> <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+        </button>
+        {!open && (
+          <span className="what-if-summary" data-testid="what-if-summary">
+            {whatIfSummary(scenario)}
+          </span>
+        )}
+        {!open && delta !== null && changed && (
+          <span className="what-if-delta" data-testid="what-if-delta-collapsed">
+            {deltaText}
+          </span>
+        )}
+      </div>
+      {/* Hidden, not unmounted: the fields keep their place and validity while collapsed. */}
+      <div id="what-if-body" className="what-if-body" hidden={!open}>
+        <div className="what-if-cols">
+          <fieldset className="what-if-group">
+            <legend>Spending</legend>
+            <MoneyInput
+              label="Yearly spending (today's $)"
+              help="spending.annual"
+              value={scenario.spending.annual}
+              onChange={(v) => setSpending({ annual: v })}
+            />
+            <Check
+              label="Rises with inflation"
+              help="spending.indexed"
+              checked={scenario.spending.indexed}
+              onChange={(on) => setSpending({ indexed: on })}
+            />
+            <p className="muted small">
+              Spending strategy: {strategyName}. Change it in the Active strategy bar above.
+            </p>
+            <p className="muted small">
+              One-off items: {money(oneOffTotal)} in total.{" "}
+              <button type="button" className="link" onClick={() => onOpenInput("spending")}>
+                Edit on the Spending tab
+              </button>
+            </p>
+          </fieldset>
+          <fieldset className="what-if-group">
+            <legend>Assumptions</legend>
+            <PercentInput
+              label="Inflation rate"
+              help="assumptions.inflation"
+              value={scenario.assumptions.inflation}
+              onChange={(v) => setAssumptions({ inflation: v })}
+            />
+            {RETURN_CLASSES.map(([k, name]) => (
+              <PercentInput
+                key={k}
+                label={`${name} yearly return`}
+                help={`assumptions.returns.${k}`}
+                value={returns[k]}
+                onChange={(v) => setReturn(k, v)}
+              />
+            ))}
+          </fieldset>
+        </div>
+        <div className="what-if-nudges" role="group" aria-label="Quick changes">
+          <button type="button" className="secondary" onClick={() => nudgeSpending(0.9)}>
+            Spending -10%
+          </button>
+          <button type="button" className="secondary" onClick={() => nudgeSpending(1.1)}>
+            Spending +10%
+          </button>
+          <button type="button" className="secondary" onClick={() => nudgeReturns(-0.01)}>
+            Returns -1 pt
+          </button>
+          <button type="button" className="secondary" onClick={() => nudgeReturns(0.01)}>
+            Returns +1 pt
+          </button>
+          <button type="button" className="secondary" onClick={() => nudgeInflation(-0.005)}>
+            Inflation -0.5 pt
+          </button>
+          <button type="button" className="secondary" onClick={() => nudgeInflation(0.005)}>
+            Inflation +0.5 pt
+          </button>
+          {changed && (
+            <button type="button" onClick={reset}>
+              Reset to saved
+            </button>
+          )}
+        </div>
+        <p className="what-if-delta-line" role="status" data-testid="what-if-delta">
+          {delta !== null
+            ? deltaText
+            : changed
+              ? "Net to heirs: calculating the change versus the saved version..."
+              : "Same as the saved version."}
+        </p>
+      </div>
+    </section>
+  );
+}
