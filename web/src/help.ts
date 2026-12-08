@@ -367,6 +367,11 @@ export const HELP: Record<string, HelpEntry> = {
     long: "Contributions stop in any year the owner has a Medicare coverage period.",
     sourceKey: "hsa",
   },
+  "account.hsa_medical_while_working": {
+    short:
+      "The most this HSA pays toward the household's medical expenses each year while its owner works, in today's dollars. Empty: it pays all of them, as before.",
+    long: "The HSA balance stays invested while you work and the rest of the medical expenses are paid from income. The cap is indexed like the medical expenses and cut pro rata in the retirement year. After retirement the HSA pays medical expenses as before.",
+  },
   "account.stocks_pct": {
     short:
       "Share held in stocks, in %; the rest is bonds. Growth uses the plan-wide stock and bond returns at this mix.",
