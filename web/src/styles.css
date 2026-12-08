@@ -27,8 +27,11 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  max-width: 1280px;
-  margin: 0 auto;
+  /* Full viewport width: wide tables (Projection, Withdrawals) use a big monitor instead of a
+     centered 1280px column. Narrow screens are unchanged; prose and forms cap their own width. */
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
   padding: 0 1rem;
 }
 
