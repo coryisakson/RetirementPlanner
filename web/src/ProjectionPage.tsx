@@ -25,12 +25,13 @@ import { CapStrategyCompare } from "./ComparePage";
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
+import OverviewHeader from "./OverviewHeader";
 import { FeieResults } from "./FeiePanel";
 import { locationsSummary, TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
 import RecommendationsPanel from "./RecommendationsPanel";
-import ScenarioForm, { inputTabOf } from "./ScenarioForm";
+import ScenarioForm, { INPUT_TAB_IDS, inputTabOf } from "./ScenarioForm";
 import SocialSecurityChart from "./SocialSecurityChart";
 import { MAX_PINS, PinnedComparison, StrategyBar, strategyLabel, type Pin } from "./StrategyBar";
 import StrategyPanel from "./StrategyPanel";
@@ -264,6 +265,7 @@ function Editor({
   const latest = plan.latest_version ?? version.number;
   const [inputsOpen, setInputsOpen] = useStoredFlag("inputsOpen", true);
   const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "projection");
+  const [inTab, setInTab] = useTabState("in", INPUT_TAB_IDS, "household");
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [successRate, setSuccessRate] = useState<string | null>(null);
@@ -494,8 +496,29 @@ function Editor({
     </TabPanel>
   );
 
+  // The header's issues button: the first input tab with an error, else the recommendations.
+  const issues = inputErrors.length + (run.error && inputErrors.length === 0 ? 1 : 0);
+  const openIssues = () => {
+    const first = inputErrors.map(inputTabOf).find((t) => t !== null);
+    if (first) {
+      setInTab(first);
+      setInputsOpen(true);
+    } else {
+      setTab("recommendations");
+    }
+  };
+
   return (
     <div className="projection">
+      <OverviewHeader
+        result={result ?? null}
+        real={real}
+        status={run.isPending ? "calculating" : run.error ? "error" : "updated"}
+        dirty={dirty}
+        issues={issues}
+        onOpenIssues={openIssues}
+      />
+      <div className="overview-spacer" aria-hidden="true" />
       <div className="toolbar">
         <div className="toolbar-row">
           <h2 className="page-title">{plan.name}</h2>
@@ -618,6 +641,8 @@ function Editor({
               scenario={scenario}
               onChange={setScenario}
               errors={inputErrors}
+              tab={inTab}
+              onTab={setInTab}
               result={ranCurrent ? result : null}
             />
           </div>

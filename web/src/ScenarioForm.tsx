@@ -1075,9 +1075,14 @@ export default function ScenarioForm({
   onChange,
   errors = [],
   result,
+  tab: controlledTab,
+  onTab,
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
+  /** The selected input tab, when the page owns it (so it can open a tab from elsewhere). */
+  tab?: string;
+  onTab?: (id: string) => void;
   /** Validation paths from the server ("taxpayer.birth_date"), badged on their tab. */
   errors?: string[];
   /** The last projection of exactly these inputs: plan cards show the amounts applied. */
@@ -1088,7 +1093,8 @@ export default function ScenarioForm({
   const returns = scenario.assumptions.returns;
   const setReturn = (cls: string, v: string) =>
     set({ assumptions: { ...scenario.assumptions, returns: { ...returns, [cls]: v } } });
-  const [tab, setTab] = useTabState("in", INPUT_TAB_IDS, "household");
+  const own = useTabState("in", INPUT_TAB_IDS, "household");
+  const [tab, setTab] = controlledTab !== undefined && onTab ? [controlledTab, onTab] : own;
   const ref = useRef<HTMLFormElement>(null);
   const [invalid, recount] = useInvalidCounts(ref);
   const serverErrors: Record<string, number> = {};

@@ -557,7 +557,7 @@ td.winner {
 /* --- plan page: sticky toolbar, tabs, strategy bar ------------------------ */
 .toolbar {
   position: sticky;
-  top: 0;
+  top: var(--overview-h, 0);
   z-index: 10;
   background: #fff;
   border-bottom: 1px solid #d0d7de;
