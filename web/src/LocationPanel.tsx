@@ -12,6 +12,7 @@ import {
   type Scenario,
   type TimelineCandidate,
 } from "./api";
+import Advanced from "./Advanced";
 import Explainer from "./Explainer";
 import { FeieSegmentFields } from "./FeiePanel";
 import { Check, Field } from "./FormFields";
@@ -154,24 +155,26 @@ export function LocationsSection({
                 </details>
               )}
               <ProfileFacts profile={p} onChange={setProfile} />
-              <Field label="Living-cost multiplier" help="location.living_cost_multiplier" inline>
-                <input
-                  type="number"
-                  step={0.05}
-                  min={0.1}
-                  value={p.living_cost?.multiplier ?? "1"}
-                  onChange={(e) =>
-                    setProfile({
-                      ...p,
-                      living_cost: {
-                        extra_annual: "0",
-                        ...p.living_cost,
-                        multiplier: e.target.value,
-                      },
-                    })
-                  }
-                />
-              </Field>
+              <Advanced id="profile" title="Advanced: living costs">
+                <Field label="Living-cost multiplier" help="location.living_cost_multiplier" inline>
+                  <input
+                    type="number"
+                    step={0.05}
+                    min={0.1}
+                    value={p.living_cost?.multiplier ?? "1"}
+                    onChange={(e) =>
+                      setProfile({
+                        ...p,
+                        living_cost: {
+                          extra_annual: "0",
+                          ...p.living_cost,
+                          multiplier: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </Field>
+              </Advanced>
             </Collapsible>
           </li>
         ))}
@@ -282,21 +285,29 @@ export function LocationsSection({
           </div>
         )}
       />
-      {currencies.map((c) => (
-        <Field key={c} label={`US dollars per ${c} (fixed FX assumption)`} help="assumptions.fx">
-          <input
-            type="number"
-            step={0.0001}
-            value={fx[c] ?? ""}
-            onChange={(e) =>
-              onChange({
-                ...scenario,
-                assumptions: { ...scenario.assumptions, fx: { ...fx, [c]: e.target.value } },
-              })
-            }
-          />
-        </Field>
-      ))}
+      {currencies.length > 0 && (
+        <Advanced id="fx" title="Advanced: exchange rates">
+          {currencies.map((c) => (
+            <Field
+              key={c}
+              label={`US dollars per ${c} (fixed FX assumption)`}
+              help="assumptions.fx"
+            >
+              <input
+                type="number"
+                step={0.0001}
+                value={fx[c] ?? ""}
+                onChange={(e) =>
+                  onChange({
+                    ...scenario,
+                    assumptions: { ...scenario.assumptions, fx: { ...fx, [c]: e.target.value } },
+                  })
+                }
+              />
+            </Field>
+          ))}
+        </Advanced>
+      )}
     </Collapsible>
   );
 }

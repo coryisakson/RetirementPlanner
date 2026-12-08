@@ -196,6 +196,26 @@ fetched once and cached). *Plan summary* is a read-only, printable page of every
 button hides the header and sidebar); each section heading opens its input tab, and a collapsible
 list at the top shows the fields changed since the saved version.
 
+**Field help, explainers, switches and Advanced folds.** Every input has a small *?* beside its
+label (the few self-explanatory ones are listed in `HELP_EXEMPT` in `web/src/help.ts`): hover it,
+tab to it, or press Enter to see one or two plain sentences with units, then a *Source* link to an
+official page already cited in `rules/` (opens in a new tab). *Esc* or moving away closes it. Each
+input tab starts with a collapsed *How this works* note (what the plan does with the section's
+inputs, a source link, and at most four simplifications). The text lives in one registry,
+`web/src/help.ts` (`HELP`, `EXPLAINERS`, `HELP_SOURCES`); a test (`help.test.ts`) fails when a help
+id is used but missing, registered but unused, or points at a source that is not listed, and
+`FieldHelp.test.tsx` fails when an input has neither a *?* nor an exemption. Source links are stored
+without the scheme (`tests/test_no_external_origins.py` bans scheme-qualified origins in `web/`);
+they are click-through links, never fetched. The plan-level switches (*Never claim Social Security*,
+*Claim at 62 and invest*, with its asset-mix field, and *State of domicile*) sit together in a
+*Scenario switches* card at the top of the Household tab; their saved values and the either-or
+between the two Social Security boxes are unchanged. Rarely edited fields are folded into
+*Advanced* sections, closed by default and remembered in the browser: a taxable account's dividend
+and gain yields, an account's asset mix, the Health tab's poverty-level household size, IRMAA
+history and ACA-cliff law scenario, and the Locations tab's living-cost multipliers and exchange
+rates. Folded fields are still validated and counted in the tab's error badge, and the fold's
+summary says when one needs attention.
+
 **The full flow.**
 1. Create a plan (or import one), fill in the inputs, *Save version*.
 2. *Run projection* and read the year table; open "show the math" on any figure you doubt.

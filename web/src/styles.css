@@ -144,6 +144,12 @@ legend {
   font-size: 0.85rem;
 }
 
+/* A rejected field inside a collapsed fold is still counted; say so on the summary. */
+.advanced:has(:invalid) > summary::after {
+  content: " (a field needs attention)";
+  color: #cf222e;
+}
+
 /* --- field help ("?" popover) and section explainers ------------------------ */
 .has-help {
   position: relative;

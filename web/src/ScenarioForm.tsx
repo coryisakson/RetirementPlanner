@@ -11,6 +11,7 @@ import type {
 } from "./api";
 import EstateFields from "./EstateFields";
 import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
+import Advanced from "./Advanced";
 import Explainer from "./Explainer";
 import { money } from "./format";
 import { capitalize } from "./labels";
@@ -592,27 +593,29 @@ function AccountFields({
       ))}
       {a.kind === "taxable" && (
         <>
-          <PercentInput
-            label="Average dividend yield"
-            help="account.dividend_yield"
-            min={0}
-            value={(a.dividend_yield as string | undefined) ?? "0"}
-            onChange={(v) => setAccount({ dividend_yield: v })}
-          />
-          <PercentInput
-            label="Qualified dividend share"
-            help="account.qualified_dividend_share"
-            min={0}
-            value={(a.qualified_dividend_share as string | undefined) ?? "1"}
-            onChange={(v) => setAccount({ qualified_dividend_share: v })}
-          />
-          <PercentInput
-            label="Average realized gain yield"
-            help="account.realized_gain_yield"
-            min={0}
-            value={(a.realized_gain_yield as string | undefined) ?? "0"}
-            onChange={(v) => setAccount({ realized_gain_yield: v })}
-          />
+          <Advanced id="taxable-yields" title="Advanced: dividends and gains paid out">
+            <PercentInput
+              label="Average dividend yield"
+              help="account.dividend_yield"
+              min={0}
+              value={(a.dividend_yield as string | undefined) ?? "0"}
+              onChange={(v) => setAccount({ dividend_yield: v })}
+            />
+            <PercentInput
+              label="Qualified dividend share"
+              help="account.qualified_dividend_share"
+              min={0}
+              value={(a.qualified_dividend_share as string | undefined) ?? "1"}
+              onChange={(v) => setAccount({ qualified_dividend_share: v })}
+            />
+            <PercentInput
+              label="Average realized gain yield"
+              help="account.realized_gain_yield"
+              min={0}
+              value={(a.realized_gain_yield as string | undefined) ?? "0"}
+              onChange={(v) => setAccount({ realized_gain_yield: v })}
+            />
+          </Advanced>
         </>
       )}
       {a.kind === "employer_plan" && (
@@ -653,8 +656,7 @@ function AccountFields({
         <PlanAfterTaxFields plan={plan} onChange={onChange} result={result} />
       )}
       {stocks !== null && (
-        <details className="advanced">
-          <summary>Advanced: asset mix</summary>
+        <Advanced id="asset-mix" title="Advanced: asset mix">
           <Field label="Stocks (%), rest bonds" help="account.stocks_pct">
             <input
               type="number"
@@ -671,7 +673,7 @@ function AccountFields({
               }}
             />
           </Field>
-        </details>
+        </Advanced>
       )}
       <button type="button" className="secondary" onClick={onRemove}>
         Remove {name}
@@ -873,58 +875,60 @@ function HealthFields({
       >
         Add coverage
       </button>
-      <div className="row">
-        <Field
-          label="Household size for FPL (blank: the people in the plan)"
-          help="health.household_size"
-        >
-          <input
-            type="number"
-            min={1}
-            max={20}
-            value={health.household_size ?? ""}
-            onChange={(e) =>
-              setHealth({ household_size: e.target.value ? Number(e.target.value) : null })
-            }
-          />
-        </Field>
-        {priorYears.map((y) => (
-          <MoneyInput
-            key={y}
-            label={`IRMAA MAGI for ${y} (sets ${y + 2} premiums)`}
-            help="health.irmaa_magi"
-            value={health.prior_magi[String(y)] ?? ""}
-            onChange={(v) => {
-              const next = { ...health.prior_magi };
-              if (Number(v) > 0) next[String(y)] = v;
-              else delete next[String(y)];
-              setHealth({ prior_magi: next });
-            }}
-          />
-        ))}
-      </div>
       <MoneyInput
         label="Yearly medical expenses (today's $)"
         help="health.medical"
         value={scenario.spending.medical_annual ?? "0"}
         onChange={(v) => onChange({ spending: { ...scenario.spending, medical_annual: v } })}
       />
-      <Field label="ACA 400% FPL subsidy cliff (law scenario)" help="health.aca_cliff">
-        <select
-          value={cliff === null ? "rules" : cliff ? "on" : "off"}
-          onChange={(e) =>
-            onChange({
-              law: {
-                aca_subsidy_cliff: e.target.value === "rules" ? null : e.target.value === "on",
-              },
-            })
-          }
-        >
-          <option value="rules">As in the tax rules</option>
-          <option value="on">On (no credit above 400% FPL)</option>
-          <option value="off">Off (credit continues above 400%)</option>
-        </select>
-      </Field>
+      <Advanced id="health" title="Advanced: poverty-level size, IRMAA history and law scenario">
+        <div className="row">
+          <Field
+            label="Household size for FPL (blank: the people in the plan)"
+            help="health.household_size"
+          >
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={health.household_size ?? ""}
+              onChange={(e) =>
+                setHealth({ household_size: e.target.value ? Number(e.target.value) : null })
+              }
+            />
+          </Field>
+          {priorYears.map((y) => (
+            <MoneyInput
+              key={y}
+              label={`IRMAA MAGI for ${y} (sets ${y + 2} premiums)`}
+              help="health.irmaa_magi"
+              value={health.prior_magi[String(y)] ?? ""}
+              onChange={(v) => {
+                const next = { ...health.prior_magi };
+                if (Number(v) > 0) next[String(y)] = v;
+                else delete next[String(y)];
+                setHealth({ prior_magi: next });
+              }}
+            />
+          ))}
+        </div>
+        <Field label="ACA 400% FPL subsidy cliff (law scenario)" help="health.aca_cliff">
+          <select
+            value={cliff === null ? "rules" : cliff ? "on" : "off"}
+            onChange={(e) =>
+              onChange({
+                law: {
+                  aca_subsidy_cliff: e.target.value === "rules" ? null : e.target.value === "on",
+                },
+              })
+            }
+          >
+            <option value="rules">As in the tax rules</option>
+            <option value="on">On (no credit above 400% FPL)</option>
+            <option value="off">Off (credit continues above 400%)</option>
+          </select>
+        </Field>
+      </Advanced>
       <p className="muted">
         Location:{" "}
         {loc ? `${loc.name || loc.id}${loc.us_resident ? "" : " (not US-resident)"}` : "none"}.
