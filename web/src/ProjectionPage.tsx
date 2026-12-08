@@ -11,6 +11,7 @@ import {
   restoreVersion,
   runProjection,
   runVersion,
+  wasCached,
   saveDraft,
   saveVersion,
   type AccountPlan,
@@ -570,6 +571,7 @@ function Editor({
         result={result ?? null}
         real={real}
         status={run.isPending ? "calculating" : run.error ? "error" : "updated"}
+        cached={wasCached(result)}
         dirty={dirty}
         issues={issues}
         onOpenIssues={openIssues}

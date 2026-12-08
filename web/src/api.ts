@@ -1020,12 +1020,29 @@ async function parse<T>(res: Response): Promise<T> {
   return body as T;
 }
 
+// Run results the server answered from its cache (`X-Cache: hit`). Keyed by the parsed result
+// object, so the result type and every caller stay as they were.
+const cacheHits = new WeakSet<object>();
+
+/** True when the server returned this run result from its cache without running the engine. */
+export function wasCached(result: ProjectionResult | null | undefined): boolean {
+  return result != null && cacheHits.has(result);
+}
+
+async function parseRun(res: Response): Promise<ProjectionResult> {
+  const result = await parse<ProjectionResult>(res);
+  if (res.headers.get("X-Cache") === "hit" && result !== null && typeof result === "object") {
+    cacheHits.add(result);
+  }
+  return result;
+}
+
 export async function fetchSample(): Promise<Scenario> {
   return parse<Scenario>(await fetch("/api/projection/sample"));
 }
 
 export async function runProjection(scenario: Scenario): Promise<ProjectionResult> {
-  return parse<ProjectionResult>(
+  return parseRun(
     await fetch("/api/projection/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1173,7 +1190,7 @@ export async function restoreVersion(id: number, n: number): Promise<VersionDeta
 }
 
 export async function runVersion(id: number, n: number): Promise<ProjectionResult> {
-  return parse<ProjectionResult>(await fetch(`/api/plans/${id}/versions/${n}/run`, send("POST")));
+  return parseRun(await fetch(`/api/plans/${id}/versions/${n}/run`, send("POST")));
 }
 
 export async function diffVersions(id: number, a: number, b: number): Promise<VersionDiff> {

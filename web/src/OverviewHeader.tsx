@@ -10,6 +10,8 @@ export interface OverviewHeaderProps {
   /** Show real (start-year) dollars instead of nominal. */
   real: boolean;
   status: RunStatus;
+  /** The server answered the last run from its cache (shown next to "Updated"). */
+  cached?: boolean;
   /** Inputs differ from the saved version. */
   dirty: boolean;
   /** Validation errors across the input tabs, plus warnings the plan raised. */
@@ -41,6 +43,7 @@ export default function OverviewHeader({
   result,
   real,
   status,
+  cached = false,
   dirty,
   issues,
   onOpenIssues,
@@ -55,6 +58,7 @@ export default function OverviewHeader({
     : shortfall > 0
       ? `Shortfall in ${shortfall} year${shortfall === 1 ? "" : "s"}`
       : `Funded through ${result.end_year}`;
+  const showCached = cached && status === "updated";
   return (
     <section className="overview-header" aria-label="Plan overview">
       {menu}
@@ -94,8 +98,13 @@ export default function OverviewHeader({
         >
           {issues > 0 ? `${issues} issue${issues === 1 ? "" : "s"}` : "No issues"}
         </button>
-        <span className={`ov-chip ${status}`} aria-live="polite" title="Projection status">
+        <span
+          className={`ov-chip ${status}${showCached ? " cached" : ""}`}
+          aria-live="polite"
+          title={showCached ? "Projection status: served from the cache" : "Projection status"}
+        >
           {STATUS_LABEL[status]}
+          {showCached ? <span className="ov-cached"> · cached</span> : null}
         </span>
         <span className={`ov-saved${dirty ? " dirty" : ""}`} title="Save state of the inputs">
           {dirty ? "Unsaved changes" : "Saved"}

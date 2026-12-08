@@ -95,3 +95,18 @@ test("has no collapse button: metrics are centered, issues and save status sit a
   // Order in the bar: metrics, then the right-hand group.
   expect(metrics.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
+
+test("shows 'cached' next to Updated only for a cache hit, and not while calculating", () => {
+  const { rerender } = render(<OverviewHeader {...props()} />);
+  expect(within(banner()).queryByText(/cached/)).not.toBeInTheDocument();
+  rerender(<OverviewHeader {...props({ cached: true })} />);
+  const chip = banner().querySelector(".ov-chip") as HTMLElement;
+  expect(chip).toHaveTextContent("Updated · cached");
+  expect(chip).toHaveClass("updated", "cached");
+  // One line: the chip is the same single element, nothing is added to the bar.
+  expect(banner().querySelectorAll(".ov-chip")).toHaveLength(1);
+  rerender(<OverviewHeader {...props({ cached: true, status: "calculating" })} />);
+  expect(within(banner()).queryByText(/cached/)).not.toBeInTheDocument();
+  rerender(<OverviewHeader {...props({ cached: true, status: "error" })} />);
+  expect(within(banner()).queryByText(/cached/)).not.toBeInTheDocument();
+});

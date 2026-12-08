@@ -1221,6 +1221,14 @@ html {
   background: rgb(255 255 255 / 15%);
 }
 
+/* "Updated · cached" fits the same chip: no wrapping, a smaller type size, so the header is unchanged. */
+.ov-chip.cached {
+  font-size: 0.68rem;
+  padding-inline: 0.2rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
 .ov-chip.busy,
 .ov-chip.calculating {
   background: #7a5b00;
@@ -1496,6 +1504,10 @@ html {
 
   .ov-chip {
     flex-basis: 5.5rem;
+  }
+
+  .ov-chip.cached {
+    font-size: 0.58rem;
   }
 
   .ov-saved {
