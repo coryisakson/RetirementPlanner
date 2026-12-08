@@ -50,7 +50,7 @@ export const HELP_SOURCES: Record<string, string> = {
  * the properties; a location's local health cost; yearly medical expenses and one-time items (their
  * own fields); and the federal, state and local income taxes (paid by the withdrawals). */
 export const SPENDING_NOTE =
-  "Don't include your mortgage payment or any other cost the plan already calculates (mortgage payments and escrow, property tax, rental expenses, a location's local health cost, medical expenses and one-time items entered in their own fields, and federal, state and local income taxes). Enter only everyday living costs.";
+  "Don't include your mortgage payment or any other cost the plan already calculates (mortgage payments and escrow, property tax, rental expenses, a location's local health cost, medical expenses and one-time items entered in their own fields, and federal, state and local income taxes). Enter only everyday living costs. Health insurance premiums (marketplace plans, Medicare, and IRMAA surcharges) are shown as cliff costs but are not deducted from your balances, so include what you pay in everyday spending; out-of-pocket medical costs go in the Medical field.";
 
 /** Field help by id (the scenario field path where natural). Filled in per tab. */
 export const HELP: Record<string, HelpEntry> = {

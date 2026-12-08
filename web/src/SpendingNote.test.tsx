@@ -20,7 +20,10 @@ test("the note says what the plan already calculates and what to enter", () => {
   for (const word of ["mortgage", "property tax", "rental expenses", "income taxes"]) {
     expect(SPENDING_NOTE).toContain(word);
   }
-  expect(SPENDING_NOTE).toMatch(/Enter only everyday living costs\.$/);
+  expect(SPENDING_NOTE).toContain("Enter only everyday living costs.");
+  // Premiums are not charged by the engine (cliff costs are reported only): say to include them.
+  expect(SPENDING_NOTE).toMatch(/premiums.*include what you pay in everyday spending/);
+  expect(SPENDING_NOTE).toContain("Medical field");
 });
 
 test("the note shows on the Spending tab and in the What-if panel", async () => {
