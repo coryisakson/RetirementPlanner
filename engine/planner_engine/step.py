@@ -1349,8 +1349,7 @@ def step_year(
                 "proceeds (price - costs - the tax the gain causes: the year's federal and "
                 "local tax with it minus without it) are deposited in "
                 f"{sale.account_id} at year end with basis equal to the amount. A loss is not "
-                "taxed and not carried over. Foreign tax on the gain is not modelled"
-                + "".join(f"; {n}" for n in sale.notes),
+                "taxed and not carried over" + "".join(f"; {n}" for n in sale.notes),
                 lines={
                     "price": sale.price,
                     "selling_costs": sale.selling_costs,

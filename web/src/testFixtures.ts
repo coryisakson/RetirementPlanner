@@ -123,6 +123,8 @@ function row(year: number, deflator: string, shortfall = "0.00"): YearRow {
       qualified_dividends: "5700.00",
       capital_gains: "0.00",
       taxable_distributions: "0.00",
+      rental_income: "0.00",
+      depreciation_recapture: "0.00",
     },
     withdrawals: [
       {

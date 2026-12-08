@@ -716,6 +716,11 @@ class IncomeLines(Frozen):
     qualified_dividends: Cents
     capital_gains: SignedCents
     taxable_distributions: SignedCents  # ordinary income from IRA and plan withdrawals
+    # Schedule E net rental income after the passive-loss rules (signed) and the depreciation
+    # taken on a rental sold this year (taxed as ordinary income here). `capital_gains` already
+    # holds the taxable gain on a property sale.
+    rental_income: SignedCents = Decimal(0)
+    depreciation_recapture: Cents = Decimal(0)
 
 
 class WithdrawalLine(Frozen):

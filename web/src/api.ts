@@ -713,6 +713,8 @@ export interface YearRow {
     qualified_dividends: Dec;
     capital_gains: Dec;
     taxable_distributions: Dec;
+    rental_income: Dec;
+    depreciation_recapture: Dec;
   };
   withdrawals: WithdrawalLine[];
   withdrawals_total: Dec;

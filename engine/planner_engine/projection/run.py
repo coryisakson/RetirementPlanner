@@ -627,6 +627,8 @@ def _row(
             qualified_dividends=ti.qualified_dividends,
             capital_gains=ti.long_term_capital_gain,
             taxable_distributions=sum((w.ordinary_income for w in res.withdrawals), ZERO),
+            rental_income=ti.rental_income,
+            depreciation_recapture=ti.unrecaptured_section_1250_gain,
         ),
         withdrawals=withdrawals,
         withdrawals_total=sum((w.amount for w in res.withdrawals), ZERO),
@@ -876,6 +878,12 @@ def _property_sales(
     """The home and properties whose `sold_year` is this year, as sales the step taxes and
     deposits (`property_sale.sale_of`): price = the value indexed to the sale year."""
     out: list[PropertySaleInput] = []
+
+    def abroad(location_id: str) -> tuple[str, ...]:
+        if _profile_by_id(scenario, location_id).us_resident:
+            return ()
+        return ("foreign-located: USD as entered, foreign tax on the gain is not modelled",)
+
     home = scenario.home
     if home is not None and home.sold_year == year:
         dest = _sale_account(scenario, home.sale_proceeds_to, accounts)
@@ -894,6 +902,7 @@ def _property_sales(
                     notes=(
                         "the 2-of-5-year test is not modelled; the household needs no "
                         "replacement home in the model",
+                        *abroad(home.location_id),
                     ),
                 )
             )
@@ -913,7 +922,10 @@ def _property_sales(
                 basis=prop.purchase_basis if prop.purchase_basis is not None else prop.value,
                 exclusion_cap=ZERO,
                 depreciation_taken=depreciation.get(prop.id, ZERO),
-                notes=("no IRC 121 exclusion on a property; IRC 1031 is not modelled",),
+                notes=(
+                    "no IRC 121 exclusion on a property; IRC 1031 is not modelled",
+                    *abroad(prop.location_id),
+                ),
             )
         )
     return tuple(out)
