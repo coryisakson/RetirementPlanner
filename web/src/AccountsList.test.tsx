@@ -1,0 +1,115 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Scenario } from "./api";
+import ScenarioForm from "./ScenarioForm";
+import { SAMPLE } from "./testFixtures";
+import { fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
+
+// Synthetic accounts only.
+let latest: Scenario | null = null;
+
+function Harness({ initial }: { initial: Scenario }) {
+  const [scenario, setScenario] = useState(initial);
+  return (
+    <ScenarioForm
+      scenario={scenario}
+      onChange={(s) => {
+        latest = s;
+        setScenario(s);
+      }}
+    />
+  );
+}
+
+function open(initial: Scenario = SAMPLE) {
+  latest = null;
+  fakeServer();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Harness initial={initial} />
+    </QueryClientProvider>,
+  );
+  openTab("Accounts and 401(k)s");
+}
+
+beforeEach(legacyLanding);
+afterEach(() => vi.restoreAllMocks());
+
+test("accounts are summary rows: name, type, owner, balance, and a total", () => {
+  open();
+  const table = screen.getByRole("table", { name: "Accounts" });
+  expect(within(table).getByRole("columnheader", { name: "Balance ($)" })).toHaveClass("num");
+  const row = within(table).getByRole("row", { name: /Joint brokerage/ });
+  expect(row).toHaveTextContent("Taxable brokerage");
+  expect(row).toHaveTextContent("Taxpayer");
+  expect(within(row).getByRole("cell", { name: "$380,000" })).toHaveClass("num");
+  expect(within(table).getByRole("row", { name: /Total/ })).toHaveTextContent("$420,000");
+  // The fields live in the drawer, not on the page.
+  expect(screen.queryByLabelText("Cost basis")).toBeNull();
+});
+
+test("Add account picks a type and opens the drawer on the new account", () => {
+  open({ ...SAMPLE, accounts: [] });
+  expect(screen.getByText(/No accounts yet/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "roth_ira" } });
+  expect(latest!.accounts.map((p) => p.account.name)).toEqual(["Roth IRA 1"]);
+  const drawer = screen.getByRole("dialog", { name: "Roth IRA 1" });
+  expect(within(drawer).getByLabelText("Contributions (basis)")).toBeInTheDocument();
+});
+
+test("editing in the drawer updates the scenario and the row live", () => {
+  open();
+  openDrawer("Savings");
+  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Balance"), {
+    target: { value: "55000" },
+  });
+  expect(latest!.accounts[1].account.balance).toBe("55000");
+  expect(screen.getByRole("row", { name: /Savings/ })).toHaveTextContent("$55,000");
+});
+
+test("Duplicate copies an account under a new id and name", () => {
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate Savings" }));
+  const copy = latest!.accounts[2].account;
+  expect(copy.name).toBe("Savings copy");
+  expect(copy.id).not.toBe("cash");
+  expect(copy.balance).toBe("40000.00");
+  expect(screen.getByRole("dialog", { name: "Savings copy" })).toBeInTheDocument();
+});
+
+test("accounts can be reordered", () => {
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Move Savings up" }));
+  expect(latest!.accounts.map((p) => p.account.name)).toEqual(["Savings", "Joint brokerage"]);
+});
+
+test("Delete removes the account and Undo brings it back", () => {
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Delete Joint brokerage" }));
+  expect(latest!.accounts.map((p) => p.account.name)).toEqual(["Savings"]);
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(latest!.accounts.map((p) => p.account.name)).toEqual(["Joint brokerage", "Savings"]);
+});
+
+test("an invalid account in a closed drawer warns on its row and still badges the tab", () => {
+  const bad: Scenario = {
+    ...SAMPLE,
+    accounts: [SAMPLE.accounts[0], { account: { ...SAMPLE.accounts[1].account, balance: "-5" } }],
+  };
+  open(bad);
+  expect(screen.getByTitle("A balance is below $0")).toBeInTheDocument();
+  const tab = screen.getByRole("tab", { name: /^Accounts and 401\(k\)s/ });
+  expect(tab).toHaveTextContent("1 error");
+
+  // Open: the field itself is counted (once, not as the field and the row), then fixed.
+  openDrawer("Savings");
+  expect(tab).toHaveTextContent("1 error");
+  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Balance"), {
+    target: { value: "10" },
+  });
+  expect(tab).not.toHaveTextContent("error");
+  expect(screen.queryByTitle("A balance is below $0")).toBeNull();
+});

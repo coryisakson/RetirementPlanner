@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { AccountPlan, ProjectionResult, Scenario, YearRow } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, openTab, openDrawer } from "./testServer";
 import YearTable from "./YearTable";
 
 // Shaped like plan 4's "Empower 401(k)" (after-tax + in-plan conversion on, Roth employer off).
@@ -79,6 +79,7 @@ function openCard(initial: Scenario, name: string, result?: ProjectionResult) {
     </QueryClientProvider>,
   );
   openTab("Accounts and 401(k)s");
+  openDrawer(name);
   return screen.getByRole("group", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) });
 }
 

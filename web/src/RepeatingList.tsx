@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Drawer from "./Drawer";
 
 export interface ListColumn<T> {
@@ -9,6 +9,10 @@ export interface ListColumn<T> {
 }
 
 const UNDO_MS = 5000;
+
+/** Set by the form: recount the invalid fields. A list calls it after its rows or drawer change
+ * (a change event only fires for typing, not for add, delete, undo or closing a drawer). */
+export const RecountContext = createContext<() => void>(() => {});
 
 /** A compact table of summary rows for a repeating list (accounts, properties, ...). Each row has
  * Edit / Duplicate / Delete (with a 5 second Undo) and optional Move up/down; Edit opens a side
@@ -42,7 +46,12 @@ export default function RepeatingList<T>({
   /** A new item with the caller's defaults; `type` is the picked type when `types` is given. */
   newItem: (type?: string) => T;
   /** The item's fields; `update` replaces the item (applied live). */
-  renderEditor: (item: T, update: (next: T) => void, index: number) => ReactNode;
+  renderEditor: (
+    item: T,
+    update: (next: T) => void,
+    index: number,
+    remove: () => void,
+  ) => ReactNode;
   /** One line that says what the list is for; shown with the Add button when empty. */
   empty: string;
   /** Types to pick from when adding; renders a picker labelled `addLabel` instead of a button. */
@@ -62,6 +71,7 @@ export default function RepeatingList<T>({
   const table = useRef<HTMLTableElement>(null);
   const refocus = useRef<number | null>(null);
   const add = addLabel ?? `Add ${noun}`;
+  const recount = useContext(RecountContext);
 
   useEffect(() => {
     if (undo === null) return;
@@ -77,6 +87,8 @@ export default function RepeatingList<T>({
       table.current?.querySelector<HTMLElement>(`[data-edit="${i}"]`)?.focus();
     }
   });
+
+  useEffect(() => recount());
 
   const close = () => {
     refocus.current = open;
@@ -142,7 +154,7 @@ export default function RepeatingList<T>({
                           role="img"
                           title={warning}
                           aria-label={`Warning: ${warning}`}
-                          data-row-invalid=""
+                          data-row-invalid={current === i ? undefined : ""}
                         >
                           !
                         </span>
@@ -250,7 +262,12 @@ export default function RepeatingList<T>({
       )}
       {current !== null && (
         <Drawer title={itemName(items[current], current)} onClose={close}>
-          {renderEditor(items[current], (next) => update(current, next), current)}
+          {renderEditor(
+            items[current],
+            (next) => update(current, next),
+            current,
+            () => remove(current),
+          )}
         </Drawer>
       )}
     </div>

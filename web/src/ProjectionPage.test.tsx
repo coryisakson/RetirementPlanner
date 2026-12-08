@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
 import YearTable from "./YearTable";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openTab, type FakeServer } from "./testServer";
+import { fakeServer, legacyLanding, openDrawer, openTab, type FakeServer } from "./testServer";
 import type { Scenario } from "./api";
 
 beforeEach(legacyLanding);
@@ -148,6 +148,7 @@ test("removing and adding accounts", async () => {
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
   openTab("Accounts and 401(k)s");
+  openDrawer("Savings");
   fireEvent.click(screen.getByRole("button", { name: "Remove Savings" }));
   expect(screen.queryByRole("button", { name: "Remove Savings" })).toBeNull();
   // New accounts are numbered per kind: the first Roth IRA is "Roth IRA 1".
@@ -163,8 +164,8 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
   const add = () =>
     fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
   add();
-  add();
-  const first = screen.getByRole("group", { name: /^401\(k\) 1/ });
+  add(); // each Add opens the drawer on the new account
+  openDrawer("401(k) 2");
   const second = screen.getByRole("group", { name: /^401\(k\) 2/ });
   // A new plan is at the current employer: separation blank.
   expect(within(second).getByLabelText(/Separation year/)).toHaveValue(null);
@@ -183,6 +184,8 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
   fireEvent.change(within(second).getByLabelText("Roth share of my contributions (%)"), {
     target: { value: "30" },
   });
+  openDrawer("401(k) 1");
+  const first = screen.getByRole("group", { name: /^401\(k\) 1/ });
   fireEvent.change(within(first).getByLabelText("Roth share of my contributions (%)"), {
     target: { value: "100" },
   });
@@ -215,12 +218,14 @@ test("asset mix sits in a collapsed advanced section and saved mixes are kept", 
   renderPage();
   const form = await screen.findByRole("form", { name: "Scenario" });
   openTab("Accounts and 401(k)s");
+  openDrawer("Joint brokerage");
   const brokerage = within(form).getByRole("group", { name: /Joint brokerage/ });
   const summary = within(brokerage).getByText("Advanced: asset mix");
   const details = summary.closest("details")!;
   expect(details).not.toHaveAttribute("open");
   expect(within(details).getByLabelText("Stocks (%), rest bonds")).toHaveValue(70);
   // Cash has no mix to set.
+  openDrawer("Savings"); // the drawer follows the last Edit: Savings now
   const cash = within(form).getByRole("group", { name: /Savings/ });
   expect(within(cash).queryByText("Advanced: asset mix")).toBeNull();
 

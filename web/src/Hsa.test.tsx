@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { AccountPlan, ProjectionResult, Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, openDrawer, openTab } from "./testServer";
 
 const HSA: AccountPlan = {
   account: { kind: "hsa", id: "hsa", name: "Family HSA", owner: "taxpayer", balance: "5000" },
@@ -62,6 +62,7 @@ function open(result?: ProjectionResult) {
 test("HSA coverage tier defaults to self-only and persists the choice", () => {
   open();
   openTab("Accounts and 401(k)s");
+  openDrawer("Family HSA");
   const card = screen.getByRole("group", { name: /^Family HSA/ });
   const tier = within(card).getByLabelText("HSA coverage tier");
   expect(tier).toHaveValue("self_only");
@@ -72,6 +73,7 @@ test("HSA coverage tier defaults to self-only and persists the choice", () => {
 test("the applicable limit comes from the run's rules, not the UI", () => {
   open(WITH_LIMIT);
   openTab("Accounts and 401(k)s");
+  openDrawer("Family HSA");
   const card = screen.getByRole("group", { name: /^Family HSA/ });
   // Self-only is selected and the run holds only the family limit: no dollars are invented.
   expect(within(card).queryByText(/Annual limit/)).toBeNull();

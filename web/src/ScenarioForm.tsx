@@ -11,8 +11,11 @@ import type {
 } from "./api";
 import EstateFields from "./EstateFields";
 import { fromPercent, money, toPercent } from "./format";
+import { capitalize } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import OneOffSpendingFields from "./OneOffSpending";
+import { buckets } from "./PlanSummary";
+import RepeatingList, { RecountContext } from "./RepeatingList";
 import Sidebar from "./Sidebar";
 import { Badge, TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
@@ -329,6 +332,31 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
   // Blank separation year: still working there, so the plan's separation is the retirement year.
   if (kind === "employer_plan") plan.current_employer = true;
   return plan;
+}
+
+/** A copy of an account with a fresh id and name ("Alex 401(k) copy"). */
+function duplicateAccount(plan: AccountPlan, scenario: Scenario): AccountPlan {
+  const copy = structuredClone(plan);
+  const ids = new Set(scenario.accounts.map((p) => p.account.id));
+  const names = new Set(scenario.accounts.map((p) => p.account.name));
+  const base = copy.account.name || copy.account.id;
+  let n = 1;
+  const nameOf = () => (n === 1 ? `${base} copy` : `${base} copy ${n}`);
+  while (ids.has(`${copy.account.id}-copy-${n}`) || names.has(nameOf())) n += 1;
+  copy.account.id = `${copy.account.id}-copy-${n}`;
+  copy.account.name = nameOf();
+  return copy;
+}
+
+const accountBalance = (p: AccountPlan) => buckets(p.account).reduce((s, [, v]) => s + v, 0);
+
+/** The row warning for an account: a negative balance or contribution (the form rejects both). */
+function accountWarning(p: AccountPlan): string | null {
+  const bad = (v: unknown) => Number(v ?? 0) < 0;
+  if ((BALANCE_FIELDS[p.account.kind] ?? []).some(([f]) => bad(p.account[f])))
+    return "A balance is below $0";
+  if (Object.values(p.contributions ?? {}).some(bad)) return "A contribution is below $0";
+  return null;
 }
 
 function EmployerPlanFields({
@@ -1084,9 +1112,10 @@ function useInvalidCounts(
     const next: Record<string, number> = {};
     for (const t of INPUT_TABS) {
       const panel = form.current?.querySelector(`#input-panel-${t.id}`);
-      const n = Array.from(panel?.querySelectorAll("input, select") ?? []).filter(
-        (el) => !(el as HTMLInputElement).validity.valid,
-      ).length;
+      const n =
+        Array.from(panel?.querySelectorAll("input, select") ?? []).filter(
+          (el) => !(el as HTMLInputElement).validity.valid,
+        ).length + (panel?.querySelectorAll("[data-row-invalid]").length ?? 0);
       if (n) next[t.id] = n;
     }
     setCounts((old) => (canonicalCounts(old) === canonicalCounts(next) ? old : next));
@@ -1172,281 +1201,292 @@ export default function ScenarioForm({
       onSubmit={(e) => e.preventDefault()}
       onChange={recount}
     >
-      {standalone && (
-        <Sidebar
-          label="Plan inputs"
-          activeGroup="inputs"
-          groups={[
-            {
-              id: "inputs",
-              label: "Inputs",
-              prefix: "input",
-              tabs: inputTabDefs(invalid, errors),
-              active: tab,
-              onSelect: setTab,
-            },
-          ]}
-        />
-      )}
-      {panel(
-        "household",
-        <>
-          <fieldset>
-            <legend>Household</legend>
-            <Field label="Scenario name">
-              <input value={scenario.name} onChange={(e) => set({ name: e.target.value })} />
-            </Field>
-            <Field label="Filing status">
-              <select
-                value={scenario.filing_status}
-                onChange={(e) => {
-                  const status = e.target.value;
-                  if (status === "mfj") set({ filing_status: status });
-                  else
-                    set({
-                      filing_status: status,
-                      spouse: null,
-                      accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
-                    });
-                }}
-              >
-                <option value="mfj">Married filing jointly</option>
-                <option value="single">Single</option>
-                <option value="hoh">Head of household</option>
-              </select>
-            </Field>
-            <Field label="Start year">
-              <input
-                type="number"
-                value={scenario.start_year}
-                onChange={(e) => set({ start_year: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="End year (blank: last life expectancy)">
-              <input
-                type="number"
-                value={scenario.end_year ?? ""}
-                onChange={(e) => set({ end_year: e.target.value ? Number(e.target.value) : null })}
-              />
-            </Field>
-          </fieldset>
-
-          <PersonFields
-            title="Taxpayer"
-            person={scenario.taxpayer}
-            onChange={(p) => set({ taxpayer: p })}
+      <RecountContext.Provider value={recount}>
+        {standalone && (
+          <Sidebar
+            label="Plan inputs"
+            activeGroup="inputs"
+            groups={[
+              {
+                id: "inputs",
+                label: "Inputs",
+                prefix: "input",
+                tabs: inputTabDefs(invalid, errors),
+                active: tab,
+                onSelect: setTab,
+              },
+            ]}
           />
-          {scenario.spouse && (
-            <PersonFields
-              title="Spouse"
-              person={scenario.spouse}
-              onChange={(p) => set({ spouse: p })}
-            />
-          )}
-        </>,
-      )}
-
-      {panel(
-        "income",
-        <>
-          <fieldset>
-            <legend>Social Security for the plan</legend>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={scenario.never_claim_social_security ?? false}
-                disabled={scenario.ss_claim_early_reinvest ?? false}
-                onChange={(e) => set({ never_claim_social_security: e.target.checked })}
-              />
-              Never claim Social Security (model retirement without it)
-            </label>
-            <p className="muted help">
-              No Social Security is paid to anyone, including spouse and survivor benefits. Your PIA
-              and claim ages stay saved; untick to use them again.
-            </p>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={scenario.ss_claim_early_reinvest ?? false}
-                disabled={scenario.never_claim_social_security ?? false}
-                onChange={(e) => set({ ss_claim_early_reinvest: e.target.checked })}
-              />
-              Claim as early as possible (Age 62) and invest 100% into brokerage/investment account
-            </label>
-            <p className="muted help">
-              Everyone with a PIA claims at 62, so the benefit is reduced for the early claim. The
-              benefit is still taxed as Social Security normally is; what is left after the tax it
-              causes goes into its own reinvestment account instead of being spent, and your
-              spending comes from your other accounts; that account is drawn only after all your
-              other accounts, and only for what they cannot cover. While you work before full
-              retirement age, the earnings test withholds part of the benefit (those withheld months
-              are not credited back at full retirement age in this model). Your saved claim ages are
-              kept; untick to use them again.
-            </p>
-            {scenario.ss_claim_early_reinvest && (
-              <Field label="Reinvestment account: stocks (%), rest bonds">
+        )}
+        {panel(
+          "household",
+          <>
+            <fieldset>
+              <legend>Household</legend>
+              <Field label="Scenario name">
+                <input value={scenario.name} onChange={(e) => set({ name: e.target.value })} />
+              </Field>
+              <Field label="Filing status">
+                <select
+                  value={scenario.filing_status}
+                  onChange={(e) => {
+                    const status = e.target.value;
+                    if (status === "mfj") set({ filing_status: status });
+                    else
+                      set({
+                        filing_status: status,
+                        spouse: null,
+                        accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
+                      });
+                  }}
+                >
+                  <option value="mfj">Married filing jointly</option>
+                  <option value="single">Single</option>
+                  <option value="hoh">Head of household</option>
+                </select>
+              </Field>
+              <Field label="Start year">
                 <input
                   type="number"
-                  min={0}
-                  max={100}
-                  step={5}
-                  placeholder="same as brokerage"
-                  value={
-                    scenario.ss_reinvest_asset_mix
-                      ? Math.round(Number(scenario.ss_reinvest_asset_mix.stocks ?? 0) * 100)
-                      : ""
-                  }
-                  onChange={(e) => {
-                    if (e.target.value === "") return set({ ss_reinvest_asset_mix: null });
-                    const s = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
-                    set({
-                      ss_reinvest_asset_mix: {
-                        stocks: (s / 100).toFixed(2),
-                        bonds: ((100 - s) / 100).toFixed(2),
-                      },
-                    });
-                  }}
+                  value={scenario.start_year}
+                  onChange={(e) => set({ start_year: Number(e.target.value) })}
                 />
               </Field>
+              <Field label="End year (blank: last life expectancy)">
+                <input
+                  type="number"
+                  value={scenario.end_year ?? ""}
+                  onChange={(e) =>
+                    set({ end_year: e.target.value ? Number(e.target.value) : null })
+                  }
+                />
+              </Field>
+            </fieldset>
+
+            <PersonFields
+              title="Taxpayer"
+              person={scenario.taxpayer}
+              onChange={(p) => set({ taxpayer: p })}
+            />
+            {scenario.spouse && (
+              <PersonFields
+                title="Spouse"
+                person={scenario.spouse}
+                onChange={(p) => set({ spouse: p })}
+              />
             )}
-            {scenario.ss_claim_early_reinvest && (
+          </>,
+        )}
+
+        {panel(
+          "income",
+          <>
+            <fieldset>
+              <legend>Social Security for the plan</legend>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={scenario.never_claim_social_security ?? false}
+                  disabled={scenario.ss_claim_early_reinvest ?? false}
+                  onChange={(e) => set({ never_claim_social_security: e.target.checked })}
+                />
+                Never claim Social Security (model retirement without it)
+              </label>
               <p className="muted help">
-                Blank: same mix as your brokerage account (60% stocks, 40% bonds if you have none).
+                No Social Security is paid to anyone, including spouse and survivor benefits. Your
+                PIA and claim ages stay saved; untick to use them again.
               </p>
-            )}
-          </fieldset>
-          <PersonIncomeFields
-            title="Taxpayer wages and Social Security"
-            person={scenario.taxpayer}
-            ssOff={scenario.never_claim_social_security ?? false}
-            claimLocked={scenario.ss_claim_early_reinvest ?? false}
-            onChange={(p) => set({ taxpayer: p })}
-          />
-          {scenario.spouse && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={scenario.ss_claim_early_reinvest ?? false}
+                  disabled={scenario.never_claim_social_security ?? false}
+                  onChange={(e) => set({ ss_claim_early_reinvest: e.target.checked })}
+                />
+                Claim as early as possible (Age 62) and invest 100% into brokerage/investment
+                account
+              </label>
+              <p className="muted help">
+                Everyone with a PIA claims at 62, so the benefit is reduced for the early claim. The
+                benefit is still taxed as Social Security normally is; what is left after the tax it
+                causes goes into its own reinvestment account instead of being spent, and your
+                spending comes from your other accounts; that account is drawn only after all your
+                other accounts, and only for what they cannot cover. While you work before full
+                retirement age, the earnings test withholds part of the benefit (those withheld
+                months are not credited back at full retirement age in this model). Your saved claim
+                ages are kept; untick to use them again.
+              </p>
+              {scenario.ss_claim_early_reinvest && (
+                <Field label="Reinvestment account: stocks (%), rest bonds">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={5}
+                    placeholder="same as brokerage"
+                    value={
+                      scenario.ss_reinvest_asset_mix
+                        ? Math.round(Number(scenario.ss_reinvest_asset_mix.stocks ?? 0) * 100)
+                        : ""
+                    }
+                    onChange={(e) => {
+                      if (e.target.value === "") return set({ ss_reinvest_asset_mix: null });
+                      const s = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
+                      set({
+                        ss_reinvest_asset_mix: {
+                          stocks: (s / 100).toFixed(2),
+                          bonds: ((100 - s) / 100).toFixed(2),
+                        },
+                      });
+                    }}
+                  />
+                </Field>
+              )}
+              {scenario.ss_claim_early_reinvest && (
+                <p className="muted help">
+                  Blank: same mix as your brokerage account (60% stocks, 40% bonds if you have
+                  none).
+                </p>
+              )}
+            </fieldset>
             <PersonIncomeFields
-              title="Spouse wages and Social Security"
-              person={scenario.spouse}
+              title="Taxpayer wages and Social Security"
+              person={scenario.taxpayer}
               ssOff={scenario.never_claim_social_security ?? false}
               claimLocked={scenario.ss_claim_early_reinvest ?? false}
-              onChange={(p) => set({ spouse: p })}
+              onChange={(p) => set({ taxpayer: p })}
             />
-          )}
-        </>,
-      )}
-
-      {panel(
-        "spending",
-        <fieldset className="spending">
-          <legend>Spending</legend>
-          <MoneyInput
-            label="Annual spending (today's $)"
-            value={scenario.spending.annual}
-            onChange={(v) => set({ spending: { ...scenario.spending, annual: v } })}
-          />
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={scenario.spending.indexed}
-              onChange={(e) =>
-                set({ spending: { ...scenario.spending, indexed: e.target.checked } })
-              }
-            />
-            Rise with inflation
-          </label>
-          <p className="muted help">
-            The spending strategy (4% rule, guardrails, …) is on the strategy bar and the Monte
-            Carlo tab.
-          </p>
-          <OneOffSpendingFields
-            scenario={scenario}
-            onChange={(one_off) => set({ spending: { ...scenario.spending, one_off } })}
-          />
-        </fieldset>,
-      )}
-
-      {panel(
-        "assumptions",
-        <fieldset>
-          <legend>Assumptions</legend>
-          <p className="muted help">
-            Fixed growth rates for the projection; the market model for Monte Carlo is on the
-            strategy bar and the Monte Carlo tab.
-          </p>
-          <PercentInput
-            label="Inflation"
-            value={scenario.assumptions.inflation}
-            onChange={(v) => set({ assumptions: { ...scenario.assumptions, inflation: v } })}
-          />
-          <PercentInput
-            label="Stocks return"
-            value={returns.stocks}
-            onChange={(v) => setReturn("stocks", v)}
-          />
-          <PercentInput
-            label="Bonds return"
-            value={returns.bonds}
-            onChange={(v) => setReturn("bonds", v)}
-          />
-          <PercentInput
-            label="Cash return"
-            value={returns.cash}
-            onChange={(v) => setReturn("cash", v)}
-          />
-          <PercentInput
-            label="Real estate return"
-            value={returns.real_estate}
-            onChange={(v) => setReturn("real_estate", v)}
-          />
-        </fieldset>,
-      )}
-
-      {panel("health", <HealthFields scenario={scenario} owners={owners} onChange={set} />)}
-
-      {panel("locations", <LocationsSection scenario={scenario} onChange={onChange} />)}
-
-      {panel("mortgage", <MortgageSection scenario={scenario} onChange={onChange} />)}
-
-      {panel(
-        "accounts",
-        <fieldset className="accounts">
-          <legend>Accounts (balances at December 31 before the start year)</legend>
-          <div className="account-grid">
-            {scenario.accounts.map((plan, i) => (
-              <AccountFields
-                key={plan.account.id}
-                plan={plan}
-                owners={owners}
-                startYear={scenario.start_year}
-                onChange={(p) =>
-                  set({ accounts: scenario.accounts.map((x, j) => (j === i ? p : x)) })
-                }
-                onRemove={() => set({ accounts: scenario.accounts.filter((_, j) => j !== i) })}
-                result={result}
+            {scenario.spouse && (
+              <PersonIncomeFields
+                title="Spouse wages and Social Security"
+                person={scenario.spouse}
+                ssOff={scenario.never_claim_social_security ?? false}
+                claimLocked={scenario.ss_claim_early_reinvest ?? false}
+                onChange={(p) => set({ spouse: p })}
               />
-            ))}
-          </div>
-          <Field label="Add account">
-            <select
-              value=""
-              onChange={(e) => {
-                if (e.target.value)
-                  set({ accounts: [...scenario.accounts, newAccount(e.target.value, scenario)] });
-              }}
-            >
-              <option value="">Choose a type…</option>
-              {["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"].map(
-                (k) => (
-                  <option key={k} value={k}>
-                    {KIND_LABELS[k]}
-                  </option>
-                ),
-              )}
-            </select>
-          </Field>
-        </fieldset>,
-      )}
+            )}
+          </>,
+        )}
 
-      {panel("estate", <EstateFields scenario={scenario} onChange={set} />)}
+        {panel(
+          "spending",
+          <fieldset className="spending">
+            <legend>Spending</legend>
+            <MoneyInput
+              label="Annual spending (today's $)"
+              value={scenario.spending.annual}
+              onChange={(v) => set({ spending: { ...scenario.spending, annual: v } })}
+            />
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={scenario.spending.indexed}
+                onChange={(e) =>
+                  set({ spending: { ...scenario.spending, indexed: e.target.checked } })
+                }
+              />
+              Rise with inflation
+            </label>
+            <p className="muted help">
+              The spending strategy (4% rule, guardrails, …) is on the strategy bar and the Monte
+              Carlo tab.
+            </p>
+            <OneOffSpendingFields
+              scenario={scenario}
+              onChange={(one_off) => set({ spending: { ...scenario.spending, one_off } })}
+            />
+          </fieldset>,
+        )}
+
+        {panel(
+          "assumptions",
+          <fieldset>
+            <legend>Assumptions</legend>
+            <p className="muted help">
+              Fixed growth rates for the projection; the market model for Monte Carlo is on the
+              strategy bar and the Monte Carlo tab.
+            </p>
+            <PercentInput
+              label="Inflation"
+              value={scenario.assumptions.inflation}
+              onChange={(v) => set({ assumptions: { ...scenario.assumptions, inflation: v } })}
+            />
+            <PercentInput
+              label="Stocks return"
+              value={returns.stocks}
+              onChange={(v) => setReturn("stocks", v)}
+            />
+            <PercentInput
+              label="Bonds return"
+              value={returns.bonds}
+              onChange={(v) => setReturn("bonds", v)}
+            />
+            <PercentInput
+              label="Cash return"
+              value={returns.cash}
+              onChange={(v) => setReturn("cash", v)}
+            />
+            <PercentInput
+              label="Real estate return"
+              value={returns.real_estate}
+              onChange={(v) => setReturn("real_estate", v)}
+            />
+          </fieldset>,
+        )}
+
+        {panel("health", <HealthFields scenario={scenario} owners={owners} onChange={set} />)}
+
+        {panel("locations", <LocationsSection scenario={scenario} onChange={onChange} />)}
+
+        {panel("mortgage", <MortgageSection scenario={scenario} onChange={onChange} />)}
+
+        {panel(
+          "accounts",
+          <fieldset className="accounts">
+            <legend>Accounts (balances at December 31 before the start year)</legend>
+            <RepeatingList<AccountPlan>
+              label="Accounts"
+              noun="account"
+              addLabel="Add account"
+              items={scenario.accounts}
+              onChange={(accounts) => set({ accounts })}
+              itemName={(p) => p.account.name || p.account.id}
+              columns={[
+                { header: "Name", cell: (p) => p.account.name || p.account.id },
+                { header: "Type", cell: (p) => KIND_LABELS[p.account.kind] ?? p.account.kind },
+                { header: "Owner", cell: (p) => capitalize(p.account.owner) },
+                { header: "Balance ($)", cell: (p) => money(accountBalance(p)), numeric: true },
+              ]}
+              totals={(all) => [
+                "Total",
+                null,
+                null,
+                money(all.reduce((s, p) => s + accountBalance(p), 0)),
+              ]}
+              warn={accountWarning}
+              reorder
+              types={["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"].map(
+                (k) => [k, KIND_LABELS[k]],
+              )}
+              empty="No accounts yet. Add each cash, brokerage, IRA, 401(k) and HSA balance you hold."
+              newItem={(kind) => newAccount(kind ?? "cash", scenario)}
+              duplicate={(p) => duplicateAccount(p, scenario)}
+              renderEditor={(plan, update, _i, remove) => (
+                <AccountFields
+                  plan={plan}
+                  owners={owners}
+                  startYear={scenario.start_year}
+                  onChange={update}
+                  onRemove={remove}
+                  result={result}
+                />
+              )}
+            />
+          </fieldset>,
+        )}
+
+        {panel("estate", <EstateFields scenario={scenario} onChange={set} />)}
+      </RecountContext.Provider>
     </form>
   );
 }

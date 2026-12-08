@@ -466,6 +466,11 @@ export function legacyLanding() {
   window.localStorage.setItem("rp.tab.out", "projection");
 }
 
+/** Open the side drawer of a list row by the item's name (the row's Edit button). */
+export function openDrawer(name: string) {
+  fireEvent.click(screen.getByRole("button", { name: `Edit ${name}` }));
+}
+
 /** Select an input or output tab on the plan page by the start of its label. */
 export function openTab(label: string) {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
