@@ -968,6 +968,128 @@ table.years tr.clickable {
   border-top: 1px solid #d0d7de;
 }
 
+/* --- fixed overview header (base rules) ------------------------------------ */
+:root {
+  --overview-h: 3.25rem;
+}
+
+.overview-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: var(--overview-h);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0 1rem;
+  background: #0f2a43;
+  color: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.overview-spacer {
+  height: var(--overview-h);
+}
+
+.ov-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 0 0 8.5rem;
+  min-width: 0;
+}
+
+.ov-label {
+  font-size: 0.68rem;
+  color: #b8c7d6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-value {
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-funded {
+  flex-basis: 9.5rem;
+}
+
+.ov-funded.bad .ov-value,
+.ov-issues.has-issues {
+  color: #ffb4a8;
+}
+
+.ov-issues,
+.ov-toggle {
+  background: transparent;
+  color: inherit;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 4px;
+  padding: 0.2rem 0.6rem;
+  cursor: pointer;
+}
+
+.ov-chip {
+  flex: 0 0 6.5rem;
+  font-size: 0.8rem;
+  text-align: center;
+  padding: 0.15rem 0.4rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 15%);
+}
+
+.ov-chip.busy,
+.ov-chip.calculating {
+  background: #7a5b00;
+}
+
+.ov-chip.error {
+  background: #8a1f11;
+}
+
+.ov-saved {
+  flex: 0 0 8rem;
+  font-size: 0.8rem;
+  color: #b8c7d6;
+}
+
+.ov-menu {
+  display: none;
+}
+
+.ov-saved.dirty {
+  color: #ffd479;
+}
+
+.ov-toggle {
+  margin-left: auto;
+}
+
+.overview-header.collapsed {
+  gap: 1rem;
+}
+
+@media (max-width: 1180px) {
+  .ov-saved {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .overview-header > div.ov-metric:nth-of-type(3) {
+    display: none;
+  }
+}
+
 @media (max-width: 899px) {
   .ov-menu {
     display: inline-block;
@@ -1075,114 +1197,4 @@ table.years tr.clickable {
 
 .shell-main:focus {
   outline: none;
-}
-
-/* --- fixed overview header (base rules) ------------------------------------ */
-:root {
-  --overview-h: 3.25rem;
-}
-
-.overview-header {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 100;
-  height: var(--overview-h);
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem 1.25rem;
-  padding: 0 1rem;
-  background: #0f2a43;
-  color: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.overview-spacer {
-  height: var(--overview-h);
-}
-
-.ov-metric {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  flex: 0 0 9.5rem;
-  min-width: 0;
-}
-
-.ov-label {
-  font-size: 0.68rem;
-  color: #b8c7d6;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ov-value {
-  font-size: 1rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ov-funded {
-  flex-basis: 11rem;
-}
-
-.ov-funded.bad .ov-value,
-.ov-issues.has-issues {
-  color: #ffb4a8;
-}
-
-.ov-issues,
-.ov-toggle {
-  background: transparent;
-  color: inherit;
-  border: 1px solid rgb(255 255 255 / 35%);
-  border-radius: 4px;
-  padding: 0.2rem 0.6rem;
-  cursor: pointer;
-}
-
-.ov-chip {
-  flex: 0 0 6.5rem;
-  font-size: 0.8rem;
-  text-align: center;
-  padding: 0.15rem 0.4rem;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 15%);
-}
-
-.ov-chip.busy,
-.ov-chip.calculating {
-  background: #7a5b00;
-}
-
-.ov-chip.error {
-  background: #8a1f11;
-}
-
-.ov-saved {
-  flex: 0 0 8rem;
-  font-size: 0.8rem;
-  color: #b8c7d6;
-}
-
-.ov-menu {
-  display: none;
-}
-
-.ov-saved.dirty {
-  color: #ffd479;
-}
-
-.ov-toggle {
-  margin-left: auto;
-}
-
-.overview-header.collapsed {
-  gap: 1rem;
 }
