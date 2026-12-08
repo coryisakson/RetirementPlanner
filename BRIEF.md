@@ -156,6 +156,7 @@ Outputs and planning:
 - Charts: balances by account type, taxable income vs bracket and cliff lines per year, conversion amounts, SS cumulative benefits.
 - "Near a cliff" warnings: any year within a chosen dollar margin of a threshold.
 - Export: full plan as JSON (re-importable), results as CSV.
+- Issues fly-out: the header issues button opens a right-side, non-modal panel listing every validation error and projection warning in plain words ("Fix these first" / "Heads up"), each error with a Go to field link; the button's count equals the rows; input tabs carry no error badges.
 - Budget and Market panel on every plan page: spending and the inflation/return assumptions can be nudged in place (it replaces the Spending and Assumptions input tabs and also holds the one-off spending items and the explainers; it opens itself when a field is invalid), with the net-to-heirs change against the saved version and a reset to it.
 
 ## 4. Out of scope for v1
