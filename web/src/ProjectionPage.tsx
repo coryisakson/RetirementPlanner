@@ -36,7 +36,12 @@ import { TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
 import RecommendationsPanel from "./RecommendationsPanel";
-import ScenarioForm, { INPUT_TAB_IDS, inputTabDefs, inputTabOf } from "./ScenarioForm";
+import ScenarioForm, {
+  INPUT_TAB_IDS,
+  WHATIF_AREAS,
+  inputTabDefs,
+  inputTabOf,
+} from "./ScenarioForm";
 import Sidebar, { type NavGroup } from "./Sidebar";
 import SocialSecurityChart from "./SocialSecurityChart";
 import {
@@ -572,16 +577,20 @@ function Editor({
   // The header's issues button: the first input tab with an error, else the recommendations.
   const errorCount = (id: string) =>
     (invalid[id] ?? 0) + inputErrors.filter((p) => inputTabOf(p) === id).length;
+  const whatIfCount =
+    whatIfInvalid + inputErrors.filter((p) => WHATIF_AREAS.includes(inputTabOf(p) ?? "")).length;
   const issues =
     INPUT_TAB_IDS.reduce((n, id) => n + errorCount(id), 0) +
-    whatIfInvalid +
+    whatIfCount +
     (run.error && inputErrors.length === 0 ? 1 : 0);
   const openIssues = () => {
     const first = INPUT_TAB_IDS.find((id) => errorCount(id) > 0);
     if (first) setInTab(first);
-    else if (whatIfInvalid > 0) openWhatIf();
+    else if (whatIfCount > 0) openWhatIf();
     else setTab("recommendations");
   };
+  // Links to the removed Spending and Assumptions tabs land on the What-if panel.
+  const openInput = (id: string) => (WHATIF_AREAS.includes(id) ? openWhatIf() : setInTab(id));
   const navGroups: NavGroup[] = [
     {
       id: "inputs",
@@ -800,14 +809,14 @@ function Editor({
                 issueCount={issues}
                 onOpenIssues={openIssues}
                 onOpenTab={setTab}
-                onOpenInput={setInTab}
+                onOpenInput={openInput}
                 saved={dirty ? savedRun.data : null}
               />,
             )}
 
             {out(
               "summary",
-              <PlanSummary scenario={scenario} onOpenInput={setInTab} saved={version.scenario} />,
+              <PlanSummary scenario={scenario} onOpenInput={openInput} saved={version.scenario} />,
             )}
 
             {out(

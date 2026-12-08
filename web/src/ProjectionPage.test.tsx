@@ -48,13 +48,13 @@ test("form loads the saved version and edits go into the run request", async () 
   expect(within(form).getByLabelText("Scenario name")).toHaveValue("Test couple");
   expect(within(form).getByLabelText("Filing status")).toHaveValue("mfj");
   expect(within(form).getAllByLabelText("Birth date")[0]).toHaveValue("1968-03-15");
-  expect(within(form).getByLabelText("Inflation (%)")).toHaveValue(2.5);
+  expect(screen.getByLabelText("Inflation rate (%)")).toHaveValue(2.5);
   expect(screen.getByRole("status")).toHaveTextContent("Saved as version 1.");
 
-  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "90000" },
   });
-  fireEvent.change(within(form).getByLabelText("Stocks return (%)"), { target: { value: "7" } });
+  fireEvent.change(screen.getByLabelText("Stocks yearly return (%)"), { target: { value: "7" } });
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
 
   await screen.findByRole("tab", { name: "Projection" });
@@ -246,7 +246,7 @@ test("asset mix sits in a collapsed advanced section and saved mixes are kept", 
   const cash = within(form).getByRole("group", { name: /Savings/ });
   expect(within(cash).queryByText("Advanced: asset mix")).toBeNull();
 
-  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "90000" },
   });
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
@@ -348,9 +348,9 @@ test("health coverage inputs go into the run request", async () => {
 test("save creates a new version with the note and shows it in the history", async () => {
   const server = setup();
   renderPage();
-  const form = await screen.findByRole("form", { name: "Scenario" });
+  await screen.findByRole("form", { name: "Scenario" });
   expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled(); // nothing changed yet
-  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "91000" },
   });
   fireEvent.change(screen.getByLabelText("Version note"), { target: { value: "leaner" } });
@@ -375,8 +375,8 @@ test("save creates a new version with the note and shows it in the history", asy
 test("edits are autosaved to the server as a draft and reopened after a reload", async () => {
   const server = setup();
   const first = renderPage();
-  const form = await screen.findByRole("form", { name: "Scenario" });
-  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+  await screen.findByRole("form", { name: "Scenario" });
+  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "77000" },
   });
   await waitFor(() => expect(calls(server, "/api/plans/1/draft", "PUT")).toHaveLength(1));
@@ -385,20 +385,18 @@ test("edits are autosaved to the server as a draft and reopened after a reload",
 
   first.unmount(); // "close the browser"
   renderPage();
-  const again = await screen.findByRole("form", { name: "Scenario" });
-  expect(within(again).getByLabelText("Annual spending (today's $)")).toHaveValue(77000);
+  await screen.findByRole("form", { name: "Scenario" });
+  expect(screen.getByLabelText("Yearly spending (today's $)")).toHaveValue(77000);
   expect(screen.getByText(/Reopened your unsaved edits/)).toBeInTheDocument();
   openTab("Version history");
   expect(screen.getByRole("table", { name: "Versions" })).toHaveTextContent("v1");
 
   fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
   await waitFor(() => expect(server.plans.get(1)!.detail.draft).toBeNull());
-  expect(
-    within(await screen.findByRole("form", { name: "Scenario", hidden: true })).getByLabelText(
-      "Annual spending (today's $)",
-      { selector: "input" },
-    ),
-  ).toHaveValue(Number(SAMPLE.spending.annual));
+  await screen.findByRole("form", { name: "Scenario", hidden: true });
+  expect(screen.getByLabelText("Yearly spending (today's $)", { selector: "input" })).toHaveValue(
+    Number(SAMPLE.spending.annual),
+  );
 });
 
 test("open an old version and restore it as the latest", async () => {

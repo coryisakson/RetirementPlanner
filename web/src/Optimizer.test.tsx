@@ -66,8 +66,8 @@ test("optimizer needs a saved version", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
-  const form = await screen.findByRole("form", { name: "Scenario" });
-  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+  await screen.findByRole("form", { name: "Scenario" });
+  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "91000" },
   });
   openTab("Roth conversions");

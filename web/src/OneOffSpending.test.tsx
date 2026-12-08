@@ -5,10 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { OneOffSpending, Scenario, YearRow } from "./api";
 import { mergeRepeat, repeatItems } from "./OneOffSpending";
 import ProjectionPage from "./ProjectionPage";
-import ScenarioForm from "./ScenarioForm";
 import { spendingSplit } from "./SpendingSplit";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openDrawer } from "./testServer";
+import WhatIfBar from "./WhatIfBar";
 import YearTable from "./YearTable";
 
 // Plan 8's real shape: 30 items, 2027 "30000.00" growing 2.5% a year to 2056 "61392.22", blank labels.
@@ -32,7 +32,17 @@ function Harness({ initial }: { initial: Scenario }) {
     latest = s;
     setScenario(s);
   };
-  return <ScenarioForm scenario={scenario} onChange={onChange} />;
+  return (
+    <WhatIfBar
+      planId={1}
+      scenario={scenario}
+      onChange={onChange}
+      saved={initial}
+      result={null}
+      savedResult={null}
+      real={false}
+    />
+  );
 }
 
 beforeEach(legacyLanding);
@@ -47,7 +57,8 @@ function openSpending(initial: Scenario) {
       <Harness initial={initial} />
     </QueryClientProvider>,
   );
-  openTab("Spending");
+  const toggle = screen.getByRole("button", { name: /What if/ });
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
   return screen.getByRole("group", { name: "One-time spending items" });
 }
 
@@ -85,7 +96,7 @@ test("mergeRepeat skips years that already have an item and never overwrites", (
   ]);
 });
 
-test("the Spending tab lists plan 8's items with blank labels, without rewriting them", () => {
+test("the What-if panel lists plan 8's items with blank labels, without rewriting them", () => {
   const group = openSpending(withItems(PLAN8_ITEMS));
   expect(rows(group)).toHaveLength(30);
   expect(rows(group)[0]).toHaveTextContent("2027—$30,000");
@@ -178,7 +189,7 @@ test("save round-trip: an edited amount is the only change in the new version", 
     </QueryClientProvider>,
   );
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Spending");
+  fireEvent.click(screen.getByRole("button", { name: /What if/ }));
   const group = screen.getByRole("group", { name: "One-time spending items" });
   openDrawer("One-time item (2029)");
   fireEvent.change(within(group).getByLabelText("Amount of item 3"), {

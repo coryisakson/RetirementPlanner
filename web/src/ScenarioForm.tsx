@@ -976,7 +976,6 @@ export const INPUT_TABS = [
     short: "Income",
     sections: ["Taxpayer wages and Social Security", "Spouse wages and Social Security"],
   },
-  { id: "spending", label: "Spending", short: "Spending", sections: ["Spending"] },
   {
     id: "health",
     label: "Health and cliffs",
@@ -996,12 +995,6 @@ export const INPUT_TABS = [
     sections: ["Mortgage", "Home (property taxes)", "Other properties (property taxes)"],
   },
   {
-    id: "assumptions",
-    label: "Assumptions and markets",
-    short: "Assumptions",
-    sections: ["Assumptions"],
-  },
-  {
     id: "estate",
     label: "Estate and heirs",
     short: "Estate",
@@ -1012,8 +1005,13 @@ export const INPUT_TABS = [
 export type InputTab = (typeof INPUT_TABS)[number]["id"];
 export const INPUT_TAB_IDS: string[] = INPUT_TABS.map((t) => t.id);
 
-/** The input tab holding a scenario field, from a validation path like "taxpayer.birth_date". */
-export function inputTabOf(path: string): InputTab | null {
+/** Spending and assumptions are not input tabs: the What-if panel holds them (the wizard still has
+ * a step for each). */
+export const WHATIF_AREAS: readonly string[] = ["spending", "assumptions"];
+
+/** The input tab (or What-if area) holding a scenario field, from a validation path like
+ * "taxpayer.birth_date". */
+export function inputTabOf(path: string): InputTab | "spending" | "assumptions" | null {
   const [head, next] = path.split(".");
   if (["name", "filing_status", "start_year", "end_year"].includes(head)) return "household";
   if (head === "taxpayer" || head === "spouse")
@@ -1372,10 +1370,6 @@ export default function ScenarioForm({
             )}
           </>,
         )}
-
-        {panel("spending", <SpendingFields scenario={scenario} set={set} />)}
-
-        {panel("assumptions", <AssumptionsFields scenario={scenario} set={set} />)}
 
         {panel("health", <HealthFields scenario={scenario} owners={owners} onChange={set} />)}
 

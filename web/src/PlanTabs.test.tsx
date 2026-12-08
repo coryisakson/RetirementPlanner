@@ -44,8 +44,8 @@ async function openPage({ hidden = false } = {}) {
   return { view, form };
 }
 
-function setSpending(form: HTMLElement, value: string) {
-  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+function setSpending(_form: HTMLElement, value: string) {
+  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value },
   });
 }
@@ -196,9 +196,37 @@ test("the URL hash restores both tabs, and a tab click writes it", async () => {
 test("a link with only ?in= opens the inputs, even when the results were shown last", async () => {
   setup();
   window.localStorage.setItem("rp.navInputs", "0");
-  window.history.replaceState(null, "", "/#/plans/1?in=spending");
+  window.history.replaceState(null, "", "/#/plans/1?in=accounts");
   await openPage();
-  expect(screen.getByRole("tab", { name: "Spending" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Accounts and 401(k)s" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("a stale ?in=spending or ?in=assumptions falls back to Household", async () => {
+  for (const stale of ["spending", "assumptions"]) {
+    setup();
+    window.localStorage.setItem("rp.navInputs", "0");
+    window.history.replaceState(null, "", `/#/plans/1?in=${stale}`);
+    const { view } = await openPage();
+    expect(screen.getByRole("tab", { name: "Household" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Spending" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /^Assumptions/ })).toBeNull();
+    view.unmount();
+  }
+});
+
+test("a stored rp.tab.in of spending or assumptions falls back to Household", async () => {
+  for (const stale of ["spending", "assumptions"]) {
+    setup();
+    window.localStorage.setItem("rp.navInputs", "1");
+    window.localStorage.setItem("rp.tab.in", stale);
+    window.history.replaceState(null, "", "/#/plans/1?out=overview");
+    const { view } = await openPage();
+    expect(screen.getByRole("tab", { name: "Household" })).toHaveAttribute("aria-selected", "true");
+    view.unmount();
+  }
 });
 
 test("a validation error puts a badge on the tab holding the field", async () => {
@@ -217,7 +245,7 @@ test("a validation error puts a badge on the tab holding the field", async () =>
   await screen.findByRole("alert");
   expect(screen.getByRole("tab", { name: "Household 1 error" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Accounts and 401(k)s 1 error" })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "Spending" })).toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "Spending" })).toBeNull();
   // The header counts them and its issues button opens the first tab with an error.
   const issues = screen.getByRole("button", { name: "2 issues, open the first" });
   openTab("Projection");
@@ -281,12 +309,12 @@ test("a result group of the sidebar collapses and the whole sidebar folds to a r
 
 test("Skip to content moves focus to the main column without touching the URL hash", async () => {
   setup();
-  window.history.replaceState(null, "", "/#/plans/1?in=spending&out=levers");
+  window.history.replaceState(null, "", "/#/plans/1?in=accounts&out=levers");
   await openPage();
   const skip = screen.getByRole("button", { name: "Skip to content" });
   fireEvent.click(skip);
   expect(document.getElementById("main-content")).toHaveFocus();
-  expect(window.location.hash).toBe("#/plans/1?in=spending&out=levers");
+  expect(window.location.hash).toBe("#/plans/1?in=accounts&out=levers");
 });
 
 test("the overview header stays on every plan page and shows the live result", async () => {
@@ -734,4 +762,22 @@ test("?out=history opens the history tab", async () => {
     "true",
   );
   expect(screen.getByRole("table", { name: "Versions" })).toBeVisible();
+});
+
+test("a server error on a spending path counts as an issue and opens the What-if panel", async () => {
+  const server = setup();
+  server.run = () =>
+    new Response(
+      JSON.stringify({
+        detail: [{ loc: ["body", "spending", "annual"], msg: "Input should be a number" }],
+      }),
+      { status: 422 },
+    );
+  window.localStorage.setItem("rp.whatIfOpen.1", "0");
+  await openPage({ hidden: true });
+  await screen.findByRole("alert");
+  const toggle = screen.getByRole("button", { name: /What if/ });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(screen.getByRole("button", { name: "1 issue, open the first" }));
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
 });

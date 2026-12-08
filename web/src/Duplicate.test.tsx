@@ -72,8 +72,8 @@ test("editor: Save as new plan keeps unsaved edits and the note, leaves the orig
   server.addPlan("Our plan", withHidden("Test couple"));
   const onOpenPlan = vi.fn();
   wrap(<ProjectionPage planId={1} onOpenPlan={onOpenPlan} />);
-  const form = await screen.findByRole("form", { name: "Scenario" });
-  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+  await screen.findByRole("form", { name: "Scenario" });
+  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "91000" },
   });
   fireEvent.change(screen.getByLabelText("Version note"), { target: { value: "what if" } });

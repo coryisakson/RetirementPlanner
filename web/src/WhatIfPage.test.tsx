@@ -36,7 +36,7 @@ test("the panel sits under the strategy bar on every output and input tab", asyn
   }
 });
 
-test("collapsed with a summary for a populated plan; the same fields as the Spending tab", async () => {
+test("collapsed with a summary for a populated plan; every former Spending and Assumptions field is in the panel", async () => {
   fakeServer().addPlan("Synthetic plan");
   openPage();
   await screen.findByRole("region", { name: "Strategy bar" });
@@ -45,17 +45,18 @@ test("collapsed with a summary for a populated plan; the same fields as the Spen
     "Spend $105,000/yr, rises with inflation · Stocks 6.0%, Bonds 3.5%, Cash 2.0%, Real estate 4.0% · Inflation 2.5%",
   );
 
-  // Edit in the panel: the Spending tab shows it.
+  expect(screen.queryByRole("tab", { name: "Spending" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: /^Assumptions/ })).toBeNull();
+
+  // Spending, one-off items and assumptions are all edited in the panel.
   fireEvent.click(toggle());
+  expect(within(panel()).getByRole("group", { name: "One-time spending items" })).toBeVisible();
   fireEvent.change(within(panel()).getByLabelText("Yearly spending (today's $)"), {
     target: { value: "88000" },
   });
-  openTab("Spending");
-  expect(screen.getByLabelText("Annual spending (today's $)")).toHaveValue(88000);
-
-  // Edit on the Assumptions tab: the panel shows it.
-  openTab("Assumptions");
-  fireEvent.change(screen.getByLabelText("Inflation (%)"), { target: { value: "3" } });
+  fireEvent.change(within(panel()).getByLabelText("Inflation rate (%)"), {
+    target: { value: "3" },
+  });
   expect(within(panel()).getByLabelText("Inflation rate (%)")).toHaveValue(3);
   fireEvent.click(toggle());
   expect(screen.getByTestId("what-if-summary")).toHaveTextContent(
