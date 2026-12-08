@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode, type SyntheticEvent } from "react";
 import { fromPercent, toPercent } from "./format";
 import HelpTip from "./HelpTip";
 
@@ -35,11 +35,29 @@ export function Field({
   inline?: boolean;
   children: ReactNode;
 }) {
+  // Browser validation (range, step) blocks a bad value silently. Show the reason next to the
+  // field so the user can tell which field and why.
+  const [problem, setProblem] = useState("");
+  const check = (e: SyntheticEvent) => {
+    const el = e.target as HTMLInputElement;
+    if (typeof el.validity?.valid !== "boolean") return;
+    setProblem(el.validity.valid ? "" : el.validationMessage || "This value is not allowed.");
+  };
   return (
     <WithHelp help={help} label={label}>
-      <label className={inline ? "field inline" : "field"}>
+      <label
+        className={`${inline ? "field inline" : "field"}${problem ? " has-problem" : ""}`}
+        onInputCapture={check}
+        onInvalidCapture={check}
+        onBlurCapture={check}
+      >
         <span>{label}</span>
         {children}
+        {problem && (
+          <span className="field-error" role="status">
+            {problem}
+          </span>
+        )}
       </label>
     </WithHelp>
   );
@@ -125,7 +143,7 @@ export function PercentInput({
     <Field label={`${label} (%)`} help={help}>
       <input
         type="number"
-        step={0.1}
+        step="any"
         min={min}
         max={100}
         value={toPercent(value)}
