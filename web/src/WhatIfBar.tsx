@@ -1,6 +1,7 @@
 import type { ProjectionResult, Scenario } from "./api";
 import { Check, MoneyInput, PercentInput } from "./FormFields";
 import { money, percent } from "./format";
+import { SPENDING_NOTE } from "./help";
 import { Icon } from "./icons";
 import { SPENDING_LABELS } from "./MonteCarloPanel";
 import { useStoredFlag } from "./Tabs";
@@ -156,6 +157,9 @@ export default function WhatIfBar({
         <div className="what-if-cols">
           <fieldset className="what-if-group">
             <legend>Spending</legend>
+            <p className="spending-note small" data-testid="spending-note">
+              {SPENDING_NOTE}
+            </p>
             <MoneyInput
               label="Yearly spending (today's $)"
               help="spending.annual"

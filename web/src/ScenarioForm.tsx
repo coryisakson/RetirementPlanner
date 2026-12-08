@@ -16,6 +16,7 @@ import Explainer from "./Explainer";
 import { money } from "./format";
 import { capitalize } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
+import { SPENDING_NOTE } from "./help";
 import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import RepeatingList, { RecountContext } from "./RepeatingList";
@@ -1138,6 +1139,9 @@ export function SpendingFields({ scenario, set }: { scenario: Scenario; set: Set
     <fieldset className="spending">
       <legend>Spending</legend>
       <Explainer id="spending" />
+      <p className="spending-note" data-testid="spending-note">
+        {SPENDING_NOTE}
+      </p>
       <MoneyInput
         label="Annual spending (today's $)"
         help="spending.annual"

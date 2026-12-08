@@ -829,6 +829,13 @@ ul.profiles {
   grid-column: 1 / -1;
 }
 
+.spending-note {
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border-left: 3px solid #8a6100;
+  background: #fff8e5;
+}
+
 .glossary-link {
   margin: 0.25rem 0;
 }
