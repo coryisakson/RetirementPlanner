@@ -5,6 +5,7 @@ import { Check, MoneyInput, PercentInput } from "./FormFields";
 import { money, percent } from "./format";
 import { SPENDING_NOTE } from "./help";
 import { Icon } from "./icons";
+import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
 import { SPENDING_LABELS } from "./MonteCarloPanel";
 import OneOffSpendingFields from "./OneOffSpending";
 import { RecountContext } from "./RepeatingList";
@@ -71,6 +72,7 @@ export default function BudgetMarketBar({
   savedResult,
   real,
   onInvalid,
+  onIssues,
   openSignal = 0,
 }: {
   planId: number;
@@ -84,6 +86,8 @@ export default function BudgetMarketBar({
   real: boolean;
   /** Reports how many fields in the panel the browser rejects (for the header issue count). */
   onInvalid?: (count: number) => void;
+  /** Reports each rejected field (for the issues fly-out). */
+  onIssues?: (items: FieldIssue[]) => void;
   /** A counter the page bumps to ask for the panel to be opened and scrolled into view. */
   openSignal?: number;
 }) {
@@ -93,17 +97,19 @@ export default function BudgetMarketBar({
     `whatIfOpen.${planId}`,
   );
   const root = useRef<HTMLElement>(null);
-  const [invalid, setInvalid] = useState(0);
+  const [fields, setFields] = useState<FieldIssue[]>([]);
+  const invalid = fields.length;
   const recount = () => {
-    const body = root.current?.querySelector("#budget-market-body");
-    const n =
-      Array.from(body?.querySelectorAll("input, select") ?? []).filter(
-        (el) => !(el as HTMLInputElement).validity.valid,
-      ).length + (body?.querySelectorAll("[data-row-invalid]").length ?? 0);
-    setInvalid(n);
+    const next = collectInvalid(
+      root.current?.querySelector("#budget-market-body"),
+      "budget-market",
+    );
+    setFields((old) => (issueSignature(old) === issueSignature(next) ? old : next));
   };
   useEffect(recount);
   useEffect(() => onInvalid?.(invalid), [invalid]); // eslint-disable-line react-hooks/exhaustive-deps -- report on change
+  const signature = issueSignature(fields);
+  useEffect(() => onIssues?.(fields), [signature]); // eslint-disable-line react-hooks/exhaustive-deps -- report on change
   const first = useRef(openSignal);
   useEffect(() => {
     if (openSignal === first.current) return;

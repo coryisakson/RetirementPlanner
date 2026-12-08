@@ -23,6 +23,16 @@ import {
 import BalanceChart, { accountLabel } from "./BalanceChart";
 import CliffChart from "./CliffChart";
 import { Icon } from "./icons";
+import IssuesPanel from "./IssuesPanel";
+import {
+  parseServerErrors,
+  pathLabel,
+  plainMessage,
+  projectionWarnings,
+  type FieldIssue,
+  type IssueRow,
+  type ServerError,
+} from "./issues";
 import { CapStrategyCompare } from "./ComparePage";
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
@@ -135,9 +145,10 @@ function usePins(planId: number): [Pin[], (p: Pin[]) => void] {
 }
 
 /** Validation paths of a 422 ("taxpayer.birth_date: msg; ..."), to badge the input tabs. */
-function errorPaths(error: Error | null): string[] {
+/** The server's 422 validation errors, one per field; empty for any other error. */
+function serverErrors(error: Error | null): ServerError[] {
   if (!(error instanceof ApiError) || error.status !== 422) return [];
-  return error.message.split("; ").map((part) => part.split(": ")[0]);
+  return parseServerErrors(error.message);
 }
 
 function Summary({ result, real }: { result: ProjectionResult; real: boolean }) {
@@ -289,9 +300,17 @@ function Editor({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview", false);
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
-  const [invalid, setInvalid] = useState<Record<string, number>>({});
-  // The Budget and Market panel counts its own rejected fields; a bumped signal opens and scrolls to it.
-  const [budgetMarketInvalid, setBudgetMarketInvalid] = useState(0);
+  // Fields the browser rejects: in the input tabs, and in the Budget and Market panel (which also
+  // opens and scrolls into view on a bumped signal).
+  const [inputFields, setInputFields] = useState<FieldIssue[]>([]);
+  const [budgetMarketFields, setBudgetMarketFields] = useState<FieldIssue[]>([]);
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  // "Go to field": the tab or panel to show, then the field to focus once it is on screen.
+  const [pendingFocus, setPendingFocus] = useState<{
+    tab: string;
+    path?: string;
+    el?: HTMLElement;
+  } | null>(null);
   const [budgetMarketSignal, setBudgetMarketSignal] = useState(0);
   const openBudgetMarket = () => {
     setDrawerOpen(false);
@@ -527,7 +546,7 @@ function Editor({
     [withdrawalAccounts],
   );
   const savedRef = dirty ? null : { planId: plan.id, version: version.number };
-  const inputErrors = errorPaths(run.error).filter((p) => inputTabOf(p) !== null);
+  const serverRows = serverErrors(run.error);
 
   let status: string;
   if (dirty) {
@@ -573,23 +592,78 @@ function Editor({
     </TabPanel>
   );
 
-  const inputTabs = inputTabDefs(invalid, inputErrors);
-  // The header's issues button: the first input tab with an error, else the recommendations.
-  const errorCount = (id: string) =>
-    (invalid[id] ?? 0) + inputErrors.filter((p) => inputTabOf(p) === id).length;
-  const budgetMarketCount =
-    budgetMarketInvalid +
-    inputErrors.filter((p) => BUDGET_MARKET_AREAS.includes(inputTabOf(p) ?? "")).length;
-  const issues =
-    INPUT_TAB_IDS.reduce((n, id) => n + errorCount(id), 0) +
-    budgetMarketCount +
-    (run.error && inputErrors.length === 0 ? 1 : 0);
-  const openIssues = () => {
-    const first = INPUT_TAB_IDS.find((id) => errorCount(id) > 0);
-    if (first) setInTab(first);
-    else if (budgetMarketCount > 0) openBudgetMarket();
-    else setTab("recommendations");
+  const inputTabs = inputTabDefs();
+  const goToField = (tab: string, path?: string, el?: HTMLElement) => {
+    if (tab === "budget-market") openBudgetMarket();
+    else setInTab(tab);
+    setPendingFocus({ tab, path, el });
   };
+  const errorRows: IssueRow[] = [
+    ...serverRows.map((e, i): IssueRow => {
+      const tab = inputTabOf(e.path);
+      return {
+        key: `server:${i}`,
+        label: pathLabel(e.path),
+        message: plainMessage(e.message),
+        go: tab
+          ? () => goToField(BUDGET_MARKET_AREAS.includes(tab) ? "budget-market" : tab, e.path)
+          : undefined,
+      };
+    }),
+    ...(run.error && serverRows.length === 0
+      ? [
+          {
+            key: "run",
+            label: "The projection did not run",
+            message: plainMessage(run.error.message),
+          },
+        ]
+      : []),
+    ...[...inputFields, ...budgetMarketFields].map((f): IssueRow => ({
+      key: f.key,
+      label: f.label,
+      message: f.message,
+      go: () => goToField(f.tab, undefined, f.el),
+    })),
+  ];
+  const warningRows: IssueRow[] = projectionWarnings(result).map((w) => ({
+    key: `warn:${w.key}`,
+    label: w.severity === "High" ? "Needs attention" : "Worth a look",
+    message: w.text,
+    severity: w.severity,
+    go: () => (w.open.kind === "output" ? setTab(w.open.id) : setInTab(w.open.id)),
+    goLabel: "Open",
+  }));
+  // The chip counts exactly the rows the fly-out lists.
+  const issues = errorRows.length + warningRows.length;
+  const openIssues = () => setIssuesOpen(true);
+  const closeIssues = () => {
+    setIssuesOpen(false);
+    document.querySelector<HTMLElement>(".ov-issues")?.focus();
+  };
+  useEffect(() => {
+    if (!pendingFocus) return;
+    const t = setTimeout(() => {
+      const { tab, path, el } = pendingFocus;
+      const root =
+        tab === "budget-market"
+          ? document.querySelector(".budget-market")
+          : document.getElementById(`input-panel-${tab}`);
+      let target: HTMLElement | null | undefined = el?.isConnected ? el : null;
+      if (!target && path && root) {
+        const name = pathLabel(path.split(".").pop() ?? "").toLowerCase();
+        target = Array.from(root.querySelectorAll("label"))
+          .find((l) => l.querySelector(":scope > span")?.textContent?.trim().toLowerCase() === name)
+          ?.querySelector("input, select");
+      }
+      target ??= root?.querySelector<HTMLElement>("input, select");
+      target?.closest("details")?.setAttribute("open", "");
+      target?.scrollIntoView?.({ block: "center" });
+      target?.focus();
+      setPendingFocus(null);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [pendingFocus]);
   // Links to the removed Spending and Assumptions tabs land on the Budget and Market panel.
   const openInput = (id: string) =>
     BUDGET_MARKET_AREAS.includes(id) ? openBudgetMarket() : setInTab(id);
@@ -644,6 +718,17 @@ function Editor({
           </button>
         }
       />
+      {issuesOpen && (
+        <IssuesPanel
+          errors={errorRows}
+          warnings={warningRows}
+          onClose={closeIssues}
+          onRecommendations={() => {
+            setIssuesOpen(false);
+            setTab("recommendations");
+          }}
+        />
+      )}
       <div className="shell">
         <div id="shell-nav" className={`shell-nav${drawerOpen ? " open" : ""}`}>
           <Sidebar
@@ -769,7 +854,7 @@ function Editor({
             result={ranCurrent ? (result ?? null) : null}
             savedResult={dirty ? savedRun.data : null}
             real={real}
-            onInvalid={setBudgetMarketInvalid}
+            onIssues={setBudgetMarketFields}
             openSignal={budgetMarketSignal}
           />
           {run.error && (
@@ -785,10 +870,9 @@ function Editor({
             <ScenarioForm
               scenario={scenario}
               onChange={setScenario}
-              errors={inputErrors}
               tab={inTab}
               onTab={setInTab}
-              onInvalid={setInvalid}
+              onIssues={setInputFields}
               result={ranCurrent ? result : null}
             />
           </section>
@@ -808,7 +892,7 @@ function Editor({
                 onRun={() => fire()}
                 accounts={scenario.accounts}
                 owners={names}
-                issueCount={issues}
+                issueCount={errorRows.length}
                 onOpenIssues={openIssues}
                 onOpenTab={setTab}
                 onOpenInput={openInput}

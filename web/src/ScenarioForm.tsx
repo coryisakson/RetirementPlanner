@@ -19,10 +19,11 @@ import { LocationsSection, MortgageSection } from "./LocationPanel";
 import { SPENDING_NOTE } from "./help";
 import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
+import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
 import RepeatingList, { RecountContext } from "./RepeatingList";
 import ScenarioSwitches from "./ScenarioSwitches";
 import Sidebar from "./Sidebar";
-import { Badge, TabPanel, useTabState, type TabDef } from "./Tabs";
+import { TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
 
 type Owner = "taxpayer" | "spouse";
@@ -1026,51 +1027,31 @@ export function inputTabOf(path: string): InputTab | "spending" | "assumptions" 
   return null;
 }
 
-/** Fields the browser rejects (out of range, bad date), counted per tab panel; recounted on
- * every edit in the form. */
-function useInvalidCounts(
-  form: RefObject<HTMLFormElement | null>,
-): [Record<string, number>, () => void] {
-  const [counts, setCounts] = useState<Record<string, number>>({});
+/** Fields the browser rejects (out of range, bad date), per tab panel; recounted on every edit in
+ * the form. */
+function useInvalidFields(form: RefObject<HTMLFormElement | null>): [FieldIssue[], () => void] {
+  const [items, setItems] = useState<FieldIssue[]>([]);
   const recount = () => {
-    const next: Record<string, number> = {};
-    for (const t of INPUT_TABS) {
-      const panel = form.current?.querySelector(`#input-panel-${t.id}`);
-      const n =
-        Array.from(panel?.querySelectorAll("input, select") ?? []).filter(
-          (el) => !(el as HTMLInputElement).validity.valid,
-        ).length + (panel?.querySelectorAll("[data-row-invalid]").length ?? 0);
-      if (n) next[t.id] = n;
-    }
-    setCounts((old) => (canonicalCounts(old) === canonicalCounts(next) ? old : next));
+    const next = INPUT_TABS.flatMap((t) =>
+      collectInvalid(form.current?.querySelector(`#input-panel-${t.id}`), t.id),
+    );
+    setItems((old) => (issueSignature(old) === issueSignature(next) ? old : next));
   };
-  return [counts, recount];
+  return [items, recount];
 }
+
+const countsByTab = (items: FieldIssue[]) => {
+  const counts: Record<string, number> = {};
+  for (const i of items) counts[i.tab] = (counts[i.tab] ?? 0) + 1;
+  return counts;
+};
 
 const canonicalCounts = (c: Record<string, number>) =>
   JSON.stringify(Object.entries(c).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-/** The input tabs for the navigation, badged with the error counts (browser-rejected fields plus
- * server validation paths). */
-export function inputTabDefs(invalid: Record<string, number>, errors: string[]): TabDef[] {
-  const server: Record<string, number> = {};
-  for (const p of errors) {
-    const t = inputTabOf(p);
-    if (t) server[t] = (server[t] ?? 0) + 1;
-  }
-  return INPUT_TABS.map((t) => {
-    const n = (invalid[t.id] ?? 0) + (server[t.id] ?? 0);
-    return {
-      id: t.id,
-      label: t.label,
-      short: t.short,
-      badge: n ? (
-        <Badge kind="danger">
-          {n} error{n === 1 ? "" : "s"}
-        </Badge>
-      ) : undefined,
-    };
-  });
+/** The input tabs for the navigation. They carry no error badges: the issues fly-out lists problems. */
+export function inputTabDefs(): TabDef[] {
+  return INPUT_TABS.map((t) => ({ id: t.id, label: t.label, short: t.short }));
 }
 
 type SetScenario = (patch: Partial<Scenario>) => void;
@@ -1266,11 +1247,11 @@ export function AccountsFields({
 export default function ScenarioForm({
   scenario,
   onChange,
-  errors = [],
   result,
   tab: controlledTab,
   onTab,
   onInvalid,
+  onIssues,
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
@@ -1279,8 +1260,8 @@ export default function ScenarioForm({
   onTab?: (id: string) => void;
   /** Reports the browser-rejected field counts per tab (for the page's navigation badges). */
   onInvalid?: (counts: Record<string, number>) => void;
-  /** Validation paths from the server ("taxpayer.birth_date"), badged on their tab. */
-  errors?: string[];
+  /** Reports each browser-rejected field (for the issues fly-out). */
+  onIssues?: (items: FieldIssue[]) => void;
   /** The last projection of exactly these inputs: plan cards show the amounts applied. */
   result?: ProjectionResult | null;
 }) {
@@ -1290,12 +1271,18 @@ export default function ScenarioForm({
   const standalone = controlledTab === undefined || !onTab;
   const [tab, setTab] = standalone ? own : [controlledTab, onTab];
   const ref = useRef<HTMLFormElement>(null);
-  const [invalid, recount] = useInvalidCounts(ref);
+  const [fields, recount] = useInvalidFields(ref);
+  const invalid = countsByTab(fields);
   const counts = canonicalCounts(invalid);
   useEffect(() => {
     onInvalid?.(invalid);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- report when the counts change
   }, [counts]);
+  const signature = issueSignature(fields);
+  useEffect(() => {
+    onIssues?.(fields);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- report when the list changes
+  }, [signature]);
   const panel = (id: InputTab, children: ReactNode) => (
     <TabPanel prefix="input" id={id} active={tab === id}>
       <div className="tab-grid">{children}</div>
@@ -1320,7 +1307,7 @@ export default function ScenarioForm({
                 id: "inputs",
                 label: "Inputs",
                 prefix: "input",
-                tabs: inputTabDefs(invalid, errors),
+                tabs: inputTabDefs(),
                 active: tab,
                 onSelect: setTab,
               },

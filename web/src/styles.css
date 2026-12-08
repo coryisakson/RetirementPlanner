@@ -1836,6 +1836,38 @@ html {
   padding: var(--space-2) var(--space-4) var(--space-4);
 }
 
+/* Issues fly-out rows: full-width wrapping text, never truncated. */
+.issue-list {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+}
+
+.issue-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.issue-severity {
+  font-size: 0.7rem;
+  padding: 0 0.35rem;
+  border-radius: 3px;
+  border: 1px solid currentcolor;
+}
+
+.issue-severity.high {
+  color: #b42318;
+}
+
+.issue-severity.medium {
+  color: #8a5a00;
+}
+
 @media (max-width: 899px) {
   .drawer {
     width: 100%;
