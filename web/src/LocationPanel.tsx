@@ -15,6 +15,7 @@ import {
 import { FeieSegmentFields } from "./FeiePanel";
 import { money } from "./format";
 import { ProfileFacts } from "./ProfileFacts";
+import RepeatingList from "./RepeatingList";
 import { Collapsible } from "./Tabs";
 
 const POLICIES: [MortgagePolicy, string][] = [
@@ -872,27 +873,15 @@ function PropertiesBlock({
 }) {
   const profiles = scenario.locations ?? [];
   const list = scenario.properties ?? [];
-  const set = (i: number, next: Partial<PropertyPlan>) =>
-    onChange({ ...scenario, properties: list.map((x, j) => (j === i ? { ...x, ...next } : x)) });
-  const add = () => {
+  const setList = (properties: PropertyPlan[]) => onChange({ ...scenario, properties });
+  const freshId = () => {
     let n = list.length + 1;
     while (list.some((x) => x.id === `property-${n}`)) n += 1;
-    onChange({
-      ...scenario,
-      properties: [
-        ...list,
-        {
-          id: `property-${n}`,
-          label: `Property ${n}`,
-          location_id: profiles[0].id,
-          value: "400000.00",
-          growth: null,
-          sold_year: null,
-          rented: false,
-          assessed_ratio: "1",
-        },
-      ],
-    });
+    return n;
+  };
+  const locationName = (x: PropertyPlan) => {
+    const p = profiles.find((q) => q.id === x.location_id);
+    return p ? nameOf(p, p.id) : x.location_id;
   };
   return (
     <Collapsible
@@ -900,111 +889,154 @@ function PropertiesBlock({
       title="Other properties (property taxes)"
       summary={propertiesSummary(scenario)}
     >
-      {list.map((x, i) => {
-        const n = i + 1;
-        return (
-          <div key={x.id}>
-            <div className="row">
-              <label className="field">
-                <span>Label</span>
-                <input
-                  aria-label={`Property ${n} label`}
-                  value={x.label}
-                  onChange={(e) => set(i, { label: e.target.value })}
+      <RepeatingList<PropertyPlan>
+        label="Other properties"
+        noun="property"
+        addLabel="Add a property"
+        addDisabled={profiles.length === 0}
+        items={list}
+        onChange={setList}
+        itemName={(x, i) => x.label || `Property ${i + 1}`}
+        columns={[
+          { header: "Name", cell: (x) => x.label },
+          { header: "Location", cell: locationName },
+          { header: "Market value ($)", cell: (x) => money(Number(x.value)), numeric: true },
+          { header: "Rented", cell: (x) => (x.rented ? "Yes" : "No") },
+          { header: "Sold in", cell: (x) => x.sold_year ?? "—" },
+        ]}
+        totals={(all) => [
+          "Total",
+          null,
+          money(all.reduce((sum, x) => sum + Number(x.value), 0)),
+          null,
+          null,
+        ]}
+        warn={(x) =>
+          !Number.isFinite(Number(x.value)) || Number(x.value) < 0
+            ? "The value is not a dollar amount of $0 or more"
+            : !profiles.some((p) => p.id === x.location_id)
+              ? "Its location is not in this plan"
+              : null
+        }
+        empty="No other properties. Add a rental, lot or second home to tax it and include it in the estate."
+        newItem={() => {
+          const n = freshId();
+          return {
+            id: `property-${n}`,
+            label: `Property ${n}`,
+            location_id: profiles[0].id,
+            value: "400000.00",
+            growth: null,
+            sold_year: null,
+            rented: false,
+            assessed_ratio: "1",
+          };
+        }}
+        duplicate={(x) => ({
+          ...structuredClone(x),
+          id: `property-${freshId()}`,
+          label: `${x.label} copy`,
+        })}
+        renderEditor={(x, update, i, remove) => {
+          const n = i + 1;
+          const set = (next: Partial<PropertyPlan>) => update({ ...x, ...next });
+          return (
+            <div>
+              <div className="row">
+                <label className="field">
+                  <span>Label</span>
+                  <input
+                    aria-label={`Property ${n} label`}
+                    value={x.label}
+                    onChange={(e) => set({ label: e.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  <span>Located at</span>
+                  <select
+                    aria-label={`Property ${n} located at`}
+                    value={x.location_id}
+                    onChange={(e) => set({ location_id: e.target.value })}
+                  >
+                    {profiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {nameOf(p, p.id)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Value (today&apos;s $)</span>
+                  <input
+                    type="number"
+                    aria-label={`Property ${n} value`}
+                    value={x.value}
+                    onChange={(e) => set({ value: e.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  <span>Growth (blank: inflation)</span>
+                  <input
+                    type="number"
+                    step="0.001"
+                    aria-label={`Property ${n} growth`}
+                    value={x.growth ?? ""}
+                    onChange={(e) => set({ growth: e.target.value === "" ? null : e.target.value })}
+                  />
+                </label>
+                <AssessedField
+                  label="Assessed / market value (%)"
+                  ariaLabel={`Property ${n} assessed ratio`}
+                  ratio={x.assessed_ratio}
+                  onRatio={(r) => set({ assessed_ratio: r })}
                 />
-              </label>
-              <label className="field">
-                <span>Located at</span>
-                <select
-                  aria-label={`Property ${n} located at`}
-                  value={x.location_id}
-                  onChange={(e) => set(i, { location_id: e.target.value })}
+                <label className="field">
+                  <span>Sold in (blank: never)</span>
+                  <input
+                    type="number"
+                    aria-label={`Property ${n} sold year`}
+                    value={x.sold_year ?? ""}
+                    onChange={(e) =>
+                      set({ sold_year: e.target.value === "" ? null : Number(e.target.value) })
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span>Rented out</span>
+                  <input
+                    type="checkbox"
+                    aria-label={`Property ${n} rented`}
+                    checked={x.rented ?? false}
+                    onChange={(e) => set({ rented: e.target.checked })}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-label={`Remove property ${n}`}
+                  onClick={remove}
                 >
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {nameOf(p, p.id)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Value (today&apos;s $)</span>
-                <input
-                  type="number"
-                  aria-label={`Property ${n} value`}
-                  value={x.value}
-                  onChange={(e) => set(i, { value: e.target.value })}
-                />
-              </label>
-              <label className="field">
-                <span>Growth (blank: inflation)</span>
-                <input
-                  type="number"
-                  step="0.001"
-                  aria-label={`Property ${n} growth`}
-                  value={x.growth ?? ""}
-                  onChange={(e) =>
-                    set(i, { growth: e.target.value === "" ? null : e.target.value })
-                  }
-                />
-              </label>
-              <AssessedField
-                label="Assessed / market value (%)"
-                ariaLabel={`Property ${n} assessed ratio`}
-                ratio={x.assessed_ratio}
-                onRatio={(r) => set(i, { assessed_ratio: r })}
+                  Remove
+                </button>
+              </div>
+              <SaleFields
+                scenario={scenario}
+                x={x}
+                name={`Property ${n}`}
+                collapseId={`property-${x.id}-sale`}
+                home={false}
+                onSet={set}
               />
-              <label className="field">
-                <span>Sold in (blank: never)</span>
-                <input
-                  type="number"
-                  aria-label={`Property ${n} sold year`}
-                  value={x.sold_year ?? ""}
-                  onChange={(e) =>
-                    set(i, { sold_year: e.target.value === "" ? null : Number(e.target.value) })
-                  }
-                />
-              </label>
-              <label className="field">
-                <span>Rented out</span>
-                <input
-                  type="checkbox"
-                  aria-label={`Property ${n} rented`}
-                  checked={x.rented ?? false}
-                  onChange={(e) => set(i, { rented: e.target.checked })}
-                />
-              </label>
-              <button
-                type="button"
-                className="secondary"
-                aria-label={`Remove property ${n}`}
-                onClick={() =>
-                  onChange({ ...scenario, properties: list.filter((_, j) => j !== i) })
-                }
-              >
-                Remove
-              </button>
+              <RentalFields
+                x={x}
+                name={`Property ${n}`}
+                collapseId={`property-${x.id}-rental`}
+                onSet={set}
+              />
             </div>
-            <SaleFields
-              scenario={scenario}
-              x={x}
-              name={`Property ${n}`}
-              collapseId={`property-${x.id}-sale`}
-              home={false}
-              onSet={(next) => set(i, next)}
-            />
-            <RentalFields
-              x={x}
-              name={`Property ${n}`}
-              collapseId={`property-${x.id}-rental`}
-              onSet={(next) => set(i, next)}
-            />
-          </div>
-        );
-      })}
-      <button type="button" disabled={profiles.length === 0} onClick={add}>
-        Add a property
-      </button>
+          );
+        }}
+      />
       <p className="help">
         Taxed at the property&apos;s own location profile&apos;s property-tax rate on its value,
         every year it is owned, wherever you live. No homeowner exemption (it is not your primary

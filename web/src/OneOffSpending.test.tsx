@@ -8,7 +8,7 @@ import ProjectionPage from "./ProjectionPage";
 import ScenarioForm from "./ScenarioForm";
 import { spendingSplit } from "./SpendingSplit";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
 import YearTable from "./YearTable";
 
 // Plan 8's real shape: 30 items, 2027 "30000.00" growing 2.5% a year to 2056 "61392.22", blank labels.
@@ -88,9 +88,13 @@ test("mergeRepeat skips years that already have an item and never overwrites", (
 test("the Spending tab lists plan 8's items with blank labels, without rewriting them", () => {
   const group = openSpending(withItems(PLAN8_ITEMS));
   expect(rows(group)).toHaveLength(30);
+  expect(rows(group)[0]).toHaveTextContent("2027—$30,000");
+  expect(rows(group)[29]).toHaveTextContent("2056—$61,392");
+  openDrawer("One-time item (2027)");
   expect(within(group).getByLabelText("Year of item 1")).toHaveValue(2027);
   expect(within(group).getByLabelText("Amount of item 1")).toHaveValue(30000);
   expect(within(group).getByLabelText("Label of item 1")).toHaveValue("");
+  openDrawer("One-time item (2056)");
   expect(within(group).getByLabelText("Year of item 30")).toHaveValue(2056);
   expect(within(group).getByLabelText("Amount of item 30")).toHaveValue(61392.22);
   expect(within(group).getByText(/30 items, \$1,317,081 in total/)).toBeInTheDocument();
@@ -121,7 +125,8 @@ test("add, edit and remove rows; a scenario without one_off gains it only on add
     { year: 2027, amount: "12500.50", label: "Car" },
     { year: 2031, amount: "0", label: "" },
   ]);
-  fireEvent.click(within(group).getByRole("button", { name: "Remove item 1 (2027)" }));
+  openDrawer("Car (2027)");
+  fireEvent.click(within(group).getByRole("button", { name: "Delete Car (2027)" }));
   expect(latest!.spending.one_off).toEqual([{ year: 2031, amount: "0", label: "" }]);
   // Nothing else in the scenario changed.
   expect({ ...latest!, spending: { ...latest!.spending, one_off: undefined } }).toEqual({
@@ -175,6 +180,7 @@ test("save round-trip: an edited amount is the only change in the new version", 
   await screen.findByRole("form", { name: "Scenario" });
   openTab("Spending");
   const group = screen.getByRole("group", { name: "One-time spending items" });
+  openDrawer("One-time item (2029)");
   fireEvent.change(within(group).getByLabelText("Amount of item 3"), {
     target: { value: "40000.00" },
   });
@@ -230,4 +236,12 @@ test("Show math panel shows the spending split for a year with a one-time item",
   expect(dl).toHaveTextContent(/living costs \(location\)\$2,500/);
   expect(dl).toHaveTextContent(/housing \(mortgage, escrow\)\$12,000/);
   expect(dl).toHaveTextContent(/total spending need\$149,500/);
+});
+
+test("Add item opens the drawer on the new item; Duplicate copies it to the next year", () => {
+  const group = openSpending(withItems([{ year: 2030, amount: "9000", label: "Roof" }]));
+  fireEvent.click(within(group).getByRole("button", { name: "Add item" }));
+  expect(within(group).getByRole("dialog", { name: "One-time item (2031)" })).toBeInTheDocument();
+  fireEvent.click(within(group).getByRole("button", { name: "Duplicate Roof (2030)" }));
+  expect(latest!.spending.one_off!.at(-1)).toEqual({ year: 2032, amount: "9000", label: "Roof" });
 });

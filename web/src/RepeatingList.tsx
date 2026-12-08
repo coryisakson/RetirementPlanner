@@ -29,6 +29,7 @@ export default function RepeatingList<T>({
   empty,
   types,
   addLabel,
+  addDisabled = false,
   totals,
   warn,
   reorder = false,
@@ -57,6 +58,8 @@ export default function RepeatingList<T>({
   /** Types to pick from when adding; renders a picker labelled `addLabel` instead of a button. */
   types?: [value: string, label: string][];
   addLabel?: string;
+  /** Disable the Add control (for example, when the item needs something not set up yet). */
+  addDisabled?: boolean;
   /** A totals row: one cell per column (null for none). */
   totals?: (items: readonly T[]) => ReactNode[] | null;
   /** A warning for a row (shown as "!" with the text as its title), or null. */
@@ -242,6 +245,7 @@ export default function RepeatingList<T>({
         <label className="field">
           <span>{add}</span>
           <select
+            disabled={addDisabled}
             value=""
             onChange={(e) => {
               if (e.target.value) append(newItem(e.target.value));
@@ -256,7 +260,12 @@ export default function RepeatingList<T>({
           </select>
         </label>
       ) : (
-        <button type="button" className="secondary" onClick={() => append(newItem())}>
+        <button
+          type="button"
+          className="secondary"
+          disabled={addDisabled}
+          onClick={() => append(newItem())}
+        >
           {add}
         </button>
       )}

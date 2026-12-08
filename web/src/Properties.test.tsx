@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import type { PropertyPlan, Scenario } from "./api";
 import { LocationPanel } from "./LocationPanel";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, openDrawer } from "./testServer";
 
 function wrap(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -48,11 +48,18 @@ function Harness({ start, onScenario }: { start: Scenario; onScenario: (s: Scena
 test("renders N properties with their fields", () => {
   fakeServer();
   wrap(<Harness start={plan([LOT, CABIN])} onScenario={() => {}} />);
+  // Summary rows first, the fields in the drawer of the row being edited.
+  const lot = screen.getByRole("row", { name: /Synthetic lot/ });
+  expect(lot).toHaveTextContent("$400,000");
+  expect(screen.getByRole("row", { name: /Synthetic cabin/ })).toHaveTextContent("$150,000");
+  expect(screen.getByRole("row", { name: /Total/ })).toHaveTextContent("$550,000");
+  openDrawer("Synthetic lot");
   expect(screen.getByDisplayValue("Synthetic lot")).toBeTruthy();
-  expect(screen.getByDisplayValue("Synthetic cabin")).toBeTruthy();
   expect(screen.getByDisplayValue("400000.00")).toBeTruthy();
-  expect(screen.getByDisplayValue("150000.00")).toBeTruthy();
   expect(screen.getByLabelText("Property 1 located at")).toBeTruthy();
+  openDrawer("Synthetic cabin");
+  expect(screen.getByDisplayValue("Synthetic cabin")).toBeTruthy();
+  expect(screen.getByDisplayValue("150000.00")).toBeTruthy();
   expect(screen.getByLabelText("Property 2 located at")).toBeTruthy();
 });
 
@@ -93,6 +100,7 @@ test("add, edit and remove round-trip through the scenario", () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Add a property" }));
   expect(new Set(last.properties!.map((p) => p.id)).size).toBe(2);
+  openDrawer("Lake lot");
   fireEvent.click(screen.getByRole("button", { name: "Remove property 1" }));
   expect(last.properties).toHaveLength(1);
   expect(last.properties![0].id).not.toBe(added.id);
@@ -102,6 +110,7 @@ test("assessed / market value (%) per property: default 100, stored as a ratio, 
   fakeServer();
   let last: Scenario = plan([LOT]);
   wrap(<Harness start={plan([LOT])} onScenario={(s) => (last = s)} />);
+  openDrawer("Synthetic lot");
   const field = screen.getByLabelText("Property 1 assessed ratio") as HTMLInputElement;
   expect(field.value).toBe("100"); // a plan saved before schema 18 has no ratio
   expect(screen.getAllByText(/Counties tax assessed value/).length).toBeGreaterThan(0);
@@ -125,4 +134,14 @@ test("assessed / market value (%) for the home", () => {
   fireEvent.change(field, { target: { value: "85" } });
   expect(last.home?.assessed_ratio).toBe("0.85");
   expect(last.home?.value).toBe("500000.00");
+});
+
+test("rows warn about a location not in the plan; Duplicate gets a new id", () => {
+  fakeServer();
+  let last: Scenario = plan([{ ...LOT, location_id: "nowhere" }]);
+  wrap(<Harness start={last} onScenario={(s) => (last = s)} />);
+  expect(screen.getByTitle("Its location is not in this plan")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate Synthetic lot" }));
+  expect(last.properties!.map((p) => p.id)).toEqual(["lot", "property-2"]);
+  expect(last.properties![1].label).toBe("Synthetic lot copy");
 });
