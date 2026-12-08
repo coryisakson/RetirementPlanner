@@ -825,6 +825,10 @@ ul.profiles {
   margin: 0.5rem 0;
 }
 
+.strategy-bar .quick .essentials-fields {
+  grid-column: 1 / -1;
+}
+
 /* What-if panel: the strategy bar's family, raised and with an accent bar so it stands out. */
 .what-if {
   margin-top: 0.5rem;

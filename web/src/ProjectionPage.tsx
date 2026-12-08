@@ -39,7 +39,14 @@ import RecommendationsPanel from "./RecommendationsPanel";
 import ScenarioForm, { INPUT_TAB_IDS, inputTabDefs, inputTabOf } from "./ScenarioForm";
 import Sidebar, { type NavGroup } from "./Sidebar";
 import SocialSecurityChart from "./SocialSecurityChart";
-import { MAX_PINS, PinnedComparison, StrategyBar, strategyLabel, type Pin } from "./StrategyBar";
+import {
+  essentialsError,
+  MAX_PINS,
+  PinnedComparison,
+  StrategyBar,
+  strategyLabel,
+  type Pin,
+} from "./StrategyBar";
 import StrategyPanel from "./StrategyPanel";
 import InheritancePanel from "./InheritancePanel";
 import {
@@ -352,6 +359,11 @@ function Editor({
       onRan({ key: canonical(ran), scenario: ran, result: r });
     },
   });
+  // Essentials vs discretionary with both amounts 0 is rejected by the server: show the inline
+  // field error instead of running.
+  const fire = () => {
+    if (essentialsError(scenario) === null) run.mutate();
+  };
   const result = run.data ?? carried?.result;
   // Cumulative Social Security per claim age for the inputs that were run (no projection).
   const [ranScenario, setRanScenario] = useState<Scenario | null>(carried?.scenario ?? null);
@@ -393,7 +405,7 @@ function Editor({
   useEffect(() => {
     if (reran.current) return;
     reran.current = true;
-    if (!carried) run.mutate();
+    if (!carried) fire();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor opens
   }, []);
 
@@ -405,7 +417,7 @@ function Editor({
     if (lastKey.current === strategyKey) return;
     lastKey.current = strategyKey;
     if (!result) return;
-    const t = setTimeout(() => run.mutate(), DRAFT_DELAY_MS);
+    const t = setTimeout(() => fire(), DRAFT_DELAY_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rerun only when the inputs change
   }, [strategyKey]);
@@ -527,7 +539,7 @@ function Editor({
       hasResult={!!result}
       pending={run.isPending}
       error={run.error}
-      onRun={() => run.mutate()}
+      onRun={() => fire()}
       what={what}
     />
   );
@@ -598,7 +610,7 @@ function Editor({
         dirty={dirty}
         issues={issues}
         onOpenIssues={openIssues}
-        onRerun={() => run.mutate()}
+        onRerun={() => fire()}
         stale={!!result && !ranCurrent}
         menu={
           <button
@@ -772,7 +784,7 @@ function Editor({
                 onReal={setReal}
                 running={run.isPending}
                 error={run.error}
-                onRun={() => run.mutate()}
+                onRun={() => fire()}
                 accounts={scenario.accounts}
                 owners={names}
                 issueCount={issues}
