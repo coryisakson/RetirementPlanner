@@ -61,6 +61,9 @@ export default function App() {
   const onPlanPage = !wizard && !compare && !locations && planId !== null;
   return (
     <div className="layout">
+      {/* First child, before the app title: the fixed overview header covers the top of the
+          document, so the offset must come before everything else in the flow. */}
+      {onPlanPage && <div className="overview-spacer" aria-hidden="true" />}
       {!onPlanPage && (
         <button
           type="button"

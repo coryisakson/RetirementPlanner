@@ -574,3 +574,16 @@ test("a save keeps the projection that was run on the same inputs", async () => 
   expect(screen.getByLabelText("Headline metrics")).not.toHaveTextContent("Lifetime federal tax—");
   expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1);
 });
+
+test("switching a tab scrolls back to the top, under the fixed header", async () => {
+  setup();
+  const scrollTo = vi.fn();
+  window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+  await openPage({ hidden: true });
+  scrollTo.mockClear();
+  openTab("Projection");
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  scrollTo.mockClear();
+  openTab("Overview");
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+});

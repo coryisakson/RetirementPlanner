@@ -272,13 +272,17 @@ function Editor({
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [successRate, setSuccessRate] = useState<string | null>(null);
+  // A new tab starts at the top, not at the previous tab's scroll offset.
+  const toTop = () => window.scrollTo(0, 0);
   const setTab = (id: string) => {
+    toTop();
     selectTab(id);
     setInputsShown(false);
     setDrawerOpen(false);
     setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
   };
   const setInTab = (id: string) => {
+    toTop();
     selectInTab(id);
     setInputsShown(true);
     setDrawerOpen(false);
@@ -580,7 +584,6 @@ function Editor({
           </button>
         }
       />
-      <div className="overview-spacer" aria-hidden="true" />
       <div className="shell">
         <div id="shell-nav" className={`shell-nav${drawerOpen ? " open" : ""}`}>
           <Sidebar

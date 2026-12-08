@@ -1117,8 +1117,25 @@ table.years tr.clickable {
   white-space: nowrap;
 }
 
+/* Why the top of the page was hidden: the header is position: fixed at top 0, so it takes no
+   space, and the spacer that offsets it used to sit inside <main>, AFTER the app title band.
+   That band (the "Retirement & Tax Planner" h1) then lay under the header, and a tab switch kept
+   the old scroll offset. The spacer is now the first child of .layout (see App.tsx), and
+   anchors and focus targets clear the header through scroll-padding / scroll-margin. */
 .overview-spacer {
   height: var(--overview-h);
+}
+
+html {
+  scroll-padding-top: calc(var(--overview-h) + 4rem);
+}
+
+.shell-main,
+.shell-main h2,
+.shell-main h3,
+#app-main,
+#app-main h2 {
+  scroll-margin-top: calc(var(--overview-h) + 4rem);
 }
 
 .ov-metric {
