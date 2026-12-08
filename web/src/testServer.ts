@@ -460,10 +460,10 @@ export function fakeServer(): FakeServer {
 }
 
 /** The landing before the Overview page existed: the inputs shown, the Projection results tab
- * selected. Tests of other pages start from it (a saved choice wins over the Overview default). */
+ * selected (`?out=` in the URL wins over the Overview default). Tests of other pages start from it. */
 export function legacyLanding() {
   window.localStorage.setItem("rp.navInputs", "1");
-  window.localStorage.setItem("rp.tab.out", "projection");
+  window.history.replaceState(null, "", "/#/plans/1?out=projection");
 }
 
 /** Open the side drawer of a list row by the item's name (the row's Edit button). */

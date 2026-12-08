@@ -261,11 +261,12 @@ test("a plan opens on the Overview, and it reuses the one projection run", async
   expect(calls(server, /\/api\/projection\/run/)).toHaveLength(0);
 });
 
-test("a saved tab choice still wins over the Overview default", async () => {
+test("a tab in the URL wins over the Overview default; a stored one does not", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");
-  window.localStorage.setItem("rp.tab.out", "levers");
+  window.localStorage.setItem("rp.tab.out", "cliffs"); // left by an older build: ignored
   window.localStorage.setItem("rp.navInputs", "0");
+  window.history.replaceState(null, "", "/#/plans/1?out=levers");
   openPage();
   const levers = await screen.findByRole("tab", { name: "Levers" });
   expect(levers).toHaveAttribute("aria-selected", "true");

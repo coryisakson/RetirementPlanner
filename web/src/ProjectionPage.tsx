@@ -269,11 +269,15 @@ function Editor({
   const [inputsShown, setInputsShown] = useStoredFlag("navInputs", false);
   useEffect(() => {
     const h = window.location.hash;
-    if (/[?&]in=/.test(h) && !/[?&]out=/.test(h)) setInputsShown(true);
+    const hasIn = /[?&]in=/.test(h);
+    const hasOut = /[?&]out=/.test(h);
+    if (hasIn && !hasOut) setInputsShown(true);
+    // Opened from the plans list or a new plan (no tab in the URL): start on the Overview.
+    else if (!hasIn && !hasOut) setInputsShown(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor opens
   }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview");
+  const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview", false);
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
   const [invalid, setInvalid] = useState<Record<string, number>>({});
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));

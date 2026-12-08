@@ -34,12 +34,13 @@ test("opening a plan puts it in the URL hash, and the hash reopens it", async ()
   server.addPlan("Baseline");
   const first = renderApp();
   fireEvent.click(await screen.findByRole("button", { name: "Baseline" }));
-  expect(await screen.findByRole("form", { name: "Scenario" })).toBeInTheDocument();
+  // The plan opens on the Overview, so the (still mounted) inputs are in the hidden group.
+  expect(await screen.findByRole("form", { name: "Scenario", hidden: true })).toBeInTheDocument();
   expect(window.location.hash).toBe("#/plans/1");
 
   first.unmount();
   renderApp(); // reload with the same hash
-  expect(await screen.findByRole("form", { name: "Scenario" })).toBeInTheDocument();
+  expect(await screen.findByRole("form", { name: "Scenario", hidden: true })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("link", { name: "← All plans" }));
   expect(await screen.findByRole("table", { name: "Plans" })).toBeInTheDocument();
 });

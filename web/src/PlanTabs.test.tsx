@@ -176,12 +176,15 @@ test("the URL hash restores both tabs, and a tab click writes it", async () => {
   openTab("Monte Carlo");
   expect(window.location.hash).toBe("#/plans/1?in=estate&out=montecarlo");
 
-  // Reload without the query (opened from the plans list): the last tabs come back, on the group
-  // used last (Results).
+  // Opened again from the plans list (no query): the Results group on its Overview tab.
   view.unmount();
   window.history.replaceState(null, "", "/#/plans/1");
   await openPage({ hidden: true });
-  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toHaveAttribute(
+    "aria-selected",
+    "false",
+  );
   openTab("Estate and heirs");
   expect(screen.getByRole("tab", { name: "Estate and heirs" })).toHaveAttribute(
     "aria-selected",
@@ -624,6 +627,33 @@ test("switching a tab scrolls back to the top, under the fixed header", async ()
   scrollTo.mockClear();
   openTab("Overview");
   expect(scrollTo).toHaveBeenCalledWith(0, 0);
+});
+
+// --- landing tab ----------------------------------------------------------------------------------
+
+test("opening a plan from the list lands on Overview, even with stale stored tab and group", async () => {
+  setup();
+  // What older builds (and a visit to another tab) left in the browser.
+  window.localStorage.setItem("rp.tab.out", "projection");
+  window.localStorage.setItem("rp.navInputs", "1");
+  window.history.replaceState(null, "", "/#/plans/1");
+  await openPage({ hidden: true });
+  expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "false");
+});
+
+test("?out=projection still wins, and a tab switch keeps the tab in the URL hash", async () => {
+  setup();
+  window.localStorage.removeItem("rp.navInputs");
+  window.history.replaceState(null, "", "/#/plans/1?out=projection");
+  const { view } = await openPage({ hidden: true });
+  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+  openTab("Cliffs");
+  expect(window.location.hash).toBe("#/plans/1?out=cliffs");
+  // A reload keeps the hash, so it keeps the tab.
+  view.unmount();
+  await openPage({ hidden: true });
+  expect(screen.getByRole("tab", { name: "Cliffs" })).toHaveAttribute("aria-selected", "true");
 });
 
 // --- version history tab --------------------------------------------------------------------------
