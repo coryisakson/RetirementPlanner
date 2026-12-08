@@ -94,8 +94,7 @@ function canonical(value: unknown): string {
  * saved with the plan but only steer the recommender, so editing them must not rerun the
  * projection or mark its result stale. */
 function projectionKey(scenario: Scenario): string {
-  const { recommendation: _weights, ...rest } = scenario;
-  return canonical(rest);
+  return canonical({ ...scenario, recommendation: undefined });
 }
 
 /** The output tabs under "Strategy and results", in order. */
