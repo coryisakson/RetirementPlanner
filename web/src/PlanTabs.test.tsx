@@ -559,7 +559,7 @@ test("pin options for comparison: chips, save-first, and the comparison with win
   fireEvent.click(within(bar).getByRole("button", { name: "Pin for comparison" }));
   const chips = await within(bar).findByRole("list", { name: "Pinned options" });
   expect(within(chips).getAllByRole("listitem")).toHaveLength(1);
-  expect(chips).toHaveTextContent("v1: Baseline order");
+  expect(chips).toHaveTextContent("v1: Fixed · Baseline order");
   // The same saved version cannot be pinned twice.
   expect(within(bar).getByRole("button", { name: "Pin for comparison" })).toBeDisabled();
 
@@ -572,7 +572,7 @@ test("pin options for comparison: chips, save-first, and the comparison with win
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const after = await screen.findByRole("list", { name: "Pinned options" });
   await waitFor(() => expect(within(after).getAllByRole("listitem")).toHaveLength(2));
-  expect(after).toHaveTextContent("v2: Proportional");
+  expect(after).toHaveTextContent("v2: Fixed · Proportional");
   expect(screen.getByRole("tab", { name: "Comparison 2 pinned" })).toBeInTheDocument();
 
   openTab("Comparison");
