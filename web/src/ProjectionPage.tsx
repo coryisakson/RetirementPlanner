@@ -90,6 +90,14 @@ function canonical(value: unknown): string {
   );
 }
 
+/** The scenario as the projection sees it. The recommendation weights, floor and path count are
+ * saved with the plan but only steer the recommender, so editing them must not rerun the
+ * projection or mark its result stale. */
+function projectionKey(scenario: Scenario): string {
+  const { recommendation: _weights, ...rest } = scenario;
+  return canonical(rest);
+}
+
 /** The output tabs under "Strategy and results", in order. */
 export const OUTPUT_TABS = [
   { id: "overview", label: "Overview", short: "Overview" },
@@ -375,7 +383,7 @@ function Editor({
   });
   // A result for exactly these inputs from before a save (the editor remounts on save) is kept.
   const [carried] = useState(() =>
-    lastRun && lastRun.key === canonical(initial) ? lastRun : null,
+    lastRun && lastRun.key === projectionKey(initial) ? lastRun : null,
   );
   // The inputs a run was started with (an edit made while it is in flight must not pass for them).
   const started = useRef(scenario);
@@ -387,7 +395,7 @@ function Editor({
     onSuccess: (r) => {
       const ran = started.current;
       setRanScenario(ran);
-      onRan({ key: canonical(ran), scenario: ran, result: r });
+      onRan({ key: projectionKey(ran), scenario: ran, result: r });
     },
   });
   // Essentials vs discretionary with both amounts 0 is rejected by the server: show the inline
@@ -425,7 +433,7 @@ function Editor({
   });
   useEffect(() => {
     if (dirty || !result || !ranScenario) return;
-    if (canonical(ranScenario) !== canonical(version.scenario)) return;
+    if (projectionKey(ranScenario) !== projectionKey(version.scenario)) return;
     if (client.getQueryData(savedRunKey) === undefined) client.setQueryData(savedRunKey, result);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seed when a clean result arrives
   }, [result, dirty]);
@@ -442,7 +450,7 @@ function Editor({
 
   // The headline follows the inputs: once a projection has run, any input change reruns it
   // (debounced), so the overview header stays live while a field is edited.
-  const strategyKey = canonical(scenario);
+  const strategyKey = projectionKey(scenario);
   const lastKey = useRef(strategyKey);
   useEffect(() => {
     if (lastKey.current === strategyKey) return;
@@ -476,7 +484,7 @@ function Editor({
 
   // Pinning a strategy: pins a saved version; unsaved edits are saved as a new version first.
   const pinned = (n: number) => pins.some((p) => p.plan_id === plan.id && p.version === n);
-  const ranCurrent = ranScenario !== null && canonical(ranScenario) === canonical(scenario);
+  const ranCurrent = ranScenario !== null && projectionKey(ranScenario) === projectionKey(scenario);
   const pinOf = (n: number): Pin => ({
     plan_id: plan.id,
     version: n,
