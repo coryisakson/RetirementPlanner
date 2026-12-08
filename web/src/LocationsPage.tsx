@@ -77,28 +77,30 @@ function show(v: unknown): string {
 function Sources({ profile }: { profile: LocationProfile }) {
   const leaves = sourcedLeaves(profile);
   return (
-    <table className="mini">
-      <thead>
-        <tr>
-          <th scope="col">Value</th>
-          <th scope="col">Setting</th>
-          <th scope="col">Source / status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {leaves.map((l) => (
-          <tr key={l.path} className={l.value === null ? "warn" : undefined}>
-            <td>
-              <code>{l.path}</code>
-            </td>
-            <td className="clip">{show(l.value).slice(0, 120)}</td>
-            <td>
-              <Provenance l={l} />
-            </td>
+    <div className="table-wrap">
+      <table className="mini">
+        <thead>
+          <tr>
+            <th scope="col">Value</th>
+            <th scope="col">Setting</th>
+            <th scope="col">Source / status</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {leaves.map((l) => (
+            <tr key={l.path} className={l.value === null ? "warn" : undefined}>
+              <td>
+                <code>{l.path}</code>
+              </td>
+              <td className="clip">{show(l.value).slice(0, 120)}</td>
+              <td>
+                <Provenance l={l} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

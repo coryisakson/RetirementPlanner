@@ -262,53 +262,55 @@ function ContributionDetail({ row, m }: { row: YearRow; m: (v: string) => string
         <summary>
           <h4>Contributions</h4>
         </summary>
-        <table className="mini contributions" aria-label={`Contributions ${row.year}`}>
-          <thead>
-            <tr>
-              <th scope="col">Account</th>
-              <th scope="col">Employee deferral</th>
-              <th scope="col">Employer match</th>
-              <th scope="col">After-tax</th>
-              <th scope="col">After-tax converted to Roth</th>
-              <th scope="col">Other</th>
-              <th scope="col">Over limit</th>
-            </tr>
-          </thead>
-          <tbody>
-            {splits.map((s) => (
-              <tr key={s.accountId} title={s.description}>
-                <td>{s.accountId}</td>
-                <td>{s.plan ? mm(s.deferral) : "—"}</td>
-                <td>{s.plan ? mm(s.employer) : "—"}</td>
-                <td>{s.plan ? mm(s.afterTax) : "—"}</td>
-                <td
-                  title={
-                    s.convertedTaxed > 0
-                      ? `${mm(s.convertedTaxed)} of earnings taxed as ordinary income`
-                      : undefined
-                  }
-                >
-                  {s.plan ? mm(s.converted) : "—"}
-                </td>
-                <td>{s.plan ? "—" : mm(s.other)}</td>
-                <td>{mm(s.excess)}</td>
-              </tr>
-            ))}
-          </tbody>
-          {splits.length > 1 && (
-            <tfoot>
+        <div className="table-wrap">
+          <table className="mini contributions" aria-label={`Contributions ${row.year}`}>
+            <thead>
               <tr>
-                <th scope="row">Total</th>
-                <td>{mm(sum((s) => s.deferral))}</td>
-                <td>{mm(sum((s) => s.employer))}</td>
-                <td>{mm(sum((s) => s.afterTax))}</td>
-                <td>{mm(sum((s) => s.converted))}</td>
-                <td>{mm(sum((s) => s.other))}</td>
-                <td>{mm(sum((s) => s.excess))}</td>
+                <th scope="col">Account</th>
+                <th scope="col">Employee deferral</th>
+                <th scope="col">Employer match</th>
+                <th scope="col">After-tax</th>
+                <th scope="col">After-tax converted to Roth</th>
+                <th scope="col">Other</th>
+                <th scope="col">Over limit</th>
               </tr>
-            </tfoot>
-          )}
-        </table>
+            </thead>
+            <tbody>
+              {splits.map((s) => (
+                <tr key={s.accountId} title={s.description}>
+                  <td>{s.accountId}</td>
+                  <td>{s.plan ? mm(s.deferral) : "—"}</td>
+                  <td>{s.plan ? mm(s.employer) : "—"}</td>
+                  <td>{s.plan ? mm(s.afterTax) : "—"}</td>
+                  <td
+                    title={
+                      s.convertedTaxed > 0
+                        ? `${mm(s.convertedTaxed)} of earnings taxed as ordinary income`
+                        : undefined
+                    }
+                  >
+                    {s.plan ? mm(s.converted) : "—"}
+                  </td>
+                  <td>{s.plan ? "—" : mm(s.other)}</td>
+                  <td>{mm(s.excess)}</td>
+                </tr>
+              ))}
+            </tbody>
+            {splits.length > 1 && (
+              <tfoot>
+                <tr>
+                  <th scope="row">Total</th>
+                  <td>{mm(sum((s) => s.deferral))}</td>
+                  <td>{mm(sum((s) => s.employer))}</td>
+                  <td>{mm(sum((s) => s.afterTax))}</td>
+                  <td>{mm(sum((s) => s.converted))}</td>
+                  <td>{mm(sum((s) => s.other))}</td>
+                  <td>{mm(sum((s) => s.excess))}</td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
         <p className="muted help">
           Amounts after the limits (the 415(c) cap cuts after-tax money first, then the match).
           Where the plan allows in-plan Roth conversion, the whole after-tax sub-balance (basis +
@@ -362,28 +364,30 @@ export function Detail({
             {row.withdrawals.length === 0 ? (
               <p className="muted">None</p>
             ) : (
-              <table className="mini">
-                <thead>
-                  <tr>
-                    <th scope="col">Account</th>
-                    <th scope="col">Purpose</th>
-                    <th scope="col">Tax treatment</th>
-                    <th scope="col">Amount</th>
-                    <th scope="col">Taxable</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {row.withdrawals.map((w, i) => (
-                    <tr key={i}>
-                      <td>{acct(w.account_id)}</td>
-                      <td>{purposeLabel(w.purpose)}</td>
-                      <td>{treatmentLabel(w.treatment)}</td>
-                      <td>{m(w.amount)}</td>
-                      <td>{m(w.taxable)}</td>
+              <div className="table-wrap">
+                <table className="mini">
+                  <thead>
+                    <tr>
+                      <th scope="col">Account</th>
+                      <th scope="col">Purpose</th>
+                      <th scope="col">Tax treatment</th>
+                      <th scope="col">Amount</th>
+                      <th scope="col">Taxable</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {row.withdrawals.map((w, i) => (
+                      <tr key={i}>
+                        <td>{acct(w.account_id)}</td>
+                        <td>{purposeLabel(w.purpose)}</td>
+                        <td>{treatmentLabel(w.treatment)}</td>
+                        <td>{m(w.amount)}</td>
+                        <td>{m(w.taxable)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
             {row.penalties.map((p, i) => (
               <p key={i} className="warn">

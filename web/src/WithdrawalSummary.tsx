@@ -52,47 +52,51 @@ export default function WithdrawalSummary({
         <p className="muted">No withdrawals in this projection.</p>
       ) : (
         <>
-          <table className="mini" aria-label="Withdrawals by account">
-            <thead>
-              <tr>
-                <th scope="col">Account</th>
-                <th scope="col">Type</th>
-                <th scope="col">Total withdrawn</th>
-                <th scope="col">Share</th>
-              </tr>
-            </thead>
-            <tbody>
-              {byAccount.map(([id, v]) => {
-                const meta = accounts.get(id);
-                return (
-                  <tr key={id}>
-                    <td>{meta?.name || id}</td>
-                    <td>{meta ? kindLabel(meta.kind) : "Unknown"}</td>
+          <div className="table-wrap">
+            <table className="mini" aria-label="Withdrawals by account">
+              <thead>
+                <tr>
+                  <th scope="col">Account</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Total withdrawn</th>
+                  <th scope="col">Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                {byAccount.map(([id, v]) => {
+                  const meta = accounts.get(id);
+                  return (
+                    <tr key={id}>
+                      <td>{meta?.name || id}</td>
+                      <td>{meta ? kindLabel(meta.kind) : "Unknown"}</td>
+                      <td>{money(v)}</td>
+                      <td>{share(v)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="table-wrap">
+            <table className="mini" aria-label="Withdrawals by account type">
+              <thead>
+                <tr>
+                  <th scope="col">Account type</th>
+                  <th scope="col">Total withdrawn</th>
+                  <th scope="col">Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                {byKind.map(([k, v]) => (
+                  <tr key={k}>
+                    <td>{kindLabel(k)}</td>
                     <td>{money(v)}</td>
                     <td>{share(v)}</td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <table className="mini" aria-label="Withdrawals by account type">
-            <thead>
-              <tr>
-                <th scope="col">Account type</th>
-                <th scope="col">Total withdrawn</th>
-                <th scope="col">Share</th>
-              </tr>
-            </thead>
-            <tbody>
-              {byKind.map(([k, v]) => (
-                <tr key={k}>
-                  <td>{kindLabel(k)}</td>
-                  <td>{money(v)}</td>
-                  <td>{share(v)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
       <p className="muted">

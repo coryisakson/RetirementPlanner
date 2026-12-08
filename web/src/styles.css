@@ -1629,3 +1629,24 @@ table.years tr.clickable {
     width: 100%;
   }
 }
+
+/* --- phone widths: after every base rule above so these win --------------------- */
+@media (max-width: 480px) {
+  /* Text inputs with a minimum width must not push past the screen. */
+  .toolbar-actions input[aria-label="Version note"],
+  .copy-form input {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* The fixed header cannot fit every chip at 375px: drop the save-state text (the Save
+     button shows the dirty dot) and tighten the metric columns. */
+  .ov-saved {
+    display: none;
+  }
+
+  .ov-metric,
+  .ov-funded {
+    flex-basis: 4.5rem;
+  }
+}

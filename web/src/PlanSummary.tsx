@@ -57,28 +57,30 @@ function Table({
   rows: ReactNode[][];
 }) {
   return (
-    <table className="summary-table" aria-label={name}>
-      <thead>
-        <tr>
-          {head.map(([h, right]) => (
-            <th key={h} scope="col" className={right ? "num" : undefined}>
-              {h}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={i}>
-            {r.map((c, j) => (
-              <td key={j} className={head[j][1] ? "num" : undefined}>
-                {c}
-              </td>
+    <div className="table-wrap">
+      <table className="summary-table" aria-label={name}>
+        <thead>
+          <tr>
+            {head.map(([h, right]) => (
+              <th key={h} scope="col" className={right ? "num" : undefined}>
+                {h}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              {r.map((c, j) => (
+                <td key={j} className={head[j][1] ? "num" : undefined}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

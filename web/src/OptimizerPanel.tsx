@@ -211,35 +211,37 @@ function BeforeAfter({ r }: { r: OptimizerResult }) {
   if (r.before.net_to_heirs != null && r.after.net_to_heirs != null)
     rows.push(["Net to heirs after all tax", r.before.net_to_heirs, r.after.net_to_heirs]);
   return (
-    <table className="compare" aria-label="Before and after">
-      <thead>
-        <tr>
-          <th scope="col">Lifetime</th>
-          <th scope="col">Plan as entered</th>
-          <th scope="col">Optimized</th>
-          <th scope="col">Change</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(([label, a, b]) => (
-          <tr key={label}>
-            <th scope="row">{label}</th>
-            <td>{money(Number(a))}</td>
-            <td>{money(Number(b))}</td>
-            <td>
-              {Number(b) - Number(a) >= 0 ? "+" : ""}
-              {money(Number(b) - Number(a))}
-            </td>
+    <div className="table-wrap">
+      <table className="compare" aria-label="Before and after">
+        <thead>
+          <tr>
+            <th scope="col">Lifetime</th>
+            <th scope="col">Plan as entered</th>
+            <th scope="col">Optimized</th>
+            <th scope="col">Change</th>
           </tr>
-        ))}
-        <tr>
-          <th scope="row">Shortfall years</th>
-          <td>{r.before.shortfall_years.length}</td>
-          <td>{r.after.shortfall_years.length}</td>
-          <td />
-        </tr>
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map(([label, a, b]) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              <td>{money(Number(a))}</td>
+              <td>{money(Number(b))}</td>
+              <td>
+                {Number(b) - Number(a) >= 0 ? "+" : ""}
+                {money(Number(b) - Number(a))}
+              </td>
+            </tr>
+          ))}
+          <tr>
+            <th scope="row">Shortfall years</th>
+            <td>{r.before.shortfall_years.length}</td>
+            <td>{r.after.shortfall_years.length}</td>
+            <td />
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -248,64 +250,66 @@ function ScheduleTable({ r, real }: { r: OptimizerResult; real: boolean }) {
   const m = (v: string, d: string) => money(real ? Number(v) / Number(d) : Number(v));
   const rows = r.schedule.filter((y) => r.years.includes(y.year) || Number(y.conversion) > 0);
   return (
-    <table className="years" aria-label="Conversion schedule">
-      <thead>
-        <tr>
-          <th scope="col">Year</th>
-          <th scope="col">Action</th>
-          <th scope="col">Convert</th>
-          <th scope="col">Plan as entered</th>
-          <th scope="col">Ordinary taxable income</th>
-          <th scope="col">IRMAA MAGI</th>
-          <th scope="col">Limits</th>
-          <th scope="col">Federal tax</th>
-          <th scope="col">Marginal</th>
-          <th scope="col">
-            <span className="visually-hidden">Math</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((y) => (
-          <Fragment key={y.year}>
-            <tr>
-              <th scope="row">{y.year}</th>
-              <td>{y.action}</td>
-              <td>{m(y.conversion, y.deflator)}</td>
-              <td>{m(y.before, y.deflator)}</td>
-              <td>{m(y.ordinary_taxable_income, y.deflator)}</td>
-              <td>{m(y.irmaa_magi, y.deflator)}</td>
-              <td className="small">
-                {Object.entries(y.limits)
-                  .map(([label, v]) => `${label}: ${m(v, y.deflator)}`)
-                  .join("; ") || "—"}
-              </td>
-              <td>{m(y.federal_tax, y.deflator)}</td>
-              <td>{percent(y.marginal_rate, 0)}</td>
-              <td>
-                {y.trace.length > 0 && (
-                  <button
-                    type="button"
-                    className="link"
-                    aria-expanded={open === y.year}
-                    onClick={() => setOpen(open === y.year ? null : y.year)}
-                  >
-                    {open === y.year ? "Hide math" : "Show math"}
-                  </button>
-                )}
-              </td>
-            </tr>
-            {open === y.year && (
+    <div className="table-wrap">
+      <table className="years" aria-label="Conversion schedule">
+        <thead>
+          <tr>
+            <th scope="col">Year</th>
+            <th scope="col">Action</th>
+            <th scope="col">Convert</th>
+            <th scope="col">Plan as entered</th>
+            <th scope="col">Ordinary taxable income</th>
+            <th scope="col">IRMAA MAGI</th>
+            <th scope="col">Limits</th>
+            <th scope="col">Federal tax</th>
+            <th scope="col">Marginal</th>
+            <th scope="col">
+              <span className="visually-hidden">Math</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((y) => (
+            <Fragment key={y.year}>
               <tr>
-                <td colSpan={10}>
-                  <Trace entries={y.trace} />
+                <th scope="row">{y.year}</th>
+                <td>{y.action}</td>
+                <td>{m(y.conversion, y.deflator)}</td>
+                <td>{m(y.before, y.deflator)}</td>
+                <td>{m(y.ordinary_taxable_income, y.deflator)}</td>
+                <td>{m(y.irmaa_magi, y.deflator)}</td>
+                <td className="small">
+                  {Object.entries(y.limits)
+                    .map(([label, v]) => `${label}: ${m(v, y.deflator)}`)
+                    .join("; ") || "—"}
+                </td>
+                <td>{m(y.federal_tax, y.deflator)}</td>
+                <td>{percent(y.marginal_rate, 0)}</td>
+                <td>
+                  {y.trace.length > 0 && (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-expanded={open === y.year}
+                      onClick={() => setOpen(open === y.year ? null : y.year)}
+                    >
+                      {open === y.year ? "Hide math" : "Show math"}
+                    </button>
+                  )}
                 </td>
               </tr>
-            )}
-          </Fragment>
-        ))}
-      </tbody>
-    </table>
+              {open === y.year && (
+                <tr>
+                  <td colSpan={10}>
+                    <Trace entries={y.trace} />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

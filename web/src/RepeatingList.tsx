@@ -138,109 +138,111 @@ export default function RepeatingList<T>({
       {items.length === 0 ? (
         <p className="muted">{empty}</p>
       ) : (
-        <table ref={table} className="summary-table list-table" aria-label={label}>
-          <thead>
-            <tr>
-              {columns.map((c) => (
-                <th key={c.header} scope="col" className={c.numeric ? "num" : undefined}>
-                  {c.header}
+        <div className="table-wrap">
+          <table ref={table} className="summary-table list-table" aria-label={label}>
+            <thead>
+              <tr>
+                {columns.map((c) => (
+                  <th key={c.header} scope="col" className={c.numeric ? "num" : undefined}>
+                    {c.header}
+                  </th>
+                ))}
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
                 </th>
-              ))}
-              <th scope="col">
-                <span className="visually-hidden">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item, i) => {
-              const name = itemName(item, i);
-              const warning = warn?.(item) ?? null;
-              return (
-                <tr key={i} aria-current={current === i ? "true" : undefined}>
-                  {columns.map((c, j) => (
-                    <td key={c.header} className={c.numeric ? "num" : undefined}>
-                      {c.cell(item, i, items)}
-                      {j === 0 && warning && (
-                        <span
-                          className="row-warning"
-                          role="img"
-                          title={warning}
-                          aria-label={`Warning: ${warning}`}
-                          data-row-invalid={current === i ? undefined : ""}
-                        >
-                          !
-                        </span>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item, i) => {
+                const name = itemName(item, i);
+                const warning = warn?.(item) ?? null;
+                return (
+                  <tr key={i} aria-current={current === i ? "true" : undefined}>
+                    {columns.map((c, j) => (
+                      <td key={c.header} className={c.numeric ? "num" : undefined}>
+                        {c.cell(item, i, items)}
+                        {j === 0 && warning && (
+                          <span
+                            className="row-warning"
+                            role="img"
+                            title={warning}
+                            aria-label={`Warning: ${warning}`}
+                            data-row-invalid={current === i ? undefined : ""}
+                          >
+                            !
+                          </span>
+                        )}
+                      </td>
+                    ))}
+                    <td className="row-actions">
+                      <button
+                        type="button"
+                        className="secondary"
+                        data-edit={i}
+                        aria-label={`Edit ${name}`}
+                        onClick={() => setOpen(i)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        aria-label={`Duplicate ${name}`}
+                        onClick={() =>
+                          append(duplicate ? duplicate(item, items) : structuredClone(item))
+                        }
+                      >
+                        Duplicate
+                      </button>
+                      {reorder && (
+                        <>
+                          <button
+                            type="button"
+                            className="secondary"
+                            aria-label={`Move ${name} up`}
+                            disabled={i === 0}
+                            onClick={() => move(i, -1)}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary"
+                            aria-label={`Move ${name} down`}
+                            disabled={i === items.length - 1}
+                            onClick={() => move(i, 1)}
+                          >
+                            ↓
+                          </button>
+                        </>
                       )}
+                      <button
+                        type="button"
+                        className="secondary"
+                        aria-label={`Delete ${name}`}
+                        onClick={() => remove(i)}
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            {totalRow && (
+              <tfoot>
+                <tr>
+                  {totalRow.map((c, j) => (
+                    <td key={j} className={columns[j]?.numeric ? "num" : undefined}>
+                      {c}
                     </td>
                   ))}
-                  <td className="row-actions">
-                    <button
-                      type="button"
-                      className="secondary"
-                      data-edit={i}
-                      aria-label={`Edit ${name}`}
-                      onClick={() => setOpen(i)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      aria-label={`Duplicate ${name}`}
-                      onClick={() =>
-                        append(duplicate ? duplicate(item, items) : structuredClone(item))
-                      }
-                    >
-                      Duplicate
-                    </button>
-                    {reorder && (
-                      <>
-                        <button
-                          type="button"
-                          className="secondary"
-                          aria-label={`Move ${name} up`}
-                          disabled={i === 0}
-                          onClick={() => move(i, -1)}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary"
-                          aria-label={`Move ${name} down`}
-                          disabled={i === items.length - 1}
-                          onClick={() => move(i, 1)}
-                        >
-                          ↓
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      className="secondary"
-                      aria-label={`Delete ${name}`}
-                      onClick={() => remove(i)}
-                    >
-                      Delete
-                    </button>
-                  </td>
+                  <td />
                 </tr>
-              );
-            })}
-          </tbody>
-          {totalRow && (
-            <tfoot>
-              <tr>
-                {totalRow.map((c, j) => (
-                  <td key={j} className={columns[j]?.numeric ? "num" : undefined}>
-                    {c}
-                  </td>
-                ))}
-                <td />
-              </tr>
-            </tfoot>
-          )}
-        </table>
+              </tfoot>
+            )}
+          </table>
+        </div>
       )}
       {undo && (
         <p className="muted undo-toast" role="status">
