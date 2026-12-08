@@ -40,15 +40,18 @@ function hashParams(): URLSearchParams {
   return new URLSearchParams(q < 0 ? "" : h.slice(q + 1));
 }
 
-/** The selected tab for `param`, kept in the URL hash (so a reload or a shared link reopens it)
- * and in localStorage (so opening the plan from the list lands on the last tab used). */
+/** The selected tab for `param`, kept in the URL hash (so a reload or a shared link reopens it).
+ * With `remember`, the last choice is also kept in localStorage and used when the URL has none.
+ * The results tab does not remember: a plan opened from the list (no `?out=` in the URL) must land
+ * on the default, and a value left in the browser by an older build used to override it. */
 export function useTabState(
   param: string,
   ids: readonly string[],
   fallback: string,
+  remember = true,
 ): [string, (id: string) => void] {
   const read = () => {
-    const v = hashParams().get(param) ?? load(`tab.${param}`);
+    const v = hashParams().get(param) ?? (remember ? load(`tab.${param}`) : null);
     return v !== null && ids.includes(v) ? v : fallback;
   };
   const [tab, setTab] = useState(read);
@@ -60,7 +63,7 @@ export function useTabState(
   }, []);
   const select = (id: string) => {
     setTab(id);
-    store(`tab.${param}`, id);
+    if (remember) store(`tab.${param}`, id);
     const base = window.location.hash.split("?")[0] || "#/";
     const p = hashParams();
     p.set(param, id);

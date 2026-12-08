@@ -46,6 +46,8 @@ function view(result: ProjectionResult = PLAN) {
     real: false,
     onReal: () => {},
     running: false,
+    error: null,
+    onRun: () => {},
     accounts: SAMPLE.accounts,
     owners: { taxpayer: "Pat", spouse: "Sam" },
     issueCount: 0,

@@ -29,7 +29,7 @@ export interface Pin {
 
 const short = (label: string) => label.split(/[:(]/)[0].trim();
 
-/** "Bracket fill · Roth to IRMAA tier 1 · SS 67/70 · Guardrails · Lognormal". */
+/** "Guardrails · Bracket fill · Roth to IRMAA tier 1 · SS 67/70 · Monte Carlo". */
 export function strategyLabel(s: Scenario): string {
   const st = strategyOf(s);
   const w = WITHDRAWAL_OPTIONS.find(([k]) => k === st.withdrawal.kind)?.[1] ?? st.withdrawal.kind;
@@ -50,7 +50,8 @@ export function strategyLabel(s: Scenario): string {
     .join("/");
   const spend = short(SPENDING_LABELS[s.spending.strategy?.kind ?? "fixed"]);
   const model = short(MODEL_LABELS[s.market?.model ?? "fixed"]);
-  return [short(w), conv, ages ? `SS ${ages}` : "", spend, model].filter(Boolean).join(" · ");
+  // Same order as the controls in the expanded bar: spending first.
+  return [spend, short(w), conv, ages ? `SS ${ages}` : "", model].filter(Boolean).join(" · ");
 }
 
 function Headline({
@@ -92,8 +93,6 @@ export function StrategyBar({
   scenario,
   onChange,
   result,
-  running,
-  onRun,
   real,
   onReal,
   successRate,
@@ -105,8 +104,6 @@ export function StrategyBar({
   scenario: Scenario;
   onChange: (s: Scenario) => void;
   result: ProjectionResult | undefined;
-  running: boolean;
-  onRun: () => void;
   real: boolean;
   onReal: (real: boolean) => void;
   successRate: string | null;
@@ -245,9 +242,6 @@ export function StrategyBar({
           </label>
         </div>
         <div className="actions">
-          <button type="button" onClick={onRun} disabled={running}>
-            {running ? "Running…" : "Run projection"}
-          </button>
           <fieldset className="toggle">
             <legend className="visually-hidden">Dollars</legend>
             <label>

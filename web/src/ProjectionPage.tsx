@@ -30,6 +30,7 @@ import { money, when } from "./format";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
 import PlanSummary from "./PlanSummary";
+import ProjectionStatus from "./ProjectionStatus";
 import { FeieResults } from "./FeiePanel";
 import { TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
@@ -81,6 +82,7 @@ export const OUTPUT_TABS = [
   { id: "cliffs", label: "Cliffs", short: "Cliffs" },
   { id: "inheritance", label: "Inheritance", short: "Inheritance" },
   { id: "recommendations", label: "Recommendations", short: "Recommend" },
+  { id: "history", label: "Version history", short: "History" },
 ] as const;
 type OutputTab = (typeof OUTPUT_TABS)[number]["id"];
 const OUTPUT_TAB_IDS: string[] = OUTPUT_TABS.map((t) => t.id);
@@ -95,6 +97,7 @@ const KEEP_MOUNTED = new Set<string>([
   "roth",
   "locations",
   "recommendations",
+  "history",
 ]);
 
 /** Pinned options live in the browser (they are references to saved versions, not inputs). */
@@ -221,10 +224,6 @@ interface LastRun {
   result: ProjectionResult;
 }
 
-function NeedsRun({ what }: { what: string }) {
-  return <p className="muted needs-run">Run the projection (strategy bar above) to see {what}.</p>;
-}
-
 function Editor({
   plan,
   version,
@@ -237,8 +236,11 @@ function Editor({
   lastRun,
   onRan,
   onOpenPlan,
+  history,
 }: {
   onOpenPlan: (id: number) => void;
+  /** The version history panel (it needs the plan's version list, which lives above the editor). */
+  history: ReactNode;
   plan: PlanDetail;
   version: VersionDetail;
   initial: Scenario;
@@ -264,11 +266,15 @@ function Editor({
   const [inputsShown, setInputsShown] = useStoredFlag("navInputs", false);
   useEffect(() => {
     const h = window.location.hash;
-    if (/[?&]in=/.test(h) && !/[?&]out=/.test(h)) setInputsShown(true);
+    const hasIn = /[?&]in=/.test(h);
+    const hasOut = /[?&]out=/.test(h);
+    if (hasIn && !hasOut) setInputsShown(true);
+    // Opened from the plans list or a new plan (no tab in the URL): start on the Overview.
+    else if (!hasIn && !hasOut) setInputsShown(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor opens
   }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview");
+  const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview", false);
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
   const [invalid, setInvalid] = useState<Record<string, number>>({});
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
@@ -332,11 +338,17 @@ function Editor({
   const [carried] = useState(() =>
     lastRun && lastRun.key === canonical(initial) ? lastRun : null,
   );
+  // The inputs a run was started with (an edit made while it is in flight must not pass for them).
+  const started = useRef(scenario);
   const run = useMutation({
-    mutationFn: () => (dirty ? runProjection(scenario) : runVersion(plan.id, version.number)),
+    mutationFn: () => {
+      started.current = scenario;
+      return dirty ? runProjection(scenario) : runVersion(plan.id, version.number);
+    },
     onSuccess: (r) => {
-      setRanScenario(scenario);
-      onRan({ key: canonical(scenario), scenario, result: r });
+      const ran = started.current;
+      setRanScenario(ran);
+      onRan({ key: canonical(ran), scenario: ran, result: r });
     },
   });
   const result = run.data ?? carried?.result;
@@ -508,6 +520,16 @@ function Editor({
       <span className="spinner" aria-hidden="true" /> running
     </Badge>
   );
+  // Results pages with nothing to draw say whether the background run is pending, failed or not asked.
+  const needsRun = (what: string) => (
+    <ProjectionStatus
+      hasResult={!!result}
+      pending={run.isPending}
+      error={run.error}
+      onRun={() => run.mutate()}
+      what={what}
+    />
+  );
   const outputTabs = OUTPUT_TABS.map((t) => ({
     id: t.id,
     label: t.label,
@@ -575,6 +597,8 @@ function Editor({
         dirty={dirty}
         issues={issues}
         onOpenIssues={openIssues}
+        onRerun={() => run.mutate()}
+        stale={!!result && !ranCurrent}
         menu={
           <button
             type="button"
@@ -696,12 +720,6 @@ function Editor({
             scenario={scenario}
             onChange={setScenario}
             result={result}
-            running={run.isPending}
-            onRun={() => {
-              // An explicit run is a request to look at the results; automatic reruns stay put.
-              setInputsShown(false);
-              run.mutate();
-            }}
             real={real}
             onReal={setReal}
             successRate={successRate}
@@ -742,6 +760,8 @@ function Editor({
                 real={real}
                 onReal={setReal}
                 running={run.isPending}
+                error={run.error}
+                onRun={() => run.mutate()}
                 accounts={scenario.accounts}
                 owners={names}
                 issueCount={issues}
@@ -786,13 +806,14 @@ function Editor({
                   />
                 </section>
               ) : (
-                <NeedsRun what="balances by account, the income and tax tables and the year table" />
+                needsRun("balances by account, the income and tax tables and the year table")
               ),
             )}
 
             {out(
               "strategy",
               <>
+                {needsRun("the withdrawal summary and the strategy search")}
                 <StrategyPanel
                   scenario={scenario}
                   presets={catalog.data?.presets}
@@ -813,7 +834,7 @@ function Editor({
                   <WaterfallView rows={result.rows} />
                 </>
               ) : (
-                <NeedsRun what="the income waterfall and the RMD tax threshold" />
+                needsRun("the income waterfall and the RMD tax threshold")
               ),
             )}
 
@@ -927,7 +948,7 @@ function Editor({
                   </p>
                 </>
               ) : (
-                <NeedsRun what="ACA, IRMAA and Medicaid cliffs" />
+                needsRun("ACA, IRMAA and Medicaid cliffs")
               ),
             )}
 
@@ -936,7 +957,7 @@ function Editor({
               result ? (
                 <InheritancePanel result={result} real={real} names={names} />
               ) : (
-                <NeedsRun what="what the heirs receive" />
+                needsRun("what the heirs receive")
               ),
             )}
 
@@ -950,6 +971,8 @@ function Editor({
                 onRunning={setBusyFor("recommendations")}
               />,
             )}
+
+            {out("history", history)}
           </section>
         </div>
       </div>
@@ -1016,23 +1039,27 @@ export default function ProjectionPage({
         lastRun={lastRun}
         onRan={setLastRun}
         onOpenPlan={onOpenPlan}
-      />
-      {restore.error && (
-        <p role="alert" className="error">
-          {restore.error.message}
-        </p>
-      )}
-      <VersionHistory
-        planId={p.id}
-        planName={p.name}
-        onCopied={onOpenPlan}
-        versions={p.versions}
-        current={number}
-        onOpen={(n) => {
-          setOpened(n);
-          setEpoch((e) => e + 1);
-        }}
-        onRestore={(n) => restore.mutate(n)}
+        history={
+          <>
+            {restore.error && (
+              <p role="alert" className="error">
+                {restore.error.message}
+              </p>
+            )}
+            <VersionHistory
+              planId={p.id}
+              planName={p.name}
+              onCopied={onOpenPlan}
+              versions={p.versions}
+              current={number}
+              onOpen={(n) => {
+                setOpened(n);
+                setEpoch((e) => e + 1);
+              }}
+              onRestore={(n) => restore.mutate(n)}
+            />
+          </>
+        }
       />
     </div>
   );

@@ -980,7 +980,15 @@ table.years tr.clickable {
   border-right: 1px solid var(--border);
 }
 
+/* Why the navigation scrolled away with the page: it is sticky inside .shell, and sticky stops at the
+   bottom of its container. The version history used to be rendered AFTER .shell (below every page),
+   so scrolling down to it carried the whole shell, nav included, up out of view. Nothing may follow
+   .shell inside .projection now (the history is a Results tab), so the nav spans the full page.
+   The nav scrolls on its own (overflow-y: auto) only when its items are taller than the viewport.
+   Sticky also needs every ancestor to leave overflow visible and .shell to align items at the
+   top (a stretched flex item is as tall as its container, leaving sticky no room to move). */
 .shell-nav {
+  align-self: flex-start;
   position: sticky;
   top: var(--overview-h);
   flex: 0 0 auto;
@@ -1114,8 +1122,7 @@ table.years tr.clickable {
   z-index: 100;
   height: var(--overview-h);
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
   gap: 0.5rem 1.25rem;
   padding: 0 1rem;
@@ -1147,14 +1154,14 @@ html {
   scroll-margin-top: calc(var(--overview-h) + 4rem);
 }
 
-/* Three columns: Menu (narrow screens) | centered results | issues and save status at the right. */
+/* Menu (narrow screens) | the metric group, which takes ALL the space between the two ends and is
+   centered as a whole | issues and save status at the right. */
 .ov-menu {
-  grid-column: 1;
-  justify-self: start;
+  flex: 0 0 auto;
 }
 
 .ov-metrics {
-  grid-column: 2;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1163,8 +1170,7 @@ html {
 }
 
 .ov-end {
-  grid-column: 3;
-  justify-self: end;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 0.5rem 0.75rem;
@@ -1174,7 +1180,9 @@ html {
 .ov-metric {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   justify-content: center;
+  text-align: left;
   flex: 0 0 8.5rem;
   min-width: 0;
 }
@@ -1195,7 +1203,12 @@ html {
 }
 
 .ov-funded {
-  flex-basis: 9.5rem;
+  flex: 0 1 auto;
+}
+
+/* The funded text grows to its full width; the ellipsis only shows when the row is out of room. */
+.ov-funded .ov-value {
+  white-space: nowrap;
 }
 
 .ov-funded.bad .ov-value,
@@ -1242,6 +1255,22 @@ html {
   flex: 0 0 8rem;
   font-size: 0.8rem;
   color: #b8c7d6;
+}
+
+.ov-rerun {
+  flex: 0 0 auto;
+  background: transparent;
+  color: inherit;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 4px;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.ov-rerun:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .ov-menu {
@@ -1487,9 +1516,8 @@ html {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* The header must fit one line at 800px: tighter columns; the middle column takes the slack. */
+  /* The header must fit one line at 800px: tighter gaps; the metric group takes the slack. */
   .overview-header {
-    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0.5rem 0.75rem;
     padding: 0 0.5rem;
   }
@@ -1499,7 +1527,7 @@ html {
   }
 
   .ov-funded {
-    flex-basis: 7.5rem;
+    flex-basis: auto;
   }
 
   .ov-chip {
@@ -1691,8 +1719,11 @@ html {
     display: none;
   }
 
-  .ov-metric,
-  .ov-funded {
+  .ov-metric {
     flex-basis: 4.5rem;
+  }
+
+  .ov-funded {
+    flex-basis: auto;
   }
 }

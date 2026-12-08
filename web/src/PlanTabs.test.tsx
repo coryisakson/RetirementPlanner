@@ -6,6 +6,7 @@ import type { OptimizerJob, Scenario } from "./api";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
 import { INPUT_TABS } from "./ScenarioForm";
+import css from "./styles.css?raw";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
 import {
   expandStrategyBar,
@@ -176,12 +177,15 @@ test("the URL hash restores both tabs, and a tab click writes it", async () => {
   openTab("Monte Carlo");
   expect(window.location.hash).toBe("#/plans/1?in=estate&out=montecarlo");
 
-  // Reload without the query (opened from the plans list): the last tabs come back, on the group
-  // used last (Results).
+  // Opened again from the plans list (no query): the Results group on its Overview tab.
   view.unmount();
   window.history.replaceState(null, "", "/#/plans/1");
   await openPage({ hidden: true });
-  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toHaveAttribute(
+    "aria-selected",
+    "false",
+  );
   openTab("Estate and heirs");
   expect(screen.getByRole("tab", { name: "Estate and heirs" })).toHaveAttribute(
     "aria-selected",
@@ -210,8 +214,6 @@ test("a validation error puts a badge on the tab holding the field", async () =>
       { status: 422 },
     );
   await openPage();
-  await expandStrategyBar();
-  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
   await screen.findByRole("alert");
   expect(screen.getByRole("tab", { name: "Household 1 error" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Accounts and 401(k)s 1 error" })).toBeInTheDocument();
@@ -427,8 +429,7 @@ const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegEx
 test("each output panel shows only in its own tab", async () => {
   setup();
   await openPage();
-  await expandStrategyBar();
-  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  openTab("Projection");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   const results = screen.getByRole("tablist", { name: "Results" });
   expect(within(results).getAllByRole("tab")).toHaveLength(OUTPUT_TABS.length);
@@ -506,12 +507,13 @@ test("the active strategy is collapsed to its one-line summary, and the choice i
   expect(
     within(body).getByLabelText("Withdrawal policy", { selector: "select" }),
   ).toBeInTheDocument();
-  expect(within(bar).queryByRole("button", { name: "Run projection" })).not.toBeInTheDocument();
+  // No run button here: the projection reruns by itself and the header has the Re-run action.
+  expect(within(bar).queryByRole("button", { name: /Run projection|Re-run/ })).toBeNull();
 
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(body).not.toHaveAttribute("hidden");
-  expect(within(bar).getByRole("button", { name: "Run projection" })).toBeVisible();
+  expect(within(bar).queryByRole("button", { name: /Run projection|Re-run/ })).toBeNull();
 
   first.view.unmount();
   await openPage();
@@ -555,7 +557,7 @@ test("pin options for comparison: chips, save-first, and the comparison with win
   fireEvent.click(within(bar).getByRole("button", { name: "Pin for comparison" }));
   const chips = await within(bar).findByRole("list", { name: "Pinned options" });
   expect(within(chips).getAllByRole("listitem")).toHaveLength(1);
-  expect(chips).toHaveTextContent("v1: Baseline order");
+  expect(chips).toHaveTextContent("v1: Fixed · Baseline order");
   // The same saved version cannot be pinned twice.
   expect(within(bar).getByRole("button", { name: "Pin for comparison" })).toBeDisabled();
 
@@ -568,7 +570,7 @@ test("pin options for comparison: chips, save-first, and the comparison with win
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const after = await screen.findByRole("list", { name: "Pinned options" });
   await waitFor(() => expect(within(after).getAllByRole("listitem")).toHaveLength(2));
-  expect(after).toHaveTextContent("v2: Proportional");
+  expect(after).toHaveTextContent("v2: Fixed · Proportional");
   expect(screen.getByRole("tab", { name: "Comparison 2 pinned" })).toBeInTheDocument();
 
   openTab("Comparison");
@@ -602,8 +604,9 @@ test("a save keeps the projection that was run on the same inputs", async () => 
   const server = setup();
   const { form } = await openPage();
   setSpending(form, "93000");
-  await expandStrategyBar();
-  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  // The edit reruns the projection by itself (debounced); wait for that run.
+  await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
+  openTab("Projection");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
@@ -624,4 +627,111 @@ test("switching a tab scrolls back to the top, under the fixed header", async ()
   scrollTo.mockClear();
   openTab("Overview");
   expect(scrollTo).toHaveBeenCalledWith(0, 0);
+});
+
+// --- re-run ---------------------------------------------------------------------------------------
+
+test("the header Re-run appears after a failed run, reruns, and goes away when it succeeds", async () => {
+  const server = setup();
+  const ok = server.run;
+  server.run = () => new Response(JSON.stringify({ detail: "engine busy" }), { status: 500 });
+  await openPage();
+  const header = screen.getByRole("region", { name: "Plan overview" });
+  const rerun = await within(header).findByRole("button", { name: "Re-run" });
+  server.run = ok;
+  fireEvent.click(rerun);
+  await waitFor(() => expect(within(header).queryByRole("button", { name: "Re-run" })).toBeNull());
+  expect(within(header).getByText("Updated")).toBeInTheDocument();
+});
+
+test("the header Re-run shows while an edit's result is outstanding, not on a clean page", async () => {
+  setup();
+  const { form } = await openPage();
+  const header = screen.getByRole("region", { name: "Plan overview" });
+  await within(header).findByText("Updated");
+  expect(within(header).queryByRole("button", { name: "Re-run" })).toBeNull();
+  setSpending(form, "95000"); // the debounced run has not started yet
+  expect(within(header).getByRole("button", { name: "Re-run" })).toBeEnabled();
+  await waitFor(() => expect(within(header).queryByRole("button", { name: "Re-run" })).toBeNull());
+});
+
+// --- landing tab ----------------------------------------------------------------------------------
+
+test("opening a plan from the list lands on Overview, even with stale stored tab and group", async () => {
+  setup();
+  // What older builds (and a visit to another tab) left in the browser.
+  window.localStorage.setItem("rp.tab.out", "projection");
+  window.localStorage.setItem("rp.navInputs", "1");
+  window.history.replaceState(null, "", "/#/plans/1");
+  await openPage({ hidden: true });
+  expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "false");
+});
+
+test("?out=projection still wins, and a tab switch keeps the tab in the URL hash", async () => {
+  setup();
+  window.localStorage.removeItem("rp.navInputs");
+  window.history.replaceState(null, "", "/#/plans/1?out=projection");
+  const { view } = await openPage({ hidden: true });
+  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+  openTab("Cliffs");
+  expect(window.location.hash).toBe("#/plans/1?out=cliffs");
+  // A reload keeps the hash, so it keeps the tab.
+  view.unmount();
+  await openPage({ hidden: true });
+  expect(screen.getByRole("tab", { name: "Cliffs" })).toHaveAttribute("aria-selected", "true");
+});
+
+// --- version history tab --------------------------------------------------------------------------
+
+test("Version history is the last Results tab and appears only on its own tab", async () => {
+  setup();
+  await openPage();
+  const results = screen.getByRole("tablist", { name: "Results" });
+  const tabs = within(results).getAllByRole("tab");
+  const last = tabs[tabs.length - 1];
+  expect(last).toHaveAccessibleName("Version history");
+  expect(last.querySelector(".side-short")).toHaveTextContent("History");
+  expect(OUTPUT_TABS[OUTPUT_TABS.length - 1]).toMatchObject({
+    id: "history",
+    label: "Version history",
+    short: "History",
+  });
+  // Not at the bottom of every page: nothing until the tab is opened.
+  expect(screen.queryByRole("table", { name: "Versions", hidden: true })).toBeNull();
+  openTab("Version history");
+  expect(screen.getByRole("table", { name: "Versions" })).toBeVisible();
+  expect(window.location.hash).toContain("out=history");
+  // Kept mounted but hidden once another tab is shown.
+  openTab("Overview");
+  expect(screen.getByRole("table", { name: "Versions", hidden: true })).not.toBeVisible();
+});
+
+test("nothing follows the shell on the page, so the sticky navigation spans the whole page", async () => {
+  setup();
+  const { view } = await openPage();
+  openTab("Version history");
+  const shell = view.container.querySelector(".shell")!;
+  expect(shell.querySelector(".history")).not.toBeNull();
+  // The navigation is sticky inside .shell: any page content after it would scroll the nav away.
+  expect(shell.nextElementSibling).toBeNull();
+  const rule = (sel: string) =>
+    new RegExp(`(?:^|\\n)${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  expect(rule(".shell")).toMatch(/align-items: flex-start/);
+  expect(rule(".shell-nav")).toMatch(/position: sticky/);
+  expect(rule(".shell-nav")).toMatch(/top: var\(--overview-h\)/);
+  expect(rule(".shell-nav")).toMatch(/height: calc\(100vh - var\(--overview-h\)\)/);
+  expect(rule(".shell-nav")).toMatch(/overflow-y: auto/);
+});
+
+test("?out=history opens the history tab", async () => {
+  setup();
+  window.localStorage.removeItem("rp.navInputs");
+  window.history.replaceState(null, "", "/#/plans/1?out=history");
+  await openPage({ hidden: true });
+  expect(screen.getByRole("tab", { name: "Version history" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.getByRole("table", { name: "Versions" })).toBeVisible();
 });

@@ -38,6 +38,8 @@ function props(over: Partial<OverviewPageProps> = {}): OverviewPageProps {
     real: false,
     onReal: () => {},
     running: false,
+    error: null,
+    onRun: () => {},
     accounts: SAMPLE.accounts,
     owners: { taxpayer: "Pat", spouse: "Sam" },
     issueCount: 0,
@@ -171,7 +173,7 @@ test("the balance chart is shown and the how-calculated panel is plain text", ()
 
 test("no result yet: a calculating message and no cards", () => {
   view(props({ result: null, running: true }));
-  expect(screen.getByText(/Calculating/)).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Calculating the projection...");
   expect(screen.queryByRole("group", { name: /^Ending balance/ })).toBeNull();
 });
 
@@ -261,11 +263,12 @@ test("a plan opens on the Overview, and it reuses the one projection run", async
   expect(calls(server, /\/api\/projection\/run/)).toHaveLength(0);
 });
 
-test("a saved tab choice still wins over the Overview default", async () => {
+test("a tab in the URL wins over the Overview default; a stored one does not", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");
-  window.localStorage.setItem("rp.tab.out", "levers");
+  window.localStorage.setItem("rp.tab.out", "cliffs"); // left by an older build: ignored
   window.localStorage.setItem("rp.navInputs", "0");
+  window.history.replaceState(null, "", "/#/plans/1?out=levers");
   openPage();
   const levers = await screen.findByRole("tab", { name: "Levers" });
   expect(levers).toHaveAttribute("aria-selected", "true");

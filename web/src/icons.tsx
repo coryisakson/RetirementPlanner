@@ -90,6 +90,12 @@ const SHAPES: Record<string, ReactNode> = {
       <path d="M18 9a9 9 0 0 1-9 9" />
     </>
   ),
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5M12 7v5l3 2" />
+    </>
+  ),
   waterfall: <path d="M3 3v18h18M7 7h4M11 12h4M15 17h4" />,
   repeat: <path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3" />,
   "git-compare": (
@@ -155,6 +161,7 @@ export const NAV_ICONS: Record<string, string> = {
   cliffs: "mountain",
   inheritance: "scale",
   recommendations: "lightbulb",
+  history: "history",
 };
 
 /** One icon by name, 20px by default, drawn in the surrounding text colour. */

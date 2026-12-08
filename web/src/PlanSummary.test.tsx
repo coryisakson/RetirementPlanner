@@ -213,7 +213,7 @@ test("no saved scenario passed: no change panel at all", () => {
 test("the Plan summary tab shows the current scenario and a section link opens its input tab", async () => {
   const server = fakeServer();
   server.addPlan("Our plan", FULL);
-  window.localStorage.setItem("rp.tab.out", "summary");
+  window.history.replaceState(null, "", "/#/plans/1?out=summary");
   window.localStorage.setItem("rp.navInputs", "0");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(

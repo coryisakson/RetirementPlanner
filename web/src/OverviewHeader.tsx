@@ -17,6 +17,10 @@ export interface OverviewHeaderProps {
   /** Validation errors across the input tabs, plus warnings the plan raised. */
   issues: number;
   onOpenIssues: () => void;
+  /** Runs the projection again. The Re-run button shows only after an error or when `stale`. */
+  onRerun?: () => void;
+  /** The inputs changed and the (debounced) run has not returned yet. */
+  stale?: boolean;
   /** The "Menu" button that opens the navigation drawer on narrow screens. */
   menu?: ReactNode;
 }
@@ -47,6 +51,8 @@ export default function OverviewHeader({
   dirty,
   issues,
   onOpenIssues,
+  onRerun,
+  stale = false,
   menu,
 }: OverviewHeaderProps) {
   const s = result?.summary;
@@ -59,6 +65,7 @@ export default function OverviewHeader({
       ? `Shortfall in ${shortfall} year${shortfall === 1 ? "" : "s"}`
       : `Funded through ${result.end_year}`;
   const showCached = cached && status === "updated";
+  const showRerun = !!onRerun && (status === "error" || stale);
   return (
     <section className="overview-header" aria-label="Plan overview">
       {menu}
@@ -106,6 +113,17 @@ export default function OverviewHeader({
           {STATUS_LABEL[status]}
           {showCached ? <span className="ov-cached"> · cached</span> : null}
         </span>
+        {showRerun && (
+          <button
+            type="button"
+            className="ov-rerun"
+            onClick={onRerun}
+            disabled={status === "calculating"}
+            title="Run the projection again"
+          >
+            Re-run
+          </button>
+        )}
         <span className={`ov-saved${dirty ? " dirty" : ""}`} title="Save state of the inputs">
           {dirty ? "Unsaved changes" : "Saved"}
         </span>

@@ -14,6 +14,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Tests read the stylesheet source (`styles.css?raw`) to pin layout rules jsdom cannot compute.
+    css: { include: [/styles\.css/] },
     setupFiles: ["./src/setupTests.ts"],
   },
 });
