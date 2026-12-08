@@ -163,6 +163,14 @@ class SeniorDeduction(Strict):
     requires_valid_ssn: Leaf[bool]
 
 
+class PassiveLoss(Strict):
+    """IRC 469(i): the special allowance for rental real estate with active participation."""
+
+    allowance: Leaf[ByStatus[Money]]
+    phaseout_start: Leaf[ByStatus[Money]]  # MAGI where the allowance starts to shrink
+    phaseout_rate: Leaf[Rate]  # allowance lost per dollar of MAGI over the start
+
+
 class Niit(Strict):
     rate: Leaf[Rate]
     threshold: Leaf[ByStatus[Money]]
@@ -298,6 +306,11 @@ class Federal(Strict):
     ordinary_brackets: Leaf[ByStatus[Brackets]]
     tax_table: Leaf[TaxTable]
     capital_loss_limit: Leaf[ByStatus[Money]]
+    # IRC 121(b): gain excluded on the sale of a principal residence, by filing status.
+    home_sale_exclusion: Leaf[ByStatus[Money]]
+    passive_loss: PassiveLoss
+    # IRC 168(c): recovery period (years) of residential rental property, straight line.
+    rental_recovery_years: Leaf[Money]
     standard_deduction: StandardDeduction
     senior_deduction: SeniorDeduction
     ltcg_qd_brackets: Leaf[ByStatus[Brackets]]

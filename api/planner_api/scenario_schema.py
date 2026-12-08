@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -312,6 +312,35 @@ def _v17_to_v18(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v18_to_v19(data: ScenarioJson) -> ScenarioJson:
+    """Sale and rental settings on the home and on each property. Version 18 had none; every
+    home and property reads as before: a sold one gets the default sale terms (cost basis = the
+    start value, 6% selling costs, proceeds into the first taxable account), a rented one with no
+    rent has no rental income. Written here so the stored shape is explicit."""
+    sale: dict[str, Any] = {
+        "purchase_basis": None,
+        "selling_cost_pct": "0.06",
+        "sale_proceeds_to": None,
+    }
+    home = data.get("home")
+    if isinstance(home, dict):
+        for k, v in {**sale, "primary_residence": True}.items():
+            home.setdefault(k, v)
+    rental: dict[str, Any] = {
+        "monthly_rent": "0",
+        "rent_growth": None,
+        "vacancy_pct": "0.05",
+        "rental_expenses_annual": "0",
+        "depreciate": True,
+        "depreciable_basis": None,
+    }
+    for prop in data.get("properties") or []:
+        if isinstance(prop, dict):
+            for k, v in {**sale, **rental}.items():
+                prop.setdefault(k, v)
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -331,6 +360,7 @@ MIGRATIONS: dict[int, Migration] = {
     15: _v15_to_v16,
     16: _v16_to_v17,
     17: _v17_to_v18,
+    18: _v18_to_v19,
 }
 
 

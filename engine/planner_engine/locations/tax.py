@@ -115,6 +115,9 @@ def income_by_type(
     gross["capital_gains"] += harvested  # 0% harvest: realized gain without a withdrawal
     taxable["capital_gains"] += harvested
     interest = sum((g.interest + g.dividends for g in growth), ZERO)
+    # Net rental income (a loss counts as zero) and rental depreciation recapture: the profiles
+    # have no rental income type, so they are taxed locally like interest and dividends.
+    interest += max(tax_input.rental_income, ZERO) + tax_input.unrecaptured_section_1250_gain
     gross["interest_dividends"] = interest
     taxable["interest_dividends"] = interest
     excluded = min(tax.foreign_exclusion, tax_input.wages)  # the projection has no SE income

@@ -293,6 +293,9 @@ class LocationSegment(Frozen):
     sofa_exemption: bool = False
 
 
+SellingCostPct = Annotated[Decimal, Field(ge=0, le=Decimal("0.2"))]
+
+
 class HomePlan(Frozen):
     """The household's home, for property taxes: the local property tax while living at its
     location, a foreign-property tax (e.g. IVIE) while living abroad."""
@@ -300,28 +303,52 @@ class HomePlan(Frozen):
     value: Cents  # market value at the start, start-year dollars
     location_id: str  # profile of the place the home is in
     growth: Annotated[Decimal, Field(ge=-0.5, le=0.5)] | None = None  # None: inflation
-    sold_year: int | None = None  # no property taxes from this year on
+    sold_year: int | None = None  # sold this year: no property taxes from then on, see below
     # Assessed / market value: counties tax the assessed value. The exemption (Idaho homeowner
     # exemption and cap) is taken on the assessed value. The estate always uses market value.
     assessed_ratio: Annotated[Decimal, Field(gt=0, le=Decimal("1.5"))] = Decimal(1)
+    # Schema 19, the sale in `sold_year`: price = the indexed value, less selling costs, less the
+    # cost basis (start-year dollars, NOT indexed; None: the start `value`, no gain at the start)
+    # = the gain. A loss is not taxed and not carried over. The net proceeds after tax go to the
+    # account `sale_proceeds_to` (None: the first taxable account, else the first cash account).
+    purchase_basis: Cents | None = None
+    selling_cost_pct: SellingCostPct = Decimal("0.06")
+    sale_proceeds_to: str | None = None
+    # IRC 121: the exclusion ($250,000 single, $500,000 joint) applies when this is the primary
+    # residence. The 2-of-5-year ownership and use test is not modelled.
+    primary_residence: bool = True
 
 
 class PropertyPlan(Frozen):
     """A property the household owns besides (or instead of) the `home`, taxed at its OWN
     location's property-tax rate every year it is owned, wherever the household lives. No
-    homeowner exemption (it is not the primary residence). A rented property is not taxed here
-    yet (rental income and its taxes are not modelled)."""
+    homeowner exemption (it is not the primary residence). A rented property with no
+    `monthly_rent` is not taxed here (as before); with rent, property tax is charged and the
+    rental income is taxed (schema 19)."""
 
     id: str
     label: str
     location_id: str  # profile of the place the property is in
     value: Cents  # market value at the start, start-year dollars
     growth: Annotated[Decimal, Field(ge=-0.5, le=0.5)] | None = None  # None: inflation
-    sold_year: int | None = None  # no property tax from this year on
+    sold_year: int | None = None  # sold this year: no property tax from then on, see below
     rented: bool = False
     # Assessed / market value: the tax base is value x ratio (no exemption). The estate always
     # uses market value.
     assessed_ratio: Annotated[Decimal, Field(gt=0, le=Decimal("1.5"))] = Decimal(1)
+    # Schema 19, the sale (as on the home; IRC 121 never applies, IRC 1031 is not modelled).
+    purchase_basis: Cents | None = None
+    selling_cost_pct: SellingCostPct = Decimal("0.06")
+    sale_proceeds_to: str | None = None
+    # Schema 19, rental while `rented` and not sold. Amounts are start-year dollars: rent grows
+    # with `rent_growth` (None: inflation), expenses with inflation. Property tax is added
+    # automatically. 0 rent keeps the old behaviour (no income, no property tax).
+    monthly_rent: Cents = Decimal(0)
+    rent_growth: Annotated[Decimal, Field(ge=-0.5, le=0.5)] | None = None
+    vacancy_pct: Annotated[Decimal, Field(ge=0, le=1)] = Decimal("0.05")
+    rental_expenses_annual: Cents = Decimal(0)
+    depreciate: bool = True
+    depreciable_basis: Cents | None = None  # None: 80% of the purchase basis (or value)
 
 
 class ComparisonWeights(Frozen):
@@ -484,6 +511,22 @@ class Scenario(Frozen):
             if x.location_id not in known | ({self.location.id} if self.location else set()):
                 raise ValueError(
                     f"properties[{x.id}]: no location profile {x.location_id!r} in the plan"
+                )
+        sales = [(self.home.sold_year, self.home.sale_proceeds_to, "home")] if self.home else []
+        sales += [(x.sold_year, x.sale_proceeds_to, f"properties[{x.id}]") for x in self.properties]
+        sinks = {a.account.id for a in self.accounts if a.account.kind in ("taxable", "cash")}
+        for sold_year, dest, where in sales:
+            if sold_year is None:
+                continue
+            if dest is None and not sinks:
+                raise ValueError(
+                    f"{where}: a sale year is set but the plan has no taxable or cash account "
+                    "to receive the proceeds; add one"
+                )
+            if dest is not None and dest not in sinks:
+                raise ValueError(
+                    f"{where}: sale_proceeds_to {dest!r} is not a taxable or cash account in "
+                    "the plan"
                 )
         if self.domicile_state_id is not None:
             known_profiles = {p.id: p for p in self.locations}
@@ -673,6 +716,11 @@ class IncomeLines(Frozen):
     qualified_dividends: Cents
     capital_gains: SignedCents
     taxable_distributions: SignedCents  # ordinary income from IRA and plan withdrawals
+    # Schedule E net rental income after the passive-loss rules (signed) and the depreciation
+    # taken on a rental sold this year (taxed as ordinary income here). `capital_gains` already
+    # holds the taxable gain on a property sale.
+    rental_income: SignedCents = Decimal(0)
+    depreciation_recapture: Cents = Decimal(0)
 
 
 class WithdrawalLine(Frozen):

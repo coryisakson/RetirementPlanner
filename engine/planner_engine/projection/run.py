@@ -113,6 +113,16 @@ from planner_engine.projection.outlook import (
     rmd_subject_balance,
     tax_outlook,
 )
+from planner_engine.projection.property_sale import home_sale_exclusion, sale_of
+from planner_engine.projection.rental import (
+    PassiveYear,
+    RentalLine,
+    depreciation_this_year,
+    is_rented,
+    passive_year,
+    recovery_years,
+    rental_line,
+)
 from planner_engine.projection.social_security import (
     benefit_for_year,
     earnings_test,
@@ -134,6 +144,7 @@ from planner_engine.step import (
     Household,
     LocalHook,
     PersonYear,
+    PropertySaleInput,
     YearInput,
     YearResult,
     step_year,
@@ -616,6 +627,8 @@ def _row(
             qualified_dividends=ti.qualified_dividends,
             capital_gains=ti.long_term_capital_gain,
             taxable_distributions=sum((w.ordinary_income for w in res.withdrawals), ZERO),
+            rental_income=ti.rental_income,
+            depreciation_recapture=ti.unrecaptured_section_1250_gain,
         ),
         withdrawals=withdrawals,
         withdrawals_total=sum((w.amount for w in res.withdrawals), ZERO),
@@ -800,16 +813,27 @@ def _owners_back(accounts: Sequence[Account], survivor: str | None) -> list[Acco
     return [a.model_copy(update={"owner": "spouse"}) for a in accounts]
 
 
+def _indexed_value(
+    scenario: Scenario,
+    value: Decimal,
+    growth: Decimal | None,
+    years_in: int,
+    infl: InflationIndex | None,
+) -> Decimal:
+    """A start-year market value indexed to `years_in` years on (inflation unless `growth`)."""
+    if growth is None and infl is not None:
+        return cents(value * infl(years_in))
+    g = growth if growth is not None else scenario.assumptions.inflation
+    return cents(value * _index(g, years_in))
+
+
 def _home_value(
     scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None = None
 ) -> Decimal:
     home = scenario.home
     if home is None or (home.sold_year is not None and year >= home.sold_year):
         return ZERO
-    if home.growth is None and infl is not None:
-        return cents(home.value * infl(years_in))
-    g = home.growth if home.growth is not None else scenario.assumptions.inflation
-    return cents(home.value * _index(g, years_in))
+    return _indexed_value(scenario, home.value, home.growth, years_in, infl)
 
 
 def _property_values(
@@ -821,13 +845,187 @@ def _property_values(
     for prop in scenario.properties:
         if prop.sold_year is not None and year >= prop.sold_year:
             value = ZERO
-        elif prop.growth is None and infl is not None:
-            value = cents(prop.value * infl(years_in))
         else:
-            g = prop.growth if prop.growth is not None else scenario.assumptions.inflation
-            value = cents(prop.value * _index(g, years_in))
+            value = _indexed_value(scenario, prop.value, prop.growth, years_in, infl)
         out.append((prop, value))
     return tuple(out)
+
+
+def _sale_account(
+    scenario: Scenario, chosen: str | None, accounts: Sequence[Account]
+) -> str | None:
+    """Where a sale's net proceeds go: the chosen account while it is still there, else the first
+    taxable account, else the first cash account (None: the plan has neither)."""
+    sinks = [a for a in accounts if isinstance(a, (TaxableAccount, CashAccount))]
+    if chosen is not None and any(a.id == chosen for a in sinks):
+        return chosen
+    taxable = [a.id for a in sinks if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)]
+    cash = [a.id for a in sinks if isinstance(a, CashAccount)]
+    first = taxable or cash
+    return first[0] if first else None
+
+
+def _property_sales(
+    scenario: Scenario,
+    year: int,
+    years_in: int,
+    infl: InflationIndex | None,
+    rules: TaxRules,
+    status: FilingStatus,
+    accounts: Sequence[Account],
+    depreciation: dict[str, Decimal],
+) -> tuple[PropertySaleInput, ...]:
+    """The home and properties whose `sold_year` is this year, as sales the step taxes and
+    deposits (`property_sale.sale_of`): price = the value indexed to the sale year."""
+    out: list[PropertySaleInput] = []
+
+    def abroad(location_id: str) -> tuple[str, ...]:
+        if _profile_by_id(scenario, location_id).us_resident:
+            return ()
+        return ("foreign-located: USD as entered, foreign tax on the gain is not modelled",)
+
+    home = scenario.home
+    if home is not None and home.sold_year == year:
+        dest = _sale_account(scenario, home.sale_proceeds_to, accounts)
+        if dest is not None:
+            out.append(
+                sale_of(
+                    id="home",
+                    label="the home",
+                    account_id=dest,
+                    price=_indexed_value(scenario, home.value, home.growth, years_in, infl),
+                    selling_cost_pct=home.selling_cost_pct,
+                    basis=home.purchase_basis if home.purchase_basis is not None else home.value,
+                    exclusion_cap=home_sale_exclusion(rules, status)
+                    if home.primary_residence
+                    else ZERO,
+                    notes=(
+                        "the 2-of-5-year test is not modelled; the household needs no "
+                        "replacement home in the model",
+                        *abroad(home.location_id),
+                    ),
+                )
+            )
+    for prop in scenario.properties:
+        if prop.sold_year != year:
+            continue
+        dest = _sale_account(scenario, prop.sale_proceeds_to, accounts)
+        if dest is None:
+            continue
+        out.append(
+            sale_of(
+                id=prop.id,
+                label=prop.label,
+                account_id=dest,
+                price=_indexed_value(scenario, prop.value, prop.growth, years_in, infl),
+                selling_cost_pct=prop.selling_cost_pct,
+                basis=prop.purchase_basis if prop.purchase_basis is not None else prop.value,
+                exclusion_cap=ZERO,
+                depreciation_taken=depreciation.get(prop.id, ZERO),
+                notes=(
+                    "no IRC 121 exclusion on a property; IRC 1031 is not modelled",
+                    *abroad(prop.location_id),
+                ),
+            )
+        )
+    return tuple(out)
+
+
+def _rental_year(
+    scenario: Scenario,
+    year: int,
+    years_in: int,
+    infl: InflationIndex,
+    rules: TaxRules,
+    status: FilingStatus,
+    magi: Decimal,
+    suspended: Decimal,
+    depreciation: dict[str, Decimal],
+) -> tuple[list[RentalLine], PassiveYear | None, list[TraceEntry]]:
+    """The year's rental lines per rented property, the passive-loss result for the whole rental
+    activity (None: no rental this year and nothing to release) and their trace entries."""
+    props = scenario.properties
+    values = _property_values(scenario, year, years_in, infl)
+    taxes = {t.property_id: t for t in _property_tax(scenario, year, values)}
+    lines: list[RentalLine] = []
+    trace: list[TraceEntry] = []
+    for prop in props:
+        if not is_rented(prop, year):
+            continue
+        years = recovery_years(rules)
+        tax = taxes.get(prop.id)
+        line = rental_line(
+            prop,
+            rent_index=infl(years_in)
+            if prop.rent_growth is None
+            else _index(prop.rent_growth, years_in),
+            expense_index=infl(years_in),
+            property_tax=tax.tax if tax is not None else ZERO,
+            depreciation=depreciation_this_year(prop, depreciation.get(prop.id, ZERO), years),
+        )
+        lines.append(line)
+        foreign = not _profile_by_id(scenario, prop.location_id).us_resident
+        trace.append(
+            TraceEntry(
+                step=f"rental:{prop.id}",
+                description=f"Rental of {prop.label}: rent x 12 x index, less vacancy, expenses "
+                "(indexed with inflation), the property tax and straight-line depreciation "
+                "(full-year convention) is the net rental income, before the passive-loss "
+                "limit; the cash is rent less vacancy and expenses (property tax is a local "
+                "cost, depreciation is not cash)"
+                + ("; foreign tax on this rental is not modelled (US tax only)" if foreign else ""),
+                rules={"federal.rental_recovery_years": show(years)},
+                lines={
+                    "gross_rent": line.gross_rent,
+                    "vacancy": line.vacancy,
+                    "expenses": line.expenses,
+                    "property_tax": line.property_tax,
+                    "depreciation": line.depreciation,
+                    "net_income": line.net_income,
+                    "taxable_income": line.net_income,
+                    "cash": line.cash,
+                },
+            )
+        )
+    sold_now = any(p.sold_year == year and p.rented and p.monthly_rent > 0 for p in props)
+    release = sold_now and not any(is_rented(p, year) for p in props)
+    if not lines and not (release and suspended > 0):
+        return lines, None, trace
+    passive = passive_year(
+        net_income=sum((x.net_income for x in lines), ZERO),
+        suspended=suspended,
+        magi=magi,
+        release=release,
+        status=status,
+        rules=rules,
+    )
+    pl = rules.federal.passive_loss
+    trace.append(
+        TraceEntry(
+            step="rental_passive",
+            description="Passive-loss rules (IRC 469(i)), all rentals as one activity: a net "
+            "loss is allowed up to the allowance less 50% of MAGI over the phase-out start "
+            "(prior-year MAGI), the rest is suspended; suspended loss offsets later net rental "
+            "income and is released in the year the last rented property is sold. Rental income "
+            "is not earned income; it counts as net investment income",
+            rules={
+                "federal.passive_loss.allowance": show(pl.allowance.value),
+                "federal.passive_loss.phaseout_start": show(pl.phaseout_start.value),
+                "federal.passive_loss.phaseout_rate": show(pl.phaseout_rate.value),
+            },
+            lines={
+                "net_income": passive.net_income,
+                "magi": passive.magi,
+                "allowance": passive.allowance,
+                "allowed_loss": passive.allowed_loss,
+                "used_suspended": passive.used_suspended,
+                "released": passive.released,
+                "taxable_income": passive.taxable_income,
+                "suspended_end": passive.suspended_end,
+            },
+        )
+    )
+    return lines, passive, trace
 
 
 def _estate_properties(
@@ -869,7 +1067,8 @@ def _property_tax(
             prop.label,
             value,
             year,
-            prop.rented,
+            # Rented with rent: taxed (a Schedule E expense). Rent 0: not taxed here, as before.
+            prop.rented and prop.monthly_rent == 0,
             prop.assessed_ratio,
         )
         if home is not None and home_here and prop.location_id == home.location_id:
@@ -928,6 +1127,7 @@ def _prior_us_salt(scenario: Scenario, loc: LocalYearResult | None) -> Decimal:
         f"property_tax:{p.id}"
         for p in scenario.properties
         if _profile_by_id(scenario, p.location_id).us_resident
+        and not (p.rented and p.monthly_rent > 0)  # a Schedule E expense, not Schedule A
     }
     properties = sum((v for k, v in loc.asset_taxes.items() if k in us_props), ZERO)
     if loc.us_resident:
@@ -1056,6 +1256,8 @@ def project_fixed(
         else {}
     )
     prior_us_salt = ZERO
+    rental_suspended = ZERO  # suspended passive loss, carried year to year
+    rental_depreciation: dict[str, Decimal] = {}  # depreciation taken so far, per property
     # Step 11: deaths, survivor years and the estate.
     deaths = scenario.deaths
     estate = scenario.estate
@@ -1579,6 +1781,30 @@ def project_fixed(
                 conversion = conversion.model_copy(update={"target_ids": target})
             if "spouse" in qcd_giving:
                 qcd_giving = {"taxpayer": qcd_giving["spouse"]}
+        property_sales = _property_sales(
+            scenario, year, years_in, infl, rules, status, accounts, rental_depreciation
+        )
+        prior_magi = irmaa_magi.get(year - 1, health.prior_magi.get(year - 1))
+        rental, passive, rental_trace = _rental_year(
+            scenario,
+            year,
+            years_in,
+            infl,
+            rules,
+            status,
+            prior_magi
+            if prior_magi is not None
+            else wages_total + sum((py.pension for py in person_years.values()), ZERO),
+            rental_suspended,
+            rental_depreciation,
+        )
+        trace.extend(rental_trace)
+        if passive is not None:
+            rental_suspended = passive.suspended_end
+        for line in rental:
+            rental_depreciation[line.id] = (
+                rental_depreciation.get(line.id, ZERO) + line.depreciation
+            )
         year_input = YearInput(
             year=year,
             household=household,
@@ -1586,6 +1812,9 @@ def project_fixed(
             spending=spending,
             medical_expenses=medical,
             contributions=contributions,
+            property_sales=property_sales,
+            rental_taxable_income=passive.taxable_income if passive is not None else ZERO,
+            rental_cash=sum((x.cash for x in rental), ZERO),
             strategy_withdrawals=withdrawals_for_payoff,
             itemized=itemized,
             treaty_exempt_social_security=treaty_ss,
