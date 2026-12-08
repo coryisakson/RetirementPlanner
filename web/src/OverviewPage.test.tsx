@@ -175,6 +175,56 @@ test("no result yet: a calculating message and no cards", () => {
   expect(screen.queryByRole("group", { name: /^Ending balance/ })).toBeNull();
 });
 
+// --- change versus the saved version ---------------------------------------------------------------
+
+/** The saved version's result: a little less to heirs and ending balance, a little less tax. */
+const SAVED: ProjectionResult = {
+  ...FUNDED,
+  summary: {
+    ...FUNDED.summary,
+    net_to_heirs: "1400000.00",
+    net_to_heirs_real: "1090000.00",
+    ending_balance: "400000.00",
+    ending_balance_real: "400000.00",
+    lifetime_federal_tax: "20000",
+  },
+};
+
+test("unsaved edits: each delta equals the difference to the saved result", () => {
+  view(props({ saved: SAVED }));
+  const heirs = screen.getByTestId("delta-net_to_heirs");
+  expect(heirs).toHaveTextContent("▲ $100,000"); // 1,500,000 - 1,400,000
+  expect(heirs).toHaveClass("good");
+  expect(heirs).toHaveAccessibleName("Change versus the saved version: up $100,000");
+  const ending = screen.getByTestId("delta-ending_balance");
+  expect(ending).toHaveTextContent("▲ $20,500"); // 420,500 - 400,000
+  expect(ending).toHaveClass("good");
+  // More tax is the unfavourable direction: up, in red.
+  const tax = screen.getByTestId("delta-lifetime_federal_tax");
+  expect(tax).toHaveTextContent("▲ $4,580"); // 24,580 - 20,000
+  expect(tax).toHaveClass("bad");
+});
+
+test("deltas follow the real/nominal switch and show down arrows in red", () => {
+  view(
+    props({
+      saved: { ...SAVED, summary: { ...SAVED.summary, net_to_heirs_real: "1200000.00" } },
+      real: true,
+    }),
+  );
+  const heirs = screen.getByTestId("delta-net_to_heirs");
+  expect(heirs).toHaveTextContent("▼ $100,000"); // 1,100,000 - 1,200,000
+  expect(heirs).toHaveClass("bad");
+});
+
+test("clean inputs (no saved result passed) show no deltas, and an unchanged number none either", () => {
+  view(props());
+  expect(screen.queryByTestId("delta-net_to_heirs")).toBeNull();
+  expect(screen.queryByTestId("delta-lifetime_federal_tax")).toBeNull();
+  view(props({ saved: FUNDED }));
+  expect(screen.queryByTestId("delta-ending_balance")).toBeNull();
+});
+
 // --- on the plan page ----------------------------------------------------------------------------
 
 function calls(server: ReturnType<typeof fakeServer>, re: RegExp) {
@@ -232,4 +282,65 @@ test("a Details link on the page switches the tab", async () => {
   });
   fireEvent.click(within(cliffs).getByRole("button", { name: /Details/ }));
   expect(screen.getByRole("tab", { name: "Cliffs" })).toHaveAttribute("aria-selected", "true");
+});
+
+// --- deltas on the plan page -------------------------------------------------------------------
+
+/** The saved version runs as FUNDED; an edited (unsaved) scenario runs as EDITED. */
+const EDITED: ProjectionResult = {
+  ...FUNDED,
+  summary: {
+    ...FUNDED.summary,
+    lifetime_federal_tax: "30580",
+    ending_balance: "400500.00",
+    net_to_heirs: "1450000.00",
+  },
+};
+
+function serve() {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  server.run = () => new Response(JSON.stringify(FUNDED), { status: 200 });
+  const base = server.fetchMock.getMockImplementation()!;
+  server.fetchMock.mockImplementation(async (input, init) =>
+    String(input) === "/api/projection/run"
+      ? new Response(JSON.stringify(EDITED), { status: 200 })
+      : base(input, init),
+  );
+  return server;
+}
+
+test("page: an edit shows deltas against the saved version without another saved-version run", async () => {
+  const server = serve();
+  window.localStorage.setItem("rp.navInputs", "1");
+  openPage();
+  const form = await screen.findByRole("form", { name: "Scenario" });
+  await waitFor(() => expect(calls(server, /\/versions\/1\/run$/)).toHaveLength(1));
+  expect(screen.queryByTestId("delta-net_to_heirs")).toBeNull(); // clean: no deltas
+  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+    target: { value: "91000" },
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+  const tax = await screen.findByTestId("delta-lifetime_federal_tax");
+  expect(tax).toHaveTextContent("▲ $6,000"); // 30,580 - 24,580
+  expect(screen.getByTestId("delta-net_to_heirs")).toHaveTextContent("▼ $50,000");
+  // The clean run on open was reused as the saved result: still exactly one saved-version run.
+  expect(calls(server, /\/versions\/1\/run$/)).toHaveLength(1);
+  expect(calls(server, /\/api\/projection\/run/)).toHaveLength(1);
+});
+
+test("page: reopening unsaved edits fetches the saved version's result once", async () => {
+  const server = serve();
+  const plan = server.plans.get(1)!;
+  plan.detail.draft = {
+    scenario: { ...SAMPLE, spending: { ...SAMPLE.spending, annual: "91000.00" } },
+    base_version: 1,
+    updated_at: "2026-11-30T12:00:00Z",
+  };
+  plan.detail.has_draft = true;
+  openPage();
+  const tax = await screen.findByTestId("delta-lifetime_federal_tax");
+  expect(tax).toHaveTextContent("▲ $6,000");
+  expect(calls(server, /\/versions\/1\/run$/)).toHaveLength(1);
+  expect(calls(server, /\/api\/projection\/run/)).toHaveLength(1);
 });

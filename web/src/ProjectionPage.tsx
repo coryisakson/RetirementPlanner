@@ -348,6 +348,24 @@ function Editor({
     retry: false,
   });
 
+  // The saved version's own result, for the Overview deltas: fetched with the existing runVersion
+  // once per opened version (versions are immutable) and only while the inputs are unsaved. A clean
+  // run of these exact inputs is that result, so it seeds the cache and nothing is fetched.
+  const savedRunKey = ["version-run", plan.id, version.number];
+  const savedRun = useQuery({
+    queryKey: savedRunKey,
+    queryFn: () => runVersion(plan.id, version.number),
+    enabled: dirty,
+    staleTime: Infinity,
+    retry: false,
+  });
+  useEffect(() => {
+    if (dirty || !result || !ranScenario) return;
+    if (canonical(ranScenario) !== canonical(version.scenario)) return;
+    if (client.getQueryData(savedRunKey) === undefined) client.setQueryData(savedRunKey, result);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seed when a clean result arrives
+  }, [result, dirty]);
+
   // Run the projection when the editor opens (unless a result for exactly these inputs is
   // carried over from before a save), so the fixed overview header is filled on every page.
   const reran = useRef(false);
@@ -722,6 +740,7 @@ function Editor({
                 onOpenIssues={openIssues}
                 onOpenTab={setTab}
                 onOpenInput={setInTab}
+                saved={dirty ? savedRun.data : null}
               />,
             )}
 

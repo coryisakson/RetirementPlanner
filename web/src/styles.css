@@ -1163,6 +1163,20 @@ table.years tr.clickable {
   font-size: 0.85rem;
 }
 
+.kpi-delta {
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-delta.good {
+  color: #1a7f37;
+}
+
+.kpi-delta.bad {
+  color: #b42318;
+}
+
 .ov-lower {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);

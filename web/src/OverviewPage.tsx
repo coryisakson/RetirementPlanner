@@ -20,6 +20,8 @@ export interface OverviewPageProps {
   /** Open a results tab / an input tab by id. */
   onOpenTab: (id: string) => void;
   onOpenInput: (id: string) => void;
+  /** The last SAVED version's result, passed only while the inputs are unsaved: the deltas. */
+  saved?: ProjectionResult | null;
 }
 
 interface Issue {
@@ -32,11 +34,42 @@ const years = (list: number[]) =>
   list.length > 3 ? `${list.slice(0, 3).join(", ")}…` : list.join(", ");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** The change of a number versus the saved version: the arrow is the direction of the change, the
+ * colour says whether that direction is good (`goodWhen`) or bad. Nothing when it did not move. */
+function Delta({
+  id,
+  now,
+  before,
+  goodWhen,
+}: {
+  id: string;
+  now: string | null | undefined;
+  before: string | null | undefined;
+  goodWhen: "up" | "down";
+}) {
+  if (now == null || before == null) return null;
+  const change = Number(now) - Number(before);
+  if (Math.round(change) === 0) return null;
+  const up = change > 0;
+  const amount = money(Math.abs(change));
+  return (
+    <span
+      className={`kpi-delta ${up === (goodWhen === "up") ? "good" : "bad"}`}
+      data-testid={`delta-${id}`}
+      role="img"
+      aria-label={`Change versus the saved version: ${up ? "up" : "down"} ${amount}`}
+    >
+      {up ? "▲" : "▼"} {amount}
+    </span>
+  );
+}
+
 function Kpi({
   name,
   label,
   unit,
   onDetails,
+  delta,
   children,
 }: {
   /** Full name with units: the tooltip and accessible name. */
@@ -44,6 +77,8 @@ function Kpi({
   label: string;
   unit: string;
   onDetails: () => void;
+  /** Change versus the saved version, shown under the number when the inputs are unsaved. */
+  delta?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -52,6 +87,7 @@ function Kpi({
         {label}
       </span>
       <span className="kpi-value">{children}</span>
+      {delta}
       <span className="kpi-unit" aria-hidden="true">
         {unit}
       </span>
@@ -80,6 +116,7 @@ export default function OverviewPage({
   onOpenIssues,
   onOpenTab,
   onOpenInput,
+  saved,
 }: OverviewPageProps) {
   if (!result) {
     return (
@@ -94,6 +131,7 @@ export default function OverviewPage({
     );
   }
   const s = result.summary;
+  const before = saved?.summary;
   const units = real ? "real dollars" : "nominal dollars";
   const unitNote = real ? "real (start-year) $" : "nominal $";
   const dollars = (v: string | null | undefined) => money(Number(v));
@@ -192,6 +230,16 @@ export default function OverviewPage({
             label="Net to heirs"
             unit={unitNote}
             onDetails={() => onOpenTab("inheritance")}
+            delta={
+              before && (
+                <Delta
+                  id="net_to_heirs"
+                  now={real ? s.net_to_heirs_real : s.net_to_heirs}
+                  before={real ? before.net_to_heirs_real : before.net_to_heirs}
+                  goodWhen="up"
+                />
+              )
+            }
           >
             {dollars(real ? s.net_to_heirs_real : s.net_to_heirs)}
           </Kpi>
@@ -201,6 +249,16 @@ export default function OverviewPage({
           label={`Ending balance (${result.end_year})`}
           unit={unitNote}
           onDetails={() => onOpenTab("projection")}
+          delta={
+            before && (
+              <Delta
+                id="ending_balance"
+                now={real ? s.ending_balance_real : s.ending_balance}
+                before={real ? before.ending_balance_real : before.ending_balance}
+                goodWhen="up"
+              />
+            )
+          }
         >
           {dollars(real ? s.ending_balance_real : s.ending_balance)}
         </Kpi>
@@ -209,6 +267,16 @@ export default function OverviewPage({
           label="Lifetime federal tax"
           unit="nominal $"
           onDetails={() => onOpenTab("projection")}
+          delta={
+            before && (
+              <Delta
+                id="lifetime_federal_tax"
+                now={s.lifetime_federal_tax}
+                before={before.lifetime_federal_tax}
+                goodWhen="down"
+              />
+            )
+          }
         >
           {dollars(s.lifetime_federal_tax)}
         </Kpi>
