@@ -999,31 +999,59 @@ function HealthFields({
 
 /** The input tabs, in order, and the sections each one holds. */
 export const INPUT_TABS = [
-  { id: "household", label: "Household", sections: ["Household", "Taxpayer", "Spouse"] },
+  {
+    id: "household",
+    label: "Household",
+    short: "Household",
+    sections: ["Household", "Taxpayer", "Spouse"],
+  },
   {
     id: "accounts",
     label: "Accounts and 401(k)s",
+    short: "Accounts",
     sections: ["Accounts (balances at December 31 before the start year)"],
   },
   {
     id: "income",
     label: "Income and Social Security",
+    short: "Income",
     sections: [
       "Social Security for the plan",
       "Taxpayer wages and Social Security",
       "Spouse wages and Social Security",
     ],
   },
-  { id: "spending", label: "Spending", sections: ["Spending"] },
-  { id: "health", label: "Health and cliffs", sections: ["Health coverage and cliffs"] },
-  { id: "locations", label: "Locations and timeline", sections: ["Locations and timeline"] },
+  { id: "spending", label: "Spending", short: "Spending", sections: ["Spending"] },
+  {
+    id: "health",
+    label: "Health and cliffs",
+    short: "Health",
+    sections: ["Health coverage and cliffs"],
+  },
+  {
+    id: "locations",
+    label: "Locations and timeline",
+    short: "Locations",
+    sections: ["Locations and timeline"],
+  },
   {
     id: "mortgage",
     label: "Mortgage and housing",
+    short: "Housing",
     sections: ["Mortgage", "Home (property taxes)", "Other properties (property taxes)"],
   },
-  { id: "assumptions", label: "Assumptions and markets", sections: ["Assumptions"] },
-  { id: "estate", label: "Estate and heirs", sections: ["Estate: heirs and beneficiaries"] },
+  {
+    id: "assumptions",
+    label: "Assumptions and markets",
+    short: "Assumptions",
+    sections: ["Assumptions"],
+  },
+  {
+    id: "estate",
+    label: "Estate and heirs",
+    short: "Estate",
+    sections: ["Estate: heirs and beneficiaries"],
+  },
 ] as const;
 
 export type InputTab = (typeof INPUT_TABS)[number]["id"];

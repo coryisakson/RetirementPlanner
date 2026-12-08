@@ -73,6 +73,8 @@ export function useTabState(
 export interface TabDef {
   id: string;
   label: string;
+  /** Short label for the sidebar; `label` stays the panel heading, tooltip and accessible name. */
+  short?: string;
   /** Shown after the label: an error count, a running spinner. */
   badge?: ReactNode;
 }

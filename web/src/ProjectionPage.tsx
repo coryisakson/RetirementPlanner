@@ -63,17 +63,17 @@ function canonical(value: unknown): string {
 
 /** The output tabs under "Strategy and results", in order. */
 export const OUTPUT_TABS = [
-  { id: "projection", label: "Projection" },
-  { id: "strategy", label: "Withdrawals and strategy" },
-  { id: "waterfall", label: "Income waterfall and RMD threshold" },
-  { id: "roth", label: "Roth conversions and optimizer" },
-  { id: "levers", label: "Levers" },
-  { id: "compare", label: "Comparison" },
-  { id: "montecarlo", label: "Monte Carlo" },
-  { id: "locations", label: "Locations compare" },
-  { id: "cliffs", label: "Cliffs" },
-  { id: "inheritance", label: "Inheritance" },
-  { id: "recommendations", label: "Recommendations" },
+  { id: "projection", label: "Projection", short: "Projection" },
+  { id: "strategy", label: "Withdrawals and strategy", short: "Withdrawals" },
+  { id: "waterfall", label: "Income waterfall and RMD threshold", short: "Waterfall" },
+  { id: "roth", label: "Roth conversions and optimizer", short: "Roth" },
+  { id: "levers", label: "Levers", short: "Levers" },
+  { id: "compare", label: "Comparison", short: "Compare" },
+  { id: "montecarlo", label: "Monte Carlo", short: "Monte Carlo" },
+  { id: "locations", label: "Locations compare", short: "Locations" },
+  { id: "cliffs", label: "Cliffs", short: "Cliffs" },
+  { id: "inheritance", label: "Inheritance", short: "Inheritance" },
+  { id: "recommendations", label: "Recommendations", short: "Recommend" },
 ] as const;
 type OutputTab = (typeof OUTPUT_TABS)[number]["id"];
 const OUTPUT_TAB_IDS: string[] = OUTPUT_TABS.map((t) => t.id);
