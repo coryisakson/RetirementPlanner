@@ -3,6 +3,7 @@ import type { AccountPlan, ProjectionResult } from "./api";
 import BalanceChart from "./BalanceChart";
 import { money } from "./format";
 import { sourceUrl, WHY } from "./help";
+import ProjectionStatus from "./ProjectionStatus";
 import { whyTrace } from "./why";
 
 export interface OverviewPageProps {
@@ -13,6 +14,9 @@ export interface OverviewPageProps {
   real: boolean;
   onReal: (real: boolean) => void;
   running: boolean;
+  /** The last run's error, and a rerun, for the empty state. */
+  error: Error | null;
+  onRun: () => void;
   accounts: AccountPlan[];
   /** Names of the household members by role, for chart labels and the Social Security card. */
   owners: Record<string, string>;
@@ -183,6 +187,8 @@ export default function OverviewPage({
   real,
   onReal,
   running,
+  error,
+  onRun,
   accounts,
   owners,
   issueCount,
@@ -197,11 +203,13 @@ export default function OverviewPage({
     return (
       <section className="overview-page" aria-label="Overview">
         <h3>{planName}</h3>
-        <p className="muted">
-          {running
-            ? "Calculating the projection…"
-            : "Run the projection (strategy bar above) to see the overview."}
-        </p>
+        <ProjectionStatus
+          hasResult={false}
+          pending={running}
+          error={error}
+          onRun={onRun}
+          what="the overview"
+        />
       </section>
     );
   }

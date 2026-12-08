@@ -38,6 +38,8 @@ function props(over: Partial<OverviewPageProps> = {}): OverviewPageProps {
     real: false,
     onReal: () => {},
     running: false,
+    error: null,
+    onRun: () => {},
     accounts: SAMPLE.accounts,
     owners: { taxpayer: "Pat", spouse: "Sam" },
     issueCount: 0,
@@ -171,7 +173,7 @@ test("the balance chart is shown and the how-calculated panel is plain text", ()
 
 test("no result yet: a calculating message and no cards", () => {
   view(props({ result: null, running: true }));
-  expect(screen.getByText(/Calculating/)).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Calculating the projection...");
   expect(screen.queryByRole("group", { name: /^Ending balance/ })).toBeNull();
 });
 

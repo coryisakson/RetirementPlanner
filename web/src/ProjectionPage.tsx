@@ -30,6 +30,7 @@ import { money, when } from "./format";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
 import PlanSummary from "./PlanSummary";
+import ProjectionStatus from "./ProjectionStatus";
 import { FeieResults } from "./FeiePanel";
 import { TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
@@ -221,10 +222,6 @@ interface LastRun {
   key: string;
   scenario: Scenario;
   result: ProjectionResult;
-}
-
-function NeedsRun({ what }: { what: string }) {
-  return <p className="muted needs-run">Run the projection (strategy bar above) to see {what}.</p>;
 }
 
 function Editor({
@@ -517,6 +514,16 @@ function Editor({
       <span className="spinner" aria-hidden="true" /> running
     </Badge>
   );
+  // Results pages with nothing to draw say whether the background run is pending, failed or not asked.
+  const needsRun = (what: string) => (
+    <ProjectionStatus
+      hasResult={!!result}
+      pending={run.isPending}
+      error={run.error}
+      onRun={() => run.mutate()}
+      what={what}
+    />
+  );
   const outputTabs = OUTPUT_TABS.map((t) => ({
     id: t.id,
     label: t.label,
@@ -751,6 +758,8 @@ function Editor({
                 real={real}
                 onReal={setReal}
                 running={run.isPending}
+                error={run.error}
+                onRun={() => run.mutate()}
                 accounts={scenario.accounts}
                 owners={names}
                 issueCount={issues}
@@ -795,13 +804,14 @@ function Editor({
                   />
                 </section>
               ) : (
-                <NeedsRun what="balances by account, the income and tax tables and the year table" />
+                needsRun("balances by account, the income and tax tables and the year table")
               ),
             )}
 
             {out(
               "strategy",
               <>
+                {needsRun("the withdrawal summary and the strategy search")}
                 <StrategyPanel
                   scenario={scenario}
                   presets={catalog.data?.presets}
@@ -822,7 +832,7 @@ function Editor({
                   <WaterfallView rows={result.rows} />
                 </>
               ) : (
-                <NeedsRun what="the income waterfall and the RMD tax threshold" />
+                needsRun("the income waterfall and the RMD tax threshold")
               ),
             )}
 
@@ -936,7 +946,7 @@ function Editor({
                   </p>
                 </>
               ) : (
-                <NeedsRun what="ACA, IRMAA and Medicaid cliffs" />
+                needsRun("ACA, IRMAA and Medicaid cliffs")
               ),
             )}
 
@@ -945,7 +955,7 @@ function Editor({
               result ? (
                 <InheritancePanel result={result} real={real} names={names} />
               ) : (
-                <NeedsRun what="what the heirs receive" />
+                needsRun("what the heirs receive")
               ),
             )}
 
