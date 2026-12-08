@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import type { PropertyPlan, Scenario } from "./api";
 import { LocationPanel } from "./LocationPanel";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer, openDrawer } from "./testServer";
+import { fakeServer, openDrawer, showHelp } from "./testServer";
 
 function wrap(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -113,8 +113,9 @@ test("assessed / market value (%) per property: default 100, stored as a ratio, 
   openDrawer("Synthetic lot");
   const field = screen.getByLabelText("Property 1 assessed ratio") as HTMLInputElement;
   expect(field.value).toBe("100"); // a plan saved before schema 18 has no ratio
-  expect(screen.getAllByText(/Counties tax assessed value/).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/The estate always uses market value/).length).toBeGreaterThan(0);
+  const tip = showHelp(null, "Assessed / market value (%)");
+  expect(tip).toHaveTextContent(/Counties tax assessed value/);
+  expect(tip).toHaveTextContent(/The estate always uses market value/);
   fireEvent.change(field, { target: { value: "80" } });
   expect(last.properties![0].assessed_ratio).toBe("0.8");
   expect(field.value).toBe("80");

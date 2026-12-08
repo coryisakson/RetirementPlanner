@@ -720,7 +720,7 @@ function CoverageFields({
           ))}
         </select>
       </Field>
-      <Field label="Coverage">
+      <Field label="Coverage" help="coverage.kind">
         <select
           value={period.kind}
           onChange={(e) => {
@@ -757,25 +757,25 @@ function CoverageFields({
         <>
           <MoneyInput
             label="Benchmark SLCSP premium, yearly (today's $)"
+            help="coverage.slcsp"
             value={period.slcsp_annual ?? "0"}
             onChange={(v) => set({ slcsp_annual: v })}
           />
           <MoneyInput
             label="Plan premium, yearly (blank: benchmark)"
+            help="coverage.premium"
             value={period.premium_annual ?? ""}
             onChange={(v) => set({ premium_annual: Number(v) > 0 ? v : null })}
           />
         </>
       )}
       {period.kind === "medicare" && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={period.part_d ?? true}
-            onChange={(e) => set({ part_d: e.target.checked })}
-          />
-          Part D
-        </label>
+        <Check
+          label="Part D"
+          help="coverage.part_d"
+          checked={period.part_d ?? true}
+          onChange={(on) => set({ part_d: on })}
+        />
       )}
       <button type="button" className="secondary" onClick={onRemove}>
         Remove coverage
@@ -841,11 +841,7 @@ function HealthFields({
   return (
     <fieldset>
       <legend>Health coverage and cliffs</legend>
-      <p className="muted">
-        Years without a row: employer plan while working, Medicare from 65, otherwise other/none.
-        Enter the benchmark (second-lowest-cost silver) premium from HealthCare.gov for each ACA
-        year range.
-      </p>
+      <Explainer id="health" />
       {health.coverage.map((c, i) => (
         <CoverageFields
           key={i}
@@ -877,7 +873,10 @@ function HealthFields({
         Add coverage
       </button>
       <div className="row">
-        <Field label="Household size for FPL (blank: the people in the plan)">
+        <Field
+          label="Household size for FPL (blank: the people in the plan)"
+          help="health.household_size"
+        >
           <input
             type="number"
             min={1}
@@ -892,6 +891,7 @@ function HealthFields({
           <MoneyInput
             key={y}
             label={`IRMAA MAGI for ${y} (sets ${y + 2} premiums)`}
+            help="health.irmaa_magi"
             value={health.prior_magi[String(y)] ?? ""}
             onChange={(v) => {
               const next = { ...health.prior_magi };
@@ -904,14 +904,11 @@ function HealthFields({
       </div>
       <MoneyInput
         label="Yearly medical expenses (today's $)"
+        help="health.medical"
         value={scenario.spending.medical_annual ?? "0"}
         onChange={(v) => onChange({ spending: { ...scenario.spending, medical_annual: v } })}
       />
-      <p className="muted help">
-        Added to spending and rises with inflation if spending does. HSAs pay it first, tax-free;
-        any excess comes from regular spending.
-      </p>
-      <Field label="ACA 400% FPL subsidy cliff (law scenario)">
+      <Field label="ACA 400% FPL subsidy cliff (law scenario)" help="health.aca_cliff">
         <select
           value={cliff === null ? "rules" : cliff ? "on" : "off"}
           onChange={(e) =>
@@ -1295,32 +1292,34 @@ export default function ScenarioForm({
           "assumptions",
           <fieldset>
             <legend>Assumptions</legend>
-            <p className="muted help">
-              Fixed growth rates for the projection; the market model for Monte Carlo is on the
-              strategy bar and the Monte Carlo tab.
-            </p>
+            <Explainer id="assumptions" />
             <PercentInput
               label="Inflation"
+              help="assumptions.inflation"
               value={scenario.assumptions.inflation}
               onChange={(v) => set({ assumptions: { ...scenario.assumptions, inflation: v } })}
             />
             <PercentInput
               label="Stocks return"
+              help="assumptions.returns.stocks"
               value={returns.stocks}
               onChange={(v) => setReturn("stocks", v)}
             />
             <PercentInput
               label="Bonds return"
+              help="assumptions.returns.bonds"
               value={returns.bonds}
               onChange={(v) => setReturn("bonds", v)}
             />
             <PercentInput
               label="Cash return"
+              help="assumptions.returns.cash"
               value={returns.cash}
               onChange={(v) => setReturn("cash", v)}
             />
             <PercentInput
               label="Real estate return"
+              help="assumptions.returns.real_estate"
               value={returns.real_estate}
               onChange={(v) => setReturn("real_estate", v)}
             />

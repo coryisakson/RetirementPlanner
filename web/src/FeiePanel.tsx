@@ -6,6 +6,7 @@ import {
   type ProjectionResult,
   type Scenario,
 } from "./api";
+import { Check, Field } from "./FormFields";
 import { money } from "./format";
 
 type Owner = "taxpayer" | "spouse";
@@ -74,15 +75,13 @@ export function FeieSegmentFields({
         const works = worksDuring(scenario, owner, index);
         return (
           <div key={owner} className="feie-person">
-            <label className="check">
-              <input
-                type="checkbox"
-                aria-label={`${who}: claim foreign earned income exclusion (Form 2555), segment ${index + 1}`}
-                checked={c.claim_feie}
-                onChange={(e) => set(owner, { claim_feie: e.target.checked })}
-              />
-              {who}: Claim foreign earned income exclusion (Form 2555)
-            </label>
+            <Check
+              label={`${who}: Claim foreign earned income exclusion (Form 2555)`}
+              help="feie.claim"
+              ariaLabel={`${who}: claim foreign earned income exclusion (Form 2555), segment ${index + 1}`}
+              checked={c.claim_feie}
+              onChange={(on) => set(owner, { claim_feie: on })}
+            />
             {c.claim_feie && !works && (
               <p role="alert" className="warn">
                 {who} has no wages in these years (retired or no wages entered): checking the box
@@ -96,30 +95,27 @@ export function FeieSegmentFields({
             )}
             {c.claim_feie && (
               <div className="row">
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    aria-label={`${who}: also housing exclusion, segment ${index + 1}`}
-                    checked={c.claim_housing_exclusion ?? false}
-                    onChange={(e) => set(owner, { claim_housing_exclusion: e.target.checked })}
-                  />
-                  also housing exclusion
-                </label>
+                <Check
+                  label="also housing exclusion"
+                  help="feie.housing"
+                  ariaLabel={`${who}: also housing exclusion, segment ${index + 1}`}
+                  checked={c.claim_housing_exclusion ?? false}
+                  onChange={(on) => set(owner, { claim_housing_exclusion: on })}
+                />
                 {c.claim_housing_exclusion && (
-                  <label className="field">
-                    <span>
-                      Housing expenses a year ({profile.currency ?? "USD"}, today&apos;s amount)
-                    </span>
+                  <Field
+                    label={`Housing expenses a year (${profile.currency ?? "USD"}, today's amount)`}
+                    help="feie.housing_expenses"
+                  >
                     <input
                       type="number"
                       min={0}
                       value={c.housing_expenses ?? "0"}
                       onChange={(e) => set(owner, { housing_expenses: e.target.value })}
                     />
-                  </label>
+                  </Field>
                 )}
-                <label className="field">
-                  <span>Qualifying test</span>
+                <Field label="Qualifying test" help="feie.test">
                   <select
                     aria-label={`${who}: qualifying test, segment ${index + 1}`}
                     value={c.test ?? "auto"}
@@ -131,26 +127,26 @@ export function FeieSegmentFields({
                       </option>
                     ))}
                   </select>
-                </label>
-                <label className="field">
-                  <span>Arrival date (blank: Jan 1)</span>
+                </Field>
+                <Field label="Arrival date (blank: Jan 1)" help="feie.arrival">
                   <input
                     type="date"
                     value={c.arrival_date ?? ""}
                     onChange={(e) => set(owner, { arrival_date: e.target.value || null })}
                   />
-                </label>
-                <label className="field">
-                  <span>Departure date (blank: end of stay)</span>
+                </Field>
+                <Field label="Departure date (blank: end of stay)" help="feie.departure">
                   <input
                     type="date"
                     value={c.departure_date ?? ""}
                     onChange={(e) => set(owner, { departure_date: e.target.value || null })}
                   />
-                </label>
+                </Field>
                 {(c.test ?? "auto") !== "bona_fide_residence" && (
-                  <label className="field">
-                    <span>Full days abroad in 12 months (blank: every day of the stay)</span>
+                  <Field
+                    label="Full days abroad in 12 months (blank: every day of the stay)"
+                    help="feie.full_days"
+                  >
                     <input
                       type="number"
                       min={0}
@@ -163,7 +159,7 @@ export function FeieSegmentFields({
                         })
                       }
                     />
-                  </label>
+                  </Field>
                 )}
               </div>
             )}

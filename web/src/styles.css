@@ -161,6 +161,7 @@ legend {
 }
 
 .helptip {
+  position: relative;
   display: inline-block;
 }
 

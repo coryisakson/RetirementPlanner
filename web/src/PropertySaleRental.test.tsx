@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import type { PropertyPlan, Scenario } from "./api";
 import { LocationPanel } from "./LocationPanel";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer, openDrawer } from "./testServer";
+import { fakeServer, openDrawer, showHelp } from "./testServer";
 
 function wrap(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -51,8 +51,10 @@ test("a property has Sale and Rental subsections with help text", () => {
   openDrawer("Synthetic lot");
   expect(screen.getByText("Property 1: sale")).toBeTruthy();
   expect(screen.getByText("Property 1: rental")).toBeTruthy();
-  expect(screen.getByText(/A loss is not taxed and not carried over/)).toBeTruthy();
-  expect(screen.getByText(/Straight line over 27.5 years/)).toBeTruthy();
+  expect(showHelp(null, "Cost basis (today's $, blank: value)")).toHaveTextContent(
+    /A loss is not taxed and not carried over/,
+  );
+  expect(showHelp(null, "Depreciate")).toHaveTextContent(/Straight line over 27.5 years/);
   // plans saved before schema 19 have none of the fields: defaults are shown
   expect((screen.getByLabelText("Property 1 selling costs") as HTMLInputElement).value).toBe("6");
   expect((screen.getByLabelText("Property 1 vacancy") as HTMLInputElement).value).toBe("5");

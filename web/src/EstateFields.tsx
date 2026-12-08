@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import {
   DEFAULT_ESTATE,
   RELATIONSHIPS,
@@ -7,6 +6,8 @@ import {
   type Heir,
   type Scenario,
 } from "./api";
+import Explainer from "./Explainer";
+import { Check, Field } from "./FormFields";
 import { fromPercent, money, toPercent } from "./format";
 import RepeatingList from "./RepeatingList";
 
@@ -18,15 +19,6 @@ const REL_LABELS: Record<string, string> = {
   niece_nephew: "Niece / nephew",
   other: "Other",
 };
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      {children}
-    </label>
-  );
-}
 
 /** Equal shares as decimal strings that sum to exactly 1 (the last takes the remainder). */
 export function equalShares(ids: string[]): BeneficiaryShare[] {
@@ -93,11 +85,8 @@ export default function EstateFields({
   return (
     <fieldset aria-label="Estate">
       <legend>Estate: heirs and beneficiaries</legend>
-      <p className="muted">
-        Enter a death year on a person to model survivor years. With none, the estate passes to the
-        heirs at the end of the projection. Heir income and filing status set the tax on what they
-        draw from inherited IRAs and plans.
-      </p>
+      <Explainer id="estate" />
+      <p className="muted">Enter a death year on a person to model survivor years.</p>
       <RepeatingList<Heir>
         label="Heirs"
         noun="heir"
@@ -126,7 +115,7 @@ export default function EstateFields({
             <Field label="Heir name">
               <input value={h.name} onChange={(e) => update({ ...h, name: e.target.value })} />
             </Field>
-            <Field label="Relationship">
+            <Field label="Relationship" help="heir.relationship">
               <select
                 value={h.relationship}
                 onChange={(e) =>
@@ -147,7 +136,7 @@ export default function EstateFields({
                 onChange={(e) => update({ ...h, birth_date: e.target.value })}
               />
             </Field>
-            <Field label="Other income (today's $)">
+            <Field label="Other income (today's $)" help="heir.income">
               <input
                 type="number"
                 min={0}
@@ -155,7 +144,7 @@ export default function EstateFields({
                 onChange={(e) => update({ ...h, income: e.target.value || "0" })}
               />
             </Field>
-            <Field label="Filing status">
+            <Field label="Filing status" help="heir.filing_status">
               <select
                 value={h.filing_status}
                 onChange={(e) =>
@@ -167,14 +156,12 @@ export default function EstateFields({
                 <option value="hoh">Head of household</option>
               </select>
             </Field>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={h.disabled_or_chronically_ill ?? false}
-                onChange={(e) => update({ ...h, disabled_or_chronically_ill: e.target.checked })}
-              />
-              Disabled or chronically ill
-            </label>
+            <Check
+              label="Disabled or chronically ill"
+              help="heir.disabled"
+              checked={h.disabled_or_chronically_ill ?? false}
+              onChange={(on) => update({ ...h, disabled_or_chronically_ill: on })}
+            />
             <button type="button" onClick={remove}>
               Remove heir
             </button>
@@ -182,7 +169,7 @@ export default function EstateFields({
         )}
       />
 
-      <Field label="Heirs draw inherited pre-tax money">
+      <Field label="Heirs draw inherited pre-tax money" help="estate.heir_policy">
         <select
           value={estate.heir_policy}
           onChange={(e) => setEstate({ heir_policy: e.target.value as EstatePlan["heir_policy"] })}
@@ -194,7 +181,7 @@ export default function EstateFields({
       </Field>
       {scenario.spouse && (
         <>
-          <Field label="Surviving spouse keeps inherited IRAs/plans">
+          <Field label="Surviving spouse keeps inherited IRAs/plans" help="estate.spouse_election">
             <select
               value={estate.spouse_election}
               onChange={(e) =>
@@ -205,15 +192,13 @@ export default function EstateFields({
               <option value="inherited_ira">As an inherited IRA (no 10% tax before 59½)</option>
             </select>
           </Field>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={estate.survivor_dependent_child ?? false}
-              onChange={(e) => setEstate({ survivor_dependent_child: e.target.checked })}
-            />
-            Survivor keeps a home for a dependent child (qualifying surviving spouse)
-          </label>
-          <Field label="Survivor spending (% of the couple's)">
+          <Check
+            label="Survivor keeps a home for a dependent child (qualifying surviving spouse)"
+            help="estate.survivor_dependent_child"
+            checked={estate.survivor_dependent_child ?? false}
+            onChange={(on) => setEstate({ survivor_dependent_child: on })}
+          />
+          <Field label="Survivor spending (% of the couple's)" help="estate.survivor_spending">
             <input
               type="number"
               min={1}
@@ -222,7 +207,7 @@ export default function EstateFields({
               onChange={(e) => setEstate({ survivor_spending_share: fromPercent(e.target.value) })}
             />
           </Field>
-          <Field label="Pension continued to the survivor (%)">
+          <Field label="Pension continued to the survivor (%)" help="estate.pension_survivor">
             <input
               type="number"
               min={0}
@@ -231,20 +216,22 @@ export default function EstateFields({
               onChange={(e) => setEstate({ pension_survivor_share: fromPercent(e.target.value) })}
             />
           </Field>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={estate.portability ?? true}
-              onChange={(e) => setEstate({ portability: e.target.checked })}
-            />
-            Elect portability of the first spouse's unused estate exclusion
-          </label>
+          <Check
+            label="Elect portability of the first spouse's unused estate exclusion"
+            help="estate.portability"
+            checked={estate.portability ?? true}
+            onChange={(on) => setEstate({ portability: on })}
+          />
         </>
       )}
 
       <h4>Beneficiary of each account</h4>
       {scenario.accounts.map((a) => (
-        <Field key={a.account.id} label={`${a.account.name || a.account.id}`}>
+        <Field
+          key={a.account.id}
+          label={`${a.account.name || a.account.id}`}
+          help="estate.beneficiary"
+        >
           <select
             aria-label={`Beneficiary of ${a.account.name || a.account.id}`}
             value={choiceOf(estate, a.account.id)}

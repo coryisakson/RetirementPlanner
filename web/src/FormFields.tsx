@@ -10,6 +10,7 @@ export function WithHelp({
   children,
 }: {
   help?: string;
+  /** The field's name, for the "?" button's accessible name. */
   label: string;
   children: ReactNode;
 }) {
@@ -25,16 +26,18 @@ export function WithHelp({
 export function Field({
   label,
   help,
+  inline,
   children,
 }: {
   label: string;
   /** Id of the field's entry in the help registry. */
   help?: string;
+  inline?: boolean;
   children: ReactNode;
 }) {
   return (
     <WithHelp help={help} label={label}>
-      <label className="field">
+      <label className={inline ? "field inline" : "field"}>
         <span>{label}</span>
         {children}
       </label>
@@ -46,21 +49,27 @@ export function Field({
 export function Check({
   label,
   help,
+  helpLabel,
+  ariaLabel,
   checked,
   disabled,
   onChange,
 }: {
   label: string;
   help?: string;
+  /** A shorter name for the "?" button when the label is long or built from data. */
+  helpLabel?: string;
+  ariaLabel?: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (on: boolean) => void;
 }) {
   return (
-    <WithHelp help={help} label={label}>
+    <WithHelp help={help} label={helpLabel ?? label}>
       <label className="check">
         <input
           type="checkbox"
+          aria-label={ariaLabel}
           checked={checked}
           disabled={disabled}
           onChange={(e) => onChange(e.target.checked)}
