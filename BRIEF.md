@@ -55,7 +55,7 @@ scenarios side by side, and shows the math behind every number.
   - Roth IRA contribution basis (tax- and penalty-free any time), and converted amounts after their own five-year seasoning (the Roth conversion ladder).
   - Rule of 55: penalty-free withdrawals from the 401k of the employer left in or after the year turning 55 (50 for qualifying public-safety workers); that plan only, not IRAs.
   - 72(t) substantially equal periodic payments, with the IRS calculation methods and the lock-in period.
-  - HSA for qualified medical costs, and cash reserves.
+  - HSA for qualified medical costs, and cash reserves. While its owner still works, an HSA can be capped to pay only part (even none) of the household's medical expenses (`hsa_medical_while_working`, today's dollars, indexed like the medical expenses, at most the medical expenses in total); the rest is paid from income and the HSA stays invested. In the retirement year the cap is cut pro rata (medical - (medical - cap) x share of the year worked); after retirement the HSA pays as before. "While working" follows the owner's work years. Empty means no cap.
 - The 10% additional tax applies to any early withdrawal no exception covers, shown as its own line.
 - A **bridge** strategy builds the gap-year plan: which sources fund each year until 59½, sized to keep MAGI inside the ACA-subsidy and Medicaid-safe band, with conversions that start the ladder.
 - Scenario comparison adds retirement age as a variable (e.g. 52 vs 55 vs 60), penalties paid, and years the bridge runs short.
