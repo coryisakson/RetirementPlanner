@@ -1359,6 +1359,43 @@ export async function deleteLocation(id: string): Promise<void> {
   if (!r.ok) await parse<unknown>(r);
 }
 
+export type PlaceLevel = "country" | "state" | "city";
+
+export interface PlaceRequest {
+  place: string;
+  country: string;
+  region?: string;
+  currency?: string;
+  level: PlaceLevel;
+}
+
+export interface AiKit {
+  schema: Record<string, unknown>;
+  example: Record<string, unknown>;
+  prompt: string;
+}
+
+export interface CheckReport {
+  ok: boolean;
+  profile: LocationProfile | null;
+  repairs: { path: string; message: string }[];
+  unresolved: { path: string; label: string; affects: string; kind: string }[];
+  errors: { path: string; message: string }[];
+}
+
+/** The schema, a worked example and the prompt to paste into an AI chat for a new place. */
+export async function fetchAiKit(req: PlaceRequest): Promise<AiKit> {
+  const q = new URLSearchParams({ place: req.place, country: req.country, level: req.level });
+  if (req.region) q.set("region", req.region);
+  if (req.currency) q.set("currency", req.currency);
+  return parse<AiKit>(await fetch(`/api/locations/ai-kit?${q.toString()}`));
+}
+
+/** Check and repair a pasted AI reply; nothing is saved. */
+export async function checkLocationReply(text: string): Promise<CheckReport> {
+  return parse<CheckReport>(await fetch("/api/locations/check", send("POST", { text })));
+}
+
 export interface TimelineCandidate {
   label: string;
   timeline: LocationSegment[];

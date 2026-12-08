@@ -11,12 +11,16 @@ from __future__ import annotations
 from datetime import datetime
 from functools import cache
 from pathlib import Path
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from planner_api.db.models import LocationProfileRow, utcnow
+from planner_api.location_check import CheckResult, check_reply
+from planner_api.location_prompt import PlaceRequest, build_location_prompt, trimmed_example
+from planner_api.location_schema import location_schema
 from planner_api.plans import Db
 from planner_api.projection import rules_dir
 from planner_engine.locations import LocationProfile, load_location_dir
@@ -24,6 +28,8 @@ from planner_engine.rules.models import TODO_MARKER
 from planner_engine.rules.requirements import iter_leaves
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
+
+EXAMPLE_ID = "us-id-mccall"  # the seed shown to the AI as the worked example
 
 
 @cache
@@ -86,6 +92,35 @@ def list_locations(db: Db) -> list[LocationEntry]:
             for r in rows
         ]
     return out
+
+
+class CheckRequest(BaseModel):
+    text: str = Field(max_length=500_000)
+
+
+@router.post("/check", response_model=CheckResult)
+def check_location_reply(body: CheckRequest, db: Db) -> CheckResult:
+    """Extract, repair and validate a pasted AI reply. Reads existing ids; writes nothing."""
+    with db.begin():
+        taken = {r for r in db.scalars(select(LocationProfileRow.profile_id)).all()}
+    return check_reply(body.text, taken | set(seeds()))
+
+
+class AiKit(BaseModel):
+    schema_: dict[str, Any] = Field(alias="schema")
+    example: dict[str, Any]
+    prompt: str
+
+
+@router.get("/ai-kit", response_model=AiKit, response_model_by_alias=True)
+def ai_kit(place: Annotated[PlaceRequest, Query()]) -> AiKit:
+    """The schema, a worked example and the prompt for an AI chat (no database access)."""
+    example = trimmed_example(seeds()[EXAMPLE_ID])
+    return AiKit(
+        schema=location_schema(),
+        example=example,
+        prompt=build_location_prompt(place, example),
+    )
 
 
 @router.get("/{pid}", response_model=LocationEntry)
