@@ -79,7 +79,7 @@ test("the issues button opens the first issue", () => {
   expect(onOpenIssues).toHaveBeenCalledTimes(1);
 });
 
-test("has no collapse button: metrics are centered, issues and save status sit at the right", () => {
+test("has no collapse button: metrics are at the left, issues and save status sit at the right", () => {
   render(<OverviewHeader {...props({ issues: 2, dirty: true })} />);
   const b = within(banner());
   expect(b.queryByRole("button", { name: /overview/i })).not.toBeInTheDocument();
@@ -87,8 +87,10 @@ test("has no collapse button: metrics are centered, issues and save status sit a
   expect(
     within(metrics as HTMLElement).getByLabelText("Net to heirs, nominal dollars"),
   ).toBeVisible();
-  expect(within(metrics as HTMLElement).getByLabelText("Funded state")).toBeVisible();
-  expect(metrics.querySelectorAll(".ov-metric")).toHaveLength(4);
+  expect(metrics.querySelectorAll(".ov-metric")).toHaveLength(3);
+  expect(within(banner()).getByLabelText("Funded state")).toBe(
+    banner().querySelector(".ov-funded"),
+  );
   const end = banner().querySelector(".ov-end")!;
   expect(within(end as HTMLElement).getByRole("button", { name: /2 issues/ })).toBeVisible();
   expect(within(end as HTMLElement).getByText("Unsaved changes")).toBeVisible();
@@ -113,24 +115,26 @@ test("Re-run shows only when the last run errored or the result is stale", () =>
 });
 
 // jsdom does no layout, so the layout contract is checked on the class structure and the base rules.
-test("the three metric blocks come first, the funded block last, then the status group", () => {
+test("the three metrics come first, then the funded block, then the status group", () => {
   const { container } = render(<OverviewHeader {...props()} />);
   const metrics = container.querySelector(".ov-metrics")!;
   const blocks = Array.from(metrics.children);
-  expect(blocks).toHaveLength(4);
-  expect(blocks.slice(0, 3).every((b) => b.classList.contains("ov-metric"))).toBe(true);
-  expect(blocks[3].classList.contains("ov-funded")).toBe(true);
-  expect(metrics.nextElementSibling?.classList.contains("ov-end")).toBe(true);
+  expect(blocks).toHaveLength(3);
+  expect(blocks.every((b) => b.classList.contains("ov-metric"))).toBe(true);
+  const funded = metrics.nextElementSibling;
+  expect(funded?.classList.contains("ov-funded")).toBe(true);
+  expect(funded?.nextElementSibling?.classList.contains("ov-end")).toBe(true);
 });
 
-test("the middle area takes the free space, metrics are left aligned, funded text never clips", () => {
+test("metrics sit flush left, the funded text takes and centers the middle, and never clips", () => {
   const rule = (sel: string) =>
     new RegExp(`(?:^|\\n)${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
-  expect(rule(".ov-metrics")).toMatch(/flex: 1 1 auto/);
-  expect(rule(".ov-metrics")).toMatch(/min-width: 0/);
-  expect(rule(".ov-metrics")).toMatch(/justify-content: center/);
+  expect(rule(".ov-metrics")).toMatch(/flex: 0 0 auto/);
+  expect(rule(".ov-metrics")).toMatch(/justify-content: flex-start/);
   expect(rule(".ov-metric")).toMatch(/text-align: left/);
-  expect(rule(".ov-funded")).toMatch(/flex: 0 1 auto/);
+  expect(rule(".ov-funded")).toMatch(/flex: 1 1 auto/);
+  expect(rule(".ov-funded")).toMatch(/text-align: center/);
+  expect(rule(".ov-funded")).toMatch(/min-width: 0/);
   expect(rule(".ov-funded .ov-value")).toMatch(/white-space: nowrap/);
 });
 

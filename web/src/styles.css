@@ -1291,17 +1291,17 @@ html {
   scroll-margin-top: calc(var(--overview-h) + 4rem);
 }
 
-/* Menu (narrow screens) | the metric group, which takes ALL the space between the two ends and is
-   centered as a whole | issues and save status at the right. */
+/* Menu (narrow screens) | the three metrics, flush left | the funded text, centered in all the
+   space between | issues and save status, flush right. */
 .ov-menu {
   flex: 0 0 auto;
 }
 
 .ov-metrics {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.5rem 1.25rem;
   min-width: 0;
 }
@@ -1340,11 +1340,14 @@ html {
 }
 
 .ov-funded {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
 }
 
 /* The funded text grows to its full width; the ellipsis only shows when the row is out of room. */
 .ov-funded .ov-value {
+  display: block;
   white-space: nowrap;
 }
 
@@ -1665,10 +1668,6 @@ html {
     flex-basis: 5.5rem;
   }
 
-  .ov-funded {
-    flex-basis: auto;
-  }
-
   .ov-chip {
     flex-basis: 5.5rem;
   }
@@ -1860,10 +1859,6 @@ html {
 
   .ov-metric {
     flex-basis: 4.5rem;
-  }
-
-  .ov-funded {
-    flex-basis: auto;
   }
 }
 
