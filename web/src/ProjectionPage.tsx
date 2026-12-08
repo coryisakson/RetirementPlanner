@@ -21,6 +21,7 @@ import {
 } from "./api";
 import BalanceChart, { accountLabel } from "./BalanceChart";
 import CliffChart from "./CliffChart";
+import { Icon } from "./icons";
 import { CapStrategyCompare } from "./ComparePage";
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
@@ -580,7 +581,7 @@ function Editor({
             aria-controls="shell-nav"
             onClick={() => setDrawerOpen(!drawerOpen)}
           >
-            Menu
+            <Icon name="menu" size={18} /> Menu
           </button>
         }
       />

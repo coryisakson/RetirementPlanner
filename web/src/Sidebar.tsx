@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from "react";
+import { NavIcon } from "./icons";
 import { useStoredFlag, type TabDef } from "./Tabs";
 
 export interface NavGroup {
@@ -9,13 +10,6 @@ export interface NavGroup {
   tabs: TabDef[];
   active: string;
   onSelect: (id: string) => void;
-}
-
-/** One or two letters for the collapsed rail: the initials of the first two words, else the
- * first two letters. */
-function monogram(text: string): string {
-  const words = text.split(/\s+/).filter(Boolean);
-  return words.length > 1 ? words[0][0] + words[1][0] : text.slice(0, 2);
 }
 
 function GroupList({
@@ -78,9 +72,7 @@ function GroupList({
                 onClick={() => group.onSelect(t.id)}
                 onKeyDown={(e) => onKey(e, i)}
               >
-                <span className="side-mono" aria-hidden="true">
-                  {monogram(t.short ?? t.label)}
-                </span>
+                <NavIcon id={t.id} />
                 <span className="side-short" aria-hidden="true">
                   {t.short ?? t.label}
                 </span>
