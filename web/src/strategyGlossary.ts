@@ -5,7 +5,8 @@ export interface GlossaryEntry {
   definition: string;
 }
 
-export type PickerId = "spending" | "withdrawal" | "conversion" | "market";
+export type PickerId = "spending" | "withdrawal" | "conversion" | "market" | "dollars";
+export type DollarsKind = "nominal" | "real";
 
 /** Definitions of every option of the four Active strategy pickers, keyed by picker and option
  * value. The `Record` types make a new option fail to compile until it has an entry, and
@@ -15,6 +16,7 @@ export const STRATEGY_GLOSSARY: {
   withdrawal: Record<WithdrawalKind, GlossaryEntry>;
   conversion: Record<ConversionKind, GlossaryEntry>;
   market: Record<MarketModel, GlossaryEntry>;
+  dollars: Record<DollarsKind, GlossaryEntry>;
 } = {
   spending: {
     fixed: {
@@ -122,6 +124,16 @@ export const STRATEGY_GLOSSARY: {
     stress: {
       definition:
         "Runs a few set bad scenarios, such as poor returns in the first years of retirement or a decade of high inflation. Fits checking the worst cases rather than the likely ones.",
+    },
+  },
+  dollars: {
+    nominal: {
+      definition:
+        "The actual dollar amount you would see at the time: the balance on a statement, a tax bill, a fixed pension. Figures grow with inflation, so a number 20 years out looks bigger than the same buying power today. Example: $100,000 received in 20 years is $100,000 nominal.",
+    },
+    real: {
+      definition:
+        "The same amounts adjusted for inflation, in the dollars of the plan's start year, so they show what the money can buy and compare with what you spend today. Example: at 3% inflation, $100,000 received in 20 years is about $55,000 real (100,000 / 1.03^20). Returns work the same way: 7% nominal with 3% inflation is about 3.9% real. Real figures are easier to judge; do not mix the two, for example by growing money at a nominal rate while keeping spending flat in start-year dollars, which makes a plan look much better than it is.",
     },
   },
 };
