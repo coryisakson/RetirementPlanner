@@ -153,6 +153,12 @@ def _null_leaves_cached(rules: TaxRules) -> list[tuple[str, Leaf[Any]]]:
     return leaves
 
 
+# Blocked values per (rule set, features) when no RMD cohort is involved; same identity guard.
+_BLOCKED_CACHE: dict[
+    tuple[int, tuple[Feature, ...]], tuple[TaxRules, tuple[BlockedValue, ...]]
+] = {}
+
+
 def _under(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith((prefix + ".", prefix + "["))
 
@@ -184,11 +190,27 @@ def check_runnable(
             seen.add(path)
             blocked.append(BlockedValue(path, leaf.todo or "", needed_by))
 
-    for feature in wanted:
-        for prefix in FEATURE_PATHS[feature]:
-            for path, leaf in leaves:
-                if _under(path, prefix):
-                    add(path, leaf, feature.value)
+    def scan() -> None:
+        for feature in wanted:
+            for prefix in FEATURE_PATHS[feature]:
+                for path, leaf in leaves:
+                    if _under(path, prefix):
+                        add(path, leaf, feature.value)
+
+    if not (Feature.RMD in wanted and birth_dates):
+        # The answer depends only on the (immutable) rule set and the features: reuse it. The
+        # blocked values are re-raised as a fresh error each time, with the same message.
+        key = (id(rules), tuple(wanted))
+        hit = _BLOCKED_CACHE.get(key)
+        if hit is None or hit[0] is not rules:
+            scan()
+            if len(_BLOCKED_CACHE) >= _NULL_CACHE_MAX:
+                _BLOCKED_CACHE.clear()
+            hit = _BLOCKED_CACHE[key] = (rules, tuple(blocked))
+        if hit[1]:
+            raise RulesBlockedError(rules.tax_year, list(hit[1]))
+        return
+    scan()
     if Feature.RMD in wanted:
         for born in birth_dates:
             i, cohort = _cohort_for(rules, born)

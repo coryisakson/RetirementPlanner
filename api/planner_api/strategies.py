@@ -12,13 +12,21 @@ from __future__ import annotations
 import json
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
 from planner_api.db.models import AnalysisRun
 from planner_api.plans import Db, _stored_scenario, _version
-from planner_api.projection import call_engine, rules_dir, rules_hash, verified_rules
+from planner_api.pool import ProjectionPool
+from planner_api.projection import (
+    cached_response,
+    call_engine,
+    rules_dir,
+    rules_hash,
+    verified_rules,
+)
+from planner_api.projection_cache import ProjectionCache, rules_fingerprint
 from planner_engine import engine_version
 from planner_engine.projection import ProjectionResult, Scenario, project
 from planner_engine.projection.models import LawScenario, ProjectionSummary
@@ -164,9 +172,29 @@ def compare_strategies(body: CompareBody) -> CompareOut:
     )
 
 
+def cached_analysis(
+    cache: ProjectionCache, scenario: Scenario, operation: Literal["levers", "claiming"]
+) -> tuple[bytes, bool]:
+    """The analysis body and whether it came from the cache (no engine run). Keyed like a
+    projection run plus the operation; a 409 or 422 from the engine is never stored."""
+
+    def compute() -> bytes:
+        parallel = ProjectionPool(rules_dir())  # in-process for one worker or few candidates
+        if operation == "levers":
+            result = call_engine(lambda: analyze_levers(scenario, _rules(), parallel))
+        else:
+            result = call_engine(
+                lambda: compare_claiming(scenario, _rules(), parallel_map=parallel)
+            )
+        return result.model_dump_json().encode()
+
+    return cache.get_or_compute(scenario, rules_fingerprint(rules_dir()), compute, operation)
+
+
 @router.post("/levers", response_model=LeverAnalysis)
-def run_levers(body: ScenarioBody) -> LeverAnalysis:
-    return call_engine(lambda: analyze_levers(body.scenario, _rules()))
+def run_levers(body: ScenarioBody, request: Request) -> Response:
+    cache = request.app.state.projection_cache
+    return cached_response(*cached_analysis(cache, body.scenario, "levers"))
 
 
 class TimelinesBody(BaseModel):
@@ -182,8 +210,9 @@ def run_timelines(body: TimelinesBody) -> TimelineComparison:
 
 
 @router.post("/social-security", response_model=ClaimingComparison)
-def run_claiming(body: ScenarioBody) -> ClaimingComparison:
-    return call_engine(lambda: compare_claiming(body.scenario, _rules()))
+def run_claiming(body: ScenarioBody, request: Request) -> Response:
+    cache = request.app.state.projection_cache
+    return cached_response(*cached_analysis(cache, body.scenario, "claiming"))
 
 
 @router.post("/early-claim-compare", response_model=EarlyClaimComparison)
@@ -198,22 +227,25 @@ def run_early_claim_compare(body: ScenarioBody) -> EarlyClaimComparison:
 # --- stored analyses of saved versions -----------------------------------------------------------
 
 
-def _analysis(kind: AnalysisKind, scenario: Scenario) -> str:
+def _analysis(cache: ProjectionCache, kind: AnalysisKind, scenario: Scenario) -> str:
     if kind == "levers":
-        return call_engine(lambda: analyze_levers(scenario, _rules())).model_dump_json()
+        return cached_analysis(cache, scenario, "levers")[0].decode()
     if kind == "timelines":
         return call_engine(lambda: compare_timelines(scenario, _rules())).model_dump_json()
-    return call_engine(lambda: compare_claiming(scenario, _rules())).model_dump_json()
+    return cached_analysis(cache, scenario, "claiming")[0].decode()
 
 
-def _store(db: Db, plan_id: int, number: int, kind: AnalysisKind) -> str:
+def _store(db: Db, cache: ProjectionCache, plan_id: int, number: int, kind: AnalysisKind) -> str:
     with db.begin():
         v = _version(db, plan_id, number)
         scenario = Scenario.model_validate(_stored_scenario(v))
-        text = _analysis(kind, scenario)
+        version_id = v.id
+    # Outside the transaction above: the cache writes through its own session.
+    text = _analysis(cache, kind, scenario)
+    with db.begin():
         db.add(
             AnalysisRun(
-                version_id=v.id,
+                version_id=version_id,
                 kind=kind,
                 input_hash=snapshot(scenario)[1],
                 engine_version=engine_version(),
@@ -246,8 +278,9 @@ def _latest(db: Db, plan_id: int, number: int, kind: AnalysisKind) -> str:
 @saved_router.post(
     "/{plan_id}/versions/{number}/levers", response_model=LeverAnalysis, status_code=201
 )
-def store_levers(plan_id: int, number: int, db: Db) -> Any:
-    return json.loads(_store(db, plan_id, number, "levers"))
+def store_levers(plan_id: int, number: int, db: Db, request: Request) -> Any:
+    cache = request.app.state.projection_cache
+    return json.loads(_store(db, cache, plan_id, number, "levers"))
 
 
 @saved_router.get("/{plan_id}/versions/{number}/levers", response_model=LeverAnalysis)
@@ -260,8 +293,9 @@ def get_levers(plan_id: int, number: int, db: Db) -> Any:
     response_model=ClaimingComparison,
     status_code=201,
 )
-def store_claiming(plan_id: int, number: int, db: Db) -> Any:
-    return json.loads(_store(db, plan_id, number, "social_security"))
+def store_claiming(plan_id: int, number: int, db: Db, request: Request) -> Any:
+    cache = request.app.state.projection_cache
+    return json.loads(_store(db, cache, plan_id, number, "social_security"))
 
 
 @saved_router.get("/{plan_id}/versions/{number}/social-security", response_model=ClaimingComparison)
@@ -274,8 +308,9 @@ def get_claiming(plan_id: int, number: int, db: Db) -> Any:
     response_model=TimelineComparison,
     status_code=201,
 )
-def store_timelines(plan_id: int, number: int, db: Db) -> Any:
-    return json.loads(_store(db, plan_id, number, "timelines"))
+def store_timelines(plan_id: int, number: int, db: Db, request: Request) -> Any:
+    cache = request.app.state.projection_cache
+    return json.loads(_store(db, cache, plan_id, number, "timelines"))
 
 
 @saved_router.get("/{plan_id}/versions/{number}/timelines", response_model=TimelineComparison)

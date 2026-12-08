@@ -79,7 +79,10 @@ def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
             }
         )
     growth = updated.total - account.total
-    record = GrowthRecord(
+    # Built without re-validation: this runs for every account on every solver trial, and every
+    # field is already a `Decimal` computed above (the cent amounts through `cents`, never negative
+    # where `Cents` requires it), so validation could only copy the values.
+    record = GrowthRecord.model_construct(
         account_id=account.id,
         rate=rate,
         growth=growth,
@@ -87,7 +90,7 @@ def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
         dividends=dividends,
         qualified_dividends=qualified,
         realized_gains=realized,
-        trace=TraceEntry(
+        trace=TraceEntry.model_construct(
             step=f"growth_{account.id}",
             description=f"{account.kind} {account.id}: balance after the year's flows x return",
             lines={

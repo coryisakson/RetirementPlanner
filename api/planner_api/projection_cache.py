@@ -66,14 +66,19 @@ def canonical_scenario_json(scenario: Scenario) -> str:
     return json.dumps(scenario.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
 
 
-def cache_key(scenario: Scenario, rules_fingerprint: str) -> str:
-    h = hashlib.sha256()
-    for part in (
+def cache_key(scenario: Scenario, rules_fingerprint: str, operation: str | None = None) -> str:
+    """Projection runs have no operation tag (their keys are unchanged); other analyses of the same
+    scenario ("levers", "claiming") add their tag so each gets its own entry."""
+    parts = [
         canonical_scenario_json(scenario),
         engine_version(),
         str(SCHEMA_VERSION),
         rules_fingerprint,
-    ):
+    ]
+    if operation is not None:
+        parts.append(operation)
+    h = hashlib.sha256()
+    for part in parts:
         h.update(part.encode())
         h.update(b"\0")
     return h.hexdigest()
@@ -92,10 +97,14 @@ class ProjectionCache:
         self._memory_lock = threading.Lock()
 
     def get_or_compute(
-        self, scenario: Scenario, rules_fingerprint: str, compute: Callable[[], bytes]
+        self,
+        scenario: Scenario,
+        rules_fingerprint: str,
+        compute: Callable[[], bytes],
+        operation: str | None = None,
     ) -> tuple[bytes, bool]:
         """The response bytes and whether they came from the cache."""
-        key = cache_key(scenario, rules_fingerprint)
+        key = cache_key(scenario, rules_fingerprint, operation)
         body = self._memory_get(key)
         if body is not None:
             return body, True

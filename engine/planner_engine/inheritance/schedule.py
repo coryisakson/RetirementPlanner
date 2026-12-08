@@ -48,6 +48,10 @@ MAX_PAYOUT_YEARS = 100
 BRACKET_RATES = ("0.10", "0.12", "0.22", "0.24", "0.32", "0.35")
 
 
+_EXTRA_CACHE: dict[tuple[object, ...], tuple[TaxRules, tuple[Decimal, Decimal]]] = {}
+_EXTRA_CACHE_MAX = 65536
+
+
 class HeirTax:
     """The heir's federal tax with and without inherited distributions, cached per year."""
 
@@ -81,8 +85,28 @@ class HeirTax:
         base = self.base(year)
         if taxable <= 0:
             return ZERO, base.marginal_ordinary_rate
-        with_it = compute_federal_tax(self._input(year, taxable), self.rules_for(year))
-        return with_it.total_tax - base.total_tax, with_it.marginal_ordinary_rate
+        rules = self.rules_for(year)
+        # Pure in everything in the key (the rule set by identity, kept so its id is not reused),
+        # and shared by every heir model in the process: the same heir meets the same amounts in
+        # the same years across the many projections of one analysis.
+        key = (
+            self.heir,
+            self.inflation,
+            self.start_year,
+            id(rules),
+            year,
+            taxable,
+            taxable.as_tuple().exponent,
+        )
+        hit = _EXTRA_CACHE.get(key)
+        if hit is not None and hit[0] is rules:
+            return hit[1]
+        with_it = compute_federal_tax(self._input(year, taxable), rules)
+        out = (with_it.total_tax - base.total_tax, with_it.marginal_ordinary_rate)
+        if len(_EXTRA_CACHE) >= _EXTRA_CACHE_MAX:
+            _EXTRA_CACHE.clear()
+        _EXTRA_CACHE[key] = (rules, out)
+        return out
 
     def room(self, year: int, rate: Decimal) -> Decimal | None:
         """Ordinary income that fits before the heir's taxable income passes the top of the

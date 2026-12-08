@@ -16,17 +16,18 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 from itertools import product
-from typing import Any
+from typing import Any, Protocol
 
 from planner_engine.accounts.models import EmployerPlan, TraditionalIra
 from planner_engine.projection.models import (
     SS_EARLY_LOCKED,
     SS_OFF,
     FeieClaim,
-    ProjectionResult,
+    ProjectionSummary,
     Scenario,
 )
 from planner_engine.projection.run import RuleBook, project_fixed
@@ -125,9 +126,50 @@ def snapshot(scenario: Scenario) -> tuple[dict[str, Any], str]:
     return data, hashlib.sha256(text.encode()).hexdigest()
 
 
-def _cliff_net(r: ProjectionResult) -> Decimal:
-    s = r.summary
+def _cliff_net(s: ProjectionSummary) -> Decimal:
     return s.lifetime_irmaa_surcharge - s.lifetime_aca_credit
+
+
+# --- evaluating the candidates ------------------------------------------------------------------
+# The candidate projections are independent, so the caller may supply a map that runs them
+# concurrently (the API's process pool). It must return one result per scenario in the order
+# given; the default runs them one after another in this process. `fn` is a module-level
+# function so it pickles. The engine itself does no I/O and starts no processes.
+
+type Projector[T] = Callable[[Scenario, Sequence[TaxRules]], T]
+
+
+class ProjectionMap(Protocol):
+    def __call__[T](
+        self, fn: Projector[T], scenarios: Sequence[Scenario], verified_rules: Sequence[TaxRules]
+    ) -> list[T]: ...
+
+
+def serial_map[T](
+    fn: Projector[T], scenarios: Sequence[Scenario], verified_rules: Sequence[TaxRules]
+) -> list[T]:
+    return [fn(s, verified_rules) for s in scenarios]
+
+
+def lever_summary(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> ProjectionSummary:
+    """What a lever row needs from one run (small, so it is cheap to send between processes)."""
+    return project_fixed(scenario, verified_rules).summary
+
+
+@dataclass(frozen=True)
+class ClaimRun:
+    summary: ProjectionSummary
+    deflator: Decimal  # the last year's
+    lifetime_social_security: Decimal
+
+
+def claim_run(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> ClaimRun:
+    r = project_fixed(scenario, verified_rules)
+    return ClaimRun(
+        summary=r.summary,
+        deflator=r.rows[-1].deflator,
+        lifetime_social_security=sum((x.income.social_security for x in r.rows), ZERO),
+    )
 
 
 def _candidates(scenario: Scenario) -> list[tuple[str, str, str, Scenario | None, str | None]]:
@@ -474,13 +516,16 @@ def _feie_candidates(
     return out
 
 
-def analyze_levers(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> LeverAnalysis:
+def analyze_levers(
+    scenario: Scenario,
+    verified_rules: Sequence[TaxRules],
+    parallel_map: ProjectionMap | None = None,
+) -> LeverAnalysis:
     data, digest = snapshot(scenario)
     base_scenario = resolved(scenario, verified_rules)
-    base = project_fixed(base_scenario, verified_rules)
-    b = base.summary
-    rows: list[LeverRow] = []
+    b = project_fixed(base_scenario, verified_rules).summary
     skipped: list[LeverRow] = []
+    to_run: list[tuple[str, str, str, Scenario]] = []
     seen: set[str] = set()
     for lever, label, description, cand, na in _candidates(base_scenario):
         if cand is None:
@@ -494,8 +539,12 @@ def analyze_levers(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> Le
         if key in seen:
             continue
         seen.add(key)
-        r = project_fixed(cand, verified_rules)
-        s = r.summary
+        to_run.append((lever, label, description, cand))
+    summaries = (parallel_map or serial_map)(
+        lever_summary, [c for _, _, _, c in to_run], verified_rules
+    )
+    rows: list[LeverRow] = []
+    for (lever, label, description, cand), s in zip(to_run, summaries, strict=True):
         rows.append(
             LeverRow(
                 lever=lever,
@@ -505,7 +554,7 @@ def analyze_levers(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> Le
                 score=s.score,
                 savings=b.score - s.score,
                 tax_change=s.lifetime_federal_tax - b.lifetime_federal_tax,
-                cliff_change=_cliff_net(r) - _cliff_net(base),
+                cliff_change=_cliff_net(s) - _cliff_net(b),
                 lifetime_federal_tax=s.lifetime_federal_tax,
                 lifetime_cliff_costs=s.lifetime_cliff_costs,
                 ending_balance=s.ending_balance,
@@ -574,7 +623,10 @@ def analyze_levers(scenario: Scenario, verified_rules: Sequence[TaxRules]) -> Le
 
 
 def compare_claiming(
-    scenario: Scenario, verified_rules: Sequence[TaxRules], ages: Sequence[int] = CLAIM_AGES
+    scenario: Scenario,
+    verified_rules: Sequence[TaxRules],
+    ages: Sequence[int] = CLAIM_AGES,
+    parallel_map: ProjectionMap | None = None,
 ) -> ClaimingComparison:
     _, digest = snapshot(scenario)
     base = resolved(scenario, verified_rules)
@@ -589,8 +641,8 @@ def compare_claiming(
     current: dict[str, int] = {
         o: p.social_security.claim_age_years for o, p in people.items() if p.social_security
     }
-    rows: list[ClaimingRow] = []
-    combos = [] if locked else product(ages, repeat=len(people))
+    combos = [] if locked else list(product(ages, repeat=len(people)))
+    candidates: list[Scenario] = []
     for combo in combos:
         update: dict[str, Any] = {}
         for (owner, p), age in zip(people.items(), combo, strict=True):
@@ -599,18 +651,21 @@ def compare_claiming(
                 update={"claim_age_years": age, "claim_age_months": 0}
             )
             update[owner] = p.model_copy(update={"social_security": ss})
-        r = project_fixed(base.model_copy(update=update), verified_rules)
-        s, last = r.summary, r.rows[-1]
+        candidates.append(base.model_copy(update=update))
+    runs = (parallel_map or serial_map)(claim_run, candidates, verified_rules)
+    rows: list[ClaimingRow] = []
+    for combo, run in zip(combos, runs, strict=True):
+        s = run.summary
         rows.append(
             ClaimingRow(
                 claim_ages=dict(zip(people, combo, strict=True)),
                 score=s.score,
                 lifetime_federal_tax=s.lifetime_federal_tax,
                 lifetime_cliff_costs=s.lifetime_cliff_costs,
-                lifetime_social_security=sum((x.income.social_security for x in r.rows), ZERO),
+                lifetime_social_security=run.lifetime_social_security,
                 ending_balance=s.ending_balance,
                 after_tax_ending_balance=s.after_tax_ending_balance,
-                after_tax_ending_real=(s.after_tax_ending_balance / last.deflator).quantize(
+                after_tax_ending_real=(s.after_tax_ending_balance / run.deflator).quantize(
                     Decimal("0.01")
                 ),
                 shortfall_years=len(s.shortfall_years),
@@ -724,15 +779,20 @@ def cumulative_social_security(
 
 
 __all__ = [
+    "ClaimRun",
     "ClaimingComparison",
     "ClaimingRow",
     "CumulativeBenefits",
     "CumulativeSeries",
     "LeverAnalysis",
     "LeverRow",
+    "ProjectionMap",
     "Recommendation",
     "analyze_levers",
+    "claim_run",
     "compare_claiming",
     "cumulative_social_security",
+    "lever_summary",
+    "serial_map",
     "snapshot",
 ]

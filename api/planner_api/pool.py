@@ -1,4 +1,4 @@
-"""Process-pool plumbing shared by Monte Carlo and recommendation runs.
+"""Process-pool plumbing shared by Monte Carlo, recommendation and lever runs.
 
 Worker count: `SIMULATION_WORKERS` when set, else the CPUs this process may use, capped by the
 container's cgroup limits (CPU quota, and memory at `MEMORY_PER_WORKER` each with one share kept
@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Callable, Iterable
-from concurrent.futures import Future
+from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
+from multiprocessing import get_context
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from planner_engine.rules import RulesBlockedError
 from planner_engine.rules.requirements import BlockedValue
@@ -153,3 +154,75 @@ def results_of[T](futures: Iterable[Future[list[T] | WorkerFailure]], n_workers:
     for f in futures:
         out.extend(result_of(f, n_workers))
     return out
+
+
+# --- candidate projections (levers, claiming) -----------------------------------------------------
+
+MIN_PARALLEL_ITEMS = 4  # fewer candidates than this are not worth starting worker processes
+
+_projection_worker: dict[str, Any] = {}
+
+
+def _init_projection_worker(rules_path: str) -> None:
+    # A failure here is kept and returned by every task (a raising initializer breaks the pool).
+    def load() -> None:
+        from planner_api.projection import verified_rules
+
+        _projection_worker["rules"] = verified_rules(Path(rules_path))
+
+    _projection_worker["failure"] = guarded(load)
+
+
+def _project_one(fn: Callable[[Any, Any], Any], scenario_json: str) -> Any:
+    failure = _projection_worker.get("failure")
+    if isinstance(failure, WorkerFailure):
+        return failure
+
+    def run() -> Any:
+        from planner_engine.projection import Scenario
+
+        return fn(Scenario.model_validate_json(scenario_json), _projection_worker["rules"])
+
+    return guarded(run)
+
+
+class ProjectionPool:
+    """A `planner_engine.recommend.levers.ProjectionMap` that runs the candidates in worker
+    processes and returns their results in the order given.
+
+    Runs in the calling process instead when there is one worker or fewer than
+    `MIN_PARALLEL_ITEMS` candidates, or when no pool can be started. An error in a worker comes
+    back as the same exception the serial run raises (see `WorkerFailure`); the first failing
+    candidate in the original order wins. If the pool breaks the run is repeated in the calling
+    process, so a failure there surfaces exactly as it did before the pool existed."""
+
+    def __init__(self, rules_path: Path, n_workers: int | None = None) -> None:
+        self.rules_path = rules_path
+        self.n = workers() if n_workers is None else n_workers
+
+    def __call__[T](
+        self,
+        fn: Callable[[Any, Sequence[Any]], T],
+        scenarios: Sequence[Any],
+        verified_rules: Sequence[Any],
+    ) -> list[T]:
+        n = min(self.n, len(scenarios))
+        if n <= 1 or len(scenarios) < MIN_PARALLEL_ITEMS:
+            return [fn(s, verified_rules) for s in scenarios]
+        try:
+            pool = ProcessPoolExecutor(
+                max_workers=n,
+                mp_context=get_context("spawn"),
+                initializer=_init_projection_worker,
+                initargs=(str(self.rules_path),),
+            )
+        except (OSError, NotImplementedError, ValueError):
+            return [fn(s, verified_rules) for s in scenarios]
+        try:
+            # Scenarios cross as JSON (the models do not pickle), as for recommendation runs.
+            futures = [pool.submit(_project_one, fn, s.model_dump_json()) for s in scenarios]
+            return [result_of(f, n) for f in futures]
+        except PoolError:
+            return [fn(s, verified_rules) for s in scenarios]
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
