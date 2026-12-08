@@ -88,9 +88,8 @@ federal:
     source: https://www.irs.gov/taxtopics/tc701
     verified: 2026-12-08
     note: >-
-      Statutory amounts ($250,000; $500,000 on a joint return), not indexed. TODO(verify): the IRS
-      page could not be fetched when this row was added, so the amounts are from the statute text
-      (https://www.law.cornell.edu/uscode/text/26/121) and are unchecked against the page. The
+      Statutory amounts ($250,000; $500,000 on a joint return), not indexed. Checked against the
+      IRS page 2026-12-08 (https://www.irs.gov/taxtopics/tc701). The
       2-of-5-year test, the partial exclusion and the 2-year surviving-spouse $500,000 rule
       (121(b)(4)) are not modelled; qss uses $250,000.
 
@@ -100,22 +99,21 @@ federal:
   passive_loss:
     allowance:
       value: {single: 25000, mfj: 25000, hoh: 25000, qss: 25000, mfs: 12500}
-      source: https://www.irs.gov/instructions/i8582
+      source: https://www.irs.gov/publications/p925
       verified: 2026-12-08
       note: >-
-        TODO(verify): amounts from the statute (IRC 469(i)(2), (3), (5)) and the Form 8582
-        instructions as remembered; the IRS page could not be fetched when this row was added.
+        Checked against IRS Pub. 925 (2025) 2026-12-08: $25,000; $12,500 for married filing separately.
         mfs assumes the spouses lived apart all year (lived together: no allowance, not modelled).
     phaseout_start:
       value: {single: 100000, mfj: 100000, hoh: 100000, qss: 100000, mfs: 50000}
-      source: https://www.irs.gov/instructions/i8582
+      source: https://www.irs.gov/publications/p925
       verified: 2026-12-08
-      note: "TODO(verify): same as the allowance."
+      note: "Checked against IRS Pub. 925 (2025) 2026-12-08: $100,000 ($50,000 mfs); 50% of MAGI over it."
     phaseout_rate:
       value: 0.5
-      source: https://www.irs.gov/instructions/i8582
+      source: https://www.irs.gov/publications/p925
       verified: 2026-12-08
-      note: "TODO(verify): same as the allowance."
+      note: "Checked against IRS Pub. 925 (2025) 2026-12-08: $100,000 ($50,000 mfs); 50% of MAGI over it."
 
   # IRC 168(c), Pub. 527 ch. 2 (MACRS, residential rental property): 27.5 years, straight line.
   rental_recovery_years:
@@ -123,7 +121,7 @@ federal:
     source: https://www.irs.gov/publications/p527
     verified: 2026-12-08
     note: >-
-      TODO(verify): the page could not be fetched when this row was added. The mid-month
+      Checked against IRS Pub. 527 2026-12-08 (27.5 years GDS). The mid-month
       convention is not modelled (the plan takes a full year in every year of rental).
 
   standard_deduction:
