@@ -31,6 +31,7 @@ test("the blank draft keeps the sample's valid shape but clears the household", 
   });
   expect(draft.accounts).toEqual([]);
   expect(draft.spouse).toBeNull();
+  expect((draft.health?.coverage ?? []).some((c) => c.person === "spouse")).toBe(false);
   expect(draft.filing_status).toBe("single");
   expect(draft.spending.one_off).toEqual([]);
   expect(draft.properties).toEqual([]);

@@ -12,6 +12,10 @@ export function blankDraft(sample: Scenario): Scenario {
     ...clone,
     filing_status: "single",
     spouse: null,
+    // Drop anything that names the spouse; the server rejects references to a person not in the household.
+    health: clone.health
+      ? { ...clone.health, coverage: clone.health.coverage.filter((c) => c.person !== "spouse") }
+      : clone.health,
     accounts: [],
     spending: { ...clone.spending, one_off: [] },
     properties: [],
