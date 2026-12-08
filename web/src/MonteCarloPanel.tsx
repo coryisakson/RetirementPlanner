@@ -64,7 +64,7 @@ function PercentField({
         <span>{label} (%)</span>
         <input
           type="number"
-          step={0.1}
+          step="any"
           value={toPercent(value ?? fallback)}
           onChange={(e) => onChange(fromPercent(e.target.value))}
         />

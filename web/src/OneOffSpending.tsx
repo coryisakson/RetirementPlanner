@@ -99,7 +99,7 @@ function RepeatHelper({
         <Field label="Yearly growth (%)" help="oneoff.repeat_growth">
           <input
             type="number"
-            step={0.1}
+            step="any"
             min={-100}
             max={100}
             value={growth}
