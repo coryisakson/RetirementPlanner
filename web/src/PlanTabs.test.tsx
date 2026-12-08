@@ -269,6 +269,37 @@ test("a result group of the sidebar collapses and the whole sidebar folds to a r
   expect(screen.getByRole("navigation", { name: "Plan navigation" })).toHaveClass("rail");
 });
 
+test("Skip to content moves focus to the main column without touching the URL hash", async () => {
+  setup();
+  window.history.replaceState(null, "", "/#/plans/1?in=spending&out=levers");
+  await openPage();
+  const skip = screen.getByRole("button", { name: "Skip to content" });
+  fireEvent.click(skip);
+  expect(document.getElementById("main-content")).toHaveFocus();
+  expect(window.location.hash).toBe("#/plans/1?in=spending&out=levers");
+});
+
+test("the overview header stays on every plan page and shows the live result", async () => {
+  setup();
+  await openPage();
+  const header = screen.getByRole("region", { name: "Plan overview" });
+  expect(within(header).getByLabelText("Lifetime federal tax, nominal dollars")).toHaveTextContent(
+    "-",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  expect(within(header).getByLabelText("Lifetime federal tax, nominal dollars")).toHaveTextContent(
+    "$",
+  );
+  // Same header on the inputs and on every results tab (it is not part of a panel).
+  for (const label of ["Household", "Cliffs", "Levers"]) {
+    openTab(label);
+    expect(screen.getByRole("region", { name: "Plan overview" })).toBeVisible();
+  }
+  fireEvent.click(screen.getByLabelText(/Real \(start-year/));
+  expect(within(header).getByLabelText(/Ending balance, real/)).toBeInTheDocument();
+});
+
 test("narrow screens: the Menu button in the header opens the navigation drawer", async () => {
   setup();
   await openPage();

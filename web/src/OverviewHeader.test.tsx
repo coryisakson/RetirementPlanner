@@ -43,8 +43,10 @@ test("shows the headline figures of the live projection with full names", () => 
 test("the real toggle switches the figures to real dollars and says so", () => {
   render(<OverviewHeader {...props({ real: true })} />);
   const b = within(banner());
-  expect(b.getByLabelText("Net to heirs, real (today's) dollars")).toHaveTextContent("$700,000");
-  expect(b.getByLabelText("Ending balance, real (today's) dollars")).toHaveTextContent("$410,244");
+  expect(b.getByLabelText("Net to heirs, real (start-year) dollars")).toHaveTextContent("$700,000");
+  expect(b.getByLabelText("Ending balance, real (start-year) dollars")).toHaveTextContent(
+    "$410,244",
+  );
 });
 
 test("shows Calculating... while the projection runs and Error when it failed", () => {

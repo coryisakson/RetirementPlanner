@@ -220,6 +220,7 @@ Outputs and planning:
 - Retirement location: a timeline of editable location profiles, seeded with McCall, Sulmona and Stuttgart. ACA and Medicaid apply only in years at a US location.
 - "Maxing 401k after tax" read as both: maxing the pre-tax/Roth 401k and the after-tax (mega-backdoor) option, compared against investing in taxable instead.
 - Python + React, SQLite, one container, password login.
+- App shell: a fixed overview header (live headline figures, status, saved state) on every plan page, and a left sidebar with INPUTS and RESULTS groups instead of tab strips; one group's panel shows at a time, and the sidebar is a drawer under 900 px.
 
 ## 11. Open questions to settle before or during the build
 1. Settled: Sulmona is in the 7% zone.

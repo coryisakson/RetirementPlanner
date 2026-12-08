@@ -1063,3 +1063,20 @@ table.years tr.clickable {
     border-radius: 999px;
   }
 }
+
+/* Skip link: off screen until it gets keyboard focus, then above the fixed header. */
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 200;
+  transform: translateY(-300%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.shell-main:focus {
+  outline: none;
+}

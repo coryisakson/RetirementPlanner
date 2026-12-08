@@ -536,6 +536,14 @@ function Editor({
 
   return (
     <div className="projection">
+      {/* A button, not a #fragment link: the URL hash holds the route and the tab state. */}
+      <button
+        type="button"
+        className="skip-link"
+        onClick={() => document.getElementById("main-content")?.focus()}
+      >
+        Skip to content
+      </button>
       <OverviewHeader
         result={result ?? null}
         real={real}
@@ -564,7 +572,7 @@ function Editor({
             activeGroup={inputsShown ? "inputs" : "results"}
           />
         </div>
-        <div className="shell-main">
+        <div className="shell-main" id="main-content" tabIndex={-1}>
           <div className="toolbar">
             <div className="toolbar-row">
               <h2 className="page-title">{plan.name}</h2>

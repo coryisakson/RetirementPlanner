@@ -8,7 +8,7 @@ export type RunStatus = "calculating" | "updated" | "error";
 export interface OverviewHeaderProps {
   /** The editor's live projection result; null until one has run. */
   result: ProjectionResult | null;
-  /** Show real (today's) dollars instead of nominal. */
+  /** Show real (start-year) dollars instead of nominal. */
   real: boolean;
   status: RunStatus;
   /** Inputs differ from the saved version. */
@@ -49,7 +49,7 @@ export default function OverviewHeader({
 }: OverviewHeaderProps) {
   const [collapsed, setCollapsed] = useStoredFlag("overviewCollapsed", false);
   const s = result?.summary;
-  const units = real ? "real (today's) dollars" : "nominal dollars";
+  const units = real ? "real (start-year) dollars" : "nominal dollars";
   const dollars = (v: string | null | undefined) => (v == null ? "-" : money(Number(v)));
   const shortfall = s?.shortfall_years.length ?? 0;
   const funded = !result
