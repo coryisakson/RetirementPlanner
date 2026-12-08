@@ -13,8 +13,9 @@ from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 
+from planner_api.projection_cache import ProjectionCache, rules_fingerprint
 from planner_api.sample import sample_scenario
 from planner_engine.projection import ProjectionResult, Scenario, project
 from planner_engine.rules import RulesBlockedError, TaxRules, load_rules_file
@@ -75,7 +76,28 @@ def call_engine[T](fn: Callable[[], T]) -> T:
         ) from None
 
 
-@router.post("/run", response_model=ProjectionResult)
-def run_projection(scenario: Scenario) -> ProjectionResult:
+def compute_projection(scenario: Scenario) -> ProjectionResult:
     """Run one scenario. Raises HTTPException 409 (blocked rule) or 422 (engine ValueError)."""
     return call_engine(lambda: project(scenario, verified_rules(rules_dir())))
+
+
+def cached_projection(cache: ProjectionCache, scenario: Scenario) -> tuple[bytes, bool]:
+    """The response body for a scenario and whether it came from the cache (no engine run)."""
+    return cache.get_or_compute(
+        scenario,
+        rules_fingerprint(rules_dir()),
+        lambda: compute_projection(scenario).model_dump_json().encode(),
+    )
+
+
+def cached_response(body: bytes, hit: bool) -> Response:
+    return Response(
+        content=body, media_type="application/json", headers={"X-Cache": "hit" if hit else "miss"}
+    )
+
+
+@router.post("/run", response_model=ProjectionResult)
+def run_projection(scenario: Scenario, request: Request) -> Response:
+    """Run one scenario, from the cache when nothing changed. 409 (blocked rule) or 422 (engine
+    ValueError) are never cached."""
+    return cached_response(*cached_projection(request.app.state.projection_cache, scenario))

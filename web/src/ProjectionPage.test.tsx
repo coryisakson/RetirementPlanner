@@ -521,3 +521,22 @@ test("with an ACA cap the Cliffs tab and year detail say where MAGI stands in pl
   openTab("Cliffs");
   expect(screen.getByTestId("cap-years")).toHaveTextContent("over your ACA cap in 2027");
 });
+
+test("the header says cached when the server answered the run from its cache", async () => {
+  const server = setup();
+  server.run = () =>
+    new Response(JSON.stringify(RESULT), { status: 200, headers: { "X-Cache": "hit" } });
+  renderPage();
+  await screen.findByRole("table", { name: /Year-by-year projection/, hidden: true });
+  const banner = screen.getByRole("region", { name: "Plan overview" });
+  await waitFor(() => expect(banner).toHaveTextContent("Updated · cached"));
+});
+
+test("the header shows plain Updated when the run was computed", async () => {
+  setup();
+  renderPage();
+  await screen.findByRole("table", { name: /Year-by-year projection/, hidden: true });
+  const banner = screen.getByRole("region", { name: "Plan overview" });
+  expect(banner).toHaveTextContent("Updated");
+  expect(banner).not.toHaveTextContent("cached");
+});

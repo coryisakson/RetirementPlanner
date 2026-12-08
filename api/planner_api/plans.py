@@ -18,7 +18,13 @@ from sqlalchemy.orm import Session, object_session
 
 from planner_api.db.models import Plan, PlanVersion, ResultCache, utcnow
 from planner_api.diff import FieldChange, diff_json
-from planner_api.projection import rules_dir, rules_hash, run_projection
+from planner_api.projection import (
+    cached_projection,
+    cached_response,
+    compute_projection,
+    rules_dir,
+    rules_hash,
+)
 from planner_api.scenario_schema import SCHEMA_VERSION, UnsupportedSchemaVersion, upgrade_scenario
 from planner_engine import engine_version
 from planner_engine.projection import ProjectionResult, Scenario
@@ -325,7 +331,7 @@ def _result_json(db: Session, v: PlanVersion) -> str:
     if hit is not None:
         return hit
     scenario = Scenario.model_validate(_stored_scenario(v))
-    text = run_projection(scenario).model_dump_json()
+    text = compute_projection(scenario).model_dump_json()
     db.add(ResultCache(version_id=v.id, engine_version=ev, rules_hash=rh, result_json=text))
     return text
 
@@ -606,10 +612,30 @@ def restore_version(
 
 
 @router.post("/{plan_id}/versions/{number}/run", response_model=ProjectionResult)
-def run_version(plan_id: int, number: int, db: Db) -> Response:
+def run_version(plan_id: int, number: int, db: Db, request: Request) -> Response:
+    ev, rh = engine_version(), rules_hash(rules_dir())
     with db.begin():
-        text = _result_json(db, _version(db, plan_id, number))
-    return Response(content=text, media_type="application/json")
+        v = _version(db, plan_id, number)
+        hit = db.scalar(
+            select(ResultCache.result_json).where(
+                ResultCache.version_id == v.id,
+                ResultCache.engine_version == ev,
+                ResultCache.rules_hash == rh,
+            )
+        )
+        scenario = None if hit is not None else Scenario.model_validate(_stored_scenario(v))
+    if hit is not None:
+        return cached_response(hit.encode(), True)
+    assert scenario is not None
+    # Outside the transaction above: the cache writes through its own session.
+    body, was_hit = cached_projection(request.app.state.projection_cache, scenario)
+    with db.begin():
+        db.add(
+            ResultCache(
+                version_id=v.id, engine_version=ev, rules_hash=rh, result_json=body.decode()
+            )
+        )
+    return cached_response(body, was_hit)
 
 
 @router.get("/{plan_id}/versions/{number}/export")

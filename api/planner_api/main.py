@@ -19,6 +19,7 @@ from planner_api.locations import router as locations_router
 from planner_api.optimizer import router as optimizer_router
 from planner_api.plans import router as plans_router
 from planner_api.projection import router as projection_router
+from planner_api.projection_cache import ProjectionCache
 from planner_api.recommendations import router as recommendations_router
 from planner_api.simulation import router as simulation_router
 from planner_api.strategies import router as strategies_router
@@ -66,6 +67,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     # create_engine does not open the file; the first connection does (startup migration).
     app.state.engine = make_engine(db_path)
     app.state.sessions = sessionmaker(app.state.engine, expire_on_commit=False)
+    app.state.projection_cache = ProjectionCache(app.state.sessions)
     app.add_middleware(SecurityHeaders)
 
     @app.get("/api/health")
