@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import type { ProjectionResult } from "./api";
 import { money } from "./format";
-import { useStoredFlag } from "./Tabs";
 
 export type RunStatus = "calculating" | "updated" | "error";
 
@@ -47,7 +46,6 @@ export default function OverviewHeader({
   onOpenIssues,
   menu,
 }: OverviewHeaderProps) {
-  const [collapsed, setCollapsed] = useStoredFlag("overviewCollapsed", false);
   const s = result?.summary;
   const units = real ? "real (start-year) dollars" : "nominal dollars";
   const dollars = (v: string | null | undefined) => (v == null ? "-" : money(Number(v)));
@@ -58,65 +56,51 @@ export default function OverviewHeader({
       ? `Shortfall in ${shortfall} year${shortfall === 1 ? "" : "s"}`
       : `Funded through ${result.end_year}`;
   return (
-    <section
-      className={`overview-header${collapsed ? " collapsed" : ""}`}
-      aria-label="Plan overview"
-    >
+    <section className="overview-header" aria-label="Plan overview">
       {menu}
-      {!collapsed && (
-        <>
-          <Metric
-            name={`Net to heirs, ${units}`}
-            label={`Net to heirs (${real ? "real" : "nominal"})`}
-          >
-            {dollars(real ? s?.net_to_heirs_real : s?.net_to_heirs)}
-          </Metric>
-          <Metric name={`Ending balance, ${units}`} label="Ending balance">
-            {dollars(real ? s?.ending_balance_real : s?.ending_balance)}
-          </Metric>
-          <Metric name={`Lifetime federal tax, ${units}`} label="Lifetime federal tax">
-            {dollars(s?.lifetime_federal_tax)}
-          </Metric>
-        </>
-      )}
-      <div
-        className={`ov-metric ov-funded${shortfall > 0 ? " bad" : ""}`}
-        role="group"
-        aria-label="Funded state"
-        title="Funded state: whether spending is covered through the end of the plan"
-      >
-        <span className="ov-value">{funded}</span>
+      <div className="ov-metrics">
+        <Metric
+          name={`Net to heirs, ${units}`}
+          label={`Net to heirs (${real ? "real" : "nominal"})`}
+        >
+          {dollars(real ? s?.net_to_heirs_real : s?.net_to_heirs)}
+        </Metric>
+        <Metric name={`Ending balance, ${units}`} label="Ending balance">
+          {dollars(real ? s?.ending_balance_real : s?.ending_balance)}
+        </Metric>
+        <Metric name={`Lifetime federal tax, ${units}`} label="Lifetime federal tax">
+          {dollars(s?.lifetime_federal_tax)}
+        </Metric>
+        <div
+          className={`ov-metric ov-funded${shortfall > 0 ? " bad" : ""}`}
+          role="group"
+          aria-label="Funded state"
+          title="Funded state: whether spending is covered through the end of the plan"
+        >
+          <span className="ov-value">{funded}</span>
+        </div>
       </div>
-      <button
-        type="button"
-        className={`ov-issues${issues > 0 ? " has-issues" : ""}`}
-        onClick={onOpenIssues}
-        aria-label={
-          issues > 0
-            ? `${issues} issue${issues === 1 ? "" : "s"}, open the first`
-            : "No issues, open recommendations"
-        }
-        title="Warnings and validation issues"
-      >
-        {issues > 0 ? `${issues} issue${issues === 1 ? "" : "s"}` : "No issues"}
-      </button>
-      <span className={`ov-chip ${status}`} aria-live="polite" title="Projection status">
-        {STATUS_LABEL[status]}
-      </span>
-      <span className={`ov-saved${dirty ? " dirty" : ""}`} title="Save state of the inputs">
-        {dirty ? "Unsaved changes" : "Saved"}
-      </span>
-      <button
-        type="button"
-        className="ov-toggle secondary"
-        aria-expanded={!collapsed}
-        onClick={() => setCollapsed(!collapsed)}
-      >
-        <span className="ov-toggle-text">
-          {collapsed ? "Expand overview" : "Collapse overview"}
+      <div className="ov-end">
+        <button
+          type="button"
+          className={`ov-issues${issues > 0 ? " has-issues" : ""}`}
+          onClick={onOpenIssues}
+          aria-label={
+            issues > 0
+              ? `${issues} issue${issues === 1 ? "" : "s"}, open the first`
+              : "No issues, open recommendations"
+          }
+          title="Warnings and validation issues"
+        >
+          {issues > 0 ? `${issues} issue${issues === 1 ? "" : "s"}` : "No issues"}
+        </button>
+        <span className={`ov-chip ${status}`} aria-live="polite" title="Projection status">
+          {STATUS_LABEL[status]}
         </span>
-        <span aria-hidden="true">{collapsed ? " ▾" : " ▴"}</span>
-      </button>
+        <span className={`ov-saved${dirty ? " dirty" : ""}`} title="Save state of the inputs">
+          {dirty ? "Unsaved changes" : "Saved"}
+        </span>
+      </div>
     </section>
   );
 }

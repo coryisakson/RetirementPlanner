@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { RecommendRequest } from "./api";
 import ProjectionPage from "./ProjectionPage";
 import { PRESETS } from "./testRecommend";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
 
 beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
@@ -81,4 +81,19 @@ test("recommendations: weights saved with the plan, run, cards, history diff and
   const shown = within(again).getByRole("region", { name: "Recommendations" });
   fireEvent.click(await within(shown).findByRole("button", { name: "Apply as new version" }));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(3));
+});
+
+test("recommendations: every weight and the floor have help, and the panel has an explainer", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Recommendations");
+  const panel = await screen.findByRole("region", { name: "Recommendations panel" });
+  expect(within(panel).getByText("How this works")).toBeInTheDocument();
+  const weights = await within(panel).findByRole("group", { name: "Recommendation weights" });
+  expect(within(weights).getByLabelText("Success rate")).toBeInTheDocument();
+  expect(showHelp(weights, "Success rate")).toHaveTextContent(/Raising it/);
+  expect(showHelp(weights, "Value to heirs")).toHaveTextContent(/Raising it/);
+  expect(showHelp(weights, "Success-rate floor (%; blank: none)")).toHaveTextContent(/hard floor/);
 });

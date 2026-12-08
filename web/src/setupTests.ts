@@ -19,3 +19,6 @@ class ResizeObserverStub {
   disconnect() {}
 }
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
+
+// jsdom has no layout: window.scrollTo only logs "not implemented".
+window.scrollTo = (() => {}) as typeof window.scrollTo;

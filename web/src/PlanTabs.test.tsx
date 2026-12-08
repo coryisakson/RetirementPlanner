@@ -7,7 +7,13 @@ import { LocationsSection, MortgageSection } from "./LocationPanel";
 import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
 import { INPUT_TABS } from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer, legacyLanding, openTab, type FakeServer } from "./testServer";
+import {
+  expandStrategyBar,
+  fakeServer,
+  legacyLanding,
+  openTab,
+  type FakeServer,
+} from "./testServer";
 
 beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
@@ -204,6 +210,7 @@ test("a validation error puts a badge on the tab holding the field", async () =>
       { status: 422 },
     );
   await openPage();
+  await expandStrategyBar();
   fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
   await screen.findByRole("alert");
   expect(screen.getByRole("tab", { name: "Household 1 error" })).toBeInTheDocument();
@@ -420,6 +427,7 @@ const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegEx
 test("each output panel shows only in its own tab", async () => {
   setup();
   await openPage();
+  await expandStrategyBar();
   fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   const results = screen.getByRole("tablist", { name: "Results" });
@@ -485,6 +493,34 @@ test("a running job shows a spinner on its tab and keeps going while another tab
 
 // --- strategy bar, headline and pins --------------------------------------------------------------
 
+test("the active strategy is collapsed to its one-line summary, and the choice is remembered", async () => {
+  setup();
+  const first = await openPage();
+  const bar = screen.getByRole("region", { name: "Strategy bar" });
+  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Baseline order");
+  const toggle = within(bar).getByRole("button", { name: "Change strategy" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  // Collapsed, but still mounted so its fields stay validated.
+  const body = document.getElementById(toggle.getAttribute("aria-controls") as string)!;
+  expect(body).toHaveAttribute("hidden");
+  expect(
+    within(body).getByLabelText("Withdrawal policy", { selector: "select" }),
+  ).toBeInTheDocument();
+  expect(within(bar).queryByRole("button", { name: "Run projection" })).not.toBeInTheDocument();
+
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(body).not.toHaveAttribute("hidden");
+  expect(within(bar).getByRole("button", { name: "Run projection" })).toBeVisible();
+
+  first.view.unmount();
+  await openPage();
+  expect(screen.getByRole("button", { name: "Change strategy" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+});
+
 test("the strategy bar changes the strategy and the headline follows it", async () => {
   const server = setup();
   await openPage();
@@ -514,6 +550,7 @@ test("the strategy bar changes the strategy and the headline follows it", async 
 test("pin options for comparison: chips, save-first, and the comparison with winners", async () => {
   const server = setup();
   await openPage();
+  await expandStrategyBar();
   const bar = screen.getByRole("region", { name: "Strategy bar" });
   fireEvent.click(within(bar).getByRole("button", { name: "Pin for comparison" }));
   const chips = await within(bar).findByRole("list", { name: "Pinned options" });
@@ -565,6 +602,7 @@ test("a save keeps the projection that was run on the same inputs", async () => 
   const server = setup();
   const { form } = await openPage();
   setSpending(form, "93000");
+  await expandStrategyBar();
   fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -573,4 +611,17 @@ test("a save keeps the projection that was run on the same inputs", async () => 
   expect(screen.getByRole("table", { name: /Year-by-year projection/ })).toBeInTheDocument();
   expect(screen.getByLabelText("Headline metrics")).not.toHaveTextContent("Lifetime federal tax—");
   expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1);
+});
+
+test("switching a tab scrolls back to the top, under the fixed header", async () => {
+  setup();
+  const scrollTo = vi.fn();
+  window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+  await openPage({ hidden: true });
+  scrollTo.mockClear();
+  openTab("Projection");
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  scrollTo.mockClear();
+  openTab("Overview");
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
 });

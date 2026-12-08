@@ -14,6 +14,7 @@ import { ComparisonTable } from "./ComparePage";
 import { money } from "./format";
 import { MODEL_LABELS, SPENDING_LABELS } from "./MonteCarloPanel";
 import { CONVERSION_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
+import { useStoredFlag } from "./Tabs";
 
 /** At most this many options can be pinned for comparison. */
 export const MAX_PINS = 4;
@@ -119,145 +120,161 @@ export function StrategyBar({
   const setSt = (next: Partial<typeof st>) =>
     onChange({ ...scenario, strategy: { ...st, ...next } });
   const people = (["taxpayer", "spouse"] as const).filter((k) => scenario[k]?.social_security);
+  const [open, setOpen] = useStoredFlag("strategyBarOpen", false);
   return (
     <section className="strategy-bar" aria-label="Strategy bar">
       <p className="strategy-line">
         <strong>Active strategy:</strong>{" "}
-        <span data-testid="active-strategy">{strategyLabel(scenario)}</span>
-      </p>
-      <div className="quick">
-        <label className="field">
-          <span>Spending strategy</span>
-          <select
-            value={scenario.spending.strategy?.kind ?? "fixed"}
-            onChange={(e) =>
-              onChange({
-                ...scenario,
-                spending: {
-                  ...scenario.spending,
-                  strategy: {
-                    ...scenario.spending.strategy,
-                    kind: e.target.value as SpendingKind,
-                  },
-                },
-              })
-            }
-          >
-            {(Object.keys(SPENDING_LABELS) as SpendingKind[]).map((k) => (
-              <option key={k} value={k}>
-                {SPENDING_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Withdrawal policy</span>
-          <select
-            value={st.withdrawal.kind}
-            onChange={(e) =>
-              setSt({ withdrawal: { ...st.withdrawal, kind: e.target.value as WithdrawalKind } })
-            }
-          >
-            {WITHDRAWAL_OPTIONS.map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Roth conversion policy</span>
-          <select
-            value={st.roth_conversion.kind}
-            onChange={(e) => {
-              const kind = e.target.value as ConversionKind;
-              const c = st.roth_conversion;
-              setSt({
-                roth_conversion:
-                  kind === "fixed" && !c.amount ? { ...c, kind, amount: "25000" } : { ...c, kind },
-              });
-            }}
-          >
-            {CONVERSION_OPTIONS.map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {people.map((k) => {
-          const p = scenario[k]!;
-          const ss = p.social_security!;
-          return (
-            <label className="field narrow" key={k}>
-              <span>{p.name || k} SS claim age</span>
-              <input
-                type="number"
-                min={62}
-                max={70}
-                value={ss.claim_age_years}
-                onChange={(e) =>
-                  onChange({
-                    ...scenario,
-                    [k]: {
-                      ...p,
-                      social_security: { ...ss, claim_age_years: Number(e.target.value) },
-                    },
-                  })
-                }
-              />
-            </label>
-          );
-        })}
-        <label className="field">
-          <span>Market model</span>
-          <select
-            value={scenario.market?.model ?? "fixed"}
-            onChange={(e) =>
-              onChange({
-                ...scenario,
-                market: { ...scenario.market, model: e.target.value as MarketModel },
-              })
-            }
-          >
-            {(Object.keys(MODEL_LABELS) as MarketModel[]).map((k) => (
-              <option key={k} value={k}>
-                {MODEL_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="actions">
-        <button type="button" onClick={onRun} disabled={running}>
-          {running ? "Running…" : "Run projection"}
-        </button>
-        <fieldset className="toggle">
-          <legend className="visually-hidden">Dollars</legend>
-          <label>
-            <input type="radio" name="dollars" checked={!real} onChange={() => onReal(false)} />
-            Nominal
-          </label>
-          <label>
-            <input type="radio" name="dollars" checked={real} onChange={() => onReal(true)} />
-            Real (start-year $)
-          </label>
-        </fieldset>
+        <span data-testid="active-strategy">{strategyLabel(scenario)}</span>{" "}
         <button
           type="button"
-          className="secondary"
-          onClick={onPin}
-          disabled={pinState.disabled !== null || pinState.pending}
-          title={pinState.disabled ?? (pinState.savesFirst ? "Saves a new version first" : "")}
+          className="link"
+          aria-expanded={open}
+          aria-controls="strategy-bar-body"
+          aria-label="Change strategy"
+          onClick={() => setOpen(!open)}
         >
-          {pinState.pending ? "Pinning…" : "Pin for comparison"}
+          Change <span aria-hidden="true">{open ? "▴" : "▾"}</span>
         </button>
-        <span className="muted small">
-          {pinState.disabled ??
-            (pinState.savesFirst ? "Pinning saves the edits as a new version." : "")}
-        </span>
+      </p>
+      {/* Hidden, not unmounted: the fields stay in the page and keep their state. */}
+      <div id="strategy-bar-body" hidden={!open}>
+        <div className="quick">
+          <label className="field">
+            <span>Spending strategy</span>
+            <select
+              value={scenario.spending.strategy?.kind ?? "fixed"}
+              onChange={(e) =>
+                onChange({
+                  ...scenario,
+                  spending: {
+                    ...scenario.spending,
+                    strategy: {
+                      ...scenario.spending.strategy,
+                      kind: e.target.value as SpendingKind,
+                    },
+                  },
+                })
+              }
+            >
+              {(Object.keys(SPENDING_LABELS) as SpendingKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {SPENDING_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Withdrawal policy</span>
+            <select
+              value={st.withdrawal.kind}
+              onChange={(e) =>
+                setSt({ withdrawal: { ...st.withdrawal, kind: e.target.value as WithdrawalKind } })
+              }
+            >
+              {WITHDRAWAL_OPTIONS.map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Roth conversion policy</span>
+            <select
+              value={st.roth_conversion.kind}
+              onChange={(e) => {
+                const kind = e.target.value as ConversionKind;
+                const c = st.roth_conversion;
+                setSt({
+                  roth_conversion:
+                    kind === "fixed" && !c.amount
+                      ? { ...c, kind, amount: "25000" }
+                      : { ...c, kind },
+                });
+              }}
+            >
+              {CONVERSION_OPTIONS.map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {people.map((k) => {
+            const p = scenario[k]!;
+            const ss = p.social_security!;
+            return (
+              <label className="field narrow" key={k}>
+                <span>{p.name || k} SS claim age</span>
+                <input
+                  type="number"
+                  min={62}
+                  max={70}
+                  value={ss.claim_age_years}
+                  onChange={(e) =>
+                    onChange({
+                      ...scenario,
+                      [k]: {
+                        ...p,
+                        social_security: { ...ss, claim_age_years: Number(e.target.value) },
+                      },
+                    })
+                  }
+                />
+              </label>
+            );
+          })}
+          <label className="field">
+            <span>Market model</span>
+            <select
+              value={scenario.market?.model ?? "fixed"}
+              onChange={(e) =>
+                onChange({
+                  ...scenario,
+                  market: { ...scenario.market, model: e.target.value as MarketModel },
+                })
+              }
+            >
+              {(Object.keys(MODEL_LABELS) as MarketModel[]).map((k) => (
+                <option key={k} value={k}>
+                  {MODEL_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="actions">
+          <button type="button" onClick={onRun} disabled={running}>
+            {running ? "Running…" : "Run projection"}
+          </button>
+          <fieldset className="toggle">
+            <legend className="visually-hidden">Dollars</legend>
+            <label>
+              <input type="radio" name="dollars" checked={!real} onChange={() => onReal(false)} />
+              Nominal
+            </label>
+            <label>
+              <input type="radio" name="dollars" checked={real} onChange={() => onReal(true)} />
+              Real (start-year $)
+            </label>
+          </fieldset>
+          <button
+            type="button"
+            className="secondary"
+            onClick={onPin}
+            disabled={pinState.disabled !== null || pinState.pending}
+            title={pinState.disabled ?? (pinState.savesFirst ? "Saves a new version first" : "")}
+          >
+            {pinState.pending ? "Pinning…" : "Pin for comparison"}
+          </button>
+          <span className="muted small">
+            {pinState.disabled ??
+              (pinState.savesFirst ? "Pinning saves the edits as a new version." : "")}
+          </span>
+        </div>
+        <Headline result={result} real={real} successRate={successRate} />
       </div>
-      <Headline result={result} real={real} successRate={successRate} />
       {pins.length > 0 && (
         <ul className="chips" aria-label="Pinned options">
           {pins.map((p) => (

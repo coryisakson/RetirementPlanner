@@ -485,3 +485,9 @@ export function openTab(label: string) {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${escaped}`) }));
 }
+
+/** The Active strategy panel is collapsed by default: open it before using its controls. */
+export async function expandStrategyBar() {
+  const toggle = await screen.findByRole("button", { name: "Change strategy", hidden: true });
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+}

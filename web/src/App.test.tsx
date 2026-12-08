@@ -91,6 +91,30 @@ test("a plan page keeps its own single skip link", async () => {
   expect(document.querySelectorAll("#main-content")).toHaveLength(1);
 });
 
+// The spacer's height is var(--overview-h) in styles.css, the same variable as the header; vitest
+// does not load CSS, so only the placement is testable here.
+test("on a plan page the spacer comes before the app header", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
+  window.location.hash = "#/plans/1";
+  const { container } = renderApp();
+  await screen.findByRole("form", { name: "Scenario", hidden: true });
+  const layout = container.querySelector(".layout")!;
+  const spacer = layout.querySelector(".overview-spacer");
+  expect(spacer).not.toBeNull();
+  // The fixed header covers the top of the document, so the spacer must precede the app title.
+  const title = layout.querySelector("header")!;
+  expect(spacer!.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(layout.querySelectorAll(".overview-spacer")).toHaveLength(1);
+});
+
+test("the plans list has no spacer (no fixed header there)", async () => {
+  fakeServer().addPlan("Baseline");
+  const { container } = renderApp();
+  await screen.findByRole("table", { name: "Plans" });
+  expect(container.querySelector(".overview-spacer")).toBeNull();
+});
+
 test("reports an unreachable server", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("", { status: 503 }));
   renderApp();

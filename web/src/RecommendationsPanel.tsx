@@ -16,7 +16,10 @@ import {
   type Scenario,
   type WeightKey,
 } from "./api";
+import Explainer from "./Explainer";
+import { WithHelp } from "./FormFields";
 import { fromPercent, money, percent, toPercent, when } from "./format";
+import HelpTip from "./HelpTip";
 import { POLL_MS } from "./OptimizerPanel";
 
 export const REC_DISCLAIMER = "Planning estimates, not personalised financial advice.";
@@ -35,6 +38,15 @@ const WEIGHT_LABELS: [WeightKey, string][] = [
   ["heirs", "Value to heirs"],
   ["worst_case", "Worst case (10th-percentile ending balance)"],
 ];
+
+/** Help ids of the weights; the same entries explain the matching result columns. */
+const WEIGHT_HELP: Record<WeightKey, string> = {
+  spending: "rec.spending",
+  success: "rec.success",
+  stability: "rec.stability",
+  heirs: "rec.heirs",
+  worst_case: "rec.worst_case",
+};
 
 export const DEFAULT_SETTINGS: RecommendationSettings = {
   weights: { spending: "1", success: "1", stability: "1", heirs: "1", worst_case: "1" },
@@ -63,71 +75,79 @@ function WeightsEditor({
     <fieldset aria-label="Recommendation weights">
       <legend>What matters (weights)</legend>
       <div className="row">
-        <label className="field">
-          <span>Preset</span>
-          <select
-            value={value.preset ?? ""}
-            onChange={(e) => {
-              const p = e.target.value;
-              if (p && presets[p]) onChange({ ...value, preset: p, weights: { ...presets[p] } });
-            }}
-          >
-            <option value="">Custom</option>
-            {Object.keys(presets).map((k) => (
-              <option key={k} value={k}>
-                {PRESET_LABELS[k] ?? k}
-              </option>
-            ))}
-          </select>
-        </label>
+        <WithHelp help="rec.preset" label="Preset">
+          <label className="field">
+            <span>Preset</span>
+            <select
+              value={value.preset ?? ""}
+              onChange={(e) => {
+                const p = e.target.value;
+                if (p && presets[p]) onChange({ ...value, preset: p, weights: { ...presets[p] } });
+              }}
+            >
+              <option value="">Custom</option>
+              {Object.keys(presets).map((k) => (
+                <option key={k} value={k}>
+                  {PRESET_LABELS[k] ?? k}
+                </option>
+              ))}
+            </select>
+          </label>
+        </WithHelp>
         {WEIGHT_LABELS.map(([k, label]) => (
-          <label className="field" key={k}>
-            <span>{label}</span>
+          <WithHelp key={k} help={WEIGHT_HELP[k]} label={label}>
+            <label className="field">
+              <span>{label}</span>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.5}
+                value={value.weights[k]}
+                onChange={(e) =>
+                  onChange({
+                    ...value,
+                    preset: null,
+                    weights: { ...value.weights, [k]: e.target.value || "0" },
+                  })
+                }
+              />
+            </label>
+          </WithHelp>
+        ))}
+      </div>
+      <div className="row">
+        <WithHelp help="rec.min_success" label="Success-rate floor (%; blank: none)">
+          <label className="field">
+            <span>Success-rate floor (%; blank: none)</span>
             <input
               type="number"
               min={0}
-              max={10}
-              step={0.5}
-              value={value.weights[k]}
+              max={100}
+              step={1}
+              value={toPercent(value.min_success_rate ?? null)}
               onChange={(e) =>
                 onChange({
                   ...value,
-                  preset: null,
-                  weights: { ...value.weights, [k]: e.target.value || "0" },
+                  min_success_rate: e.target.value === "" ? null : fromPercent(e.target.value),
                 })
               }
             />
           </label>
-        ))}
-      </div>
-      <div className="row">
-        <label className="field">
-          <span>Success-rate floor (%; blank: none)</span>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            step={1}
-            value={toPercent(value.min_success_rate ?? null)}
-            onChange={(e) =>
-              onChange({
-                ...value,
-                min_success_rate: e.target.value === "" ? null : fromPercent(e.target.value),
-              })
-            }
-          />
-        </label>
-        <label className="field">
-          <span>Return paths per candidate</span>
-          <input
-            type="number"
-            min={1}
-            max={2000}
-            step={10}
-            value={value.paths ?? 100}
-            onChange={(e) => onChange({ ...value, paths: Number(e.target.value) || 1 })}
-          />
-        </label>
+        </WithHelp>
+        <WithHelp help="rec.paths" label="Return paths per candidate">
+          <label className="field">
+            <span>Return paths per candidate</span>
+            <input
+              type="number"
+              min={1}
+              max={2000}
+              step={10}
+              value={value.paths ?? 100}
+              onChange={(e) => onChange({ ...value, paths: Number(e.target.value) || 1 })}
+            />
+          </label>
+        </WithHelp>
       </div>
     </fieldset>
   );
@@ -157,6 +177,7 @@ function DecisionCard({ d }: { d: RecDecision }) {
             <p className="small">
               Runner-up: {d.runner_up_label}; score gap {d.score_gap}
               {d.relative_gap !== null && ` (${percent(d.relative_gap, 2)})`}
+              <HelpTip id="rec.score_gap" label="Score gap" />
             </p>
           )}
           <p className="small">{d.reason}</p>
@@ -167,11 +188,19 @@ function DecisionCard({ d }: { d: RecDecision }) {
               <table className="compare" aria-label={`Candidates: ${d.title}`}>
                 <thead>
                   <tr>
-                    <th>#</th>
+                    <th>
+                      #<HelpTip id="rec.rank" label="Rank" />
+                    </th>
                     <th>Candidate</th>
-                    <th>Score</th>
+                    <th>
+                      Score
+                      <HelpTip id="rec.score" label="Score" />
+                    </th>
                     {WEIGHT_LABELS.map(([k, label]) => (
-                      <th key={k}>{label}</th>
+                      <th key={k}>
+                        {label}
+                        <HelpTip id={WEIGHT_HELP[k]} label={label} />
+                      </th>
                     ))}
                   </tr>
                 </thead>
@@ -485,6 +514,7 @@ export default function RecommendationsPanel({
         retirement. Every candidate runs the full projection on the same return paths (one seed),
         and is ranked by your weights. {REC_DISCLAIMER}
       </p>
+      <Explainer id="recommendations" />
       {presets.data && (
         <WeightsEditor
           value={settings}

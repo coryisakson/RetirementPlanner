@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
+import { OUTPUT_TABS } from "./ProjectionPage";
+import { INPUT_TABS } from "./ScenarioForm";
 import Sidebar from "./Sidebar";
 import { Badge, type TabDef } from "./Tabs";
 
@@ -144,7 +146,7 @@ test("a group heading collapses its items and remembers it", () => {
   expect(screen.getByRole("button", { name: "ALPHA" })).toHaveAttribute("aria-expanded", "false");
 });
 
-test("the rail toggle shrinks the sidebar to monograms and is remembered", () => {
+test("the rail toggle shrinks the sidebar to icons and is remembered", () => {
   const first = render(<Harness />);
   const nav = screen.getByRole("navigation", { name: "Navigation" });
   expect(nav).not.toHaveClass("rail");
@@ -159,4 +161,53 @@ test("the rail toggle shrinks the sidebar to monograms and is remembered", () =>
   first.unmount();
   render(<Harness />);
   expect(screen.getByRole("navigation", { name: "Navigation" })).toHaveClass("rail");
+});
+
+test("every plan-page sidebar id has its own icon, hidden from assistive tech", () => {
+  const defs = (tabs: readonly { id: string; label: string; short: string }[]): TabDef[] =>
+    tabs.map(({ id, label, short }) => ({ id, label, short }));
+  render(
+    <Sidebar
+      label="Navigation"
+      activeGroup="inputs"
+      groups={[
+        {
+          id: "inputs",
+          label: "INPUTS",
+          prefix: "in",
+          tabs: defs(INPUT_TABS),
+          active: "household",
+          onSelect: () => {},
+        },
+        {
+          id: "results",
+          label: "RESULTS",
+          prefix: "out",
+          tabs: defs(OUTPUT_TABS),
+          active: "overview",
+          onSelect: () => {},
+        },
+      ]}
+    />,
+  );
+  const tabs = screen.getAllByRole("tab");
+  expect(tabs).toHaveLength(INPUT_TABS.length + OUTPUT_TABS.length);
+  for (const tab of tabs) {
+    const icon = tab.querySelector("svg.side-icon");
+    expect(icon, tab.id).not.toBeNull();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(icon).toHaveAttribute("focusable", "false");
+    expect(icon!.getAttribute("data-icon"), tab.id).not.toBe("dot");
+    expect(tab.querySelector(".side-mono")).toBeNull();
+  }
+  // Names are the long labels, unchanged.
+  expect(screen.getByRole("tab", { name: "Household" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Recommendations" })).toBeInTheDocument();
+});
+
+test("an id without an icon gets the generic dot", () => {
+  render(<Harness />);
+  const icon = screen.getByRole("tab", { name: "First long name" }).querySelector("svg.side-icon");
+  expect(icon).toHaveAttribute("data-icon", "dot");
 });

@@ -16,7 +16,10 @@ import {
 } from "./api";
 import { accountNameMap } from "./BalanceChart";
 import FanChart from "./FanChart";
+import { WithHelp } from "./FormFields";
 import { fromPercent, money, percent, toPercent } from "./format";
+import Explainer from "./Explainer";
+import HelpTip from "./HelpTip";
 import { POLL_MS } from "./OptimizerPanel";
 import YearTable from "./YearTable";
 
@@ -47,22 +50,26 @@ function PercentField({
   value,
   fallback,
   onChange,
+  help,
 }: {
   label: string;
   value: string | null | undefined;
   fallback: string;
   onChange: (v: string) => void;
+  help: string;
 }) {
   return (
-    <label className="field">
-      <span>{label} (%)</span>
-      <input
-        type="number"
-        step={0.1}
-        value={toPercent(value ?? fallback)}
-        onChange={(e) => onChange(fromPercent(e.target.value))}
-      />
-    </label>
+    <WithHelp help={help} label={`${label} (%)`}>
+      <label className="field">
+        <span>{label} (%)</span>
+        <input
+          type="number"
+          step={0.1}
+          value={toPercent(value ?? fallback)}
+          onChange={(e) => onChange(fromPercent(e.target.value))}
+        />
+      </label>
+    </WithHelp>
   );
 }
 
@@ -70,22 +77,26 @@ function MoneyField({
   label,
   value,
   onChange,
+  help,
 }: {
   label: string;
   value: string | null | undefined;
   onChange: (v: string | null) => void;
+  help: string;
 }) {
   return (
-    <label className="field">
-      <span>{label}</span>
-      <input
-        type="number"
-        min={0}
-        step={1000}
-        value={value ?? ""}
-        onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
-      />
-    </label>
+    <WithHelp help={help} label={label}>
+      <label className="field">
+        <span>{label}</span>
+        <input
+          type="number"
+          min={0}
+          step={1000}
+          value={value ?? ""}
+          onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
+        />
+      </label>
+    </WithHelp>
   );
 }
 
@@ -106,30 +117,35 @@ export function StrategyFields({
     <fieldset aria-label={label}>
       <legend>{label}</legend>
       <div className="row">
-        <label className="field">
-          <span>Strategy</span>
-          <select value={kind} onChange={(e) => set({ kind: e.target.value as SpendingKind })}>
-            {(Object.keys(SPENDING_LABELS) as SpendingKind[]).map((k) => (
-              <option key={k} value={k}>
-                {SPENDING_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {kind !== "fixed" && (
+        <WithHelp help="mc.strategy" label="Strategy">
           <label className="field">
-            <span>From year (blank: first year nobody works)</span>
-            <input
-              type="number"
-              value={value.start_year ?? ""}
-              onChange={(e) =>
-                set({ start_year: e.target.value === "" ? null : Number(e.target.value) })
-              }
-            />
+            <span>Strategy</span>
+            <select value={kind} onChange={(e) => set({ kind: e.target.value as SpendingKind })}>
+              {(Object.keys(SPENDING_LABELS) as SpendingKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {SPENDING_LABELS[k]}
+                </option>
+              ))}
+            </select>
           </label>
+        </WithHelp>
+        {kind !== "fixed" && (
+          <WithHelp help="mc.start_year" label="From year (blank: first year nobody works)">
+            <label className="field">
+              <span>From year (blank: first year nobody works)</span>
+              <input
+                type="number"
+                value={value.start_year ?? ""}
+                onChange={(e) =>
+                  set({ start_year: e.target.value === "" ? null : Number(e.target.value) })
+                }
+              />
+            </label>
+          </WithHelp>
         )}
         {usesRate.includes(kind) && (
           <PercentField
+            help="mc.rate"
             label={
               kind === "constant_percent" || kind === "floor_ceiling" ? "Rate" : "First-year rate"
             }
@@ -140,6 +156,7 @@ export function StrategyFields({
         )}
         {(kind === "fixed_real" || kind === "buckets" || kind === "guardrails") && (
           <MoneyField
+            help="mc.initial_amount"
             label="Or first-year amount (today's $)"
             value={value.initial_amount}
             onChange={(v) => set({ initial_amount: v })}
@@ -149,48 +166,56 @@ export function StrategyFields({
       {kind === "guardrails" && (
         <div className="row">
           <PercentField
+            help="mc.upper_guardrail"
             label="Upper guardrail"
             value={value.upper_guardrail}
             fallback="0.2"
             onChange={(v) => set({ upper_guardrail: v })}
           />
           <PercentField
+            help="mc.lower_guardrail"
             label="Lower guardrail"
             value={value.lower_guardrail}
             fallback="0.2"
             onChange={(v) => set({ lower_guardrail: v })}
           />
           <PercentField
+            help="mc.cut"
             label="Cut"
             value={value.cut}
             fallback="0.1"
             onChange={(v) => set({ cut: v })}
           />
           <PercentField
+            help="mc.raise"
             label="Raise"
             value={value.raise_by}
             fallback="0.1"
             onChange={(v) => set({ raise_by: v })}
           />
-          <label className="field">
-            <span>No cuts in the final years</span>
-            <input
-              type="number"
-              min={0}
-              value={value.no_cut_final_years ?? 15}
-              onChange={(e) => set({ no_cut_final_years: Number(e.target.value) })}
-            />
-          </label>
+          <WithHelp help="mc.no_cut_final_years" label="No cuts in the final years">
+            <label className="field">
+              <span>No cuts in the final years</span>
+              <input
+                type="number"
+                min={0}
+                value={value.no_cut_final_years ?? 15}
+                onChange={(e) => set({ no_cut_final_years: Number(e.target.value) })}
+              />
+            </label>
+          </WithHelp>
         </div>
       )}
       {kind === "floor_ceiling" && (
         <div className="row">
           <MoneyField
+            help="mc.floor"
             label="Floor (today's $)"
             value={value.floor}
             onChange={(v) => set({ floor: v })}
           />
           <MoneyField
+            help="mc.ceiling"
             label="Ceiling (today's $)"
             value={value.ceiling}
             onChange={(v) => set({ ceiling: v })}
@@ -200,78 +225,92 @@ export function StrategyFields({
       {kind === "vpw" && (
         <div className="row">
           <PercentField
+            help="mc.stock_return"
             label="Stock real return"
             value={value.stock_return}
             fallback="0.05"
             onChange={(v) => set({ stock_return: v })}
           />
           <PercentField
+            help="mc.bond_return"
             label="Bond real return"
             value={value.bond_return}
             fallback="0.019"
             onChange={(v) => set({ bond_return: v })}
           />
-          <label className="field">
-            <span>Final age</span>
-            <input
-              type="number"
-              value={value.final_age ?? 100}
-              onChange={(e) => set({ final_age: Number(e.target.value) })}
-            />
-          </label>
+          <WithHelp help="mc.final_age" label="Final age">
+            <label className="field">
+              <span>Final age</span>
+              <input
+                type="number"
+                value={value.final_age ?? 100}
+                onChange={(e) => set({ final_age: Number(e.target.value) })}
+              />
+            </label>
+          </WithHelp>
         </div>
       )}
       {kind === "buckets" && (
         <div className="row">
-          <label className="field">
-            <span>Cash bucket (years)</span>
-            <input
-              type="number"
-              min={0}
-              value={value.cash_years ?? "2"}
-              onChange={(e) => set({ cash_years: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>Bond bucket (years)</span>
-            <input
-              type="number"
-              min={0}
-              value={value.bond_years ?? "6"}
-              onChange={(e) => set({ bond_years: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>Refill</span>
-            <select
-              value={value.refill ?? "after_up_years"}
-              onChange={(e) => set({ refill: e.target.value as SpendingStrategy["refill"] })}
-            >
-              <option value="after_up_years">From growth only after up years</option>
-              <option value="annual">Every year</option>
-            </select>
-          </label>
+          <WithHelp help="mc.cash_years" label="Cash bucket (years)">
+            <label className="field">
+              <span>Cash bucket (years)</span>
+              <input
+                type="number"
+                min={0}
+                value={value.cash_years ?? "2"}
+                onChange={(e) => set({ cash_years: e.target.value })}
+              />
+            </label>
+          </WithHelp>
+          <WithHelp help="mc.bond_years" label="Bond bucket (years)">
+            <label className="field">
+              <span>Bond bucket (years)</span>
+              <input
+                type="number"
+                min={0}
+                value={value.bond_years ?? "6"}
+                onChange={(e) => set({ bond_years: e.target.value })}
+              />
+            </label>
+          </WithHelp>
+          <WithHelp help="mc.refill" label="Refill">
+            <label className="field">
+              <span>Refill</span>
+              <select
+                value={value.refill ?? "after_up_years"}
+                onChange={(e) => set({ refill: e.target.value as SpendingStrategy["refill"] })}
+              >
+                <option value="after_up_years">From growth only after up years</option>
+                <option value="annual">Every year</option>
+              </select>
+            </label>
+          </WithHelp>
         </div>
       )}
       {kind === "essentials" && (
         <div className="row">
           <MoneyField
+            help="mc.essentials"
             label="Essentials (today's $)"
             value={value.essentials}
             onChange={(v) => set({ essentials: v ?? "0" })}
           />
           <MoneyField
+            help="mc.discretionary"
             label="Discretionary (today's $)"
             value={value.discretionary}
             onChange={(v) => set({ discretionary: v ?? "0" })}
           />
           <PercentField
+            help="mc.threshold"
             label="Cut below this share of the starting portfolio (real)"
             value={value.threshold}
             fallback="0.75"
             onChange={(v) => set({ threshold: v })}
           />
           <PercentField
+            help="mc.discretionary_cut"
             label="Discretionary cut"
             value={value.discretionary_cut}
             fallback="0.5"
@@ -297,57 +336,70 @@ function MarketFields({
     <fieldset aria-label="Market model">
       <legend>Market model</legend>
       <div className="row">
-        <label className="field">
-          <span>Model</span>
-          <select value={model} onChange={(e) => set({ model: e.target.value as MarketModel })}>
-            {(Object.keys(MODEL_LABELS) as MarketModel[]).map((k) => (
-              <option key={k} value={k}>
-                {MODEL_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <WithHelp help="mc.model" label="Model">
+          <label className="field">
+            <span>Model</span>
+            <select value={model} onChange={(e) => set({ model: e.target.value as MarketModel })}>
+              {(Object.keys(MODEL_LABELS) as MarketModel[]).map((k) => (
+                <option key={k} value={k}>
+                  {MODEL_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </WithHelp>
         {(model === "lognormal" || model === "bootstrap") && (
           <>
-            <label className="field">
-              <span>Paths</span>
-              <input
-                type="number"
-                min={1}
-                max={10000}
-                value={value.paths ?? 1000}
-                onChange={(e) => set({ paths: Number(e.target.value) })}
-              />
-            </label>
-            <label className="field">
-              <span>Seed</span>
-              <input
-                type="number"
-                min={0}
-                value={value.seed ?? 1}
-                onChange={(e) => set({ seed: Number(e.target.value) })}
-              />
-            </label>
+            <WithHelp help="mc.paths" label="Paths">
+              <label className="field">
+                <span>Paths</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={value.paths ?? 1000}
+                  onChange={(e) => set({ paths: Number(e.target.value) })}
+                />
+              </label>
+            </WithHelp>
+            <WithHelp help="mc.seed" label="Seed">
+              <label className="field">
+                <span>Seed</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={value.seed ?? 1}
+                  onChange={(e) => set({ seed: Number(e.target.value) })}
+                />
+              </label>
+            </WithHelp>
           </>
         )}
         {model === "lognormal" && (
           <>
-            <label className="field">
-              <span>Fat tails: Student-t degrees of freedom (blank: normal)</span>
-              <input
-                type="number"
-                min={3}
-                value={value.student_t_df ?? ""}
-                onChange={(e) => set({ student_t_df: int(e.target.value) })}
-              />
-            </label>
+            <WithHelp
+              help="mc.student_t_df"
+              label="Fat tails: Student-t degrees of freedom (blank: normal)"
+            >
+              <label className="field">
+                <span>Fat tails: Student-t degrees of freedom (blank: normal)</span>
+                <input
+                  type="number"
+                  min={3}
+                  value={value.student_t_df ?? ""}
+                  onChange={(e) => set({ student_t_df: int(e.target.value) })}
+                />
+              </label>
+            </WithHelp>
             <PercentField
+              help="mc.shock_probability"
               label="Bear-shock chance a year"
               value={value.shock_probability}
               fallback="0"
               onChange={(v) => set({ shock_probability: v })}
             />
             <PercentField
+              help="mc.shock_return"
               label="Bear-shock stock return"
               value={value.shock_return}
               fallback="-0.25"
@@ -356,35 +408,41 @@ function MarketFields({
           </>
         )}
         {model === "bootstrap" && (
-          <label className="field">
-            <span>Block length (years)</span>
-            <input
-              type="number"
-              min={1}
-              max={30}
-              value={value.bootstrap_block ?? 5}
-              onChange={(e) => set({ bootstrap_block: Number(e.target.value) })}
-            />
-          </label>
+          <WithHelp help="mc.bootstrap_block" label="Block length (years)">
+            <label className="field">
+              <span>Block length (years)</span>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                value={value.bootstrap_block ?? 5}
+                onChange={(e) => set({ bootstrap_block: Number(e.target.value) })}
+              />
+            </label>
+          </WithHelp>
         )}
         {model === "historical" && (
           <>
-            <label className="field">
-              <span>One start year (blank: every start year)</span>
-              <input
-                type="number"
-                value={value.replay_start_year ?? ""}
-                onChange={(e) => set({ replay_start_year: int(e.target.value) })}
-              />
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={value.replay_wrap ?? false}
-                onChange={(e) => set({ replay_wrap: e.target.checked })}
-              />
-              Wrap around to the dataset&apos;s first year
-            </label>
+            <WithHelp help="mc.replay_start_year" label="One start year (blank: every start year)">
+              <label className="field">
+                <span>One start year (blank: every start year)</span>
+                <input
+                  type="number"
+                  value={value.replay_start_year ?? ""}
+                  onChange={(e) => set({ replay_start_year: int(e.target.value) })}
+                />
+              </label>
+            </WithHelp>
+            <WithHelp help="mc.replay_wrap" label="Wrap around to the dataset's first year">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={value.replay_wrap ?? false}
+                  onChange={(e) => set({ replay_wrap: e.target.checked })}
+                />
+                Wrap around to the dataset&apos;s first year
+              </label>
+            </WithHelp>
           </>
         )}
       </div>
@@ -399,18 +457,27 @@ function RunSummary({ run, title }: { run: StrategyRun; title: string }) {
   return (
     <dl className="tiles" aria-label={title}>
       <div>
-        <dt>Success rate</dt>
+        <dt>
+          Success rate
+          <HelpTip id="mc.success_rate" label="Success rate" />
+        </dt>
         <dd data-testid="success-rate">{pct(run.success_rate)}</dd>
       </div>
       <div>
-        <dt>Ending balance, median (10th)</dt>
+        <dt>
+          Ending balance, median (10th)
+          <HelpTip id="mc.ending_balance" label="Ending balance, median (10th)" />
+        </dt>
         <dd>
           {money(Number(run.ending_balance.p50))}{" "}
           <span className="muted">({money(Number(run.ending_balance.p10))})</span>
         </dd>
       </div>
       <div>
-        <dt>Net to heirs, median (10th)</dt>
+        <dt>
+          Net to heirs, median (10th)
+          <HelpTip id="mc.net_to_heirs" label="Net to heirs, median (10th)" />
+        </dt>
         <dd>
           {run.net_to_heirs
             ? `${money(Number(run.net_to_heirs.p50))} (${money(Number(run.net_to_heirs.p10))})`
@@ -418,21 +485,30 @@ function RunSummary({ run, title }: { run: StrategyRun; title: string }) {
         </dd>
       </div>
       <div>
-        <dt>Paths with a spending cut</dt>
+        <dt>
+          Paths with a spending cut
+          <HelpTip id="mc.cut_paths" label="Paths with a spending cut" />
+        </dt>
         <dd>
           {pct(s.share_of_paths_with_a_cut)}{" "}
           <span className="muted">(deepest {pct(s.deepest_cut)})</span>
         </dd>
       </div>
       <div>
-        <dt>Lowest real spend (any year; 10th pct of paths)</dt>
+        <dt>
+          Lowest real spend (any year; 10th pct of paths)
+          <HelpTip id="mc.lowest_spend" label="Lowest real spend (any year; 10th pct of paths)" />
+        </dt>
         <dd>
           {money(Number(s.lowest_spending_real))}{" "}
           <span className="muted">({money(Number(s.lowest_spending_real_p10))})</span>
         </dd>
       </div>
       <div>
-        <dt>Worst path</dt>
+        <dt>
+          Worst path
+          <HelpTip id="mc.worst_path" label="Worst path" />
+        </dt>
         <dd className="small">
           {run.worst.label}:{" "}
           {run.worst.first_shortfall_year
@@ -501,11 +577,17 @@ function Results({ r, scenario }: { r: SimulationResult; scenario: Scenario }) {
         </p>
       )}
       <RunSummary run={m} title={`Results: ${m.description}`} />
+      <p className="small">
+        Balance fan chart <HelpTip id="mc.balance_fan" label="Balance fan chart" />
+      </p>
       <FanChart
         bands={m.balance_bands}
         label="Balance fan chart"
         title="Portfolio at year end across paths (start-year dollars)"
       />
+      <p className="small">
+        Spending fan chart <HelpTip id="mc.spending_fan" label="Spending fan chart" />
+      </p>
       <FanChart
         bands={m.spending_bands}
         label="Spending fan chart"
@@ -556,7 +638,9 @@ function Results({ r, scenario }: { r: SimulationResult; scenario: Scenario }) {
       )}
       {r.stress.length > 0 && (
         <>
-          <h4>Stress tests</h4>
+          <h4>
+            Stress tests <HelpTip id="mc.stress_table" label="Stress tests" />
+          </h4>
           <div className="table-wrap">
             <table aria-label="Stress tests">
               <thead>
@@ -586,7 +670,10 @@ function Results({ r, scenario }: { r: SimulationResult; scenario: Scenario }) {
       )}
       {m.traced.length > 0 && (
         <>
-          <h4>Show the math for one path</h4>
+          <h4>
+            Show the math for one path{" "}
+            <HelpTip id="mc.trace_path" label="Show the math for one path" />
+          </h4>
           <label className="field">
             <span>Path</span>
             <select value={traced} onChange={(e) => setTraced(e.target.value)}>
@@ -679,6 +766,7 @@ export default function MonteCarloPanel({
         correlation defaults are statistics of the bundled historical dataset, used as assumptions,
         not forecasts.
       </p>
+      <Explainer id="montecarlo" />
       <StrategyFields
         label="Spending strategy"
         value={strategy}
@@ -688,25 +776,31 @@ export default function MonteCarloPanel({
       {d && (
         <p className="small muted" data-testid="mc-defaults">
           Dataset: {d.dataset.source} Default means: stocks {pct(d.parameters.mean.stocks)}, bonds{" "}
-          {pct(d.parameters.mean.bonds)}, inflation {pct(d.parameters.mean.inflation)}; stock
-          volatility {pct(d.parameters.vol.stocks)}.
+          {pct(d.parameters.mean.bonds)}, inflation {pct(d.parameters.mean.inflation)}
+          <HelpTip id="mc.mean" label="Default means" />; stock volatility{" "}
+          {pct(d.parameters.vol.stocks)}
+          <HelpTip id="mc.volatility" label="Volatility" />.
         </p>
       )}
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={compare !== null}
-          onChange={(e) => setCompare(e.target.checked ? { kind: "guardrails" } : null)}
-        />
-        Compare with a second strategy on the same paths
-      </label>
+      <WithHelp help="mc.compare" label="Compare with a second strategy on the same paths">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={compare !== null}
+            onChange={(e) => setCompare(e.target.checked ? { kind: "guardrails" } : null)}
+          />
+          Compare with a second strategy on the same paths
+        </label>
+      </WithHelp>
       {compare && (
         <StrategyFields label="Second strategy (B)" value={compare} onChange={setCompare} />
       )}
-      <label className="check">
-        <input type="checkbox" checked={stress} onChange={(e) => setStress(e.target.checked)} />
-        Also run the stress tests
-      </label>
+      <WithHelp help="mc.stress" label="Also run the stress tests">
+        <label className="check">
+          <input type="checkbox" checked={stress} onChange={(e) => setStress(e.target.checked)} />
+          Also run the stress tests
+        </label>
+      </WithHelp>
       {saved === null ? (
         <p className="muted">Save the plan first: Monte Carlo runs on a saved version.</p>
       ) : market.model === undefined || market.model === "fixed" ? (

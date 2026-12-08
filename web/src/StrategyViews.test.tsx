@@ -7,7 +7,7 @@ import { accountLabel, seriesFor, SERIES_COLORS } from "./BalanceChart";
 import ProjectionPage from "./ProjectionPage";
 import StrategyPanel from "./StrategyPanel";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { expandStrategyBar, fakeServer, legacyLanding, openTab } from "./testServer";
 
 beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
@@ -112,6 +112,7 @@ test("results show the waterfall, RMD threshold, legend; levers run and store", 
   const server = fakeServer();
   server.addPlan("Our plan");
   renderPage();
+  await expandStrategyBar();
   fireEvent.click(await screen.findByRole("button", { name: "Run projection" }));
   await screen.findByRole("table", { name: /Year-by-year projection/ });
 
