@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { OneOffSpending, Scenario } from "./api";
+import { Field } from "./FormFields";
 import { fromPercent, money } from "./format";
 import RepeatingList from "./RepeatingList";
 
@@ -79,16 +80,13 @@ function RepeatHelper({
     <fieldset className="repeat-helper">
       <legend>Repeat an item</legend>
       <div className="repeat-fields">
-        <label className="field">
-          <span>Start year</span>
+        <Field label="Start year" help="oneoff.repeat_years">
           <input type="number" step={1} value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>End year</span>
+        </Field>
+        <Field label="End year" help="oneoff.repeat_end">
           <input type="number" step={1} value={to} onChange={(e) => setTo(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>First-year amount (nominal $)</span>
+        </Field>
+        <Field label="First-year amount (nominal $)" help="oneoff.repeat_amount">
           <input
             type="number"
             min={0}
@@ -97,9 +95,8 @@ function RepeatHelper({
             value={first}
             onChange={(e) => setFirst(e.target.value)}
           />
-        </label>
-        <label className="field">
-          <span>Yearly growth (%)</span>
+        </Field>
+        <Field label="Yearly growth (%)" help="oneoff.repeat_growth">
           <input
             type="number"
             step={0.1}
@@ -108,22 +105,16 @@ function RepeatHelper({
             value={growth}
             onChange={(e) => setGrowth(e.target.value)}
           />
-        </label>
-        <label className="field">
-          <span>Label (optional)</span>
+        </Field>
+        <Field label="Label (optional)">
           <input value={label} onChange={(e) => setLabel(e.target.value)} />
-        </label>
+        </Field>
       </div>
       <button type="button" className="secondary" disabled={!!problem} onClick={add}>
         Add one item per year
       </button>
       <p className="muted help" role="status">
         {problem || message}
-      </p>
-      <p className="muted help">
-        One item per year from start to end, inclusive; each year&apos;s amount is the first amount
-        grown by the rate (nominal dollars). Years that already have an item are skipped, never
-        overwritten.
       </p>
     </fieldset>
   );
@@ -145,9 +136,7 @@ export default function OneOffSpendingFields({
     <fieldset className="one-off">
       <legend>One-time spending items</legend>
       <p className="muted help">
-        Extra spending in a single year (a car, a wedding, a roof), in that year&apos;s nominal
-        dollars, added on top of the annual spending. The tax engine decides which accounts pay for
-        it.
+        Extra spending in a single year (a car, a roof), in that year&apos;s nominal dollars.
       </p>
       <RepeatingList<OneOffSpending>
         label="One-time spending items"
@@ -171,8 +160,7 @@ export default function OneOffSpendingFields({
         duplicate={(o) => ({ ...o, year: nextYear })}
         renderEditor={(o, update, i) => (
           <>
-            <label className="field">
-              <span>Year</span>
+            <Field label="Year" help="oneoff.year">
               <input
                 type="number"
                 step={1}
@@ -180,9 +168,8 @@ export default function OneOffSpendingFields({
                 value={o.year}
                 onChange={(e) => update({ ...o, year: Math.trunc(Number(e.target.value)) })}
               />
-            </label>
-            <label className="field">
-              <span>Amount (nominal $)</span>
+            </Field>
+            <Field label="Amount (nominal $)" help="oneoff.amount">
               <input
                 type="number"
                 min={0}
@@ -194,16 +181,15 @@ export default function OneOffSpendingFields({
                   update({ ...o, amount: e.target.value === "" ? "0" : e.target.value })
                 }
               />
-            </label>
-            <label className="field">
-              <span>Label</span>
+            </Field>
+            <Field label="Label">
               <input
                 aria-label={`Label of item ${i + 1}`}
                 placeholder="(no label)"
                 value={o.label ?? ""}
                 onChange={(e) => update({ ...o, label: e.target.value })}
               />
-            </label>
+            </Field>
           </>
         )}
       />

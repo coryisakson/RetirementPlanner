@@ -13,15 +13,17 @@ const code = Object.entries(sources)
   .join("\n");
 
 const used = (re: RegExp) => new Set([...code.matchAll(re)].map((m) => m[1]));
-const usedHelp = used(/\bhelp="([\w.]+)"/g);
+// Ids passed as `help="id"`, or in a table next to the label (`"id"` as a string literal).
+const passedHelp = used(/\bhelp="([\w.]+)"/g);
+const quoted = (id: string) => code.includes(`"${id}"`);
 const usedExplainers = used(/<Explainer id="([\w.]+)"/g);
 
-test("every help id used in a component is registered", () => {
-  expect([...usedHelp].filter((id) => !(id in HELP))).toEqual([]);
+test("every help id passed as a prop is registered", () => {
+  expect([...passedHelp].filter((id) => !(id in HELP))).toEqual([]);
 });
 
-test("every registered help id is used", () => {
-  expect(Object.keys(HELP).filter((id) => !usedHelp.has(id))).toEqual([]);
+test("every registered help id is used by a component", () => {
+  expect(Object.keys(HELP).filter((id) => !quoted(id))).toEqual([]);
 });
 
 test("every explainer id used is registered, and every registered one is used", () => {

@@ -39,16 +39,18 @@ export default function HelpTip({ id, label }: { id: string; label: string }) {
       <button
         type="button"
         className="helptip-btn"
-        aria-label={`Help: ${label}`}
         aria-expanded={open}
         aria-describedby={open ? popId : undefined}
         onClick={() => setDismissed(false)}
       >
+        {/* The name is text, not an aria-label: label queries for the field itself must not also
+            find this button. */}
         <span aria-hidden="true">?</span>
+        <span className="visually-hidden">Help: {label}</span>
       </button>
       {open && (
         <span id={popId} role="note" className="helptip-pop">
-          <span className="helptip-short">{entry.short}</span>
+          <span className="helptip-short">{entry.short}</span>{" "}
           {entry.long && <span className="helptip-long">{entry.long}</span>}
           {url && (
             <a href={url} target="_blank" rel="noopener noreferrer">

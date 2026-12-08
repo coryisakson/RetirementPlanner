@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, openTab, showHelp } from "./testServer";
 
 let latest: Scenario | null = null;
 
@@ -48,12 +48,10 @@ test("the never-claim checkbox round-trips and keeps the entered PIA and claim a
   expect(screen.getByLabelText(LABEL)).toBeChecked();
   fireEvent.click(screen.getByLabelText(LABEL));
   expect(latest!.never_claim_social_security).toBe(false);
-  expect(
-    screen.getByText(
-      "No Social Security is paid to anyone, including spouse and survivor benefits. " +
-        "Your PIA and claim ages stay saved; untick to use them again.",
-    ),
-  ).toBeInTheDocument();
+  expect(showHelp(null, LABEL)).toHaveTextContent(
+    "No Social Security is paid to anyone, including spouse and survivor benefits. " +
+      "Your PIA and claim ages stay saved; untick to use them again.",
+  );
 });
 
 test("per-person PIA and claim-age fields are disabled while ticked, enabled when unticked", () => {

@@ -4,7 +4,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
 import YearTable from "./YearTable";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openDrawer, openTab, type FakeServer } from "./testServer";
+import {
+  fakeServer,
+  legacyLanding,
+  openDrawer,
+  openTab,
+  showHelp,
+  type FakeServer,
+} from "./testServer";
 import type { Scenario } from "./api";
 
 beforeEach(legacyLanding);
@@ -170,7 +177,11 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
   // A new plan is at the current employer: separation blank.
   expect(within(second).getByLabelText(/Separation year/)).toHaveValue(null);
   expect(within(second).getByLabelText("Roth share of my contributions (%)")).toHaveValue(0);
-  expect(within(second).getByText(/the rest goes in pre-tax/)).toBeInTheDocument();
+  expect(
+    within(showHelp(second, "Roth share of my contributions (%)")).getByText(
+      /the rest goes in pre-tax/,
+    ),
+  ).toBeInTheDocument();
   expect(within(second).getByLabelText("Pre-tax")).toBeInTheDocument();
   expect(within(second).getByLabelText("Roth contributions")).toBeInTheDocument();
 

@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { AccountPlan, ProjectionResult, Scenario, YearRow } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openTab, openDrawer } from "./testServer";
+import { fakeServer, openTab, openDrawer, showHelp } from "./testServer";
 import YearTable from "./YearTable";
 
 // Shaped like plan 4's "Empower 401(k)" (after-tax + in-plan conversion on, Roth employer off).
@@ -234,8 +234,9 @@ test("the conversion checkbox states the in-plan conversion assumption", () => {
   expect(
     within(card).getByLabelText("Plan allows in-plan Roth conversion of after-tax money"),
   ).toBeChecked();
+  const tip = showHelp(card, "Plan allows in-plan Roth conversion of after-tax money");
   expect(
-    within(card).getByText(
+    within(tip).getByText(
       /assumes after-tax contributions are converted to Roth in-plan each year/,
     ),
   ).toHaveTextContent("earnings are taxed as ordinary income at conversion");
@@ -362,8 +363,11 @@ test("no cut notice without a run or when nothing was cut", () => {
 
 test("explains how after-tax contributions are funded, only when after-tax is on", () => {
   const on = openCard(withAccounts(planWith(true, true, "5000")), "Empower 401(k)");
-  expect(on.textContent).toContain("sells taxable brokerage to close the gap");
+  const field = "Yearly after-tax contribution while working";
+  expect(showHelp(on, field).textContent).toContain("sells taxable brokerage to close the gap");
   cleanup();
   const off = openCard(withAccounts(planWith(false, false, "0")), "Empower 401(k)");
-  expect(off.textContent).not.toContain("sells taxable brokerage to close the gap");
+  expect(showHelp(off, field).textContent).not.toContain(
+    "sells taxable brokerage to close the gap",
+  );
 });

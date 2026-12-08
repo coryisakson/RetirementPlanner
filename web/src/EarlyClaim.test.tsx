@@ -7,7 +7,7 @@ import { accountLabel } from "./BalanceChart";
 import ScenarioForm from "./ScenarioForm";
 import { EarlyClaimPanel } from "./StrategyViews";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, openTab, showHelp } from "./testServer";
 
 let latest: Scenario | null = null;
 
@@ -54,8 +54,9 @@ test("the early-claim checkbox round-trips and keeps the saved claim age", () =>
   expect(screen.getByLabelText(EARLY)).toBeChecked();
   fireEvent.click(screen.getByLabelText(EARLY));
   expect(latest!.ss_claim_early_reinvest).toBe(false);
-  expect(screen.getByText(/the benefit is reduced for the early claim/)).toBeInTheDocument();
-  expect(screen.getByText(/earnings test/)).toBeInTheDocument();
+  const tip = showHelp(null, EARLY);
+  expect(tip).toHaveTextContent(/the benefit is reduced for the early claim/);
+  expect(tip).toHaveTextContent(/earnings test/);
 });
 
 test("claim-age fields show 62 and are locked while on, then show the saved age again", () => {
@@ -96,7 +97,7 @@ test("the reinvestment mix control shows only while the box is ticked; blank mir
   fireEvent.click(screen.getByLabelText(EARLY));
   const input = screen.getByLabelText(MIX) as HTMLInputElement;
   expect(input.value).toBe("");
-  expect(screen.getByText(/blank: same mix as your brokerage account/i)).toBeInTheDocument();
+  expect(showHelp(null, MIX)).toHaveTextContent(/blank: same mix as your brokerage account/i);
   fireEvent.change(input, { target: { value: "80" } });
   expect(latest!.ss_reinvest_asset_mix).toEqual({ stocks: "0.80", bonds: "0.20" });
   expect((screen.getByLabelText(MIX) as HTMLInputElement).value).toBe("80");
@@ -113,7 +114,7 @@ test("a saved mix is shown when the box is ticked", () => {
     ss_reinvest_asset_mix: { stocks: "0.30", bonds: "0.70" },
   });
   expect((screen.getByLabelText(MIX) as HTMLInputElement).value).toBe("30");
-  expect(screen.getByText(/drawn only after all your other accounts/)).toBeInTheDocument();
+  expect(showHelp(null, EARLY)).toHaveTextContent(/drawn only after all your other accounts/);
   expect(screen.queryByText(/Needs a brokerage/)).toBeNull();
 });
 
