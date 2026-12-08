@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SimulationRequest } from "./api";
 import ProjectionPage from "./ProjectionPage";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
 
 beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
@@ -91,4 +91,22 @@ test("monte carlo: the traced path's year table shows entered account names, not
   );
   expect(names).not.toContain("brokerage");
   expect(names).not.toContain("cash");
+});
+
+test("monte carlo: inputs and headline results have help, and the panel has an explainer", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Monte Carlo");
+  const panel = await screen.findByRole("region", { name: "Monte Carlo" });
+  expect(within(panel).getByText("How this works")).toBeInTheDocument();
+  const market = within(panel).getByRole("group", { name: "Market model" });
+  fireEvent.change(within(market).getByLabelText("Model"), { target: { value: "lognormal" } });
+  // The "?" is a sibling: the field's own name is unchanged.
+  expect(within(market).getByLabelText("Paths")).toBeInTheDocument();
+  expect(showHelp(market, "Paths")).toHaveTextContent(/steadier success rate/);
+  expect(showHelp(market, "Seed")).toHaveTextContent(/same results every time/);
+  expect(await within(panel).findByTestId("mc-defaults")).toBeInTheDocument();
+  expect(showHelp(panel, "Volatility")).toHaveTextContent(/standard deviation/i);
 });

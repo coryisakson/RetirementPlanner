@@ -47,6 +47,213 @@ export const HELP_SOURCES: Record<string, string> = {
 
 /** Field help by id (the scenario field path where natural). Filled in per tab. */
 export const HELP: Record<string, HelpEntry> = {
+  // Monte Carlo: spending strategy
+  "mc.strategy": {
+    short:
+      "The rule that decides how much to spend each year. The tax engine still decides which accounts the money comes from.",
+    long: "Fixed uses the plan's spending as entered. The others react to the portfolio: some cut after bad years, some follow a percentage.",
+  },
+  "mc.start_year": {
+    short: "First year the rule applies. Blank means the first year nobody in the plan is working.",
+  },
+  "mc.rate": {
+    short:
+      "Share of the starting portfolio spent in the first year (4 % means $40,000 from $1,000,000). Later years follow the chosen rule.",
+  },
+  "mc.initial_amount": {
+    short:
+      "Set a first-year dollar amount instead of a rate, in today's dollars. If both are filled in, the amount is used.",
+  },
+  "mc.upper_guardrail": {
+    short:
+      "If the spending rate falls this far below its starting level (the portfolio did well), spending is raised.",
+  },
+  "mc.lower_guardrail": {
+    short:
+      "If the spending rate climbs this far above its starting level (the portfolio did badly), spending is cut.",
+  },
+  "mc.cut": { short: "How much spending is cut, in percent, when the lower guardrail is hit." },
+  "mc.raise": {
+    short: "How much spending is raised, in percent, when the upper guardrail is hit.",
+  },
+  "mc.no_cut_final_years": {
+    short:
+      "In this many final years of the plan no cuts are made, because there is little left to save.",
+  },
+  "mc.floor": {
+    short: "Spending never drops below this amount, in today's dollars, as long as money lasts.",
+  },
+  "mc.ceiling": { short: "Spending never rises above this amount, in today's dollars." },
+  "mc.stock_return": {
+    short:
+      "Real (after inflation) stock return the variable-percentage rule assumes when it sizes each year's withdrawal.",
+  },
+  "mc.bond_return": {
+    short:
+      "Real (after inflation) bond return the variable-percentage rule assumes when it sizes each year's withdrawal.",
+  },
+  "mc.final_age": {
+    short:
+      "The age the rule plans to spend the portfolio down to. A later age means smaller yearly withdrawals.",
+  },
+  "mc.cash_years": {
+    short:
+      "Years of spending kept in cash. Spending is drawn from here first, so a market drop does not force a sale.",
+  },
+  "mc.bond_years": {
+    short: "Years of spending kept in bonds, the second bucket after cash.",
+  },
+  "mc.refill": {
+    short:
+      "When the cash bucket is refilled: only from growth after a year the market went up, or every year.",
+  },
+  "mc.essentials": {
+    short: "Spending you must cover each year (housing, food, health), in today's dollars.",
+  },
+  "mc.discretionary": {
+    short: "Spending you can trim in a bad stretch (travel, gifts), in today's dollars.",
+  },
+  "mc.threshold": {
+    short:
+      "When the portfolio falls below this share of its starting value (after inflation), discretionary spending is cut.",
+  },
+  "mc.discretionary_cut": {
+    short:
+      "How much of the discretionary spending is cut, in percent, once the threshold is crossed.",
+  },
+  // Monte Carlo: market model
+  "mc.model": {
+    short:
+      "How returns are generated. Fixed uses one steady rate. The others run many different return paths to show a range of outcomes.",
+    long: "Monte Carlo draws random returns; bootstrap re-uses blocks of real history; historical replay runs each past start year; stress tests run a few set bad scenarios.",
+  },
+  "mc.paths": {
+    short:
+      "How many return paths to run. More paths give a steadier success rate but take longer. 1,000 is a good start.",
+  },
+  "mc.seed": {
+    short:
+      "Starting number for the random draws. The same seed gives the same results every time; change it to see how much the answer depends on luck.",
+  },
+  "mc.student_t_df": {
+    short:
+      "Makes extreme years more common than a normal curve would. Lower numbers mean fatter tails (3 is the most extreme). Blank means a normal curve.",
+  },
+  "mc.shock_probability": {
+    short:
+      "Chance in any year of an extra bear-market shock on top of the normal draw, in percent. 0 turns it off.",
+  },
+  "mc.shock_return": {
+    short: "Stock return in a shock year, in percent. -25 means stocks fall a quarter.",
+  },
+  "mc.bootstrap_block": {
+    short:
+      "Length of the history blocks that are re-used. Longer blocks keep more of the real order of good and bad years.",
+  },
+  "mc.replay_start_year": {
+    short:
+      "Run history from this one start year only. Blank runs every start year the data allows.",
+  },
+  "mc.replay_wrap": {
+    short:
+      "When history runs out, continue from the first year of the data instead of stopping the path early.",
+  },
+  "mc.compare": {
+    short:
+      "Run a second spending rule on exactly the same return paths, so the difference is not luck.",
+  },
+  "mc.stress": {
+    short: "Also run a few fixed bad scenarios, such as a crash in the first years of retirement.",
+  },
+  "mc.mean": {
+    short:
+      "The average yearly return assumed for each asset class, taken from the bundled history. An assumption, not a forecast.",
+  },
+  "mc.volatility": {
+    short:
+      "Standard deviation: how far a yearly return typically swings from its average. Higher volatility means a wider range of outcomes.",
+    long: "Stocks and bonds also move together to some degree (their correlation). The paths use the correlations in the bundled history, so a bad stock year is often, but not always, a bad bond year too.",
+  },
+  // Monte Carlo: results
+  "mc.success_rate": {
+    short:
+      "Share of paths in which spending was fully funded to the end of the plan. 100 % minus this is the chance of running out (ruin probability).",
+  },
+  "mc.ending_balance": {
+    short:
+      "Median is the middle path: half end higher, half lower. The 10th percentile is a bad-luck case: nine in ten paths end higher.",
+  },
+  "mc.net_to_heirs": {
+    short:
+      "What is left for heirs after estate and inheritance taxes: the median path, with the 10th percentile in brackets.",
+  },
+  "mc.cut_paths": {
+    short:
+      "Share of paths in which the spending rule cut spending at least once, and the deepest single cut.",
+  },
+  "mc.lowest_spend": {
+    short:
+      "The lowest funded spending in any year, after inflation. The bracket shows the 10th percentile of paths.",
+  },
+  "mc.worst_path": {
+    short:
+      "The single path with the worst outcome: the year it runs short, or the balance it ends with.",
+  },
+  "mc.balance_fan": {
+    short:
+      "Portfolio value by year. The bands show percentiles across paths: the line in the middle is the median, the outer bands the bad and good cases.",
+  },
+  "mc.spending_fan": {
+    short:
+      "Funded spending by year across paths, after inflation. A narrow band means steady spending; dips show cuts.",
+  },
+  "mc.stress_table": {
+    short:
+      "Fixed bad scenarios, each run once. They show whether the plan survives a specific shock, not how likely it is.",
+  },
+  "mc.trace_path": {
+    short:
+      "Pick one path to see its year-by-year numbers, so you can check how a bad or middling outcome came about.",
+  },
+  // Recommendations
+  "rec.preset": {
+    short: "A ready-made set of weights. Changing any weight by hand switches this back to Custom.",
+  },
+  "rec.spending": {
+    short:
+      "How much the ranking values lifetime after-tax spending. Raising it favors plans that let you spend more.",
+  },
+  "rec.success": {
+    short: "How much the ranking values the chance the money lasts. Raising it favors safer plans.",
+  },
+  "rec.stability": {
+    short:
+      "How much the ranking values steady spending with few cuts. Raising it favors plans without big swings.",
+  },
+  "rec.heirs": {
+    short:
+      "How much the ranking values what is left for heirs. Raising it favors plans that preserve wealth.",
+  },
+  "rec.worst_case": {
+    short:
+      "How much the ranking values the bad-luck outcome (10th-percentile ending balance). Raising it favors plans that hold up when markets disappoint.",
+  },
+  "rec.min_success": {
+    short:
+      "A hard floor, in percent. Candidates below this success rate are ranked after all others, however well they score. Blank means no floor.",
+  },
+  "rec.paths": {
+    short: "Return paths used to test each candidate. More paths are steadier but slower.",
+  },
+  "rec.score": {
+    short:
+      "Weighted total of the scaled results for one candidate. Higher is better. Only the gap between candidates means anything.",
+  },
+  "rec.rank": { short: "Position after sorting candidates by score. 1 is the recommendation." },
+  "rec.score_gap": {
+    short:
+      "How far the runner-up's score is behind the choice. A small gap is a close call: either is reasonable.",
+  },
   // Household
   filing_status: {
     short:
@@ -515,6 +722,35 @@ export const HELP: Record<string, HelpEntry> = {
 
 /** Section explainers by id. Filled in per tab. */
 export const EXPLAINERS: Record<string, ExplainerEntry> = {
+  montecarlo: {
+    body: [
+      "A single projection assumes one steady return, but real markets vary.",
+      "This runs the whole plan many times, each with a different series of yearly returns, and counts how often the money lasts.",
+      "The spending strategy decides how much to spend each year, and the tax engine decides which accounts it comes from.",
+      "The result is a range: the median path, bad-luck cases (10th percentile) and the share of paths that never run short.",
+      "Average returns, volatility and correlations come from the bundled history and are assumptions, not forecasts.",
+    ],
+    simplifications: [
+      "Past returns are only a guide; the future can be worse.",
+      "Inflation is fixed by your assumption in each path, not random.",
+      "Asset classes only; no individual securities.",
+      "A high success rate is not a guarantee, and a low one is not a prediction.",
+    ],
+  },
+  recommendations: {
+    body: [
+      "The planner tries many settings, such as withdrawal order and conversion size, and runs the full projection for each on the same return paths.",
+      "Each candidate is scored by your weights on spending, success, stability, heirs and the worst case, after each result is scaled to a common size.",
+      "The highest score is recommended, and the runner-up and the score gap are shown so you can see how close the call was.",
+      "Only candidates that actually ran can be recommended, and you can apply one as a new saved version.",
+    ],
+    simplifications: [
+      "Weights are your judgment; different weights can pick a different winner.",
+      "The search tries a limited grid of settings, not every possible one.",
+      "Results depend on the assumptions and the return paths used.",
+      "Planning estimates, to check with a tax professional.",
+    ],
+  },
   household: {
     body: [
       "These inputs set who is in the plan and the years it covers.",
