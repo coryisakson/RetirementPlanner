@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Wizard from "./Wizard";
@@ -99,4 +99,22 @@ test("Cancel clears the draft and returns to the list", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(onCancel).toHaveBeenCalled();
   expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+});
+
+test("a11y: named step list and progress, text status, focus on the heading for every move", async () => {
+  fakeServer();
+  renderWizard();
+  await screen.findByRole("heading", { name: "About you" });
+  const list = screen.getByRole("list", { name: "Steps" });
+  expect(list.tagName).toBe("OL");
+  expect(screen.getByRole("progressbar", { name: "Step 1 of 6" })).toHaveAttribute("value", "1");
+  // The current step is also said in words, not only by style.
+  expect(within(list).getByText("(current step)")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  expect(screen.getByRole("heading", { name: "Review and create" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("heading", { name: "Assumptions" })).toHaveFocus();
+  fireEvent.click(within(list).getByRole("button", { name: "Accounts" }));
+  expect(screen.getByRole("heading", { name: "Accounts" })).toHaveFocus();
 });

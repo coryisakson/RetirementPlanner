@@ -223,6 +223,7 @@ Outputs and planning:
 - "Maxing 401k after tax" read as both: maxing the pre-tax/Roth 401k and the after-tax (mega-backdoor) option, compared against investing in taxable instead.
 - Python + React, SQLite, one container, password login.
 - App shell: a fixed overview header (live headline figures, status, saved state) on every plan page, and a left sidebar with INPUTS and RESULTS groups instead of tab strips; one group's panel shows at a time, and the sidebar is a drawer under 900 px.
+- Guided new plan: a skippable six-step wizard (`#/new`: household, accounts, income and Social Security, spending, assumptions, review) built from the editor's field components; the draft lives in `sessionStorage` and nothing is saved until "Create plan"; "New plan from sample" stays.
 - Overview (default results page: funded banner, KPI cards, one chart, top issues, deltas versus the saved version while unsaved) and a printable Plan summary of all inputs with a list of the changes since the saved version.
 
 ## 11. Open questions to settle before or during the build

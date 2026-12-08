@@ -216,6 +216,19 @@ history and ACA-cliff law scenario, and the Locations tab's living-cost multipli
 rates. Folded fields are still validated and counted in the tab's error badge, and the fold's
 summary says when one needs attention.
 
+**Guided new plan.** *New plan (guided)* on the Plans page opens `#/new`, a six-step wizard (About
+you, Accounts, Income and Social Security, Spending, Assumptions, Review and create) that reuses
+the editor's own field components. Every step can be skipped, *Skip to review* jumps to the last
+one, and Back/Next/Cancel are ordinary buttons (the step list is an ordered list marked
+`aria-current="step"`, and focus moves to the step heading). The draft starts from the sample with
+its accounts, spouse, one-off items, properties, location timeline, mortgage and home cleared (the
+sample's taxpayer, assumptions and strategy defaults are kept) and lives in the browser's
+`sessionStorage` (`rp.wizard.draft`), so a reload keeps it and *Cancel* clears it. Nothing is sent
+to the server until *Create plan* on the last step; unfinished items show there as warnings with a
+*Go to step* link, and a server validation error lists its paths with links to the step that owns
+each. Once any account is entered a slim *Projection so far* line follows the draft. *New plan from
+sample* is unchanged.
+
 **The full flow.**
 1. Create a plan (or import one), fill in the inputs, *Save version*.
 2. *Run projection* and read the year table; open "show the math" on any figure you doubt.
