@@ -160,6 +160,9 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
             New plan from sample
           </button>
         </form>
+        <a className="button" href="#/new">
+          New plan (guided)
+        </a>
         <label className="button secondary">
           Import plan (JSON)
           <input

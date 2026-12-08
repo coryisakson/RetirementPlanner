@@ -44,6 +44,20 @@ test("opening a plan puts it in the URL hash, and the hash reopens it", async ()
   expect(await screen.findByRole("table", { name: "Plans" })).toBeInTheDocument();
 });
 
+test("New plan (guided) opens the wizard at #/new and Cancel returns to the list", async () => {
+  window.sessionStorage.clear();
+  fakeServer();
+  renderApp();
+  const entry = await screen.findByRole("link", { name: "New plan (guided)" });
+  expect(entry).toHaveAttribute("href", "#/new");
+  window.location.hash = "#/new";
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(await screen.findByRole("heading", { name: "About you" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Plan overview" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(window.location.hash).toBe("#/");
+});
+
 test("reports an unreachable server", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("", { status: 503 }));
   renderApp();

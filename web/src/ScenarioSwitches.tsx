@@ -8,14 +8,17 @@ import { nameOf } from "./LocationPanel";
 export default function ScenarioSwitches({
   scenario,
   set,
+  socialSecurityOnly = false,
 }: {
   scenario: Scenario;
   set: (patch: Partial<Scenario>) => void;
+  /** Only the two Social Security switches, titled "Social Security" (the guided wizard). */
+  socialSecurityOnly?: boolean;
 }) {
   const profiles = scenario.locations ?? [];
   return (
     <fieldset className="switches">
-      <legend>Scenario switches</legend>
+      <legend>{socialSecurityOnly ? "Social Security" : "Scenario switches"}</legend>
       <Check
         label="Never claim Social Security (model retirement without it)"
         help="never_claim_social_security"
@@ -58,22 +61,26 @@ export default function ScenarioSwitches({
           />
         </Field>
       )}
-      <Field label="State of domicile" help="domicile_state">
-        <select
-          value={scenario.domicile_state_id ?? ""}
-          onChange={(e) => set({ domicile_state_id: e.target.value || null })}
-        >
-          <option value="">None</option>
-          {profiles
-            .filter((p) => p.us_resident)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {nameOf(p, p.id)}
-              </option>
-            ))}
-        </select>
-      </Field>
-      <p className="muted help">The state that keeps taxing you as a resident, even abroad.</p>
+      {!socialSecurityOnly && (
+        <>
+          <Field label="State of domicile" help="domicile_state">
+            <select
+              value={scenario.domicile_state_id ?? ""}
+              onChange={(e) => set({ domicile_state_id: e.target.value || null })}
+            >
+              <option value="">None</option>
+              {profiles
+                .filter((p) => p.us_resident)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {nameOf(p, p.id)}
+                  </option>
+                ))}
+            </select>
+          </Field>
+          <p className="muted help">The state that keeps taxing you as a resident, even abroad.</p>
+        </>
+      )}
     </fieldset>
   );
 }

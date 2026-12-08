@@ -5,6 +5,7 @@ import ComparePage from "./ComparePage";
 import LocationsPage from "./LocationsPage";
 import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
+import Wizard from "./Wizard";
 
 export const DISCLAIMER =
   "Results are estimates for planning, not tax advice. Check decisions with a tax professional.";
@@ -55,6 +56,7 @@ export default function App() {
   const [planId, go] = useHashPlan();
   const locations = useHashIs("#/locations");
   const compare = useHashIs("#/compare");
+  const wizard = useHashIs("#/new");
   return (
     <div className="layout">
       <header>
@@ -62,7 +64,14 @@ export default function App() {
         <HealthStatus />
       </header>
       <main>
-        {compare ? (
+        {wizard ? (
+          <Wizard
+            onCancel={() => {
+              window.location.hash = "#/";
+            }}
+            onCreated={go}
+          />
+        ) : compare ? (
           <>
             <nav>
               <a href="#/">← All plans</a>

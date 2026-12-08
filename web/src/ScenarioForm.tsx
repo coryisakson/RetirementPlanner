@@ -60,14 +60,17 @@ const BALANCE_FIELDS: Record<string, [string, string, string][]> = {
 // Plan balances that need the "after-tax contributions" feature (the engine rejects them without).
 const AFTER_TAX_BALANCES = new Set(["after_tax_basis", "after_tax_earnings"]);
 
-function PersonFields({
+export function PersonFields({
   title,
   person,
   onChange,
+  basic = false,
 }: {
   title: string;
   person: PersonPlan;
   onChange: (p: PersonPlan) => void;
+  /** Leave out the death year and age at death (the guided wizard asks for life expectancy only). */
+  basic?: boolean;
 }) {
   const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
   return (
@@ -99,39 +102,45 @@ function PersonFields({
           onChange={(e) => set({ life_expectancy: Number(e.target.value) })}
         />
       </Field>
-      <Field
-        label="Death year (blank: lives to the end; enter a year or an age below)"
-        help="taxpayer.death_year"
-      >
-        <input
-          type="number"
-          min={1900}
-          max={9999}
-          value={person.death_year ?? ""}
-          onChange={(e) => set({ death_year: e.target.value ? Number(e.target.value) : null })}
-        />
-      </Field>
-      <Field label="… or age at death" help="taxpayer.death_age">
-        <input
-          type="number"
-          min={0}
-          max={120}
-          value={person.death_year ? person.death_year - Number(person.birth_date.slice(0, 4)) : ""}
-          onChange={(e) =>
-            set({
-              death_year: e.target.value
-                ? Number(person.birth_date.slice(0, 4)) + Number(e.target.value)
-                : null,
-            })
-          }
-        />
-      </Field>
+      {!basic && (
+        <>
+          <Field
+            label="Death year (blank: lives to the end; enter a year or an age below)"
+            help="taxpayer.death_year"
+          >
+            <input
+              type="number"
+              min={1900}
+              max={9999}
+              value={person.death_year ?? ""}
+              onChange={(e) => set({ death_year: e.target.value ? Number(e.target.value) : null })}
+            />
+          </Field>
+          <Field label="… or age at death" help="taxpayer.death_age">
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={
+                person.death_year ? person.death_year - Number(person.birth_date.slice(0, 4)) : ""
+              }
+              onChange={(e) =>
+                set({
+                  death_year: e.target.value
+                    ? Number(person.birth_date.slice(0, 4)) + Number(e.target.value)
+                    : null,
+                })
+              }
+            />
+          </Field>
+        </>
+      )}
     </fieldset>
   );
 }
 
 /** Wages and Social Security for one person (the Income and Social Security tab). */
-function PersonIncomeFields({
+export function PersonIncomeFields({
   title,
   person,
   onChange,
@@ -1065,6 +1074,191 @@ export function inputTabDefs(invalid: Record<string, number>, errors: string[]):
   });
 }
 
+type SetScenario = (patch: Partial<Scenario>) => void;
+
+/** Plan name, filing status and years. `basic` leaves out the end year. */
+export function HouseholdFields({
+  scenario,
+  set,
+  basic = false,
+}: {
+  scenario: Scenario;
+  set: SetScenario;
+  basic?: boolean;
+}) {
+  return (
+    <fieldset>
+      <legend>Household</legend>
+      <Explainer id="household" />
+      <Field label="Scenario name">
+        <input value={scenario.name} onChange={(e) => set({ name: e.target.value })} />
+      </Field>
+      <Field label="Filing status" help="filing_status">
+        <select
+          value={scenario.filing_status}
+          onChange={(e) => {
+            const status = e.target.value;
+            if (status === "mfj") set({ filing_status: status });
+            else
+              set({
+                filing_status: status,
+                spouse: null,
+                accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
+              });
+          }}
+        >
+          <option value="mfj">Married filing jointly</option>
+          <option value="single">Single</option>
+          <option value="hoh">Head of household</option>
+        </select>
+      </Field>
+      <Field label="Start year" help="start_year">
+        <input
+          type="number"
+          value={scenario.start_year}
+          onChange={(e) => set({ start_year: Number(e.target.value) })}
+        />
+      </Field>
+      {!basic && (
+        <Field label="End year (blank: last life expectancy)" help="end_year">
+          <input
+            type="number"
+            value={scenario.end_year ?? ""}
+            onChange={(e) => set({ end_year: e.target.value ? Number(e.target.value) : null })}
+          />
+        </Field>
+      )}
+    </fieldset>
+  );
+}
+
+/** Annual spending, rise with inflation and the one-off items. */
+export function SpendingFields({ scenario, set }: { scenario: Scenario; set: SetScenario }) {
+  return (
+    <fieldset className="spending">
+      <legend>Spending</legend>
+      <Explainer id="spending" />
+      <MoneyInput
+        label="Annual spending (today's $)"
+        help="spending.annual"
+        value={scenario.spending.annual}
+        onChange={(v) => set({ spending: { ...scenario.spending, annual: v } })}
+      />
+      <Check
+        label="Rise with inflation"
+        help="spending.indexed"
+        checked={scenario.spending.indexed}
+        onChange={(on) => set({ spending: { ...scenario.spending, indexed: on } })}
+      />
+      <p className="muted help">The spending strategy is on the strategy bar.</p>
+      <OneOffSpendingFields
+        scenario={scenario}
+        onChange={(one_off) => set({ spending: { ...scenario.spending, one_off } })}
+      />
+    </fieldset>
+  );
+}
+
+/** Inflation and the four fixed returns. */
+export function AssumptionsFields({ scenario, set }: { scenario: Scenario; set: SetScenario }) {
+  const returns = scenario.assumptions.returns;
+  const setReturn = (cls: string, v: string) =>
+    set({ assumptions: { ...scenario.assumptions, returns: { ...returns, [cls]: v } } });
+  return (
+    <fieldset>
+      <legend>Assumptions</legend>
+      <Explainer id="assumptions" />
+      <PercentInput
+        label="Inflation"
+        help="assumptions.inflation"
+        value={scenario.assumptions.inflation}
+        onChange={(v) => set({ assumptions: { ...scenario.assumptions, inflation: v } })}
+      />
+      <PercentInput
+        label="Stocks return"
+        help="assumptions.returns.stocks"
+        value={returns.stocks}
+        onChange={(v) => setReturn("stocks", v)}
+      />
+      <PercentInput
+        label="Bonds return"
+        help="assumptions.returns.bonds"
+        value={returns.bonds}
+        onChange={(v) => setReturn("bonds", v)}
+      />
+      <PercentInput
+        label="Cash return"
+        help="assumptions.returns.cash"
+        value={returns.cash}
+        onChange={(v) => setReturn("cash", v)}
+      />
+      <PercentInput
+        label="Real estate return"
+        help="assumptions.returns.real_estate"
+        value={returns.real_estate}
+        onChange={(v) => setReturn("real_estate", v)}
+      />
+    </fieldset>
+  );
+}
+
+/** The accounts list with its Add button and drawer. */
+export function AccountsFields({
+  scenario,
+  set,
+  result,
+}: {
+  scenario: Scenario;
+  set: SetScenario;
+  result?: ProjectionResult | null;
+}) {
+  const owners: Owner[] = scenario.spouse ? ["taxpayer", "spouse"] : ["taxpayer"];
+  return (
+    <fieldset className="accounts">
+      <legend>Accounts (balances at December 31 before the start year)</legend>
+      <Explainer id="accounts" />
+      <RepeatingList<AccountPlan>
+        label="Accounts"
+        noun="account"
+        addLabel="Add account"
+        items={scenario.accounts}
+        onChange={(accounts) => set({ accounts })}
+        itemName={(p) => p.account.name || p.account.id}
+        columns={[
+          { header: "Name", cell: (p) => p.account.name || p.account.id },
+          { header: "Type", cell: (p) => KIND_LABELS[p.account.kind] ?? p.account.kind },
+          { header: "Owner", cell: (p) => capitalize(p.account.owner) },
+          { header: "Balance ($)", cell: (p) => money(accountBalance(p)), numeric: true },
+        ]}
+        totals={(all) => [
+          "Total",
+          null,
+          null,
+          money(all.reduce((s, p) => s + accountBalance(p), 0)),
+        ]}
+        warn={accountWarning}
+        reorder
+        types={["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"].map(
+          (k) => [k, KIND_LABELS[k]],
+        )}
+        empty="No accounts yet. Add each cash, brokerage, IRA, 401(k) and HSA balance you hold."
+        newItem={(kind) => newAccount(kind ?? "cash", scenario)}
+        duplicate={(p) => duplicateAccount(p, scenario)}
+        renderEditor={(plan, update, _i, remove) => (
+          <AccountFields
+            plan={plan}
+            owners={owners}
+            startYear={scenario.start_year}
+            onChange={update}
+            onRemove={remove}
+            result={result}
+          />
+        )}
+      />
+    </fieldset>
+  );
+}
+
 /** All plan inputs, one tab per area. Every tab stays mounted (inputs are light), so field
  * validity can be counted on tabs that are not shown. */
 export default function ScenarioForm({
@@ -1090,9 +1284,6 @@ export default function ScenarioForm({
 }) {
   const set = (patch: Partial<Scenario>) => onChange({ ...scenario, ...patch });
   const owners: Owner[] = scenario.spouse ? ["taxpayer", "spouse"] : ["taxpayer"];
-  const returns = scenario.assumptions.returns;
-  const setReturn = (cls: string, v: string) =>
-    set({ assumptions: { ...scenario.assumptions, returns: { ...returns, [cls]: v } } });
   const own = useTabState("in", INPUT_TAB_IDS, "household");
   const standalone = controlledTab === undefined || !onTab;
   const [tab, setTab] = standalone ? own : [controlledTab, onTab];
@@ -1138,48 +1329,7 @@ export default function ScenarioForm({
           "household",
           <>
             <ScenarioSwitches scenario={scenario} set={set} />
-            <fieldset>
-              <legend>Household</legend>
-              <Explainer id="household" />
-              <Field label="Scenario name">
-                <input value={scenario.name} onChange={(e) => set({ name: e.target.value })} />
-              </Field>
-              <Field label="Filing status" help="filing_status">
-                <select
-                  value={scenario.filing_status}
-                  onChange={(e) => {
-                    const status = e.target.value;
-                    if (status === "mfj") set({ filing_status: status });
-                    else
-                      set({
-                        filing_status: status,
-                        spouse: null,
-                        accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
-                      });
-                  }}
-                >
-                  <option value="mfj">Married filing jointly</option>
-                  <option value="single">Single</option>
-                  <option value="hoh">Head of household</option>
-                </select>
-              </Field>
-              <Field label="Start year" help="start_year">
-                <input
-                  type="number"
-                  value={scenario.start_year}
-                  onChange={(e) => set({ start_year: Number(e.target.value) })}
-                />
-              </Field>
-              <Field label="End year (blank: last life expectancy)" help="end_year">
-                <input
-                  type="number"
-                  value={scenario.end_year ?? ""}
-                  onChange={(e) =>
-                    set({ end_year: e.target.value ? Number(e.target.value) : null })
-                  }
-                />
-              </Field>
-            </fieldset>
+            <HouseholdFields scenario={scenario} set={set} />
 
             <PersonFields
               title="Taxpayer"
@@ -1219,68 +1369,9 @@ export default function ScenarioForm({
           </>,
         )}
 
-        {panel(
-          "spending",
-          <fieldset className="spending">
-            <legend>Spending</legend>
-            <Explainer id="spending" />
-            <MoneyInput
-              label="Annual spending (today's $)"
-              help="spending.annual"
-              value={scenario.spending.annual}
-              onChange={(v) => set({ spending: { ...scenario.spending, annual: v } })}
-            />
-            <Check
-              label="Rise with inflation"
-              help="spending.indexed"
-              checked={scenario.spending.indexed}
-              onChange={(on) => set({ spending: { ...scenario.spending, indexed: on } })}
-            />
-            <p className="muted help">The spending strategy is on the strategy bar.</p>
-            <OneOffSpendingFields
-              scenario={scenario}
-              onChange={(one_off) => set({ spending: { ...scenario.spending, one_off } })}
-            />
-          </fieldset>,
-        )}
+        {panel("spending", <SpendingFields scenario={scenario} set={set} />)}
 
-        {panel(
-          "assumptions",
-          <fieldset>
-            <legend>Assumptions</legend>
-            <Explainer id="assumptions" />
-            <PercentInput
-              label="Inflation"
-              help="assumptions.inflation"
-              value={scenario.assumptions.inflation}
-              onChange={(v) => set({ assumptions: { ...scenario.assumptions, inflation: v } })}
-            />
-            <PercentInput
-              label="Stocks return"
-              help="assumptions.returns.stocks"
-              value={returns.stocks}
-              onChange={(v) => setReturn("stocks", v)}
-            />
-            <PercentInput
-              label="Bonds return"
-              help="assumptions.returns.bonds"
-              value={returns.bonds}
-              onChange={(v) => setReturn("bonds", v)}
-            />
-            <PercentInput
-              label="Cash return"
-              help="assumptions.returns.cash"
-              value={returns.cash}
-              onChange={(v) => setReturn("cash", v)}
-            />
-            <PercentInput
-              label="Real estate return"
-              help="assumptions.returns.real_estate"
-              value={returns.real_estate}
-              onChange={(v) => setReturn("real_estate", v)}
-            />
-          </fieldset>,
-        )}
+        {panel("assumptions", <AssumptionsFields scenario={scenario} set={set} />)}
 
         {panel("health", <HealthFields scenario={scenario} owners={owners} onChange={set} />)}
 
@@ -1288,51 +1379,7 @@ export default function ScenarioForm({
 
         {panel("mortgage", <MortgageSection scenario={scenario} onChange={onChange} />)}
 
-        {panel(
-          "accounts",
-          <fieldset className="accounts">
-            <legend>Accounts (balances at December 31 before the start year)</legend>
-            <Explainer id="accounts" />
-            <RepeatingList<AccountPlan>
-              label="Accounts"
-              noun="account"
-              addLabel="Add account"
-              items={scenario.accounts}
-              onChange={(accounts) => set({ accounts })}
-              itemName={(p) => p.account.name || p.account.id}
-              columns={[
-                { header: "Name", cell: (p) => p.account.name || p.account.id },
-                { header: "Type", cell: (p) => KIND_LABELS[p.account.kind] ?? p.account.kind },
-                { header: "Owner", cell: (p) => capitalize(p.account.owner) },
-                { header: "Balance ($)", cell: (p) => money(accountBalance(p)), numeric: true },
-              ]}
-              totals={(all) => [
-                "Total",
-                null,
-                null,
-                money(all.reduce((s, p) => s + accountBalance(p), 0)),
-              ]}
-              warn={accountWarning}
-              reorder
-              types={["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"].map(
-                (k) => [k, KIND_LABELS[k]],
-              )}
-              empty="No accounts yet. Add each cash, brokerage, IRA, 401(k) and HSA balance you hold."
-              newItem={(kind) => newAccount(kind ?? "cash", scenario)}
-              duplicate={(p) => duplicateAccount(p, scenario)}
-              renderEditor={(plan, update, _i, remove) => (
-                <AccountFields
-                  plan={plan}
-                  owners={owners}
-                  startYear={scenario.start_year}
-                  onChange={update}
-                  onRemove={remove}
-                  result={result}
-                />
-              )}
-            />
-          </fieldset>,
-        )}
+        {panel("accounts", <AccountsFields scenario={scenario} set={set} result={result} />)}
 
         {panel("estate", <EstateFields scenario={scenario} onChange={set} />)}
       </RecountContext.Provider>

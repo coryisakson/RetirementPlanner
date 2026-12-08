@@ -709,6 +709,36 @@ button.save.dirty .dot {
   }
 }
 
+.wizard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  padding-left: 1.25rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.wizard-steps li[aria-current="step"] button {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.wizard-step h3:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.wizard-nav {
+  margin-top: 1rem;
+}
+
+.wizard-strip {
+  padding: 0.4rem 0.75rem;
+  margin: 0.5rem 0;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: none;
