@@ -142,8 +142,8 @@ personalised financial or tax advice.
     profile, and a property in the same place as the home gets a possible-duplicate note; an
     *Assessed / market value (%)* field on each property and on the home sets the tax base
     (counties tax assessed value; the home's exemption is taken on the assessed value); owned
-    properties pass to the heirs at market value, see Inheritance; sale and rental income are not
-    modelled yet), location timeline,
+    properties pass to the heirs at market value, see Inheritance; the sale of the home or a
+    property and rental income are modelled, see Property sale and Rental income), location timeline,
     *state of domicile* (Idaho keeps taxing its residents on all income while you live abroad; no
     credit for German tax; blank if non-residency is established), estate and
     heirs, strategy settings. *Save version* stores an immutable snapshot; unsaved edits are a
@@ -222,9 +222,52 @@ trace, blocked by a null, or listed here.
   rented ones count) is in the estate at its indexed MARKET value (never the assessed value), like
   the home: half to the surviving spouse at a first death (marital deduction), all to the heirs at
   the last. Real estate gets a step-up in basis (IRC 1014), so heirs owe no income tax on the
-  gain; each death event notes "Properties: ... passes with step-up; sale not modelled". Sale of a
-  property and its proceeds are not modelled (a property sold before the death simply drops out of
-  the estate), nor is rental income. Values are USD as entered (no FX).
+  gain; each death event notes "Properties: ... passes with step-up". A property sold before the
+  death is out of the estate; its net proceeds are in the receiving account instead (see Property
+  sale). Values are USD as entered (no FX).
+- **Property sale (schema 19):** with a `sold_year` the home or property is sold that year at its
+  indexed value. Selling costs (`selling_cost_pct`, default 6%) come off the price; the gain is
+  price - costs - cost basis (`purchase_basis`, today's dollars and NOT indexed; blank = the start
+  value, so only growth is gain). The taxable gain is long-term capital gain through the year's
+  ordinary federal computation (stacked on ordinary income, 0/15/20%, NIIT, state tax, ACA/IRMAA/
+  Social Security MAGI), exactly like gains realized in a brokerage account. The net proceeds
+  (price - costs - the tax the gain causes, i.e. the year's tax with the sale minus without it)
+  are deposited at year end into `sale_proceeds_to` (default: the first taxable, else the first
+  cash account; a plan with neither and a sale year is rejected) with basis equal to the amount.
+  The sale price is not available to that year's spending (like reinvested Social Security).
+  Existing plans with a `sold_year` and no sale settings therefore now receive the proceeds (they
+  used to vanish). Simplifications: a loss is not deductible and is not carried over; the IRC 121
+  exclusion ($250,000, $500,000 joint, `rules/2026.yaml` `federal.home_sale_exclusion`) applies to
+  a home whose `primary_residence` is on, with no 2-of-5-year test, no partial exclusion and no
+  surviving-spouse 2-year rule (QSS uses $250,000); a property never gets the exclusion and IRC
+  1031 exchanges are not modelled; a foreign-located property is kept in USD and foreign tax on
+  the gain is NOT modelled (a note line says so); a sold home leaves the household with nowhere to
+  live in the model (no replacement housing cost). Trace step `property_sale:<id>`.
+- **Rental income (schema 19):** a property with `rented` on and `monthly_rent` above 0 (and not
+  sold) is rented: rent x 12 (indexed with `rent_growth`, default inflation) less vacancy
+  (`vacancy_pct`, default 5%), less `rental_expenses_annual` (indexed with inflation), less its
+  property tax (now charged, and a Schedule E expense instead of Schedule A) and less
+  depreciation, is the net rental income (trace `rental:<id>`). With `monthly_rent` 0 the old
+  behaviour stays: no income, no expenses and no property tax. The net is ordinary income
+  (Schedule E, not earned income: no payroll tax, no IRA/401(k) wage base) and net investment
+  income for NIIT (passive owner, no real-estate-professional exception). The cash (rent less
+  vacancy and expenses; property tax comes in as a local cost, depreciation is not cash) is
+  household income that reduces withdrawals, and any surplus follows the usual surplus rule.
+  Depreciation: straight line over 27.5 years (`federal.rental_recovery_years`) on
+  `depreciable_basis` (default 80% of the purchase basis or value, the building share), FULL-YEAR
+  convention (a whole year in every rented year, no mid-month proration; the last year takes what
+  is left); the clock starts in the plan's start year, depreciation taken before is unknown.
+  Passive losses (IRC 469(i), `federal.passive_loss`): all rentals are one activity; a net loss is
+  allowed up to $25,000, less 50% of MAGI over $100,000 (the PRIOR year's MAGI from the
+  projection; the first year uses the entered prior MAGI, else the year's wages and pensions);
+  the rest is suspended in one running balance, used against later net rental income and released
+  in full in the year the last rented property is sold (trace `rental_passive`). At sale the
+  depreciation taken lowers the basis and that much of the gain (unrecaptured section 1250 gain)
+  is taxed as ORDINARY income: the engine has no 25% preferential slice, so the tax is overstated
+  where the 25% cap would bind. State and local tax sees positive rental income and the recapture
+  as interest and dividends (the profiles have no rental type). Foreign-located rentals are taxed
+  US-only (a note says foreign tax is not modelled). The estate is unchanged: market value with a
+  step-up, which wipes the depreciation. Home depreciation (home office, etc.) is not modelled.
 - **Assessed ratio:** `assessed_ratio` (schema 18, default 1, 0 < ratio <= 1.5) scales the tax base
   of a property (rate x value x ratio, no exemption) and of the home. On the home the ratio comes
   first, then the homeowner exemption (Idaho: 50% of the assessed value, capped) and the

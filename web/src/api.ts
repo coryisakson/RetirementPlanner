@@ -205,6 +205,14 @@ export interface HomePlan {
   sold_year?: number | null;
   /** Assessed / market value (schema 18): the home's tax base is value x ratio. Default 1. */
   assessed_ratio?: Dec;
+  /** Sale in `sold_year` (schema 19). Cost basis in today's $ (null: the start value). */
+  purchase_basis?: Dec | null;
+  /** Agent and closing costs as a share of the price (0 to 0.2). Default 0.06. */
+  selling_cost_pct?: Dec;
+  /** Account that receives the net proceeds (null: the first taxable, else cash, account). */
+  sale_proceeds_to?: string | null;
+  /** IRC 121 exclusion applies when this is the primary residence. Default true. */
+  primary_residence?: boolean;
 }
 
 /** A property besides the home, taxed at its own location's property-tax rate (schema 13). */
@@ -218,6 +226,19 @@ export interface PropertyPlan {
   rented?: boolean;
   /** Assessed / market value (schema 18). Default 1. The estate always uses market value. */
   assessed_ratio?: Dec;
+  /** Sale in `sold_year` (schema 19), as on the home (no IRC 121 exclusion on a property). */
+  purchase_basis?: Dec | null;
+  selling_cost_pct?: Dec;
+  sale_proceeds_to?: string | null;
+  /** Rental while `rented` and not sold (schema 19). Rent 0: no rental income, as before. */
+  monthly_rent?: Dec;
+  /** Rent growth a year (null: inflation). */
+  rent_growth?: Dec | null;
+  vacancy_pct?: Dec;
+  rental_expenses_annual?: Dec;
+  depreciate?: boolean;
+  /** Building share to depreciate over 27.5 years (null: 80% of the purchase basis or value). */
+  depreciable_basis?: Dec | null;
 }
 
 export interface LocationEntry {

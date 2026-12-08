@@ -86,3 +86,26 @@ def test_no_sale_or_rental_means_no_new_trace_or_income() -> None:
     for row in res.rows:
         assert row.income.rental_income == 0 and row.income.depreciation_recapture == 0
         assert not [t for t in row.trace if t.step.startswith(("rental", "property_sale"))]
+
+
+def test_sale_and_rental_settings_round_trip_through_a_saved_version(client: TestClient) -> None:
+    data = _rented_then_sold()
+    data["properties"][0].update(
+        selling_cost_pct="0.07", sale_proceeds_to="cash", vacancy_pct="0.1", rent_growth="0.02"
+    )
+    r = client.post("/api/plans", json={"name": "Sale", "scenario": data})
+    assert r.status_code == 201, r.text
+    v = client.get(f"/api/plans/{r.json()['id']}/versions/1").json()
+    assert v["schema_version"] >= 19
+    (prop,) = v["scenario"]["properties"]
+    assert prop["selling_cost_pct"] == "0.07" and prop["sale_proceeds_to"] == "cash"
+    assert prop["monthly_rent"] == "5000" and prop["vacancy_pct"] == "0.1"
+    assert prop["rent_growth"] == "0.02" and prop["depreciate"] is True
+
+
+def test_api_rejects_a_sale_year_without_an_account_to_receive_it(client: TestClient) -> None:
+    data = _rented_then_sold()
+    data["accounts"] = []
+    r = client.post("/api/projection/run", json=data)
+    assert r.status_code == 422
+    assert "no taxable or cash account" in " ".join(e["msg"] for e in r.json()["detail"])
