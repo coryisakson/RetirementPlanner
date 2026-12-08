@@ -8,6 +8,7 @@ import {
   type LocationEntry,
   type LocationProfile,
 } from "./api";
+import AddPlacePanel from "./AddPlacePanel";
 import { homeMultiplier, ProfileFacts } from "./ProfileFacts";
 
 interface SourcedLeaf {
@@ -146,8 +147,11 @@ function Editor({
     >
       <p className="help">
         Every tax value is {"{value, source, verified}"} or {'{value: null, todo: "TODO(verify)…"}'}
-        . A null value blocks only the runs that need it. A value you supply yourself uses a source
-        starting &quot;Provided by …&quot;; add {'"estimate": true'} for an editable default.
+        . A null value blocks only the runs that need it, so leave a value null rather than guess. A
+        value you supply yourself uses a source starting &quot;Provided by …&quot;; add{" "}
+        {'"estimate": true'} for an editable default. Values from an AI chat say
+        &quot;unverified&quot; in their source: replace it once you have checked the official page.
+        Percentages are fractions (0.05 = 5%); amounts are in the profile&apos;s currency.
       </p>
       {current && (
         <ProfileFacts
@@ -216,12 +220,24 @@ export default function LocationsPage() {
     );
   return (
     <div>
-      <p className="help">
-        Locations are data you edit, not code. Built-in profiles are read-only: copy one to change
-        it. Add a profile to a plan on the plan&apos;s Projection page.
-      </p>
-      <button type="button" onClick={() => setEditing({ profile: BLANK, isNew: true })}>
-        New profile
+      <section aria-label="What is a location profile?">
+        <h3>What is a location profile?</h3>
+        <p className="help">
+          A profile is a place you might live. It holds that place&apos;s local income tax, property
+          tax, health cost and living cost; US federal tax is always computed on top. Make one per
+          country, per US state, or per city only when the city has its own income tax or its costs
+          are quite different. Pick a built-in below, copy it to change it, or add a new place with
+          an AI chat. Built-in profiles are read-only. Add a profile to a plan on the plan&apos;s
+          Projection page (<a href="#/">All plans</a>).
+        </p>
+      </section>
+      <AddPlacePanel onReview={(profile) => setEditing({ profile, isNew: true })} />
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => setEditing({ profile: BLANK, isNew: true })}
+      >
+        Start from blank
       </button>
       {list.data.map((e: LocationEntry) => (
         <section key={e.profile.id} aria-label={e.profile.name || e.profile.id}>
