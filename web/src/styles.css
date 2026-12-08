@@ -980,7 +980,15 @@ table.years tr.clickable {
   border-right: 1px solid var(--border);
 }
 
+/* Why the navigation scrolled away with the page: it is sticky inside .shell, and sticky stops at the
+   bottom of its container. The version history used to be rendered AFTER .shell (below every page),
+   so scrolling down to it carried the whole shell, nav included, up out of view. Nothing may follow
+   .shell inside .projection now (the history is a Results tab), so the nav spans the full page.
+   The nav scrolls on its own (overflow-y: auto) only when its items are taller than the viewport.
+   Sticky also needs every ancestor to leave overflow visible and .shell to align items at the
+   top (a stretched flex item is as tall as its container, leaving sticky no room to move). */
 .shell-nav {
+  align-self: flex-start;
   position: sticky;
   top: var(--overview-h);
   flex: 0 0 auto;

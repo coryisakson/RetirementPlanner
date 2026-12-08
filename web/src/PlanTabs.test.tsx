@@ -6,6 +6,7 @@ import type { OptimizerJob, Scenario } from "./api";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
 import { INPUT_TABS } from "./ScenarioForm";
+import css from "./styles.css?raw";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
 import {
   expandStrategyBar,
@@ -679,6 +680,23 @@ test("Version history is the last Results tab and appears only on its own tab", 
   // Kept mounted but hidden once another tab is shown.
   openTab("Overview");
   expect(screen.getByRole("table", { name: "Versions", hidden: true })).not.toBeVisible();
+});
+
+test("nothing follows the shell on the page, so the sticky navigation spans the whole page", async () => {
+  setup();
+  const { view } = await openPage();
+  openTab("Version history");
+  const shell = view.container.querySelector(".shell")!;
+  expect(shell.querySelector(".history")).not.toBeNull();
+  // The navigation is sticky inside .shell: any page content after it would scroll the nav away.
+  expect(shell.nextElementSibling).toBeNull();
+  const rule = (sel: string) =>
+    new RegExp(`(?:^|\\n)${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  expect(rule(".shell")).toMatch(/align-items: flex-start/);
+  expect(rule(".shell-nav")).toMatch(/position: sticky/);
+  expect(rule(".shell-nav")).toMatch(/top: var\(--overview-h\)/);
+  expect(rule(".shell-nav")).toMatch(/height: calc\(100vh - var\(--overview-h\)\)/);
+  expect(rule(".shell-nav")).toMatch(/overflow-y: auto/);
 });
 
 test("?out=history opens the history tab", async () => {
