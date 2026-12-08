@@ -1271,9 +1271,38 @@ table.years tr.clickable {
   color: #52514e;
 }
 
+.kpi-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
 .kpi-details {
   align-self: flex-start;
   font-size: 0.85rem;
+}
+
+.ov-why {
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+
+.ov-why-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ov-why h4 {
+  margin: 0;
+}
+
+.ov-why ul {
+  margin: 0;
+  padding-left: 1.1rem;
 }
 
 .kpi-delta {

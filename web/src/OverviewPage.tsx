@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { AccountPlan, ProjectionResult } from "./api";
 import BalanceChart from "./BalanceChart";
 import { money } from "./format";
+import { sourceUrl, WHY } from "./help";
+import { whyTrace } from "./why";
 
 export interface OverviewPageProps {
   /** The editor's live projection result; null until one has run. */
@@ -64,11 +66,64 @@ function Delta({
   );
 }
 
+const WHY_PANEL_ID = "overview-why";
+const TRACE_MAX = 140;
+const clip = (text: string) => (text.length > TRACE_MAX ? `${text.slice(0, TRACE_MAX)}…` : text);
+
+/** The shared "Why this number?" panel: the explainer text, its source and the plan's own trace. */
+function WhyPanel({
+  result,
+  why,
+  title,
+  onClose,
+}: {
+  result: ProjectionResult;
+  why: string;
+  title: string;
+  onClose: () => void;
+}) {
+  const entry = WHY[why];
+  if (!entry) return null;
+  const url = sourceUrl(entry.sourceKey);
+  const trace = whyTrace(result, why);
+  return (
+    <section id={WHY_PANEL_ID} className="ov-why" role="region" aria-label="Why this number">
+      <div className="ov-why-head">
+        <h4>{title}</h4>
+        <button type="button" className="secondary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <p>{entry.body.join(" ")}</p>
+      {url && (
+        <p>
+          <a href={url} target="_blank" rel="noopener noreferrer">
+            Source
+          </a>
+        </p>
+      )}
+      {trace && trace.entries.length > 0 && (
+        <>
+          <p className="small">From your plan:</p>
+          <ul className="small">
+            {trace.entries.map((e, i) => (
+              <li key={`${e.step}-${i}`}>{`${trace.year} - ${e.step}: ${clip(e.description)}`}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Kpi({
   name,
   label,
   unit,
   onDetails,
+  why,
+  whyOpen,
+  onWhy,
   delta,
   children,
 }: {
@@ -77,6 +132,10 @@ function Kpi({
   label: string;
   unit: string;
   onDetails: () => void;
+  /** The WHY registry key: adds a "Why?" button that opens the page's shared panel. */
+  why?: string;
+  whyOpen?: boolean;
+  onWhy?: () => void;
   /** Change versus the saved version, shown under the number when the inputs are unsaved. */
   delta?: ReactNode;
   children: ReactNode;
@@ -91,14 +150,28 @@ function Kpi({
       <span className="kpi-unit" aria-hidden="true">
         {unit}
       </span>
-      <button
-        type="button"
-        className="link kpi-details"
-        aria-label={`Details: ${name}`}
-        onClick={onDetails}
-      >
-        Details
-      </button>
+      <div className="kpi-links">
+        <button
+          type="button"
+          className="link kpi-details"
+          aria-label={`Details: ${name}`}
+          onClick={onDetails}
+        >
+          Details
+        </button>
+        {why && (
+          <button
+            type="button"
+            className="link kpi-details"
+            aria-label={`Why? ${name}`}
+            aria-expanded={whyOpen ?? false}
+            aria-controls={WHY_PANEL_ID}
+            onClick={onWhy}
+          >
+            Why?
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -118,6 +191,8 @@ export default function OverviewPage({
   onOpenInput,
   saved,
 }: OverviewPageProps) {
+  // The KPI whose "Why?" panel is open: its WHY key and heading.
+  const [whyOpen, setWhyOpen] = useState<{ key: string; title: string } | null>(null);
   if (!result) {
     return (
       <section className="overview-page" aria-label="Overview">
@@ -199,6 +274,11 @@ export default function OverviewPage({
       open: () => onOpenTab("projection"),
     });
   const top = issues.slice(0, 3);
+  const whyProps = (key: string, title: string) => ({
+    why: key,
+    whyOpen: whyOpen?.key === key,
+    onWhy: () => setWhyOpen({ key, title }),
+  });
 
   return (
     <section className="overview-page" aria-label="Overview">
@@ -229,6 +309,7 @@ export default function OverviewPage({
             name={`Net to heirs, ${units}`}
             label="Net to heirs"
             unit={unitNote}
+            {...whyProps("net_to_heirs", "Net to heirs")}
             onDetails={() => onOpenTab("inheritance")}
             delta={
               before && (
@@ -248,6 +329,7 @@ export default function OverviewPage({
           name={`Ending balance, ${units}`}
           label={`Ending balance (${result.end_year})`}
           unit={unitNote}
+          {...whyProps("ending_balance", "Ending balance")}
           onDetails={() => onOpenTab("projection")}
           delta={
             before && (
@@ -266,6 +348,7 @@ export default function OverviewPage({
           name="Lifetime federal tax, nominal dollars"
           label="Lifetime federal tax"
           unit="nominal $"
+          {...whyProps("lifetime_tax", "Lifetime federal tax")}
           onDetails={() => onOpenTab("projection")}
           delta={
             before && (
@@ -284,6 +367,7 @@ export default function OverviewPage({
           name="Lifetime ACA and IRMAA cliff costs, nominal dollars"
           label="ACA / IRMAA cliff costs"
           unit="nominal $, lifetime"
+          {...whyProps("cliff_costs", "ACA / IRMAA cliff costs")}
           onDetails={() => onOpenTab("cliffs")}
         >
           {dollars(s.lifetime_cliff_costs)}
@@ -293,6 +377,7 @@ export default function OverviewPage({
             name={`Social Security start and total, ${units}`}
             label="Social Security"
             unit={`${unitNote}, lifetime`}
+            {...whyProps("social_security", "Social Security")}
             onDetails={() => onOpenInput("income")}
           >
             {ssStarts.length > 0 && (
@@ -309,12 +394,21 @@ export default function OverviewPage({
             name="First RMD year"
             label="First RMD year"
             unit="calendar year"
+            {...whyProps("first_rmd", "First RMD year")}
             onDetails={() => onOpenTab("waterfall")}
           >
             {s.first_rmd_year}
           </Kpi>
         )}
       </div>
+      {whyOpen && (
+        <WhyPanel
+          result={result}
+          why={whyOpen.key}
+          title={whyOpen.title}
+          onClose={() => setWhyOpen(null)}
+        />
+      )}
 
       <div className="ov-lower">
         <div className="ov-chart">

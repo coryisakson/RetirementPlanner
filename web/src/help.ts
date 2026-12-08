@@ -632,6 +632,64 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
   },
 };
 
+/** "Why this number?" text for the Overview KPIs: two to four plain sentences each, shown next to
+ * the plan's own trace lines for the most relevant year (see why.ts). */
+export interface WhyEntry {
+  body: string[];
+  /** A key of HELP_SOURCES. */
+  sourceKey?: string;
+}
+
+export const WHY: Record<string, WhyEntry> = {
+  net_to_heirs: {
+    body: [
+      "This is what is left for your heirs after the last year of the projection.",
+      "It takes the balance of every account, subtracts estate tax and any inheritance tax, and then the income tax your heirs would pay when they withdraw pre-tax money.",
+      "Other assets usually pass with a stepped-up value, so most of the tax falls on pre-tax balances.",
+    ],
+    sourceKey: "step_up",
+  },
+  ending_balance: {
+    body: [
+      "This is the total of all your accounts at the end of the last projected year, before anything is taken out for heirs.",
+      "Each year it grows by the assumed return and by contributions, and shrinks by withdrawals for spending and tax.",
+      "A balance near zero long before the last year means the plan runs short.",
+    ],
+  },
+  lifetime_tax: {
+    body: [
+      "This adds up the federal tax the plan pays in every projected year, in the dollars of each year.",
+      "Each year's tax comes from the income the plan creates: wages, Social Security, required withdrawals, and what is taken out of pre-tax and taxable accounts.",
+      "Strategies such as Roth conversions move tax from later years to earlier ones, so compare this number across strategies rather than reading it alone.",
+    ],
+    sourceKey: "tax_table",
+  },
+  cliff_costs: {
+    body: [
+      "These are costs that jump when income passes a threshold, rather than rising a little at a time.",
+      "They include the ACA premium credit lost when income passes the limit, and the Medicare premium surcharge (IRMAA), which is set by income two years earlier.",
+      "Keeping income just under a threshold in those years can lower the total.",
+    ],
+    sourceKey: "aca_credit",
+  },
+  social_security: {
+    body: [
+      "The start year for each person is the claiming year you chose, and the total adds every year of benefits in the projection.",
+      "Each benefit is reduced for claiming before full retirement age and raised for claiming later.",
+      "Part of the benefit can be taxable, depending on your other income that year.",
+    ],
+    sourceKey: "social_security_rules",
+  },
+  first_rmd: {
+    body: [
+      "Required minimum distributions are withdrawals you must take from pre-tax accounts once the owner reaches a set age.",
+      "The first RMD year is the calendar year that happens for the first account owner, and the age depends on the year of birth.",
+      "Each RMD counts as taxable income, so large pre-tax balances can push income up in that year.",
+    ],
+    sourceKey: "rmd",
+  },
+};
+
 /** Fields that need no "?" (names, dates and the like), by field label. */
 /** The guided wizard's hint under the assumptions: rough long-run ranges people plan with, not
  * forecasts and not rule values. */
