@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -153,6 +154,16 @@ def _reason(
     return out + "."
 
 
+@dataclass
+class SearchStats:
+    """Filled by `recommend` when the caller passes one: how often a candidate was answered from
+    this run's memo (same scenario hash, no evaluation) and how often it was evaluated. Not part
+    of the result, so the stored JSON is unchanged."""
+
+    memo_hits: int = 0
+    evaluated: int = 0
+
+
 class _Search:
     def __init__(
         self,
@@ -176,10 +187,12 @@ class _Search:
         self.evaluated: dict[str, Metrics] = {}
         self.runs = 0
         self.stopped: str | None = None
+        self.stats = SearchStats()
 
     def run(self, scenario: Scenario) -> tuple[str, Metrics | None]:
         h = snapshot(scenario)[1]
         if h in self.evaluated:
+            self.stats.memo_hits += 1
             return h, self.evaluated[h]
         if self.runs and self.should_stop():
             self.stopped = "the time limit was reached"
@@ -193,6 +206,7 @@ class _Search:
         m = metrics(outs)
         self.evaluated[h] = m
         self.runs += 1
+        self.stats.evaluated += 1
         self.progress(self.runs, self.upper)
         return h, m
 
@@ -206,6 +220,7 @@ def recommend(
     evaluate: Evaluate | None = None,
     should_stop: ShouldStop = lambda: False,
     progress: Progress = lambda done, total: None,
+    stats: SearchStats | None = None,
 ) -> RecommendationResult:
     request = request or RecommendRequest()
     settings = scenario.recommendation
@@ -259,6 +274,8 @@ def recommend(
             incumbent = _decide(
                 spec, incumbent, base, search, scale, weights, records, scenarios_by_hash
             )
+    if stats is not None:
+        stats.memo_hits, stats.evaluated = search.stats.memo_hits, search.stats.evaluated
     final_hash = snapshot(incumbent)[1]
     assert final_hash in search.evaluated, "the recommended plan was not run"
     for d in records.values():
@@ -758,6 +775,7 @@ def diff_recommendations(
 __all__ = [
     "ALGORITHM",
     "Evaluate",
+    "SearchStats",
     "bridge_target",
     "diff_recommendations",
     "paths_hash",
