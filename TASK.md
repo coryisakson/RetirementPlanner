@@ -1,124 +1,42 @@
-# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
+# TASK: UI rework phase 4, field help, "How this works" explainers, and Scenario switches panel (tasks H1-H5)
 
-Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
-listed below, in order, one task per commit.
+Follow the repo's CLAUDE.md. ONE approved change (five tasks, one commit each). UI ONLY (web/). Do ONLY these.
 
-**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
-screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
-or versions. Do not touch the live app or database in any way.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or screenshot Cory's live plan data or database contents. Do not touch the live app or database.**
 
-## Why (user request)
-Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
-fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
-optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
-a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
-NOT expected in this run — if you believe one is needed, STOP and report instead.
+Product scope: a retirement ESTIMATOR, not a tax-planning tool (Cory). Help text is HIGH LEVEL, plain English, short; do not go deep into tax rules, link to the existing sources instead. Plan context: /opt/data/.hermes/plans/2026-12-08_ui-review-retirement-planner.md (section "Field help and explanations" is the spec). Phases 1-3 shipped (main da26c95): fixed header, sidebar, Overview, Plan summary, RepeatingList + Drawer.
 
-## Source of truth
-Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
-(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
-trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
-deviations below).
+## Design (decided by Cory)
+1. **Help registry** `web/src/help.ts`: a typed map keyed by a stable help id (use the scenario field path where natural, e.g. `taxpayer.retirement_date`, `spending.annual`, `assumptions.inflation`, `never_claim_social_security`, `ss_claim_early_reinvest`, `properties.assessed_ratio`, `properties.sale`, `properties.rental`, `home.assessed_ratio`, `domicile_state`, `after_tax_contribution`, etc.) to `{ short: string; long?: string; sourceKey?: string }`. `short` is 1-2 sentences incl. units. `sourceKey` points into a small `HELP_SOURCES` map of official source URLs ALREADY in the repo (search `rules/*.yaml` `source:` values and `rules/PROVENANCE.md` for real URLs; reuse them; invent no URL).
+2. **Components**: `HelpTip` (a "?" button next to a label: `aria-label="Help: <field>"`, opens a popover on click/focus/Enter and hover, Esc closes, `aria-describedby` wiring, readable at 14px, max-width 22rem, shows `short`, then `long` if any, then a "Source" link opening in a new tab with `rel="noopener noreferrer"`) and `Explainer` (a collapsible `<details>` titled "How this works" with 3-6 short plain sentences, an optional "Source" link, and a "Simplifications" bullet list of at most 4 items). Both reuse existing colors; base CSS before media overrides.
+3. **Wire `HelpTip` into the shared field components** (`Field`, `MoneyInput`, `PercentInput`, etc. in ScenarioForm.tsx, and the equivalents in LocationPanel/EstateFields/OneOffSpending) via an optional `help` id prop, and SHORTEN the existing long inline hint paragraphs (`className="muted help"`) by moving their content into the registry (keep one-line hints only where they are essential, e.g. validation or a warning). Do not change any field label text that tests use (tests find fields by label): put the "?" OUTSIDE the label text node or exclude it from the accessible name (use `aria-hidden` on the glyph and a separate button whose own name is "Help: ...", placed as a sibling, not inside the `<label>`'s text content).
+4. **Explainers (one per section)**: Household/filing, Accounts and withdrawals order, Income and Social Security (claim age, early-claim reinvest, never-claim), Spending, Health and cliffs (ACA cliff, IRMAA), Locations and timeline (domicile tax), Housing (property tax, assessed ratio, sale, rental), Assumptions, Estate and heirs. Content: what the plan does with the inputs and the main simplifications. Draft it from the README/BRIEF and the engine behaviours already documented there (read README.md, BRIEF.md, and the per-feature notes); no new claims; short.
+5. **Scenario switches panel**: gather the scattered switch-style fields into one "Scenario switches" fieldset at the top of the Income and Social Security tab? NO: put it as its own card at the top of the **Household** tab titled "Scenario switches" containing: Never claim Social Security, Claim at 62 and reinvest (with its asset-mix control when ticked), the domicile state (if it is a plan-level switch), and any other plan-level boolean switch that already exists in the form (look for checkboxes bound to top-level scenario fields), each with a one-line description and a HelpTip. REMOVE them from where they were (keep the same state and the same disabled/mutually-exclusive logic and the same field labels so existing tests keep working; update tests only to find them on the Household tab).
+6. **Basic / Advanced**: in the Assumptions tab and Health/Locations tabs, move the rarely-edited per-class yields, tax-drag or similar detail fields behind an "Advanced" `<details>` (collapsed by default, remembered via `useStoredFlag`), leaving the everyday fields visible (inflation and the four returns stay basic). Decide by reading what is there; list your choices in the final report. Fields inside a collapsed `<details>` must still be validated/counted (details content stays mounted).
+7. A test (`help.test.ts`) that fails when a registered help id is not used or a used id is missing, and that every `sourceKey` resolves to a URL in `HELP_SOURCES`.
 
 ## Baseline
-Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
-vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
-existing test; do not change engine/API behaviour.
-
-## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
-- `web/src/api.ts`:
-  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
-    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
-    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
-    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
-  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
-    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
-    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
-  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
-  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
-    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
-    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
-    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
-  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
-    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
-- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
-  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
-  `ScheduleSummary` renders limits incl. aca_cliff.
-- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
-  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
-- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
-  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
-- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
-- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
-  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
-- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
-  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
-- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
-  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
-  the preset's `law` into `scenario.law` (and leave other law flags untouched).
-  Getting this wrong silently loses the CSR modelling.
-
-## Tasks
-- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
-  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
-  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
-  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
-  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
-  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
-  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
-  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
-  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
-- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
-  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
-  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
-  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
-  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
-  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
-  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
-  in user-facing text — follow labels.ts conventions.
-- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
-  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
-  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
-  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
-  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
-  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
-  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
-  it as A vs B with the presets selectable — and say so in your report.
-- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
-  headroom overlay — conversion amounts vs remaining headroom in working years.
-
-## Deviations from the plan (explicit, approved by the task author)
-1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
-2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
-   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
-
-## Out of scope
-- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
-- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
-  genuinely missing, STOP and report).
-- Never `git stash`. Do NOT push. Do not merge.
+Branch `cc/ui-help` from main (da26c95). Expected green: pytest 919, vitest 227, lint/types clean. Nothing deleted or weakened; update tests only where fields moved (switches to the Household tab).
 
 ## Rules
-- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
-  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
-  report which tasks had a clean red run.
-- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
-  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
-  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
-  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
-- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
-- Finish with a short report: what changed per task, red/green evidence, anything left for
-  Run D (verification + ship), and any engine/API gap you found but did not fix.
+- One task per commit, EXACT messages. Red first (failing test, see it fail, implement; never `git stash`). `make check` green before each commit; check its exit code, never pipe it. Python is `/opt/data/repos/RetirementPlanner/.venv/bin/python`; never create a venv, never pip/npm install.
+- Do NOT push, deploy or restart anything. `npm run build` is fine. New CSS: base rules before media overrides.
+- Out of scope: wizard, tab merging, engine/api changes, olares/, version bumps, deep tax-law text.
+
+## Steps
+### H1 - help registry and components
+`help.ts`, `HelpTip.tsx`, `Explainer.tsx` + tests (open/close, Esc, aria, source link attributes, registry consistency).
+Commit: `feat(ui): help registry, HelpTip and Explainer components`
+### H2 - help on fields, tabs Household, Accounts, Income, Spending
+Wire `help` ids, shorten inline hints, add explainers. Tests: a representative HelpTip opens and shows the registry text; existing field-label queries still pass.
+Commit: `feat(ui): field help on household, accounts, income and spending`
+### H3 - help on the remaining tabs and the drawer editors
+Health, Locations, Housing (properties, sale, rental, assessed ratio), Assumptions, Estate, one-off, heirs.
+Commit: `feat(ui): field help on health, places, housing, assumptions and estate`
+### H4 - Scenario switches panel
+Commit: `feat(ui): scenario switches panel on the household tab`
+### H5 - basic/advanced + docs
+Commit: `feat(ui): advanced fields folded away; docs for help and switches`
 
 ## Acceptance
-1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
-   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
-   scenario and the run payload carries cap 250 + buffer 5000.
-2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
-   headroom and over-cap notes; no raw ids in UI text.
-3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
-   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
-4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
-   ruff/mypy/tsc clean.
-5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
-   and TASK.md); no live data touched.
+1. Every input has a "?" help (or an explicit exemption list in `help.ts` for self-explanatory fields such as names/dates, kept short), shown via keyboard and mouse. 2. Inline hint paragraphs shortened. 3. Explainers per section with source links from existing URLs only. 4. Switches panel on the Household tab with the same logic. 5. Advanced folding, still validated. 6. `make check` exit 0, counts at or above baseline. 7. `git diff --name-only da26c95..HEAD` only under web/ and README/BRIEF (+TASK.md). 8. No push/deploy/restart/stash. 9. Final report: advanced-field choices, the exemption list, deviations, existing tests changed and why.
