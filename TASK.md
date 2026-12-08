@@ -1,124 +1,45 @@
-# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
+# TASK: UI rework phase 1, app shell: fixed top overview header + left sidebar navigation (tasks U1-U4)
 
-Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
-listed below, in order, one task per commit.
+Follow the repo's CLAUDE.md. ONE approved change (four tasks, one commit each). UI ONLY (web/). Do ONLY these.
 
-**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
-screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
-or versions. Do not touch the live app or database in any way.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or screenshot Cory's live plan data or database contents. Do not touch the live app or database.**
 
-## Why (user request)
-Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
-fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
-optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
-a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
-NOT expected in this run — if you believe one is needed, STOP and report instead.
+Product scope: this is a retirement ESTIMATOR; keep things simple. Plan context: /opt/data/.hermes/plans/2026-12-08_ui-review-retirement-planner.md (read its DECISIONS, header placement and field-help sections).
 
-## Source of truth
-Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
-(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
-trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
-deviations below).
+## Current structure (read the code to confirm)
+- `web/src/App.tsx` (routes by hash), `ProjectionPage.tsx` (the plan editor: `.projection` > `.toolbar` with `<h2 className="page-title">` + save form; the inputs area is `ScenarioForm.tsx` with `TabBar` "Plan inputs" over `INPUT_TABS`; results area has `TabBar` "Results" over `OUTPUT_TABS`; strategy bar; projection summary table), `Tabs.tsx` (`TabBar`, `TabPanel`, `useTabState` keep tab state in the URL hash `?in=..&out=..` and localStorage), `styles.css`.
+- Tab state, deep links (`?in=`/`?out=`), tab panels, badges (error counts, running spinners, pinned counts) and ALL existing behaviour must keep working. Existing tests (e.g. `PlanTabs.test.tsx`) encode tab roles: update them deliberately; never delete or weaken a behavior test.
+
+## Design (decided by Cory)
+1. **Fixed overview header**: ABOVE the page title, pinned to the very top of the viewport (`position: sticky/fixed; top: 0`, high z-index), full width, NEVER scrolls away, on every PLAN page (inputs and results). Compact (about 48-56px), collapsible to a single line (state remembered via `useStoredFlag`), never hidden. Content (from the editor's EXISTING live projection result; no second API call): net to heirs (real if the page's real toggle is on, else nominal; label which), ending balance, lifetime federal tax, funded state ("Funded through <end>" or "Shortfall in N years" using the existing shortfall data), warnings/issues count (button that scrolls/opens the first issue tab or the recommendations tab, reuse existing validation counts), and a status chip: "Calculating..." while the projection runs, "Updated" otherwise, "Error" if the run failed; a "Saved"/"Unsaved changes" indicator. Each metric has a title/aria-label with its full name and units. Format with the existing `format.ts` helpers. If the projection result is not yet available show "-" placeholders (no layout jump: fixed widths).
+2. **Left sidebar navigation** replacing BOTH horizontal TabBars: two groups, INPUTS (the 9 input tabs) and RESULTS (the 11 output tabs), each group heading collapsible, items with SHORT labels (add a `short` label to `INPUT_TABS`/`OUTPUT_TABS`; the long labels stay as the panel headings/tooltips and in tests where they are the accessible names, keep `role="tab"` semantics with `aria-controls` panels and arrow-key navigation, vertical orientation `aria-orientation="vertical"`), badges preserved, the active item highlighted, sidebar scrolls independently of the page (sticky below the header, `height: calc(100vh - header)`), collapsible to an icon-width rail with a toggle (state remembered). On narrow screens (< 900px) the sidebar becomes a top drawer opened by a "Menu" button in the header. Use text only (no icon library); a leading 1-2 letter monogram is acceptable.
+3. **Layout**: header (full width, top) -> below it: sidebar (left) + main column (page title row with save form, then the active panel). Inputs and Results both live in the main column as today (the existing "inputs open/closed" flag becomes: selecting an INPUTS item shows the inputs panel for that tab; selecting a RESULTS item shows that results panel; both never shown at once. If the current page shows inputs above results on one screen, keep that arrangement but drive it from the sidebar so only the selected group's panel is expanded; use judgment, keep it simple, and note what you chose.)
+4. Do not rename tab ids, URL params or panel ids. Do not merge tabs in this phase. No engine/API changes, no schema change.
+
+## Verification the maintainers will do
+The orchestrator will start the built app and look at screenshots in a real browser (1440x900 and 800x700). Make sure `npm run build` (via `make build`/`make check`) works and the layout is sane at both sizes: no horizontal scroll, header never overlaps content (reserve its height with padding-top or sticky flow), sidebar usable.
 
 ## Baseline
-Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
-vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
-existing test; do not change engine/API behaviour.
-
-## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
-- `web/src/api.ts`:
-  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
-    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
-    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
-    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
-  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
-    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
-    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
-  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
-  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
-    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
-    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
-    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
-  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
-    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
-- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
-  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
-  `ScheduleSummary` renders limits incl. aca_cliff.
-- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
-  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
-- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
-  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
-- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
-- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
-  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
-- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
-  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
-- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
-  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
-  the preset's `law` into `scenario.law` (and leave other law flags untouched).
-  Getting this wrong silently loses the CSR modelling.
-
-## Tasks
-- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
-  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
-  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
-  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
-  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
-  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
-  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
-  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
-  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
-- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
-  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
-  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
-  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
-  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
-  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
-  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
-  in user-facing text — follow labels.ts conventions.
-- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
-  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
-  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
-  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
-  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
-  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
-  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
-  it as A vs B with the presets selectable — and say so in your report.
-- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
-  headroom overlay — conversion amounts vs remaining headroom in working years.
-
-## Deviations from the plan (explicit, approved by the task author)
-1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
-2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
-   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
-
-## Out of scope
-- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
-- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
-  genuinely missing, STOP and report).
-- Never `git stash`. Do NOT push. Do not merge.
+Branch `cc/ui-shell` from main (cbbe58e). Expected green: pytest 919, vitest 160, lint/types clean. Nothing deleted or weakened.
 
 ## Rules
-- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
-  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
-  report which tasks had a clean red run.
-- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
-  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
-  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
-  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
-- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
-- Finish with a short report: what changed per task, red/green evidence, anything left for
-  Run D (verification + ship), and any engine/API gap you found but did not fix.
+- One task per commit, EXACT messages. Red first (failing test, see it fail, implement; never `git stash`). `make check` green before each commit; check its exit code, never pipe it. Python is `/opt/data/repos/RetirementPlanner/.venv/bin/python`; never create a venv, never pip/npm install.
+- Do NOT push, deploy or restart anything. `npm run build` is fine.
+- Out of scope: tab merging, RepeatingList/drawer, help tooltips, Overview page, wizard, any engine/api change, olares/, version bumps.
+
+## Steps
+### U1 - overview header component
+`web/src/OverviewHeader.tsx` (+ test): props are the summary figures, status and warnings; renders fixed at top; collapse toggle; placeholders; formats; accessible names. Wire it into `ProjectionPage` above everything on plan pages (use a layout wrapper so it can span full width). Tests: renders the metrics for a synthetic result, shows "Calculating..." while pending, shows Shortfall text when shortfall years > 0, collapse persists.
+Commit: `feat(ui): fixed overview header on plan pages`
+### U2 - sidebar component and nav groups
+`web/src/Sidebar.tsx` (+ test): generic grouped vertical tabs (role tablist/tab, arrow keys, collapse group, collapse rail), driven by the same `TabDef` lists; `short` labels added to `INPUT_TABS`/`OUTPUT_TABS`. Unit-test keyboard behavior and badges. Do not wire it yet if that makes the commit too big; keep tests green.
+Commit: `feat(ui): grouped vertical sidebar navigation component`
+### U3 - wire the shell
+Replace both TabBars with the sidebar, restructure layout (header + sidebar + main), keep tab state/URL/localStorage behavior, panels and badges; responsive drawer under 900px; CSS in `styles.css` (use the existing variables/colors). Update `PlanTabs.test.tsx` and any test that queried the old tablists, keeping every behavioral assertion (URL hash round trip, badge counts, keep-mounted panels, running spinner).
+Commit: `feat(ui): left sidebar replaces the tab strips`
+### U4 - polish and docs
+Collapsed states remembered, focus management (focus moves to the panel heading on selection via keyboard only if cheap), skip link "Skip to content", README/BRIEF short note on the new layout. Full `make check`.
+Commit: `docs(ui): app shell layout`
 
 ## Acceptance
-1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
-   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
-   scenario and the run payload carries cap 250 + buffer 5000.
-2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
-   headroom and over-cap notes; no raw ids in UI text.
-3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
-   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
-4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
-   ruff/mypy/tsc clean.
-5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
-   and TASK.md); no live data touched.
+1. Header fixed at top on every plan page, with live figures and status. 2. Sidebar with INPUTS and RESULTS groups; tab URL/localStorage/deep links unchanged. 3. Narrow-screen drawer. 4. `make check` exit 0, counts at or above baseline (vitest may rise). 5. `git diff --name-only cbbe58e..HEAD` only under web/ and README/BRIEF (+TASK.md). 6. No push/deploy/restart/stash. 7. Final report: what you chose for the inputs/results arrangement, deviations, every existing test changed and why.
