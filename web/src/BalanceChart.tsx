@@ -202,12 +202,15 @@ export default function BalanceChart({
   info,
   owners,
   real,
+  height = 340,
 }: {
   rows: YearRow[];
   accounts: AccountPlan[];
   info: Record<string, AccountInfo>;
   owners: Record<string, string>;
   real: boolean;
+  /** Plot height in px (the Overview uses a compact one). */
+  height?: number;
 }) {
   const [grouping, setGrouping] = useState<Grouping>("account");
   // Series come from the run's own rows (the form may have changed since).
@@ -276,7 +279,7 @@ export default function BalanceChart({
           </li>
         ))}
       </ul>
-      <ResponsiveContainer width="100%" height={340}>
+      <ResponsiveContainer width="100%" height={height}>
         <AreaChart data={data} margin={{ top: 8, right: 200, bottom: 0, left: 8 }}>
           <CartesianGrid stroke="#e6e6e3" vertical={false} />
           <XAxis dataKey="year" tick={{ fill: "#52514e", fontSize: 12 }} stroke="#c3c2b7" />

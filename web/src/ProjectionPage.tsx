@@ -26,6 +26,7 @@ import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
 import OverviewHeader from "./OverviewHeader";
+import OverviewPage from "./OverviewPage";
 import { FeieResults } from "./FeiePanel";
 import { TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
@@ -64,6 +65,7 @@ function canonical(value: unknown): string {
 
 /** The output tabs under "Strategy and results", in order. */
 export const OUTPUT_TABS = [
+  { id: "overview", label: "Overview", short: "Overview" },
   { id: "projection", label: "Projection", short: "Projection" },
   { id: "strategy", label: "Withdrawals and strategy", short: "Withdrawals" },
   { id: "waterfall", label: "Income waterfall and RMD threshold", short: "Waterfall" },
@@ -255,14 +257,14 @@ function Editor({
   // The sidebar shows one group's panel at a time: the inputs of the selected input tab, or the
   // results of the selected output tab. The group is remembered; a link with only `?in=` opens
   // the inputs.
-  const [inputsShown, setInputsShown] = useStoredFlag("navInputs", true);
+  const [inputsShown, setInputsShown] = useStoredFlag("navInputs", false);
   useEffect(() => {
     const h = window.location.hash;
     if (/[?&]in=/.test(h) && !/[?&]out=/.test(h)) setInputsShown(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor opens
   }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "projection");
+  const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview");
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
   const [invalid, setInvalid] = useState<Record<string, number>>({});
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
@@ -705,6 +707,23 @@ function Editor({
 
           <section className="results" aria-label="Strategy and results" hidden={inputsShown}>
             <h2>Strategy and results</h2>
+
+            {out(
+              "overview",
+              <OverviewPage
+                result={result ?? null}
+                planName={plan.name}
+                real={real}
+                onReal={setReal}
+                running={run.isPending}
+                accounts={scenario.accounts}
+                owners={names}
+                issueCount={issues}
+                onOpenIssues={openIssues}
+                onOpenTab={setTab}
+                onOpenInput={setInTab}
+              />,
+            )}
 
             {out(
               "projection",

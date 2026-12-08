@@ -1,14 +1,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AccountPlan, Scenario } from "./api";
 import { accountLabel, seriesFor, SERIES_COLORS } from "./BalanceChart";
 import ProjectionPage from "./ProjectionPage";
 import StrategyPanel from "./StrategyPanel";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openTab } from "./testServer";
 
+beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
 
 const k401 = (id: string, name: string, employer: string, owner = "taxpayer"): AccountPlan => ({
