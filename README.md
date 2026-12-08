@@ -170,7 +170,13 @@ Calculating/Updated/Error chip and Saved/Unsaved changes; it reads the page's li
 collapses to one line). Below it a left sidebar lists the INPUTS tabs and the RESULTS tabs (short
 labels; the full names are the tooltips, panel headings and accessible names). One group's panel
 is shown at a time: picking an INPUTS item shows that input tab, picking a RESULTS item shows that
-result, and *Run projection* switches to the results. The strategy bar stays above both. Group
+result, and *Run projection* switches to the results. The strategy bar stays above both, with the
+**What if: spending and investments** panel directly under it on every page. The panel edits the
+same fields as the Spending and Assumptions tabs (yearly spending, rises with inflation, inflation
+and the four fixed returns; one source of truth, no copies), has -10%/+10% spending, -1/+1 point
+returns and -0.5/+0.5 point inflation buttons, a *Reset to saved* button (shown only when changed)
+and a "Net to heirs +$X vs saved" line. It starts collapsed to a one-line summary when the plan has
+spending and assumptions, and expanded for an empty plan. Group
 headings fold, the sidebar folds to an icon-width rail, and below 900 px it becomes a drawer opened
 by the header's *Menu* button. The selected tabs stay in the URL hash (`?in=...&out=...`), and the
 collapsed states and the shown group are remembered in the browser. *Skip to content* is the first
