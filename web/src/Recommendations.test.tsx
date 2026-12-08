@@ -97,3 +97,32 @@ test("recommendations: every weight and the floor have help, and the panel has a
   expect(showHelp(weights, "Value to heirs")).toHaveTextContent(/Raising it/);
   expect(showHelp(weights, "Success-rate floor (%; blank: none)")).toHaveTextContent(/hard floor/);
 });
+
+test("editing the recommendation weights does not rerun the projection", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  const runs = () =>
+    fetchSpy.mock.calls.filter(
+      ([u, init]) =>
+        /\/api\/(projection\/run|plans\/\d+\/versions\/\d+\/run)/.test(String(u)) &&
+        (init as RequestInit | undefined)?.method === "POST",
+    ).length;
+  wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  await waitFor(() => expect(runs()).toBeGreaterThanOrEqual(0));
+  openTab("Recommendations");
+  const panel = await screen.findByRole("region", { name: "Recommendations panel" });
+  // Let the run on open settle, then count.
+  await new Promise((r) => setTimeout(r, 900));
+  const before = runs();
+  const weights = await within(panel).findByRole("group", { name: "Recommendation weights" });
+  fireEvent.change(within(weights).getByLabelText("Success rate"), { target: { value: "3" } });
+  fireEvent.change(within(weights).getByLabelText("Preset"), {
+    target: { value: "safety_first" },
+  });
+  await new Promise((r) => setTimeout(r, 1000)); // longer than the rerun debounce
+  expect(runs()).toBe(before);
+  // The edit is still an unsaved plan change.
+  expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+});
