@@ -64,25 +64,27 @@ function Headlines({ diff }: { diff: VersionDiff }) {
     ],
   ];
   return (
-    <table aria-label="Headline results">
-      <thead>
-        <tr>
-          <th scope="col">Result</th>
-          <th scope="col">{versionName(diff.a)}</th>
-          <th scope="col">{versionName(diff.b)}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(([label, get]) => (
-          <tr key={label}>
-            <th scope="row">{label}</th>
-            {[r.a, r.b].map((side, i) => (
-              <td key={i}>{side.headline ? get(side) : <HeadlineCell side={side} />}</td>
-            ))}
+    <div className="table-wrap">
+      <table aria-label="Headline results">
+        <thead>
+          <tr>
+            <th scope="col">Result</th>
+            <th scope="col">{versionName(diff.a)}</th>
+            <th scope="col">{versionName(diff.b)}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map(([label, get]) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              {[r.a, r.b].map((side, i) => (
+                <td key={i}>{side.headline ? get(side) : <HeadlineCell side={side} />}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -100,28 +102,30 @@ function Compare({ planId, a, b }: { planId: number; a: number; b: number }) {
       {d.changes.length === 0 ? (
         <p>No input differences between these versions.</p>
       ) : (
-        <table aria-label="Input changes">
-          <thead>
-            <tr>
-              <th scope="col">Field</th>
-              <th scope="col">Change</th>
-              <th scope="col">{versionName(d.a)}</th>
-              <th scope="col">{versionName(d.b)}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.changes.map((c) => (
-              <tr key={c.path}>
-                <th scope="row">
-                  <code>{c.path}</code>
-                </th>
-                <td>{c.kind}</td>
-                <td>{show(c.a)}</td>
-                <td>{show(c.b)}</td>
+        <div className="table-wrap">
+          <table aria-label="Input changes">
+            <thead>
+              <tr>
+                <th scope="col">Field</th>
+                <th scope="col">Change</th>
+                <th scope="col">{versionName(d.a)}</th>
+                <th scope="col">{versionName(d.b)}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {d.changes.map((c) => (
+                <tr key={c.path}>
+                  <th scope="row">
+                    <code>{c.path}</code>
+                  </th>
+                  <td>{c.kind}</td>
+                  <td>{show(c.a)}</td>
+                  <td>{show(c.b)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
@@ -153,64 +157,66 @@ export default function VersionHistory({
   return (
     <section aria-label="Version history" className="history">
       <h3>Version history</h3>
-      <table aria-label="Versions">
-        <thead>
-          <tr>
-            <th scope="col">Version</th>
-            <th scope="col">Saved</th>
-            <th scope="col">Note</th>
-            <th scope="col">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {newestFirst.map((v) => (
-            <tr key={v.number} aria-current={v.number === current ? "true" : undefined}>
-              <th scope="row">
-                {versionName(v)}
-                {v.number === current && <span className="badge">open</span>}
-              </th>
-              <td>{when(v.created_at)}</td>
-              <td>{v.note}</td>
-              <td className="row-actions">
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => onOpen(v.number)}
-                  aria-label={`Open version ${v.number}`}
-                >
-                  Open
-                </button>
-                {v.number !== latest && (
+      <div className="table-wrap">
+        <table aria-label="Versions">
+          <thead>
+            <tr>
+              <th scope="col">Version</th>
+              <th scope="col">Saved</th>
+              <th scope="col">Note</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {newestFirst.map((v) => (
+              <tr key={v.number} aria-current={v.number === current ? "true" : undefined}>
+                <th scope="row">
+                  {versionName(v)}
+                  {v.number === current && <span className="badge">open</span>}
+                </th>
+                <td>{when(v.created_at)}</td>
+                <td>{v.note}</td>
+                <td className="row-actions">
                   <button
                     type="button"
                     className="secondary"
-                    onClick={() => onRestore(v.number)}
-                    aria-label={`Restore version ${v.number}`}
+                    onClick={() => onOpen(v.number)}
+                    aria-label={`Open version ${v.number}`}
                   >
-                    Restore
+                    Open
                   </button>
-                )}
-                <CopyToNewPlan
-                  label="Copy to new plan"
-                  ariaLabel={`Copy version ${v.number} to new plan`}
-                  defaultName={`Copy of ${planName} (v${v.number})`}
-                  getScenario={async () => (await getVersion(planId, v.number)).scenario}
-                  copiedFrom={{ plan_id: planId, version: v.number }}
-                  onCreated={onCopied}
-                />
-                <a
-                  className="button secondary"
-                  href={versionExportUrl(planId, v.number)}
-                  download
-                  aria-label={`Export version ${v.number}`}
-                >
-                  Export
-                </a>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                  {v.number !== latest && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => onRestore(v.number)}
+                      aria-label={`Restore version ${v.number}`}
+                    >
+                      Restore
+                    </button>
+                  )}
+                  <CopyToNewPlan
+                    label="Copy to new plan"
+                    ariaLabel={`Copy version ${v.number} to new plan`}
+                    defaultName={`Copy of ${planName} (v${v.number})`}
+                    getScenario={async () => (await getVersion(planId, v.number)).scenario}
+                    copiedFrom={{ plan_id: planId, version: v.number }}
+                    onCreated={onCopied}
+                  />
+                  <a
+                    className="button secondary"
+                    href={versionExportUrl(planId, v.number)}
+                    download
+                    aria-label={`Export version ${v.number}`}
+                  >
+                    Export
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {versions.length > 1 && (
         <form
           className="inline"

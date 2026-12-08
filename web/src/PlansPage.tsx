@@ -193,21 +193,23 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
         <p className="muted">No plans yet. Start one from the sample or import an export.</p>
       )}
       {plans.data && plans.data.length > 0 && (
-        <table aria-label="Plans">
-          <thead>
-            <tr>
-              <th scope="col">Plan</th>
-              <th scope="col">Latest version</th>
-              <th scope="col">Updated</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {plans.data.map((p) => (
-              <PlanRow key={p.id} plan={p} onOpen={onOpen} />
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table aria-label="Plans">
+            <thead>
+              <tr>
+                <th scope="col">Plan</th>
+                <th scope="col">Latest version</th>
+                <th scope="col">Updated</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plans.data.map((p) => (
+                <PlanRow key={p.id} plan={p} onOpen={onOpen} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

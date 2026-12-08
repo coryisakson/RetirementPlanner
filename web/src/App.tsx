@@ -57,13 +57,24 @@ export default function App() {
   const locations = useHashIs("#/locations");
   const compare = useHashIs("#/compare");
   const wizard = useHashIs("#/new");
+  // A plan page has its own skip link (and main landmark target) inside ProjectionPage.
+  const onPlanPage = !wizard && !compare && !locations && planId !== null;
   return (
     <div className="layout">
+      {!onPlanPage && (
+        <button
+          type="button"
+          className="skip-link"
+          onClick={() => document.getElementById("app-main")?.focus()}
+        >
+          Skip to content
+        </button>
+      )}
       <header>
         <h1>Retirement &amp; Tax Planner</h1>
         <HealthStatus />
       </header>
-      <main>
+      <main id="app-main" tabIndex={-1}>
         {wizard ? (
           <Wizard
             onCancel={() => {

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { EXPLAINERS, HELP, HELP_EXEMPT, HELP_SOURCES, sourceUrl } from "./help";
+import { EXPLAINERS, HELP, HELP_EXEMPT, HELP_SOURCES, sourceUrl, WHY } from "./help";
 
 // Source text of every component, to find the help ids it uses.
 const sources = import.meta.glob("./*.tsx", {
@@ -58,4 +58,21 @@ test("help text is short and explainers stay within their limits", () => {
 
 test("the exemption list stays short", () => {
   expect(HELP_EXEMPT.length).toBeLessThanOrEqual(30);
+});
+
+test("every WHY entry has a body, and every sourceKey exists in HELP_SOURCES", () => {
+  expect(Object.keys(WHY).sort()).toEqual([
+    "cliff_costs",
+    "ending_balance",
+    "first_rmd",
+    "lifetime_tax",
+    "net_to_heirs",
+    "social_security",
+  ]);
+  for (const [id, e] of Object.entries(WHY)) {
+    expect(e.body.length, id).toBeGreaterThanOrEqual(2);
+    expect(e.body.length, id).toBeLessThanOrEqual(4);
+    for (const line of e.body) expect(line.trim().length, id).toBeGreaterThan(0);
+    if (e.sourceKey) expect(HELP_SOURCES, id).toHaveProperty(e.sourceKey);
+  }
 });

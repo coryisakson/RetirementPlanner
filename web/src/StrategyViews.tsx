@@ -62,17 +62,19 @@ export function WaterfallView({ rows }: { rows: YearRow[] }) {
           ))}
         </select>
       </label>
-      <table className="mini" aria-label={`Income waterfall ${row.year}`}>
-        <tbody>
-          {lines.map(([label, op, v]) => (
-            <tr key={label} className={op === "=" ? "total" : undefined}>
-              <td>{op}</td>
-              <th scope="row">{label}</th>
-              <td>{m(v)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="table-wrap">
+        <table className="mini" aria-label={`Income waterfall ${row.year}`}>
+          <tbody>
+            {lines.map(([label, op, v]) => (
+              <tr key={label} className={op === "=" ? "total" : undefined}>
+                <td>{op}</td>
+                <th scope="row">{label}</th>
+                <td>{m(v)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p data-testid="waterfall-explanation">{w.explanation}</p>
       <dl className="tiles">
         <div>
@@ -92,36 +94,38 @@ export function WaterfallView({ rows }: { rows: YearRow[] }) {
           <dd>{m(w.income_tax)}</dd>
         </div>
       </dl>
-      <table aria-label="Thresholds near the household">
-        <caption>Thresholds near the household ({row.year})</caption>
-        <thead>
-          <tr>
-            <th>Threshold</th>
-            <th>Measured on</th>
-            <th>Household</th>
-            <th>Threshold</th>
-            <th>Room (− = over)</th>
-            <th>Rule</th>
-          </tr>
-        </thead>
-        <tbody>
-          {w.thresholds.map((t) => (
-            <tr key={t.key} aria-current={t.key === w.nearest ? "true" : undefined}>
-              <th scope="row">
-                {t.label}
-                {t.key === w.nearest && <span className="badge warn">nearest</span>}
-              </th>
-              <td>{t.measure}</td>
-              <td>{m(t.value)}</td>
-              <td>{m(t.threshold)}</td>
-              <td>{signed(t.distance)}</td>
-              <td>
-                <code>{t.rule}</code>
-              </td>
+      <div className="table-wrap">
+        <table aria-label="Thresholds near the household">
+          <caption>Thresholds near the household ({row.year})</caption>
+          <thead>
+            <tr>
+              <th>Threshold</th>
+              <th>Measured on</th>
+              <th>Household</th>
+              <th>Threshold</th>
+              <th>Room (− = over)</th>
+              <th>Rule</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {w.thresholds.map((t) => (
+              <tr key={t.key} aria-current={t.key === w.nearest ? "true" : undefined}>
+                <th scope="row">
+                  {t.label}
+                  {t.key === w.nearest && <span className="badge warn">nearest</span>}
+                </th>
+                <td>{t.measure}</td>
+                <td>{m(t.value)}</td>
+                <td>{m(t.threshold)}</td>
+                <td>{signed(t.distance)}</td>
+                <td>
+                  <code>{t.rule}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -164,32 +168,34 @@ export function RmdCard({ rmd, tax }: { rmd: RmdOutlook; tax: TaxOutlook }) {
       {rmd.years.length > 0 && (
         <details>
           <summary>Projected RMDs ({rmd.years.length} years)</summary>
-          <table className="mini" aria-label="Projected RMDs">
-            <thead>
-              <tr>
-                <th>Year</th>
-                <th>RMD</th>
-                <th>Balance (prior Dec 31)</th>
-                <th>Divisor</th>
-                <th>Tax-free zone</th>
-                <th>Threshold balance</th>
-                <th>RMD alone taxed</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rmd.years.map((y) => (
-                <tr key={y.year}>
-                  <td>{y.year}</td>
-                  <td>{m(y.rmd)}</td>
-                  <td>{m(y.rmd_base)}</td>
-                  <td>{y.divisor ?? "—"}</td>
-                  <td>{m(y.tax_free_zone)}</td>
-                  <td>{m(y.threshold_balance)}</td>
-                  <td>{y.over ? "yes" : "no"}</td>
+          <div className="table-wrap">
+            <table className="mini" aria-label="Projected RMDs">
+              <thead>
+                <tr>
+                  <th>Year</th>
+                  <th>RMD</th>
+                  <th>Balance (prior Dec 31)</th>
+                  <th>Divisor</th>
+                  <th>Tax-free zone</th>
+                  <th>Threshold balance</th>
+                  <th>RMD alone taxed</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rmd.years.map((y) => (
+                  <tr key={y.year}>
+                    <td>{y.year}</td>
+                    <td>{m(y.rmd)}</td>
+                    <td>{m(y.rmd_base)}</td>
+                    <td>{y.divisor ?? "—"}</td>
+                    <td>{m(y.tax_free_zone)}</td>
+                    <td>{m(y.threshold_balance)}</td>
+                    <td>{y.over ? "yes" : "no"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </details>
       )}
     </section>

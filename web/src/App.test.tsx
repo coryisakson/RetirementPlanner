@@ -58,6 +58,39 @@ test("New plan (guided) opens the wizard at #/new and Cancel returns to the list
   expect(window.location.hash).toBe("#/");
 });
 
+function goto(hash: string) {
+  window.location.hash = hash;
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+test.each([
+  ["the plans list", "#/", "Plans"],
+  ["compare", "#/compare", "Compare scenarios"],
+  ["locations", "#/locations", "Location profiles"],
+  ["the wizard", "#/new", "About you"],
+])("%s has one skip link that focuses main and leaves the hash alone", async (_n, hash, title) => {
+  window.sessionStorage.clear();
+  fakeServer();
+  renderApp();
+  goto(hash);
+  expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+  const skips = screen.getAllByRole("button", { name: "Skip to content" });
+  expect(skips).toHaveLength(1);
+  fireEvent.click(skips[0]);
+  expect(screen.getByRole("main")).toHaveFocus();
+  expect(window.location.hash).toBe(hash);
+});
+
+test("a plan page keeps its own single skip link", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
+  window.location.hash = "#/plans/1";
+  renderApp();
+  expect(await screen.findByRole("form", { name: "Scenario" })).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Skip to content" })).toHaveLength(1);
+  expect(document.querySelectorAll("#main-content")).toHaveLength(1);
+});
+
 test("reports an unreachable server", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("", { status: 503 }));
   renderApp();

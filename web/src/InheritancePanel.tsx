@@ -11,37 +11,39 @@ function Schedule({ a }: { a: InheritedAccount }) {
       <summary>
         {a.schedule.length}-year withdrawal schedule ({a.policy})
       </summary>
-      <table className="year-table" aria-label={`Schedule ${a.account_name} to ${a.heir_id}`}>
-        <thead>
-          <tr>
-            <th>Year</th>
-            <th>Heir age</th>
-            <th>Start balance</th>
-            <th>Required (RMD)</th>
-            <th>Withdrawal</th>
-            <th>Heir tax</th>
-            <th>After tax</th>
-            <th>Marginal rate</th>
-          </tr>
-        </thead>
-        <tbody>
-          {a.schedule.map((y) => (
-            <tr key={y.year}>
-              <td>{y.year}</td>
-              <td>{y.heir_age}</td>
-              <td>{money(Number(y.start_balance))}</td>
-              <td>
-                {money(Number(y.required))}
-                {y.divisor && <span className="muted"> (÷ {y.divisor})</span>}
-              </td>
-              <td>{money(Number(y.distribution))}</td>
-              <td>{money(Number(y.heir_tax))}</td>
-              <td>{money(Number(y.after_tax))}</td>
-              <td>{percent(y.marginal_rate, 0)}</td>
+      <div className="table-wrap">
+        <table className="year-table" aria-label={`Schedule ${a.account_name} to ${a.heir_id}`}>
+          <thead>
+            <tr>
+              <th>Year</th>
+              <th>Heir age</th>
+              <th>Start balance</th>
+              <th>Required (RMD)</th>
+              <th>Withdrawal</th>
+              <th>Heir tax</th>
+              <th>After tax</th>
+              <th>Marginal rate</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {a.schedule.map((y) => (
+              <tr key={y.year}>
+                <td>{y.year}</td>
+                <td>{y.heir_age}</td>
+                <td>{money(Number(y.start_balance))}</td>
+                <td>
+                  {money(Number(y.required))}
+                  {y.divisor && <span className="muted"> (÷ {y.divisor})</span>}
+                </td>
+                <td>{money(Number(y.distribution))}</td>
+                <td>{money(Number(y.heir_tax))}</td>
+                <td>{money(Number(y.after_tax))}</td>
+                <td>{percent(y.marginal_rate, 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {Object.keys(a.candidates).length > 1 && (
         <p className="muted">
           Schedules tried (heir tax in death-year dollars, discounted at {percent(a.growth_rate)}):{" "}
@@ -57,39 +59,41 @@ function Schedule({ a }: { a: InheritedAccount }) {
 
 function HeirAccounts({ heir, scale }: { heir: HeirResult; scale: (v: string) => number }) {
   return (
-    <table className="year-table" aria-label={`Inherited by ${heir.name}`}>
-      <thead>
-        <tr>
-          <th>Account</th>
-          <th>Value at death</th>
-          <th>Rule</th>
-          <th>Heir income tax</th>
-          <th>After tax</th>
-        </tr>
-      </thead>
-      <tbody>
-        {heir.accounts.map((a) => (
-          <tr key={`${a.account_id}-${a.kind}`}>
-            <td>
-              {a.account_name} <span className="muted">({a.kind})</span>
-            </td>
-            <td>{money(scale(a.value))}</td>
-            <td className="small">
-              {a.rule_text}
-              {Number(a.basis_step_up) > 0 && (
-                <span className="muted">
-                  {" "}
-                  Gain wiped out by the step-up: {money(scale(a.basis_step_up))}.
-                </span>
-              )}
-              <Schedule a={a} />
-            </td>
-            <td>{money(scale(a.income_tax))}</td>
-            <td>{money(scale(a.after_tax))}</td>
+    <div className="table-wrap">
+      <table className="year-table" aria-label={`Inherited by ${heir.name}`}>
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Value at death</th>
+            <th>Rule</th>
+            <th>Heir income tax</th>
+            <th>After tax</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {heir.accounts.map((a) => (
+            <tr key={`${a.account_id}-${a.kind}`}>
+              <td>
+                {a.account_name} <span className="muted">({a.kind})</span>
+              </td>
+              <td>{money(scale(a.value))}</td>
+              <td className="small">
+                {a.rule_text}
+                {Number(a.basis_step_up) > 0 && (
+                  <span className="muted">
+                    {" "}
+                    Gain wiped out by the step-up: {money(scale(a.basis_step_up))}.
+                  </span>
+                )}
+                <Schedule a={a} />
+              </td>
+              <td>{money(scale(a.income_tax))}</td>
+              <td>{money(scale(a.after_tax))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -141,32 +145,34 @@ function Event({
         </div>
       ))}
       {e.local_lines.length > 0 && (
-        <table className="year-table" aria-label={`Inheritance tax ${e.year}`}>
-          <thead>
-            <tr>
-              <th>Recipient</th>
-              <th>Class</th>
-              <th>Received (local)</th>
-              <th>Allowances</th>
-              <th>Taxable</th>
-              <th>Rate</th>
-              <th>Tax (USD)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {e.local_lines.map((l) => (
-              <tr key={l.heir_id}>
-                <td>{names[l.heir_id] || l.heir_id}</td>
-                <td>{l.tax_class ?? "—"}</td>
-                <td>{Number(l.received_local).toLocaleString("en-US")}</td>
-                <td>{Number(l.exemption_local).toLocaleString("en-US")}</td>
-                <td>{Number(l.taxable_local).toLocaleString("en-US")}</td>
-                <td>{l.rate ? percent(l.rate, 0) : "—"}</td>
-                <td>{money(scale(l.tax))}</td>
+        <div className="table-wrap">
+          <table className="year-table" aria-label={`Inheritance tax ${e.year}`}>
+            <thead>
+              <tr>
+                <th>Recipient</th>
+                <th>Class</th>
+                <th>Received (local)</th>
+                <th>Allowances</th>
+                <th>Taxable</th>
+                <th>Rate</th>
+                <th>Tax (USD)</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {e.local_lines.map((l) => (
+                <tr key={l.heir_id}>
+                  <td>{names[l.heir_id] || l.heir_id}</td>
+                  <td>{l.tax_class ?? "—"}</td>
+                  <td>{Number(l.received_local).toLocaleString("en-US")}</td>
+                  <td>{Number(l.exemption_local).toLocaleString("en-US")}</td>
+                  <td>{Number(l.taxable_local).toLocaleString("en-US")}</td>
+                  <td>{l.rate ? percent(l.rate, 0) : "—"}</td>
+                  <td>{money(scale(l.tax))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <details>
         <summary>Show the math ({e.year})</summary>
@@ -241,28 +247,30 @@ export default function InheritancePanel({
           <dd className="small">{inh.policy.replace("_", " ")}</dd>
         </div>
       </dl>
-      <table className="year-table" aria-label="Inheritance waterfall">
-        <thead>
-          <tr>
-            <th></th>
-            <th>All heirs</th>
-            {ids.map((id) => (
-              <th key={id}>{label[id]}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map(([text, f]) => (
-            <tr key={text}>
-              <th scope="row">{text}</th>
-              <td>{money(scale(String(ids.reduce((t, id) => t + sum(id, f), 0))))}</td>
+      <div className="table-wrap">
+        <table className="year-table" aria-label="Inheritance waterfall">
+          <thead>
+            <tr>
+              <th></th>
+              <th>All heirs</th>
               {ids.map((id) => (
-                <td key={id}>{money(scale(String(sum(id, f))))}</td>
+                <th key={id}>{label[id]}</th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {lines.map(([text, f]) => (
+              <tr key={text}>
+                <th scope="row">{text}</th>
+                <td>{money(scale(String(ids.reduce((t, id) => t + sum(id, f), 0))))}</td>
+                {ids.map((id) => (
+                  <td key={id}>{money(scale(String(sum(id, f))))}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="muted small">{inh.method}</p>
       {inh.notes.map((n) => (
         <p key={n} className="muted">
