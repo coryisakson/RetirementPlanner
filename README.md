@@ -176,6 +176,15 @@ by the header's *Menu* button. The selected tabs stay in the URL hash (`?in=...&
 collapsed states and the shown group are remembered in the browser. *Skip to content* is the first
 tab stop.
 
+**Overview and Plan summary.** A plan opens on *Overview* (first RESULTS item): a one-sentence
+funded/shortfall banner, cards for net to heirs, ending balance, lifetime federal tax, ACA/IRMAA
+cliff costs, Social Security and the first RMD year (each with a *Details* link), one balance chart,
+up to three top issues, and a "how these numbers are calculated" note. While the inputs are unsaved,
+the first three cards show the change versus the last saved version (the saved version's result is
+fetched once and cached). *Plan summary* is a read-only, printable page of every input (the *Print*
+button hides the header and sidebar); each section heading opens its input tab, and a collapsible
+list at the top shows the fields changed since the saved version.
+
 **The full flow.**
 1. Create a plan (or import one), fill in the inputs, *Save version*.
 2. *Run projection* and read the year table; open "show the math" on any figure you doubt.

@@ -746,7 +746,10 @@ function Editor({
               />,
             )}
 
-            {out("summary", <PlanSummary scenario={scenario} onOpenInput={setInTab} />)}
+            {out(
+              "summary",
+              <PlanSummary scenario={scenario} onOpenInput={setInTab} saved={version.scenario} />,
+            )}
 
             {out(
               "projection",

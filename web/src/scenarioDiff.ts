@@ -1,0 +1,36 @@
+import type { FieldChange } from "./api";
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+
+function walk(path: string, a: unknown, b: unknown, out: FieldChange[]) {
+  if (a === undefined && b === undefined) return;
+  if (a === undefined) return void out.push({ path, kind: "added", a, b });
+  if (b === undefined) return void out.push({ path, kind: "removed", a, b });
+  if (Array.isArray(a) && Array.isArray(b)) {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) walk(`${path}[${i}]`, a[i], b[i], out);
+    return;
+  }
+  if (isObject(a) && isObject(b)) {
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+    for (const k of keys) walk(path ? `${path}.${k}` : k, a[k], b[k], out);
+    return;
+  }
+  if (a !== b) out.push({ path, kind: "changed", a, b });
+}
+
+/** Field-by-field differences of two scenarios, in path order (the client-side counterpart of the
+ * versions diff API, which only compares two SAVED versions). Key order does not matter. */
+export function diffScenarios(a: unknown, b: unknown): FieldChange[] {
+  const out: FieldChange[] = [];
+  walk("", a, b, out);
+  return out;
+}
+
+/** A value for the change list: short, readable, never an exception. */
+export function showValue(v: unknown): string {
+  if (v === undefined || v === null) return "(none)";
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (typeof v === "object") return JSON.stringify(v);
+  return String(v);
+}

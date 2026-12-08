@@ -178,6 +178,36 @@ test("a bare scenario says what is missing instead of showing empty tables", () 
   expect(screen.queryByRole("table", { name: "Properties" })).toBeNull();
 });
 
+// --- changes since the saved version -----------------------------------------------------------
+
+const EDITED_FULL: Scenario = {
+  ...FULL,
+  spending: { ...FULL.spending, annual: "91000.00" },
+  accounts: FULL.accounts.slice(0, 2),
+};
+
+test("unsaved edits: a list of the changes, open by default, as 'path: old -> new'", () => {
+  render(<PlanSummary {...props({ scenario: EDITED_FULL, saved: FULL })} />);
+  const panel = screen.getByText(/Changes since the saved version/).closest("details")!;
+  expect(panel).toHaveAttribute("open");
+  const list = within(panel).getByRole("list", { name: "Changed fields" });
+  expect(within(list).getByText("spending.annual: 105000.00 -> 91000.00")).toBeInTheDocument();
+  expect(within(list).getByText(/^accounts\[2\]: .* -> \(none\)$/)).toBeInTheDocument();
+  expect(within(list).getAllByRole("listitem")).toHaveLength(3); // + accounts[3]
+});
+
+test("clean inputs: the change list is collapsed and says nothing changed", () => {
+  render(<PlanSummary {...props({ saved: FULL })} />);
+  const panel = screen.getByText(/Changes since the saved version/).closest("details")!;
+  expect(panel).not.toHaveAttribute("open");
+  expect(within(panel).getByText("No changes.")).toBeInTheDocument();
+});
+
+test("no saved scenario passed: no change panel at all", () => {
+  render(<PlanSummary {...props()} />);
+  expect(screen.queryByText(/Changes since the saved version/)).toBeNull();
+});
+
 // --- on the plan page ----------------------------------------------------------------------------
 
 test("the Plan summary tab shows the current scenario and a section link opens its input tab", async () => {

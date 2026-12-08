@@ -2,12 +2,15 @@ import type { ReactNode } from "react";
 import type { AccountPlan, PersonPlan, Scenario } from "./api";
 import { money, percent } from "./format";
 import { KIND_LABELS, capitalize, humanize } from "./labels";
+import { diffScenarios, showValue } from "./scenarioDiff";
 
 export interface PlanSummaryProps {
   /** The current scenario (including unsaved edits). */
   scenario: Scenario;
   /** Open an input tab by id: each section heading links to the tab holding its fields. */
   onOpenInput: (id: string) => void;
+  /** The last SAVED version's scenario: the change list at the top compares against it. */
+  saved?: Scenario | null;
 }
 
 const FILING: Record<string, string> = {
@@ -105,7 +108,8 @@ function buckets(a: AccountPlan["account"]): [string, number][] {
 }
 
 /** A read-only, printable one-page summary of every input of the current scenario. */
-export default function PlanSummary({ scenario: s, onOpenInput }: PlanSummaryProps) {
+export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSummaryProps) {
+  const changes = saved ? diffScenarios(saved, s) : [];
   const people: [string, PersonPlan][] = [["taxpayer", s.taxpayer]];
   if (s.spouse) people.push(["spouse", s.spouse]);
   const nameOf = (role: string) =>
@@ -139,6 +143,21 @@ export default function PlanSummary({ scenario: s, onOpenInput }: PlanSummaryPro
           Print
         </button>
       </div>
+
+      {saved && (
+        <details className="summary-changes no-print" open={changes.length > 0}>
+          <summary>Changes since the saved version ({changes.length})</summary>
+          {changes.length === 0 ? (
+            <p>No changes.</p>
+          ) : (
+            <ul aria-label="Changed fields">
+              {changes.map((c) => (
+                <li key={c.path}>{`${c.path}: ${showValue(c.a)} -> ${showValue(c.b)}`}</li>
+              ))}
+            </ul>
+          )}
+        </details>
+      )}
 
       <Section title="Household" tab="household" {...link}>
         <p>
