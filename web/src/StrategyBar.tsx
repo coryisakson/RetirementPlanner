@@ -12,7 +12,9 @@ import {
 } from "./api";
 import { ComparisonTable } from "./ComparePage";
 import { money } from "./format";
+import { Icon } from "./icons";
 import { EssentialsFields, MODEL_LABELS, SPENDING_LABELS } from "./MonteCarloPanel";
+import StrategyGlossary from "./StrategyGlossary";
 import { CONVERSION_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
 import { useStoredFlag } from "./Tabs";
 
@@ -141,6 +143,7 @@ export function StrategyBar({
     onChange({ ...scenario, strategy: { ...st, ...next } });
   const people = (["taxpayer", "spouse"] as const).filter((k) => scenario[k]?.social_security);
   const [open, setOpen] = useStoredFlag("strategyBarOpen", false);
+  const [glossary, setGlossary] = useState(false);
   return (
     <section className="strategy-bar" aria-label="Strategy bar">
       <p className="strategy-line">
@@ -269,6 +272,16 @@ export function StrategyBar({
             </select>
           </label>
         </div>
+        <p className="glossary-link">
+          <button
+            type="button"
+            className="link"
+            aria-haspopup="dialog"
+            onClick={() => setGlossary(true)}
+          >
+            <Icon name="book" size={16} /> What do these mean?
+          </button>
+        </p>
         <div className="actions">
           <fieldset className="toggle">
             <legend className="visually-hidden">Dollars</legend>
@@ -297,6 +310,17 @@ export function StrategyBar({
         </div>
         <Headline result={result} real={real} successRate={successRate} />
       </div>
+      {glossary && (
+        <StrategyGlossary
+          selected={{
+            spending: scenario.spending.strategy?.kind ?? "fixed",
+            withdrawal: st.withdrawal.kind,
+            conversion: st.roth_conversion.kind,
+            market: scenario.market?.model ?? "fixed",
+          }}
+          onClose={() => setGlossary(false)}
+        />
+      )}
       {essentialsError(scenario) && (
         <p role="alert" aria-label="Essentials vs discretionary" className="error">
           {essentialsError(scenario)}
