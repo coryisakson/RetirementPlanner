@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import type { PropertyPlan, Scenario } from "./api";
 import { LocationPanel } from "./LocationPanel";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, openDrawer } from "./testServer";
 
 function wrap(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -48,6 +48,7 @@ function Harness({ start, onScenario }: { start: Scenario; onScenario: (s: Scena
 test("a property has Sale and Rental subsections with help text", () => {
   fakeServer();
   wrap(<Harness start={plan([LOT])} onScenario={() => {}} />);
+  openDrawer("Synthetic lot");
   expect(screen.getByText("Property 1: sale")).toBeTruthy();
   expect(screen.getByText("Property 1: rental")).toBeTruthy();
   expect(screen.getByText(/A loss is not taxed and not carried over/)).toBeTruthy();
@@ -63,6 +64,7 @@ test("sale fields are stored as decimals and the proceeds account lists taxable 
   fakeServer();
   let last: Scenario = plan([LOT]);
   wrap(<Harness start={plan([LOT])} onScenario={(s) => (last = s)} />);
+  openDrawer("Synthetic lot");
   fireEvent.change(screen.getByLabelText("Property 1 cost basis"), { target: { value: "300000" } });
   fireEvent.change(screen.getByLabelText("Property 1 selling costs"), { target: { value: "7.5" } });
   const select = screen.getByLabelText("Property 1 proceeds account") as HTMLSelectElement;
@@ -87,6 +89,7 @@ test("rental fields are stored with their units", () => {
   fakeServer();
   let last: Scenario = plan([LOT]);
   wrap(<Harness start={plan([LOT])} onScenario={(s) => (last = s)} />);
+  openDrawer("Synthetic lot");
   fireEvent.change(screen.getByLabelText("Property 1 monthly rent"), { target: { value: "2500" } });
   fireEvent.change(screen.getByLabelText("Property 1 rent growth"), { target: { value: "0.03" } });
   fireEvent.change(screen.getByLabelText("Property 1 vacancy"), { target: { value: "8" } });

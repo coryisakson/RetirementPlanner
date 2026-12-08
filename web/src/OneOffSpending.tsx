@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { OneOffSpending, Scenario } from "./api";
 import { fromPercent, money } from "./format";
+import RepeatingList from "./RepeatingList";
 
 /** One item per year from `start` to `end` inclusive: year 1 is `first` (nominal dollars), each
  * later year grows by `growth` (a fraction, "0.03"). Amounts are rounded to cents once, from the
@@ -138,8 +139,6 @@ export default function OneOffSpendingFields({
   onChange: (one_off: OneOffSpending[]) => void;
 }) {
   const items = scenario.spending.one_off ?? [];
-  const setItem = (i: number, patch: Partial<OneOffSpending>) =>
-    onChange(items.map((o, j) => (j === i ? { ...o, ...patch } : o)));
   const total = items.reduce((s, o) => s + Number(o.amount), 0);
   const nextYear = items.length ? Math.max(...items.map((o) => o.year)) + 1 : scenario.start_year;
   return (
@@ -150,81 +149,70 @@ export default function OneOffSpendingFields({
         dollars, added on top of the annual spending. The tax engine decides which accounts pay for
         it.
       </p>
-      {items.length === 0 ? (
-        <p className="muted">No one-time items.</p>
-      ) : (
-        <table className="mini one-off-items" aria-label="One-time spending items">
-          <thead>
-            <tr>
-              <th scope="col">Year</th>
-              <th scope="col">Amount (nominal $)</th>
-              <th scope="col">Label</th>
-              <th scope="col">
-                <span className="visually-hidden">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((o, i) => (
-              <tr key={i}>
-                <td>
-                  <input
-                    type="number"
-                    step={1}
-                    aria-label={`Year of item ${i + 1}`}
-                    value={o.year}
-                    onChange={(e) => setItem(i, { year: Math.trunc(Number(e.target.value)) })}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1}
-                    inputMode="decimal"
-                    aria-label={`Amount of item ${i + 1}`}
-                    value={o.amount}
-                    onChange={(e) =>
-                      setItem(i, { amount: e.target.value === "" ? "0" : e.target.value })
-                    }
-                  />
-                </td>
-                <td>
-                  <input
-                    aria-label={`Label of item ${i + 1}`}
-                    placeholder="(no label)"
-                    value={o.label ?? ""}
-                    onChange={(e) => setItem(i, { label: e.target.value })}
-                  />
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="secondary"
-                    aria-label={`Remove item ${i + 1} (${o.year})`}
-                    onClick={() => onChange(items.filter((_, j) => j !== i))}
-                  >
-                    Remove
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <RepeatingList<OneOffSpending>
+        label="One-time spending items"
+        noun="item"
+        addLabel="Add item"
+        items={items}
+        onChange={onChange}
+        itemName={(o) => `${o.label || "One-time item"} (${o.year})`}
+        columns={[
+          { header: "Year", cell: (o) => o.year },
+          { header: "Label", cell: (o) => o.label || "—" },
+          { header: "Amount (nominal $)", cell: (o) => money(Number(o.amount)), numeric: true },
+        ]}
+        warn={(o) =>
+          !Number.isFinite(Number(o.amount)) || Number(o.amount) < 0
+            ? "The amount is not a dollar amount of $0 or more"
+            : null
+        }
+        empty="No one-time items."
+        newItem={() => ({ year: nextYear, amount: "0", label: "" })}
+        duplicate={(o) => ({ ...o, year: nextYear })}
+        renderEditor={(o, update, i) => (
+          <>
+            <label className="field">
+              <span>Year</span>
+              <input
+                type="number"
+                step={1}
+                aria-label={`Year of item ${i + 1}`}
+                value={o.year}
+                onChange={(e) => update({ ...o, year: Math.trunc(Number(e.target.value)) })}
+              />
+            </label>
+            <label className="field">
+              <span>Amount (nominal $)</span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                inputMode="decimal"
+                aria-label={`Amount of item ${i + 1}`}
+                value={o.amount}
+                onChange={(e) =>
+                  update({ ...o, amount: e.target.value === "" ? "0" : e.target.value })
+                }
+              />
+            </label>
+            <label className="field">
+              <span>Label</span>
+              <input
+                aria-label={`Label of item ${i + 1}`}
+                placeholder="(no label)"
+                value={o.label ?? ""}
+                onChange={(e) => update({ ...o, label: e.target.value })}
+              />
+            </label>
+          </>
+        )}
+      />
       {items.length > 0 && (
         <p className="muted help">
           {items.length} item{items.length === 1 ? "" : "s"}, {money(total)} in total (nominal, not
           inflation-adjusted).
         </p>
       )}
-      <button
-        type="button"
-        className="secondary"
-        onClick={() => onChange([...items, { year: nextYear, amount: "0", label: "" }])}
-      >
-        Add item
-      </button>
       <RepeatHelper
         startYear={scenario.start_year}
         onAdd={(generated) => {

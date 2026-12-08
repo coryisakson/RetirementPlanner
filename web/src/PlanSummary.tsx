@@ -83,7 +83,7 @@ function Table({
 }
 
 /** Balance per tax bucket for one account, whatever its kind. */
-function buckets(a: AccountPlan["account"]): [string, number][] {
+export function buckets(a: AccountPlan["account"]): [string, number][] {
   const n = (k: string) => num(a[k] as string | undefined);
   switch (a.kind) {
     case "cash":

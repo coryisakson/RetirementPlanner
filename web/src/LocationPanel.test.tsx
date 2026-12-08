@@ -62,6 +62,26 @@ test("timeline editor adds segments, ticks the regime checklist and sets the mor
   expect(screen.getByText("Payoff year")).toBeTruthy();
 });
 
+test("timeline segments are rows; editing a start year re-sorts and the drawer follows it", () => {
+  fakeServer();
+  let last: Scenario = PLAN;
+  wrap(<Harness onScenario={(s) => (last = s)} />);
+  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
+  const table = screen.getByRole("table", { name: "Location timeline" });
+  expect(within(table).getAllByRole("row")).toHaveLength(3); // header + 2 segments
+  expect(within(table).getByRole("columnheader", { name: "Until year" })).toBeTruthy();
+  const years = () => last.location_timeline!.map((s) => s.start_year);
+  const [first] = years();
+  // Segment 2 is open; move it before the first one.
+  fireEvent.change(screen.getByLabelText("Segment 2 start year"), {
+    target: { value: String(first - 3) },
+  });
+  expect(years()).toEqual([first - 3, first]);
+  expect(screen.getByRole("dialog", { name: `Segment 1, from ${first - 3}` })).toBeTruthy();
+  expect(screen.getByLabelText("Segment 1 start year")).toHaveValue(first - 3);
+});
+
 test("timeline comparison lists results and blocked timelines with the values to fill", async () => {
   fakeServer();
   wrap(<TimelineComparePanel scenario={PLAN} />);
@@ -193,8 +213,12 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
     );
   }
   wrap(<Own />);
+  // The segment's fields are in its drawer: open each segment in turn.
+  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 1, from 2026" }));
   expect(screen.queryByLabelText("Segment 1 SOFA exemption")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 4, from 2040" }));
   expect(screen.queryByLabelText("Segment 4 SOFA exemption")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 2, from 2030" }));
   const second = screen.getByLabelText("Segment 2 SOFA exemption") as HTMLInputElement;
   expect(second.checked).toBe(false);
   fireEvent.click(second);
@@ -204,8 +228,10 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
     false,
     false,
   ]);
+  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 3, from 2035" }));
   const third = screen.getByLabelText("Segment 3 SOFA exemption") as HTMLInputElement;
   expect(third.checked).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 2, from 2030" }));
   fireEvent.click(screen.getByLabelText("Segment 2 SOFA exemption"));
   expect(last.location_timeline![1].sofa_exemption).toBe(false);
 });
