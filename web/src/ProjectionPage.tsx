@@ -27,6 +27,7 @@ import ConversionChart from "./ConversionChart";
 import { money, when } from "./format";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
+import PlanSummary from "./PlanSummary";
 import { FeieResults } from "./FeiePanel";
 import { TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
@@ -66,6 +67,7 @@ function canonical(value: unknown): string {
 /** The output tabs under "Strategy and results", in order. */
 export const OUTPUT_TABS = [
   { id: "overview", label: "Overview", short: "Overview" },
+  { id: "summary", label: "Plan summary", short: "Summary" },
   { id: "projection", label: "Projection", short: "Projection" },
   { id: "strategy", label: "Withdrawals and strategy", short: "Withdrawals" },
   { id: "waterfall", label: "Income waterfall and RMD threshold", short: "Waterfall" },
@@ -743,6 +745,8 @@ function Editor({
                 saved={dirty ? savedRun.data : null}
               />,
             )}
+
+            {out("summary", <PlanSummary scenario={scenario} onOpenInput={setInTab} />)}
 
             {out(
               "projection",

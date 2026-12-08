@@ -1203,6 +1203,66 @@ table.years tr.clickable {
   font-weight: 600;
 }
 
+/* --- Plan summary (base rules) ------------------------------------------------ */
+.summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.summary-section {
+  margin-bottom: 1rem;
+}
+
+.summary-table {
+  border-collapse: collapse;
+  margin: 0.25rem 0 0.75rem;
+  break-inside: avoid;
+}
+
+.summary-table th,
+.summary-table td {
+  border-bottom: 1px solid #d0d7de;
+  padding: 0.25rem 0.75rem;
+  text-align: left;
+}
+
+.summary-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  .overview-header,
+  .overview-spacer,
+  .shell-nav,
+  .skip-link,
+  .toolbar,
+  .strategy-bar,
+  .no-print,
+  button:not(.summary-link) {
+    display: none !important;
+  }
+
+  body,
+  .plan-summary {
+    background: #fff;
+    color: #000;
+  }
+
+  .summary-link {
+    color: #000;
+    text-decoration: none;
+    font: inherit;
+  }
+
+  .summary-section,
+  .summary-table {
+    break-inside: avoid;
+  }
+}
+
 @media (max-width: 1180px) {
   .ov-saved {
     display: none;

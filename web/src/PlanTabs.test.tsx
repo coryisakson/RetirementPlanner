@@ -402,6 +402,8 @@ test("locations, each profile and the mortgage collapse to a summary and remembe
 
 /** A landmark that only the given output tab shows. */
 const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegExp | string }> = {
+  overview: { role: "region", name: "Overview" },
+  summary: { role: "region", name: "Plan summary" },
   projection: { role: "region", name: "Results" },
   strategy: { role: "group", name: "Strategy" },
   waterfall: { role: "region", name: "Income waterfall" },
