@@ -1,5 +1,5 @@
 // Test-only: an in-memory stand-in for the /api routes, installed as the fetch mock.
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { vi, type MockInstance } from "vitest";
 import type {
   AcaMetrics,
@@ -469,6 +469,15 @@ export function legacyLanding() {
 /** Open the side drawer of a list row by the item's name (the row's Edit button). */
 export function openDrawer(name: string) {
   fireEvent.click(screen.getByRole("button", { name: `Edit ${name}` }));
+}
+
+/** Open the "?" popover of a field (by the field's label text) inside `scope`, and return the
+ * popover. Keyboard focus opens it, as it does for a keyboard user. */
+export function showHelp(scope: HTMLElement | null, field: string): HTMLElement {
+  const root = scope ?? document.body;
+  const button = within(root).getByRole("button", { name: `Help: ${field}` });
+  fireEvent.focus(button);
+  return document.getElementById(button.getAttribute("aria-describedby") as string) as HTMLElement;
 }
 
 /** Select an input or output tab on the plan page by the start of its label. */

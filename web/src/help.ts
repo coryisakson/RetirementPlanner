@@ -1,0 +1,653 @@
+/** Field help and section explainers: one registry so tooltips, panels and tests share the text.
+ * Keep it high level and plain English; link to the sources already cited in rules/*.yaml and
+ * rules/PROVENANCE.md instead of restating tax rules. */
+
+export interface HelpEntry {
+  /** One or two sentences, with units. */
+  short: string;
+  long?: string;
+  /** A key of HELP_SOURCES. */
+  sourceKey?: string;
+}
+
+export interface ExplainerEntry {
+  /** Three to six short sentences. */
+  body: string[];
+  sourceKey?: string;
+  /** The main limits of the model, at most four. */
+  simplifications?: string[];
+}
+
+/** Official sources, all copied from rules/*.yaml `source:` values or rules/PROVENANCE.md. Stored
+ * without the scheme: tests/test_no_external_origins.py bans scheme-qualified origins anywhere in
+ * web/ (no CDN assets, no APIs), and these are click-through links only, never fetched. */
+export const HELP_SOURCES: Record<string, string> = {
+  tax_table: "www.irs.gov/pub/irs-pdf/i1040tt.pdf",
+  form_1040: "www.irs.gov/instructions/i1040gi",
+  social_security_rules:
+    "www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-409.xml",
+  social_security_early:
+    "www.govinfo.gov/content/pkg/CFR-2024-title20-vol2/xml/CFR-2024-title20-vol2-sec404-410.xml",
+  rmd: "www.irs.gov/publications/p590b",
+  retirement_plans: "www.irs.gov/pub/irs-pdf/p575.pdf",
+  hsa: "www.irs.gov/publications/p969",
+  aca_credit:
+    "www.irs.gov/affordable-care-act/individuals-and-families/questions-and-answers-on-the-premium-tax-credit",
+  medicare_premiums: "www.cms.gov/newsroom/fact-sheets/2026-medicare-parts-b-premiums-deductibles",
+  medicaid:
+    "www.govinfo.gov/content/pkg/CFR-2024-title42-vol4/xml/CFR-2024-title42-vol4-sec435-119.xml",
+  niit: "www.irs.gov/individuals/net-investment-income-tax",
+  salt: "www.law.cornell.edu/uscode/text/26/164",
+  home_sale: "www.law.cornell.edu/uscode/text/26/121",
+  rental: "www.irs.gov/publications/p527",
+  estate_tax: "www.irs.gov/businesses/small-businesses-self-employed/whats-new-estate-and-gift-tax",
+  step_up: "www.law.cornell.edu/uscode/text/26/1014",
+  feie: "www.irs.gov/instructions/i2555",
+};
+
+/** Field help by id (the scenario field path where natural). Filled in per tab. */
+export const HELP: Record<string, HelpEntry> = {
+  // Household
+  filing_status: {
+    short:
+      "How you file your federal return. Single and head of household remove the spouse from the plan.",
+    sourceKey: "form_1040",
+  },
+  start_year: {
+    short:
+      "First calendar year of the projection. Account balances are as of December 31 of the year before.",
+  },
+  end_year: {
+    short:
+      "Last calendar year projected. Blank: the year the longer-lived person reaches their life expectancy.",
+  },
+  "taxpayer.retirement_date": {
+    short:
+      "The first day this person is no longer working. Wages and savings contributions stop; the retirement year is pro-rated.",
+  },
+  "taxpayer.life_expectancy": {
+    short:
+      "Age, in years, this person is assumed to live to. A death year or age below overrides it.",
+  },
+  "taxpayer.death_year": {
+    short:
+      "Calendar year of death, if you want to model one. Blank: lives to the end of the projection.",
+  },
+  "taxpayer.death_age": {
+    short: "The same as the death year, entered as an age in years.",
+  },
+  // Accounts
+  "account.owner": {
+    short:
+      "Whose account this is. The owner's age sets required minimum distributions and early-withdrawal rules.",
+    sourceKey: "rmd",
+  },
+  "account.balance": {
+    short: "Balance in dollars at December 31 before the start year.",
+  },
+  "account.cost_basis": {
+    short: "What you paid in, in dollars. Selling is taxed only on the gain above this.",
+  },
+  "account.roth_ira_basis": {
+    short:
+      "What you have put into the Roth IRA, in dollars (not growth). Contributions can come out without tax.",
+    sourceKey: "rmd",
+  },
+  "account.roth_ira_earnings": {
+    short:
+      "Growth inside the Roth IRA, in dollars. Tax-free after age 59½ and five years; before that, tax and a 10% penalty can apply.",
+    sourceKey: "rmd",
+  },
+  "account.pre_tax": {
+    short:
+      "Traditional (pre-tax) money in the plan, in dollars. Taxed as ordinary income when withdrawn.",
+    sourceKey: "retirement_plans",
+  },
+  "account.roth_contributions": {
+    short: "Your designated Roth contributions in the plan, in dollars.",
+  },
+  "account.roth_earnings": {
+    short: "Growth on your Roth contributions in the plan, in dollars.",
+  },
+  "account.after_tax_basis": {
+    short:
+      "After-tax (non-Roth) contributions in the plan, in dollars. Needs the plan's after-tax box ticked.",
+  },
+  "account.after_tax_earnings": {
+    short:
+      "Growth on the after-tax money, in dollars. Taxed as ordinary income when withdrawn, unless converted to Roth.",
+  },
+  "account.plan_type": {
+    short: "401(k), 403(b) or 457(b). The plan is modelled the same way for each.",
+    sourceKey: "retirement_plans",
+  },
+  "account.separation_year": {
+    short: "Year you leave this employer. Blank: still working there.",
+    long: "The rule of 55 and the still-working RMD delay apply to this plan only.",
+    sourceKey: "retirement_plans",
+  },
+  "account.dividend_yield": {
+    short: "Dividends paid each year as a % of the balance. Taxed that year and reinvested.",
+  },
+  "account.qualified_dividend_share": {
+    short: "Share of those dividends taxed at the lower long-term rates, in %.",
+  },
+  "account.realized_gain_yield": {
+    short:
+      "Capital gains the fund pays out each year as a % of the balance. Taxed that year and added to basis.",
+    long: "The rest of the return stays unrealized until you sell.",
+  },
+  "account.roth_percentage": {
+    short: "Share of your own deferrals made as designated Roth, in %; the rest goes in pre-tax.",
+    long: "Employer match stays pre-tax unless the plan allows Roth employer contributions and you mark it Roth.",
+  },
+  "account.contribution": {
+    short: "What you add each year while working, in dollars (today's). Capped at the legal limit.",
+    sourceKey: "retirement_plans",
+  },
+  "account.employer_match": {
+    short: "What your employer adds each year, in dollars (today's).",
+  },
+  "account.hsa_coverage": {
+    short: "Self-only or family coverage sets the yearly HSA limit.",
+    long: "Contributions stop in any year the owner has a Medicare coverage period.",
+    sourceKey: "hsa",
+  },
+  "account.stocks_pct": {
+    short:
+      "Share held in stocks, in %; the rest is bonds. Growth uses the plan-wide stock and bond returns at this mix.",
+  },
+  "plan.allows_after_tax": {
+    short:
+      "Tick if the plan lets you contribute after-tax (non-Roth) money. Turns on the after-tax fields.",
+  },
+  "plan.allows_in_plan_roth_conversion": {
+    short: "Tick if the plan lets you convert after-tax money to Roth inside the plan.",
+    long: "When ticked, the projection assumes after-tax contributions are converted to Roth in-plan each year: basis converts tax-free, earnings are taxed as ordinary income at conversion, and the balance becomes RMD-exempt Roth. When unticked, after-tax earnings are taxed when withdrawn.",
+  },
+  "plan.allows_roth_employer_contributions": {
+    short: "Tick if the plan can take your employer's match as Roth money.",
+  },
+  "plan.roth_employer_contributions": {
+    short: "The match goes in as Roth, so it is taxed as income in the year it is made.",
+  },
+  after_tax_contribution: {
+    short: "What you add after-tax each year while working, in dollars. Not deducted.",
+    long: "With in-plan Roth conversion ticked it is converted each year (the mega-backdoor); otherwise it stays in the plan's after-tax balance. It is paid from household cash flow: when income does not cover spending plus the contribution, the default withdrawal order sells taxable brokerage to close the gap. Cash held outside the plan is not counted.",
+    sourceKey: "retirement_plans",
+  },
+  after_tax_contribution_off: {
+    short: "Disabled until the plan allows after-tax contributions.",
+  },
+  // Income
+  "taxpayer.wages": {
+    short: "Yearly pay before tax, in today's dollars. Stops at the retirement date.",
+  },
+  "taxpayer.social_security.pia_monthly": {
+    short:
+      "Your monthly benefit at full retirement age, in today's dollars, from your Social Security statement.",
+    sourceKey: "social_security_rules",
+  },
+  "taxpayer.social_security.claim_age": {
+    short:
+      "Age in years when benefits start, 62 to 70. Claiming earlier pays less each month; later pays more.",
+    sourceKey: "social_security_early",
+  },
+  "taxpayer.social_security.claim_months": {
+    short: "Months to add to the claim age, 0 to 11.",
+  },
+  never_claim_social_security: {
+    short: "No Social Security is paid to anyone, including spouse and survivor benefits.",
+    long: "Your PIA and claim ages stay saved; untick to use them again.",
+    sourceKey: "social_security_rules",
+  },
+  ss_claim_early_reinvest: {
+    short:
+      "Everyone with a PIA claims at 62, so the benefit is reduced for the early claim. It is taxed as usual; what is left after that tax is invested in its own account instead of being spent.",
+    long: "Spending comes from your other accounts; the reinvestment account is drawn only after all your other accounts, and only for what they cannot cover. While you work before full retirement age, the earnings test withholds part of the benefit (those months are not credited back at full retirement age in this model). Your saved claim ages are kept; untick to use them again.",
+    sourceKey: "social_security_early",
+  },
+  ss_reinvest_asset_mix: {
+    short:
+      "Share of the reinvestment account in stocks, in %; the rest is bonds. Blank: same mix as your brokerage account (60% stocks, 40% bonds if you have none).",
+  },
+  // Spending
+  "spending.annual": {
+    short:
+      "What the household spends each year, in today's dollars, before one-time items and medical costs.",
+  },
+  // Health
+  "coverage.kind": {
+    short:
+      "Which health coverage this person has in these years. Years without a row: employer plan while working, Medicare from 65, otherwise other/none.",
+    sourceKey: "aca_credit",
+  },
+  "coverage.slcsp": {
+    short:
+      "The benchmark (second-lowest-cost silver) premium for the household, per year, in today's dollars. Find it on HealthCare.gov.",
+    sourceKey: "aca_credit",
+  },
+  "coverage.premium": {
+    short: "What you actually pay for the plan per year, in today's dollars. Blank: the benchmark.",
+  },
+  "coverage.part_d": {
+    short: "Include Medicare drug coverage (Part D) in the premiums.",
+    sourceKey: "medicare_premiums",
+  },
+  "health.household_size": {
+    short: "People counted for the poverty-level (FPL) tests. Blank: the people in the plan.",
+    sourceKey: "aca_credit",
+  },
+  "health.irmaa_magi": {
+    short:
+      "Income from two years back sets Medicare premium surcharges (IRMAA). Enter past years you already know, in dollars; later years are projected.",
+    sourceKey: "medicare_premiums",
+  },
+  "health.medical": {
+    short:
+      "Yearly medical costs in today's dollars, added to spending and rising with inflation if spending does.",
+    long: "HSAs pay it first, tax-free; any excess comes from regular spending.",
+    sourceKey: "hsa",
+  },
+  "health.aca_cliff": {
+    short:
+      "Test what happens if ACA subsidies stop above 400% of the poverty level. “As in the tax rules” follows the rules file; On and Off override it for what-ifs.",
+    sourceKey: "aca_credit",
+  },
+  // Locations
+  domicile_state: {
+    short:
+      "The state that taxes you as a resident, even while you live abroad. Leave blank if you have established non-residency.",
+    long: "Idaho taxes its residents on all income, even while you live abroad. Choose it if you have kept Idaho domicile; leave blank if you have established non-residency. No credit is given for German tax. Social Security is exempt in Idaho.",
+  },
+  "location.living_cost_multiplier": {
+    short: "Scales this place's living costs: 1 is the profile's figure, 0.8 is 20% cheaper.",
+  },
+  "location.add_profile": {
+    short: "Copy a place from the library into this plan so the timeline can use it.",
+  },
+  "location.childless": {
+    short: "Tick if you have no children: this profile's care-insurance rate differs for them.",
+  },
+  "location.grundsteuer": {
+    short:
+      "Yearly German property-tax base in EUR, from your Grundsteuermessbescheid. It is not a percentage of the home's value.",
+  },
+  "timeline.start_year": {
+    short: "First calendar year you live in this place. A segment lasts until the next one starts.",
+  },
+  "timeline.location": {
+    short: "The profile that applies from that year: it sets local tax, health and living costs.",
+  },
+  "timeline.sofa": {
+    short: "German SOFA status: no local health premiums or German income tax for these years.",
+  },
+  "assumptions.fx": {
+    short: "US dollars per one unit of the foreign currency, held fixed for every year.",
+  },
+  "feie.claim": {
+    short:
+      "Exclude foreign earned wages from US income tax (Form 2555). Wages only, and you must pass a residence or presence test.",
+    sourceKey: "feie",
+  },
+  "feie.housing": {
+    short: "Also exclude part of foreign housing costs, up to the IRS limit.",
+    sourceKey: "feie",
+  },
+  "feie.housing_expenses": {
+    short: "Yearly housing costs abroad, in the foreign currency and today's amounts.",
+  },
+  "feie.test": {
+    short:
+      "How you qualify: bona fide residence or physical presence abroad. Auto picks whichever fits the dates.",
+    sourceKey: "feie",
+  },
+  "feie.arrival": {
+    short: "Date you arrived abroad. Blank: January 1 of the segment's first year.",
+  },
+  "feie.departure": {
+    short: "Date you left. Blank: the end of the stay.",
+  },
+  "feie.full_days": {
+    short:
+      "Full days outside the US in the 12 months, for the presence test. Blank: every day of the stay.",
+  },
+  // Housing
+  "mortgage.balance": { short: "Amount still owed, in dollars." },
+  "mortgage.annual_rate": {
+    short: "Yearly interest rate as a decimal: 0.065 means 6.5%.",
+  },
+  "mortgage.monthly_payment": {
+    short: "Principal and interest per month, in dollars, without escrow.",
+  },
+  "mortgage.escrow_annual": {
+    short: "Property tax and insurance paid through the lender, per year in dollars.",
+  },
+  "mortgage.escrow_property_tax": {
+    short: "The part of the escrow that is property tax, per year in dollars.",
+  },
+  "mortgage.remaining_months": { short: "Months of payments left on the loan." },
+  "mortgage.policy": {
+    short: "Keep paying as scheduled, pay extra principal each month, or pay it off in one sum.",
+    long: "Payments, escrow and any payoff are added to spending, so keep them out of the spending plan. Interest goes on Schedule A when itemizing beats the standard deduction.",
+  },
+  "mortgage.extra_monthly": { short: "Extra principal paid each month, in dollars." },
+  "mortgage.payoff_year": { short: "Calendar year the loan is paid off in one sum." },
+  "mortgage.payoff_account": {
+    short: "The account the payoff comes out of.",
+  },
+  "home.value": { short: "What the home is worth today, in dollars. It grows with inflation." },
+  "home.assessed_ratio": {
+    short:
+      "Counties tax assessed value. If your assessor values the home below market, enter the ratio, in %.",
+    long: "The estate always uses market value.",
+  },
+  "home.location": { short: "The place the home is in; its profile sets the property-tax rate." },
+  "properties.location": {
+    short: "The place the property is in; its profile sets the property-tax rate.",
+  },
+  "properties.value": {
+    short: "What the property is worth today, in dollars.",
+  },
+  "properties.growth": {
+    short: "Yearly value growth as a decimal (0.03 is 3%). Blank: inflation.",
+  },
+  "properties.assessed_ratio": {
+    short:
+      "Counties tax assessed value. If your assessor values the property below market, enter the ratio, in % (for example 80).",
+    long: "The estate always uses market value.",
+  },
+  "properties.sold_year": {
+    short: "Calendar year the property is sold. Blank: never; it then passes to your heirs.",
+    sourceKey: "step_up",
+  },
+  "properties.rented": {
+    short: "Tick if the property is rented out. Rental income needs a rent above 0 below.",
+    sourceKey: "rental",
+  },
+  "properties.property_tax": {
+    short:
+      "Each property is taxed at its own place's property-tax rate every year you own it, wherever you live.",
+    long: "No homeowner exemption. Add the place to this plan first. At death an unsold property passes to the heirs at market value with a step-up in basis.",
+    sourceKey: "step_up",
+  },
+  "properties.sale": {
+    short:
+      "With a “sold in” year the property is sold at its value then; the gain is taxed as a long-term capital gain with your other income.",
+    long: "No property tax, rent or estate value after the sale. Not modelled: 1031 exchanges, foreign tax on the gain, and where you live after selling the home.",
+    sourceKey: "home_sale",
+  },
+  "properties.rental": {
+    short:
+      "Net rental income is rent less vacancy, expenses, property tax and depreciation, taxed as ordinary income and counted for the net investment income tax.",
+    long: "A loss is allowed up to $25,000 (less half of income over $100,000); the rest carries forward until the last rental is sold. Depreciation taken is taxed as ordinary income at the sale. Needs “Rented out” on and rent above 0; foreign tax is not modelled.",
+    sourceKey: "rental",
+  },
+  "sale.basis": {
+    short:
+      "What you paid plus improvements, in today's dollars (not inflated). Blank: today's value, so only growth from now on is a gain.",
+    long: "A loss is not taxed and not carried over.",
+    sourceKey: "home_sale",
+  },
+  "sale.costs": {
+    short: "Agent and closing costs, as a share of the sale price (0 to 20%).",
+  },
+  "sale.proceeds": {
+    short:
+      "The account that receives the net proceeds (price less costs and the tax the gain causes) at the end of the sale year. Default: your first taxable account, else a cash account.",
+  },
+  "sale.sold_year": {
+    short: "Calendar year the home is sold. Blank: never.",
+    sourceKey: "home_sale",
+  },
+  "sale.primary": {
+    short:
+      "The home-sale exclusion ($250,000, or $500,000 for a joint return) is taken on the gain when this is your primary residence. The 2-of-5-year test is not checked.",
+    sourceKey: "home_sale",
+  },
+  "rental.rent": {
+    short: "Monthly rent in today's dollars. 0 means no rental income and no property tax.",
+    sourceKey: "rental",
+  },
+  "rental.growth": {
+    short: "Yearly rent growth as a decimal (0.03 is 3%). Blank: inflation.",
+  },
+  "rental.vacancy": {
+    short: "Share of the year the property is empty, 0 to 100%.",
+  },
+  "rental.expenses": {
+    short:
+      "Maintenance, insurance and management per year in today's dollars, rising with inflation. Property tax is added automatically and is deductible.",
+  },
+  "rental.depreciate": {
+    short: "Straight line over 27.5 years, a full year every year of rental (no proration).",
+    sourceKey: "rental",
+  },
+  "rental.basis": {
+    short:
+      "The building's share of the cost, to depreciate. Blank: 80% of the cost basis (or the value).",
+  },
+  // Assumptions
+  "assumptions.inflation": {
+    short: "Yearly price growth, in %. Raises spending, tax-rule thresholds and property values.",
+  },
+  "assumptions.returns.stocks": {
+    short:
+      "Fixed yearly growth of stocks, in %, before taxes. Monte Carlo uses its own market model.",
+  },
+  "assumptions.returns.bonds": {
+    short: "Fixed yearly growth of bonds, in %, before taxes.",
+  },
+  "assumptions.returns.cash": {
+    short: "Fixed yearly growth of cash, in %, before taxes.",
+  },
+  "assumptions.returns.real_estate": {
+    short: "Fixed yearly growth of real estate, in %.",
+  },
+  // Estate
+  "heir.relationship": {
+    short:
+      "How the heir is related to you; it sets how inherited retirement accounts must be emptied.",
+  },
+  "heir.income": {
+    short:
+      "The heir's other yearly income in today's dollars. It sets the tax they pay on inherited accounts.",
+  },
+  "heir.filing_status": {
+    short: "The heir's filing status, for the tax on what they draw from inherited accounts.",
+  },
+  "heir.disabled": {
+    short: "Tick if the heir is disabled or chronically ill, which allows a longer payout period.",
+  },
+  "estate.heir_policy": {
+    short:
+      "How heirs empty inherited pre-tax accounts over the 10-year rule: the engine picks the lowest-tax schedule, or evenly, or all at the end.",
+  },
+  "estate.spouse_election": {
+    short:
+      "How the surviving spouse treats inherited IRAs and plans: as their own (rollover), or as an inherited IRA (no 10% tax before 59½).",
+    sourceKey: "rmd",
+  },
+  "estate.survivor_dependent_child": {
+    short:
+      "Tick if the survivor keeps a home for a dependent child (qualifying surviving spouse filing status).",
+    sourceKey: "form_1040",
+  },
+  "estate.survivor_spending": {
+    short: "The survivor's yearly spending as a % of the couple's.",
+  },
+  "estate.pension_survivor": {
+    short: "Share of a pension that continues to the survivor, in %.",
+  },
+  "estate.portability": {
+    short: "Elect to carry the first spouse's unused estate-tax exclusion over to the survivor.",
+    sourceKey: "estate_tax",
+  },
+  "estate.beneficiary": {
+    short: "Who inherits this account. The default is the spouse first, then the heirs equally.",
+  },
+  "oneoff.year": {
+    short: "The calendar year this extra spending happens.",
+    long: "It is added on top of the annual spending; the tax engine decides which accounts pay for it.",
+  },
+  "oneoff.amount": {
+    short: "Dollars spent in that year, in that year's own (nominal) dollars, not today's.",
+  },
+  "oneoff.repeat_years": {
+    short:
+      "First year of a repeating item. One item is added per year from start to end, inclusive.",
+    long: "Years that already have an item are skipped, never overwritten.",
+  },
+  "oneoff.repeat_end": {
+    short: "Last year of the repeating item, inclusive.",
+  },
+  "oneoff.repeat_amount": {
+    short: "Amount in the first year, in that year's dollars (nominal).",
+  },
+  "oneoff.repeat_growth": {
+    short: "Each later year's amount is the previous one grown by this rate, in % per year.",
+  },
+  "spending.indexed": {
+    short:
+      "Tick to raise spending with inflation each year; untick to keep it flat in nominal dollars.",
+  },
+};
+
+/** Section explainers by id. Filled in per tab. */
+export const EXPLAINERS: Record<string, ExplainerEntry> = {
+  household: {
+    body: [
+      "These inputs set who is in the plan and the years it covers.",
+      "Each person's age drives Social Security, Medicare, required withdrawals and early-withdrawal rules.",
+      "The projection runs one calendar year at a time from the start year to the last life expectancy, or to the death year if you set one.",
+      "Federal tax is always computed from the filing status; local tax comes from the location you pick later.",
+    ],
+    sourceKey: "form_1040",
+    simplifications: [
+      "Single and head of household drop the spouse and the spouse's accounts.",
+      "Results are estimates to check with a tax professional.",
+    ],
+  },
+  accounts: {
+    body: [
+      "Enter each balance as of December 31 before the start year; the projection grows it each year.",
+      "Each year the plan takes required withdrawals first, then covers spending from your accounts in the withdrawal order set on the strategy bar.",
+      "The tax engine decides which account a dollar comes from, and every withdrawal is tracked by tax type: pre-tax, Roth, after-tax basis or brokerage gain.",
+      "Early withdrawals that no exception covers get the 10% additional tax as its own line.",
+    ],
+    sourceKey: "rmd",
+    simplifications: [
+      "Growth uses one fixed rate per asset class unless you run Monte Carlo.",
+      "Assets are modelled by class (stocks, bonds, cash), never by named fund.",
+    ],
+  },
+  income: {
+    body: [
+      "Wages are paid until the retirement date, then stop.",
+      "Social Security starts at the claim age you enter, reduced or increased from the full-retirement-age benefit.",
+      "Two plan-level switches on the Household tab can model never claiming, or claiming at 62 and investing the benefit.",
+      "How much of the benefit is taxed depends on your other income that year.",
+    ],
+    sourceKey: "social_security_rules",
+    simplifications: [
+      "Spousal and family-maximum benefits are not modelled.",
+      "Benefits withheld while you still work are not credited back at full retirement age.",
+    ],
+  },
+  health: {
+    body: [
+      "Each year gets a health coverage: employer plan while working, ACA marketplace, Medicare, or none.",
+      "On an ACA plan the plan works out the premium tax credit from that year's income, so income just over the 400% poverty-level line can cost the whole subsidy (the ACA cliff).",
+      "Medicare premiums can rise by tiers (IRMAA), set by your income two years earlier.",
+      "The projection flags years that land near a cliff so you can see them before choosing withdrawals or conversions.",
+    ],
+    sourceKey: "aca_credit",
+    simplifications: [
+      "Medical costs are one yearly figure, not claims.",
+      "The cliff follows the rules file unless you override it in the law scenario.",
+    ],
+  },
+  locations: {
+    body: [
+      "The timeline says where you live each year; US federal tax is always computed.",
+      "The place you live adds its local tax, any special regime, health and living costs from its profile.",
+      "Choose a state of domicile if a state keeps taxing you as a resident while you live abroad.",
+      "Profiles are copied into the plan, so editing one here does not change the library.",
+    ],
+    simplifications: [
+      "Foreign currency amounts use one fixed exchange rate for every year.",
+      "Unverified profile values are flagged and block only the runs that need them.",
+    ],
+  },
+  housing: {
+    body: [
+      "A mortgage adds its payments, escrow and any payoff to spending, and its interest can be itemized.",
+      "The home and each other property are taxed at their own place's property-tax rate every year you own them, on the assessed value (market value times the assessed ratio).",
+      "A “sold in” year sells the property at its then value; the gain is taxed with your other income, and the net proceeds go into an account.",
+      "A rented property adds net rental income, taxed as ordinary income.",
+      "At death an unsold property passes to the heirs at market value.",
+    ],
+    sourceKey: "salt",
+    simplifications: [
+      "No 1031 exchanges, no replacement housing and no foreign tax on a sale gain.",
+      "Short-term rentals and depreciation on the home are not modelled.",
+    ],
+  },
+  assumptions: {
+    body: [
+      "Inflation and the four fixed returns drive the main projection: every year each balance grows by its asset mix of these rates.",
+      "Spending, tax-rule thresholds and property values rise with inflation.",
+      "Rule tables for future years are indexed from the last verified year and marked as projected.",
+      "The Monte Carlo tab replaces the fixed returns with a market model and a seed.",
+    ],
+    simplifications: [
+      "One rate per asset class, the same every year.",
+      "These are assumptions, not forecasts.",
+    ],
+  },
+  estate: {
+    body: [
+      "The plan estimates what your heirs receive after tax at the end of the projection or at a death year you set.",
+      "Heirs' income and filing status set the tax they pay when they draw inherited IRAs and plans over the 10-year rule.",
+      "A surviving spouse can treat inherited accounts as their own; later years are taxed as single.",
+      "Unsold properties and taxable accounts pass at market value with a step-up in basis.",
+    ],
+    sourceKey: "step_up",
+    simplifications: [
+      "Heir tax is estimated and discounted; it is not a will or trust plan.",
+      "State inheritance tax comes only from location profiles that carry it.",
+    ],
+  },
+  spending: {
+    body: [
+      "Annual spending is what the household wants to spend in today's dollars; it rises with inflation unless you untick that.",
+      "One-time items are added on top in the year you give.",
+      "The spending strategy (fixed, guardrails, percentage rules) is chosen on the strategy bar and Monte Carlo tab.",
+      "Spending decides how much is needed; the tax engine decides which accounts pay for it.",
+    ],
+    simplifications: [
+      "Spending is a single total, not categories.",
+      "Medical costs are entered on the Health tab and added to this.",
+    ],
+  },
+};
+
+/** Fields that need no "?" (names, dates and the like), by field label. */
+export const HELP_EXEMPT: string[] = [
+  "Scenario name",
+  "Name (for labels)",
+  "Birth date",
+  "Name",
+  "Employer name",
+  "Label",
+  "Label (optional)",
+  "Person",
+  "From year",
+  "To year (blank: end)",
+  "Heir name",
+];
+
+export function sourceUrl(key: string | undefined): string | null {
+  const path = key ? HELP_SOURCES[key] : undefined;
+  return path ? `https:${"//"}${path}` : null;
+}

@@ -144,6 +144,86 @@ legend {
   font-size: 0.85rem;
 }
 
+/* A rejected field inside a collapsed fold is still counted; say so on the summary. */
+.advanced:has(:invalid) > summary::after {
+  content: " (a field needs attention)";
+  color: #cf222e;
+}
+
+/* --- field help ("?" popover) and section explainers ------------------------ */
+.has-help {
+  position: relative;
+}
+
+.has-help > .field > span:first-child,
+.has-help > .check {
+  padding-right: 1.6rem;
+}
+
+.has-help > .helptip {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.helptip {
+  position: relative;
+  display: inline-block;
+}
+
+.helptip-btn {
+  width: 1.3rem;
+  height: 1.3rem;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #d0d7de;
+  background: #f6f8fa;
+  color: #59636e;
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: help;
+}
+
+.helptip-pop {
+  position: absolute;
+  top: 1.6rem;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: max-content;
+  max-width: min(22rem, 90vw);
+  padding: 0.5rem 0.7rem;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #fff;
+  color: #1f2328;
+  font-size: 0.875rem;
+  font-weight: 400;
+  box-shadow: 0 4px 12px rgb(31 35 40 / 15%);
+}
+
+.explainer {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.explainer summary {
+  cursor: pointer;
+  color: #59636e;
+}
+
+.explainer h4 {
+  margin: 0.5rem 0 0.2rem;
+  font-size: 0.85rem;
+}
+
+.explainer ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
 button {
   font: inherit;
   padding: 0.45rem 0.9rem;
@@ -646,6 +726,8 @@ button.save.dirty .dot {
 }
 
 .tab-grid > .collapsible,
+.tab-grid > .explainer,
+.tab-grid > .switches,
 .tab-grid > .accounts {
   grid-column: 1 / -1;
 }
@@ -774,7 +856,8 @@ ul.profiles {
 }
 
 .spending > .field,
-.spending > .check {
+.spending > .check,
+.spending > .has-help {
   max-width: 260px;
 }
 

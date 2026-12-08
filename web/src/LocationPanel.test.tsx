@@ -6,7 +6,8 @@ import type { LocationProfile, Scenario, YearRow } from "./api";
 import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
 import LocationsPage, { sourcedLeaves } from "./LocationsPage";
 import { MCCALL, RESULT, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import ScenarioForm from "./ScenarioForm";
+import { fakeServer, openTab, showHelp } from "./testServer";
 import YearTable from "./YearTable";
 
 afterEach(() => vi.restoreAllMocks());
@@ -236,13 +237,13 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
   expect(last.location_timeline![1].sofa_exemption).toBe(false);
 });
 
-test("state of domicile lists only US-resident profiles and round-trips", () => {
+test("state of domicile (Scenario switches, Household tab) lists only US-resident profiles and round-trips", () => {
   fakeServer();
   let last: Scenario = PLAN;
   function Own() {
     const [s, setS] = useState<Scenario>({ ...PLAN, locations: [MCCALL, SULMONA, STUTTGART] });
     return (
-      <LocationPanel
+      <ScenarioForm
         scenario={s}
         onChange={(next) => {
           setS(next);
@@ -252,14 +253,16 @@ test("state of domicile lists only US-resident profiles and round-trips", () => 
     );
   }
   wrap(<Own />);
+  openTab("Household");
   const select = screen.getByLabelText("State of domicile") as HTMLSelectElement;
   const options = within(select)
     .getAllByRole("option")
     .map((o) => (o as HTMLOptionElement).value);
   expect(options).toEqual(["", "us-id-mccall"]); // blank = none; no Sulmona, no Stuttgart
   expect(select.value).toBe("");
-  expect(screen.getByText(/Idaho taxes its residents on all income/)).toBeTruthy();
-  expect(screen.getByText(/No credit is given for German tax/)).toBeTruthy();
+  const tip = showHelp(null, "State of domicile");
+  expect(within(tip).getByText(/Idaho taxes its residents on all income/)).toBeTruthy();
+  expect(within(tip).getByText(/No credit is given for German tax/)).toBeTruthy();
   fireEvent.change(select, { target: { value: "us-id-mccall" } });
   expect(last.domicile_state_id).toBe("us-id-mccall");
   expect((screen.getByLabelText("State of domicile") as HTMLSelectElement).value).toBe(

@@ -1,4 +1,5 @@
 import type { LocationProfile, SourcedValue } from "./api";
+import { Check, Field } from "./FormFields";
 
 interface CareComponent {
   label: string;
@@ -41,25 +42,22 @@ export function ProfileFacts({
   return (
     <div className="profile-facts">
       {care && (
-        <label className="check">
-          <input
-            type="checkbox"
-            aria-label={`${name}: childless household`}
-            checked={Boolean(profile.health?.childless)}
-            onChange={(e) =>
-              onChange({
-                ...profile,
-                health: { ...(profile.health ?? { kind: "none" }), childless: e.target.checked },
-              })
-            }
-          />
-          Childless household ({care.label}: {pct(care.childless_rate?.value)} instead of{" "}
-          {pct(care.rate.value)} from age {care.childless_from_age?.value ?? "?"})
-        </label>
+        <Check
+          label={`Childless household (${care.label}: ${pct(care.childless_rate?.value)} instead of ${pct(care.rate.value)} from age ${care.childless_from_age?.value ?? "?"})`}
+          help="location.childless"
+          helpLabel="Childless household"
+          ariaLabel={`${name}: childless household`}
+          checked={Boolean(profile.health?.childless)}
+          onChange={(on) =>
+            onChange({
+              ...profile,
+              health: { ...(profile.health ?? { kind: "none" }), childless: on },
+            })
+          }
+        />
       )}
       {hebesatz && (
-        <label className="field">
-          <span>Grundsteuermessbetrag (EUR a year)</span>
+        <Field label="Grundsteuermessbetrag (EUR a year)" help="location.grundsteuer">
           <input
             type="number"
             min={0}
@@ -79,8 +77,7 @@ export function ProfileFacts({
           <span className="help">
             Property tax = Messbetrag x Hebesatz{" "}
             {hebesatz.value === null ? "(not set)" : `${Math.round(Number(hebesatz.value) * 100)}%`}
-            . The Messbetrag is on the Grundsteuermessbescheid from your Finanzamt (Grundsteuerwert
-            x Steuermesszahl); it is not a percentage of the home&apos;s value.{" "}
+            .{" "}
             {base === "" && (
               <strong className="warn">
                 Blank: the property tax for a home here is unknown and flagged in each year, not
@@ -88,7 +85,7 @@ export function ProfileFacts({
               </strong>
             )}
           </span>
-        </label>
+        </Field>
       )}
     </div>
   );

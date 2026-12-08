@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type {
   AccountPlan,
   CoverageKind,
@@ -10,12 +10,16 @@ import type {
   Scenario,
 } from "./api";
 import EstateFields from "./EstateFields";
-import { fromPercent, money, toPercent } from "./format";
+import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
+import Advanced from "./Advanced";
+import Explainer from "./Explainer";
+import { money } from "./format";
 import { capitalize } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import RepeatingList, { RecountContext } from "./RepeatingList";
+import ScenarioSwitches from "./ScenarioSwitches";
 import Sidebar from "./Sidebar";
 import { Badge, TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
@@ -32,89 +36,29 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 // Balance fields shown for each account kind: [field, label].
-const BALANCE_FIELDS: Record<string, [string, string][]> = {
-  cash: [["balance", "Balance"]],
+const BALANCE_FIELDS: Record<string, [string, string, string][]> = {
+  cash: [["balance", "Balance", "account.balance"]],
   taxable: [
-    ["balance", "Balance"],
-    ["cost_basis", "Cost basis"],
+    ["balance", "Balance", "account.balance"],
+    ["cost_basis", "Cost basis", "account.cost_basis"],
   ],
-  traditional_ira: [["balance", "Balance"]],
-  hsa: [["balance", "Balance"]],
+  traditional_ira: [["balance", "Balance", "account.balance"]],
+  hsa: [["balance", "Balance", "account.balance"]],
   roth_ira: [
-    ["contributions", "Contributions (basis)"],
-    ["earnings", "Earnings"],
+    ["contributions", "Contributions (basis)", "account.roth_ira_basis"],
+    ["earnings", "Earnings", "account.roth_ira_earnings"],
   ],
   employer_plan: [
-    ["pre_tax", "Pre-tax"],
-    ["roth_contributions", "Roth contributions"],
-    ["roth_earnings", "Roth earnings"],
-    ["after_tax_basis", "After-tax basis"],
-    ["after_tax_earnings", "After-tax earnings"],
+    ["pre_tax", "Pre-tax", "account.pre_tax"],
+    ["roth_contributions", "Roth contributions", "account.roth_contributions"],
+    ["roth_earnings", "Roth earnings", "account.roth_earnings"],
+    ["after_tax_basis", "After-tax basis", "account.after_tax_basis"],
+    ["after_tax_earnings", "After-tax earnings", "account.after_tax_earnings"],
   ],
 };
 
 // Plan balances that need the "after-tax contributions" feature (the engine rejects them without).
 const AFTER_TAX_BALANCES = new Set(["after_tax_basis", "after_tax_earnings"]);
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function MoneyInput({
-  label,
-  value,
-  onChange,
-  disabled = false,
-}: {
-  label: string;
-  value: unknown;
-  onChange: (v: string) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Field label={label}>
-      <input
-        type="number"
-        min={0}
-        step={1}
-        inputMode="decimal"
-        disabled={disabled}
-        value={value == null ? "" : String(value)}
-        onChange={(e) => onChange(e.target.value === "" ? "0" : e.target.value)}
-      />
-    </Field>
-  );
-}
-
-function PercentInput({
-  label,
-  value,
-  onChange,
-  min = -100,
-}: {
-  label: string;
-  value: string | null | undefined;
-  onChange: (v: string) => void;
-  min?: number;
-}) {
-  return (
-    <Field label={`${label} (%)`}>
-      <input
-        type="number"
-        step={0.1}
-        min={min}
-        max={100}
-        value={toPercent(value)}
-        onChange={(e) => onChange(fromPercent(e.target.value))}
-      />
-    </Field>
-  );
-}
 
 function PersonFields({
   title,
@@ -139,14 +83,14 @@ function PersonFields({
           onChange={(e) => set({ birth_date: e.target.value })}
         />
       </Field>
-      <Field label="Retirement date (first day not working)">
+      <Field label="Retirement date (first day not working)" help="taxpayer.retirement_date">
         <input
           type="date"
           value={person.retirement_date ?? ""}
           onChange={(e) => set({ retirement_date: e.target.value || null })}
         />
       </Field>
-      <Field label="Life expectancy (age)">
+      <Field label="Life expectancy (age)" help="taxpayer.life_expectancy">
         <input
           type="number"
           min={50}
@@ -155,7 +99,10 @@ function PersonFields({
           onChange={(e) => set({ life_expectancy: Number(e.target.value) })}
         />
       </Field>
-      <Field label="Death year (blank: lives to the end; enter a year or an age below)">
+      <Field
+        label="Death year (blank: lives to the end; enter a year or an age below)"
+        help="taxpayer.death_year"
+      >
         <input
           type="number"
           min={1900}
@@ -164,7 +111,7 @@ function PersonFields({
           onChange={(e) => set({ death_year: e.target.value ? Number(e.target.value) : null })}
         />
       </Field>
-      <Field label="… or age at death">
+      <Field label="… or age at death" help="taxpayer.death_age">
         <input
           type="number"
           min={0}
@@ -207,11 +154,13 @@ function PersonIncomeFields({
       <legend>{title}</legend>
       <MoneyInput
         label="Annual wages (today's $)"
+        help="taxpayer.wages"
         value={person.wages}
         onChange={(v) => set({ wages: v })}
       />
       <MoneyInput
         label="Social Security PIA, monthly (today's $)"
+        help="taxpayer.social_security.pia_monthly"
         value={ss?.pia_monthly ?? ""}
         disabled={ssOff}
         onChange={(v) =>
@@ -229,7 +178,7 @@ function PersonIncomeFields({
       />
       {ss && (
         <div className="row">
-          <Field label="Claim age (years)">
+          <Field label="Claim age (years)" help="taxpayer.social_security.claim_age">
             <input
               type="number"
               min={62}
@@ -241,7 +190,7 @@ function PersonIncomeFields({
               }
             />
           </Field>
-          <Field label="and months">
+          <Field label="and months" help="taxpayer.social_security.claim_months">
             <input
               type="number"
               min={0}
@@ -378,7 +327,7 @@ function EmployerPlanFields({
           onChange={(e) => setAccount({ employer: e.target.value })}
         />
       </Field>
-      <Field label="Plan type">
+      <Field label="Plan type" help="account.plan_type">
         <select
           value={(a.plan_type as string | undefined) ?? "401k"}
           onChange={(e) => setAccount({ plan_type: e.target.value })}
@@ -390,7 +339,7 @@ function EmployerPlanFields({
           ))}
         </select>
       </Field>
-      <Field label="Separation year (blank = still working there)">
+      <Field label="Separation year (blank = still working there)" help="account.separation_year">
         <input
           type="number"
           min={1900}
@@ -407,22 +356,22 @@ function EmployerPlanFields({
           }}
         />
       </Field>
-      <p className="muted help">
-        Rule of 55 and the still-working RMD delay apply to this plan only.
-      </p>
     </>
   );
 }
 
-export const IN_PLAN_CONVERSION_HELP =
-  "When ticked, the projection assumes after-tax contributions are converted to Roth in-plan " +
-  "each year: basis converts tax-free, earnings are taxed as ordinary income at conversion, and " +
-  "the balance becomes RMD-exempt Roth. When unticked, after-tax earnings are taxed when withdrawn.";
-
-const FEATURE_LABELS: [keyof PlanFeatures, string][] = [
-  ["allows_after_tax", "Plan allows after-tax (non-Roth) contributions"],
-  ["allows_in_plan_roth_conversion", "Plan allows in-plan Roth conversion of after-tax money"],
-  ["allows_roth_employer_contributions", "Plan allows Roth employer contributions"],
+const FEATURE_LABELS: [keyof PlanFeatures, string, string][] = [
+  ["allows_after_tax", "Plan allows after-tax (non-Roth) contributions", "plan.allows_after_tax"],
+  [
+    "allows_in_plan_roth_conversion",
+    "Plan allows in-plan Roth conversion of after-tax money",
+    "plan.allows_in_plan_roth_conversion",
+  ],
+  [
+    "allows_roth_employer_contributions",
+    "Plan allows Roth employer contributions",
+    "plan.allows_roth_employer_contributions",
+  ],
 ];
 
 /** The first projected year this account received a contribution, from the last run. */
@@ -499,49 +448,37 @@ function PlanAfterTaxFields({
   const applied = firstContribution(result, a.id);
   return (
     <>
-      {FEATURE_LABELS.map(([key, label]) => (
-        <Fragment key={key}>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={features[key] ?? false}
-              onChange={(e) => setFeature(key, e.target.checked)}
-            />
-            {label}
-          </label>
-          {key === "allows_in_plan_roth_conversion" && (
-            <p className="muted help">{IN_PLAN_CONVERSION_HELP}</p>
-          )}
-        </Fragment>
+      {FEATURE_LABELS.map(([key, label, help]) => (
+        <Check
+          key={key}
+          label={label}
+          help={help}
+          checked={features[key] ?? false}
+          onChange={(on) => setFeature(key, on)}
+        />
       ))}
       {features.allows_roth_employer_contributions && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={a.roth_employer_contributions ?? false}
-            onChange={(e) =>
-              onChange({
-                ...plan,
-                account: { ...a, roth_employer_contributions: e.target.checked },
-              })
-            }
-          />
-          Employer match goes in as Roth (taxed as income in the year)
-        </label>
+        <Check
+          label="Employer match goes in as Roth (taxed as income in the year)"
+          help="plan.roth_employer_contributions"
+          checked={a.roth_employer_contributions ?? false}
+          onChange={(on) =>
+            onChange({ ...plan, account: { ...a, roth_employer_contributions: on } })
+          }
+        />
       )}
       <MoneyInput
         label="Yearly after-tax contribution while working"
+        help={allowsAfterTax ? "after_tax_contribution" : "after_tax_contribution_off"}
         value={contributions.after_tax ?? "0"}
         disabled={!allowsAfterTax}
         onChange={(v) => onChange({ ...plan, contributions: { ...contributions, after_tax: v } })}
       />
-      <p className="muted help">
-        {allowsAfterTax
-          ? "After-tax (non-Roth) money: not deducted. With the in-plan Roth conversion box ticked " +
-            "it is converted to Roth each year (the mega-backdoor); otherwise it stays in the " +
-            "plan's after-tax sub-balance and its earnings are taxed when withdrawn."
-          : "Disabled: tick “Plan allows after-tax (non-Roth) contributions” to enter an amount."}
-      </p>
+      {!allowsAfterTax && (
+        <p className="muted help">
+          Disabled: tick “Plan allows after-tax (non-Roth) contributions” to enter an amount.
+        </p>
+      )}
       {applied && applied.split.excess > 0 && (
         <p className="warn" role="status">
           Not all contributions were applied in {applied.year} (last run): the contribution limits
@@ -564,14 +501,6 @@ function PlanAfterTaxFields({
             </button>
           </p>
         )}
-      {allowsAfterTax && (
-        <p className="muted help">
-          Funding: after-tax contributions are paid from household cash flow. In a year when wages
-          and other income do not cover spending plus the contribution, the default withdrawal order
-          sells taxable brokerage to close the gap (the calculator applies the full contribution).
-          Cash you hold elsewhere that is not entered in the plan is not counted.
-        </p>
-      )}
       <p className="total-additions">
         Total annual additions: <strong>{money(deferral + employer + afterTax)}</strong>{" "}
         <span className="muted">
@@ -591,11 +520,9 @@ function PlanAfterTaxFields({
         </p>
       )}
       <p className="muted help">
-        The engine caps annual additions at the 415(c) limit
-        {applied?.limit415c ? ` (${money(Number(applied.limit415c))} in ${applied.year})` : ""} less
-        your non-catch-up deferrals, cutting after-tax money first, then the match; deferrals are
-        capped at 402(g) plus catch-up and your wages. The amount applied can be lower than entered
-        (and is pro-rated in the retirement year).
+        Annual additions are capped at the 415(c) limit
+        {applied?.limit415c ? ` (${money(Number(applied.limit415c))} in ${applied.year})` : ""}; the
+        amount applied can be lower than entered.
       </p>
     </>
   );
@@ -642,7 +569,7 @@ function AccountFields({
       <Field label="Name">
         <input value={a.name ?? ""} onChange={(e) => setAccount({ name: e.target.value })} />
       </Field>
-      <Field label="Owner">
+      <Field label="Owner" help="account.owner">
         <select value={a.owner} onChange={(e) => setAccount({ owner: e.target.value })}>
           {owners.map((o) => (
             <option key={o} value={o}>
@@ -654,10 +581,11 @@ function AccountFields({
       {a.kind === "employer_plan" && (
         <EmployerPlanFields plan={plan} setAccount={setAccount} onChange={onChange} />
       )}
-      {(BALANCE_FIELDS[a.kind] ?? []).map(([field, label]) => (
+      {(BALANCE_FIELDS[a.kind] ?? []).map(([field, label, help]) => (
         <MoneyInput
           key={field}
           label={label}
+          help={help}
           value={a[field] ?? "0"}
           disabled={AFTER_TAX_BALANCES.has(field) && !(a.features?.allows_after_tax ?? false)}
           onChange={(v) => setAccount({ [field]: v })}
@@ -665,44 +593,40 @@ function AccountFields({
       ))}
       {a.kind === "taxable" && (
         <>
-          <PercentInput
-            label="Average dividend yield"
-            min={0}
-            value={(a.dividend_yield as string | undefined) ?? "0"}
-            onChange={(v) => setAccount({ dividend_yield: v })}
-          />
-          <PercentInput
-            label="Qualified dividend share"
-            min={0}
-            value={(a.qualified_dividend_share as string | undefined) ?? "1"}
-            onChange={(v) => setAccount({ qualified_dividend_share: v })}
-          />
-          <PercentInput
-            label="Average realized gain yield"
-            min={0}
-            value={(a.realized_gain_yield as string | undefined) ?? "0"}
-            onChange={(v) => setAccount({ realized_gain_yield: v })}
-          />
-          <p className="muted help">
-            Paid out each year as taxable dividends and long-term capital gains (Schedule D line
-            15), reinvested and added to basis. The rest of the return stays unrealized until you
-            sell.
-          </p>
+          <Advanced id="taxable-yields" title="Advanced: dividends and gains paid out">
+            <PercentInput
+              label="Average dividend yield"
+              help="account.dividend_yield"
+              min={0}
+              value={(a.dividend_yield as string | undefined) ?? "0"}
+              onChange={(v) => setAccount({ dividend_yield: v })}
+            />
+            <PercentInput
+              label="Qualified dividend share"
+              help="account.qualified_dividend_share"
+              min={0}
+              value={(a.qualified_dividend_share as string | undefined) ?? "1"}
+              onChange={(v) => setAccount({ qualified_dividend_share: v })}
+            />
+            <PercentInput
+              label="Average realized gain yield"
+              help="account.realized_gain_yield"
+              min={0}
+              value={(a.realized_gain_yield as string | undefined) ?? "0"}
+              onChange={(v) => setAccount({ realized_gain_yield: v })}
+            />
+          </Advanced>
         </>
       )}
       {a.kind === "employer_plan" && (
         <>
           <PercentInput
             label="Roth share of my contributions"
+            help="account.roth_percentage"
             min={0}
             value={(a.roth_percentage as string | undefined) ?? "0"}
             onChange={(v) => setAccount({ roth_percentage: v })}
           />
-          <p className="muted help">
-            Share of your own deferrals made as designated Roth; the rest goes in pre-tax. Employer
-            match stays pre-tax unless the plan allows Roth employer contributions and you mark it
-            Roth below.
-          </p>
         </>
       )}
       {a.kind !== "cash" && (
@@ -712,6 +636,7 @@ function AccountFields({
               ? "Yearly deferral while working"
               : "Yearly contribution while working"
           }
+          help="account.contribution"
           value={contributions[contributionField] ?? "0"}
           onChange={(v) =>
             onChange({ ...plan, contributions: { ...contributions, [contributionField]: v } })
@@ -722,6 +647,7 @@ function AccountFields({
       {a.kind === "employer_plan" && (
         <MoneyInput
           label="Yearly employer match"
+          help="account.employer_match"
           value={contributions.employer ?? "0"}
           onChange={(v) => onChange({ ...plan, contributions: { ...contributions, employer: v } })}
         />
@@ -730,12 +656,8 @@ function AccountFields({
         <PlanAfterTaxFields plan={plan} onChange={onChange} result={result} />
       )}
       {stocks !== null && (
-        <details className="advanced">
-          <summary>Advanced: asset mix</summary>
-          <p className="muted help">
-            Growth uses the plan-wide stock and bond returns at this mix.
-          </p>
-          <Field label="Stocks (%), rest bonds">
+        <Advanced id="asset-mix" title="Advanced: asset mix">
+          <Field label="Stocks (%), rest bonds" help="account.stocks_pct">
             <input
               type="number"
               min={0}
@@ -751,7 +673,7 @@ function AccountFields({
               }}
             />
           </Field>
-        </details>
+        </Advanced>
       )}
       <button type="button" className="secondary" onClick={onRemove}>
         Remove {name}
@@ -801,7 +723,7 @@ function CoverageFields({
           ))}
         </select>
       </Field>
-      <Field label="Coverage">
+      <Field label="Coverage" help="coverage.kind">
         <select
           value={period.kind}
           onChange={(e) => {
@@ -838,25 +760,25 @@ function CoverageFields({
         <>
           <MoneyInput
             label="Benchmark SLCSP premium, yearly (today's $)"
+            help="coverage.slcsp"
             value={period.slcsp_annual ?? "0"}
             onChange={(v) => set({ slcsp_annual: v })}
           />
           <MoneyInput
             label="Plan premium, yearly (blank: benchmark)"
+            help="coverage.premium"
             value={period.premium_annual ?? ""}
             onChange={(v) => set({ premium_annual: Number(v) > 0 ? v : null })}
           />
         </>
       )}
       {period.kind === "medicare" && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={period.part_d ?? true}
-            onChange={(e) => set({ part_d: e.target.checked })}
-          />
-          Part D
-        </label>
+        <Check
+          label="Part D"
+          help="coverage.part_d"
+          checked={period.part_d ?? true}
+          onChange={(on) => set({ part_d: on })}
+        />
       )}
       <button type="button" className="secondary" onClick={onRemove}>
         Remove coverage
@@ -878,7 +800,7 @@ function HsaCoverageField({
   const applied = hsaLimit(result, plan.account.id, coverage);
   return (
     <>
-      <Field label="HSA coverage tier">
+      <Field label="HSA coverage tier" help="account.hsa_coverage">
         <select
           value={coverage}
           onChange={(e) =>
@@ -897,9 +819,8 @@ function HsaCoverageField({
       </Field>
       <p className="muted help">
         {applied
-          ? `Annual limit ${money(Number(applied.limit))} in ${applied.year}, plus the age-55 catch-up; `
-          : "The annual limit comes from the tax rules and shows after the next run; "}
-        contributions stop in any year the owner has a Medicare coverage period.
+          ? `Annual limit ${money(Number(applied.limit))} in ${applied.year}, plus the age-55 catch-up.`
+          : "The annual limit shows after the next run."}
       </p>
     </>
   );
@@ -923,11 +844,7 @@ function HealthFields({
   return (
     <fieldset>
       <legend>Health coverage and cliffs</legend>
-      <p className="muted">
-        Years without a row: employer plan while working, Medicare from 65, otherwise other/none.
-        Enter the benchmark (second-lowest-cost silver) premium from HealthCare.gov for each ACA
-        year range.
-      </p>
+      <Explainer id="health" />
       {health.coverage.map((c, i) => (
         <CoverageFields
           key={i}
@@ -958,57 +875,60 @@ function HealthFields({
       >
         Add coverage
       </button>
-      <div className="row">
-        <Field label="Household size for FPL (blank: the people in the plan)">
-          <input
-            type="number"
-            min={1}
-            max={20}
-            value={health.household_size ?? ""}
-            onChange={(e) =>
-              setHealth({ household_size: e.target.value ? Number(e.target.value) : null })
-            }
-          />
-        </Field>
-        {priorYears.map((y) => (
-          <MoneyInput
-            key={y}
-            label={`IRMAA MAGI for ${y} (sets ${y + 2} premiums)`}
-            value={health.prior_magi[String(y)] ?? ""}
-            onChange={(v) => {
-              const next = { ...health.prior_magi };
-              if (Number(v) > 0) next[String(y)] = v;
-              else delete next[String(y)];
-              setHealth({ prior_magi: next });
-            }}
-          />
-        ))}
-      </div>
       <MoneyInput
         label="Yearly medical expenses (today's $)"
+        help="health.medical"
         value={scenario.spending.medical_annual ?? "0"}
         onChange={(v) => onChange({ spending: { ...scenario.spending, medical_annual: v } })}
       />
-      <p className="muted help">
-        Added to spending and rises with inflation if spending does. HSAs pay it first, tax-free;
-        any excess comes from regular spending.
-      </p>
-      <Field label="ACA 400% FPL subsidy cliff (law scenario)">
-        <select
-          value={cliff === null ? "rules" : cliff ? "on" : "off"}
-          onChange={(e) =>
-            onChange({
-              law: {
-                aca_subsidy_cliff: e.target.value === "rules" ? null : e.target.value === "on",
-              },
-            })
-          }
-        >
-          <option value="rules">As in the tax rules</option>
-          <option value="on">On (no credit above 400% FPL)</option>
-          <option value="off">Off (credit continues above 400%)</option>
-        </select>
-      </Field>
+      <Advanced id="health" title="Advanced: poverty-level size, IRMAA history and law scenario">
+        <div className="row">
+          <Field
+            label="Household size for FPL (blank: the people in the plan)"
+            help="health.household_size"
+          >
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={health.household_size ?? ""}
+              onChange={(e) =>
+                setHealth({ household_size: e.target.value ? Number(e.target.value) : null })
+              }
+            />
+          </Field>
+          {priorYears.map((y) => (
+            <MoneyInput
+              key={y}
+              label={`IRMAA MAGI for ${y} (sets ${y + 2} premiums)`}
+              help="health.irmaa_magi"
+              value={health.prior_magi[String(y)] ?? ""}
+              onChange={(v) => {
+                const next = { ...health.prior_magi };
+                if (Number(v) > 0) next[String(y)] = v;
+                else delete next[String(y)];
+                setHealth({ prior_magi: next });
+              }}
+            />
+          ))}
+        </div>
+        <Field label="ACA 400% FPL subsidy cliff (law scenario)" help="health.aca_cliff">
+          <select
+            value={cliff === null ? "rules" : cliff ? "on" : "off"}
+            onChange={(e) =>
+              onChange({
+                law: {
+                  aca_subsidy_cliff: e.target.value === "rules" ? null : e.target.value === "on",
+                },
+              })
+            }
+          >
+            <option value="rules">As in the tax rules</option>
+            <option value="on">On (no credit above 400% FPL)</option>
+            <option value="off">Off (credit continues above 400%)</option>
+          </select>
+        </Field>
+      </Advanced>
       <p className="muted">
         Location:{" "}
         {loc ? `${loc.name || loc.id}${loc.us_resident ? "" : " (not US-resident)"}` : "none"}.
@@ -1032,7 +952,7 @@ export const INPUT_TABS = [
     id: "household",
     label: "Household",
     short: "Household",
-    sections: ["Household", "Taxpayer", "Spouse"],
+    sections: ["Scenario switches", "Household", "Taxpayer", "Spouse"],
   },
   {
     id: "accounts",
@@ -1044,11 +964,7 @@ export const INPUT_TABS = [
     id: "income",
     label: "Income and Social Security",
     short: "Income",
-    sections: [
-      "Social Security for the plan",
-      "Taxpayer wages and Social Security",
-      "Spouse wages and Social Security",
-    ],
+    sections: ["Taxpayer wages and Social Security", "Spouse wages and Social Security"],
   },
   { id: "spending", label: "Spending", short: "Spending", sections: ["Spending"] },
   {
@@ -1221,12 +1137,14 @@ export default function ScenarioForm({
         {panel(
           "household",
           <>
+            <ScenarioSwitches scenario={scenario} set={set} />
             <fieldset>
               <legend>Household</legend>
+              <Explainer id="household" />
               <Field label="Scenario name">
                 <input value={scenario.name} onChange={(e) => set({ name: e.target.value })} />
               </Field>
-              <Field label="Filing status">
+              <Field label="Filing status" help="filing_status">
                 <select
                   value={scenario.filing_status}
                   onChange={(e) => {
@@ -1245,14 +1163,14 @@ export default function ScenarioForm({
                   <option value="hoh">Head of household</option>
                 </select>
               </Field>
-              <Field label="Start year">
+              <Field label="Start year" help="start_year">
                 <input
                   type="number"
                   value={scenario.start_year}
                   onChange={(e) => set({ start_year: Number(e.target.value) })}
                 />
               </Field>
-              <Field label="End year (blank: last life expectancy)">
+              <Field label="End year (blank: last life expectancy)" help="end_year">
                 <input
                   type="number"
                   value={scenario.end_year ?? ""}
@@ -1281,74 +1199,7 @@ export default function ScenarioForm({
         {panel(
           "income",
           <>
-            <fieldset>
-              <legend>Social Security for the plan</legend>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={scenario.never_claim_social_security ?? false}
-                  disabled={scenario.ss_claim_early_reinvest ?? false}
-                  onChange={(e) => set({ never_claim_social_security: e.target.checked })}
-                />
-                Never claim Social Security (model retirement without it)
-              </label>
-              <p className="muted help">
-                No Social Security is paid to anyone, including spouse and survivor benefits. Your
-                PIA and claim ages stay saved; untick to use them again.
-              </p>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={scenario.ss_claim_early_reinvest ?? false}
-                  disabled={scenario.never_claim_social_security ?? false}
-                  onChange={(e) => set({ ss_claim_early_reinvest: e.target.checked })}
-                />
-                Claim as early as possible (Age 62) and invest 100% into brokerage/investment
-                account
-              </label>
-              <p className="muted help">
-                Everyone with a PIA claims at 62, so the benefit is reduced for the early claim. The
-                benefit is still taxed as Social Security normally is; what is left after the tax it
-                causes goes into its own reinvestment account instead of being spent, and your
-                spending comes from your other accounts; that account is drawn only after all your
-                other accounts, and only for what they cannot cover. While you work before full
-                retirement age, the earnings test withholds part of the benefit (those withheld
-                months are not credited back at full retirement age in this model). Your saved claim
-                ages are kept; untick to use them again.
-              </p>
-              {scenario.ss_claim_early_reinvest && (
-                <Field label="Reinvestment account: stocks (%), rest bonds">
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step={5}
-                    placeholder="same as brokerage"
-                    value={
-                      scenario.ss_reinvest_asset_mix
-                        ? Math.round(Number(scenario.ss_reinvest_asset_mix.stocks ?? 0) * 100)
-                        : ""
-                    }
-                    onChange={(e) => {
-                      if (e.target.value === "") return set({ ss_reinvest_asset_mix: null });
-                      const s = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
-                      set({
-                        ss_reinvest_asset_mix: {
-                          stocks: (s / 100).toFixed(2),
-                          bonds: ((100 - s) / 100).toFixed(2),
-                        },
-                      });
-                    }}
-                  />
-                </Field>
-              )}
-              {scenario.ss_claim_early_reinvest && (
-                <p className="muted help">
-                  Blank: same mix as your brokerage account (60% stocks, 40% bonds if you have
-                  none).
-                </p>
-              )}
-            </fieldset>
+            <Explainer id="income" />
             <PersonIncomeFields
               title="Taxpayer wages and Social Security"
               person={scenario.taxpayer}
@@ -1372,25 +1223,20 @@ export default function ScenarioForm({
           "spending",
           <fieldset className="spending">
             <legend>Spending</legend>
+            <Explainer id="spending" />
             <MoneyInput
               label="Annual spending (today's $)"
+              help="spending.annual"
               value={scenario.spending.annual}
               onChange={(v) => set({ spending: { ...scenario.spending, annual: v } })}
             />
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={scenario.spending.indexed}
-                onChange={(e) =>
-                  set({ spending: { ...scenario.spending, indexed: e.target.checked } })
-                }
-              />
-              Rise with inflation
-            </label>
-            <p className="muted help">
-              The spending strategy (4% rule, guardrails, …) is on the strategy bar and the Monte
-              Carlo tab.
-            </p>
+            <Check
+              label="Rise with inflation"
+              help="spending.indexed"
+              checked={scenario.spending.indexed}
+              onChange={(on) => set({ spending: { ...scenario.spending, indexed: on } })}
+            />
+            <p className="muted help">The spending strategy is on the strategy bar.</p>
             <OneOffSpendingFields
               scenario={scenario}
               onChange={(one_off) => set({ spending: { ...scenario.spending, one_off } })}
@@ -1402,32 +1248,34 @@ export default function ScenarioForm({
           "assumptions",
           <fieldset>
             <legend>Assumptions</legend>
-            <p className="muted help">
-              Fixed growth rates for the projection; the market model for Monte Carlo is on the
-              strategy bar and the Monte Carlo tab.
-            </p>
+            <Explainer id="assumptions" />
             <PercentInput
               label="Inflation"
+              help="assumptions.inflation"
               value={scenario.assumptions.inflation}
               onChange={(v) => set({ assumptions: { ...scenario.assumptions, inflation: v } })}
             />
             <PercentInput
               label="Stocks return"
+              help="assumptions.returns.stocks"
               value={returns.stocks}
               onChange={(v) => setReturn("stocks", v)}
             />
             <PercentInput
               label="Bonds return"
+              help="assumptions.returns.bonds"
               value={returns.bonds}
               onChange={(v) => setReturn("bonds", v)}
             />
             <PercentInput
               label="Cash return"
+              help="assumptions.returns.cash"
               value={returns.cash}
               onChange={(v) => setReturn("cash", v)}
             />
             <PercentInput
               label="Real estate return"
+              help="assumptions.returns.real_estate"
               value={returns.real_estate}
               onChange={(v) => setReturn("real_estate", v)}
             />
@@ -1444,6 +1292,7 @@ export default function ScenarioForm({
           "accounts",
           <fieldset className="accounts">
             <legend>Accounts (balances at December 31 before the start year)</legend>
+            <Explainer id="accounts" />
             <RepeatingList<AccountPlan>
               label="Accounts"
               noun="account"

@@ -1,0 +1,90 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { beforeEach, expect, test } from "vitest";
+import type { Scenario } from "./api";
+import ScenarioForm from "./ScenarioForm";
+import { MCCALL, SAMPLE, SULMONA } from "./testFixtures";
+import { fakeServer, legacyLanding, openTab } from "./testServer";
+
+// Synthetic household only.
+let counts: Record<string, number> = {};
+
+function Harness({ initial }: { initial: Scenario }) {
+  const [scenario, setScenario] = useState(initial);
+  return (
+    <ScenarioForm scenario={scenario} onChange={setScenario} onInvalid={(c) => (counts = c)} />
+  );
+}
+
+function open(initial: Scenario = SAMPLE) {
+  counts = {};
+  fakeServer();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Harness initial={initial} />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(legacyLanding);
+
+const fold = (title: RegExp) => screen.getByText(title).closest("details") as HTMLDetailsElement;
+
+test("the health fold is collapsed by default and holds the rarely edited fields", () => {
+  open();
+  openTab("Health and cliffs");
+  const health = fold(/^Advanced: poverty-level size/);
+  expect(health.open).toBe(false);
+  for (const label of [
+    "Household size for FPL (blank: the people in the plan)",
+    "ACA 400% FPL subsidy cliff (law scenario)",
+  ])
+    expect(within(health).getByLabelText(label)).toBeInTheDocument();
+  // The everyday fields stay outside it.
+  expect(within(health).queryByLabelText("Yearly medical expenses (today's $)")).toBeNull();
+  expect(screen.getByLabelText("Yearly medical expenses (today's $)")).toBeInTheDocument();
+});
+
+test("opening a fold is remembered", async () => {
+  open();
+  openTab("Health and cliffs");
+  fireEvent.click(fold(/^Advanced: poverty-level size/).querySelector("summary") as HTMLElement);
+  expect(fold(/^Advanced: poverty-level size/).open).toBe(true);
+  // the toggle event is dispatched after the click
+  await waitFor(() => expect(window.localStorage.getItem("rp.advanced.health")).toBe("1"));
+  cleanup();
+  open();
+  expect(fold(/^Advanced: poverty-level size/).open).toBe(true);
+});
+
+test("a rejected field in a collapsed fold is still counted for the tab badge", () => {
+  open();
+  openTab("Health and cliffs");
+  const health = fold(/^Advanced: poverty-level size/);
+  expect(health.open).toBe(false);
+  fireEvent.change(
+    within(health).getByLabelText("Household size for FPL (blank: the people in the plan)"),
+    { target: { value: "99" } }, // the field allows 1 to 20
+  );
+  expect(counts.health).toBe(1);
+  fireEvent.change(
+    within(health).getByLabelText("Household size for FPL (blank: the people in the plan)"),
+    { target: { value: "2" } },
+  );
+  expect(counts.health).toBeUndefined();
+});
+
+test("the taxable yields, exchange rates and living costs are folded away too", () => {
+  open({ ...SAMPLE, locations: [MCCALL, SULMONA] });
+  openTab("Accounts and 401(k)s");
+  fireEvent.click(screen.getByRole("button", { name: "Edit Joint brokerage" }));
+  const yields = fold(/^Advanced: dividends and gains paid out/);
+  expect(yields.open).toBe(false);
+  expect(within(yields).getByLabelText("Average dividend yield (%)")).toBeInTheDocument();
+  openTab("Locations and timeline");
+  expect(fold(/^Advanced: exchange rates/).open).toBe(false);
+  for (const d of screen.getAllByText(/^Advanced: living costs/))
+    expect((d.closest("details") as HTMLDetailsElement).open).toBe(false);
+});
