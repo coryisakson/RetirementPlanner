@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from planner_api.db.models import AnalysisRun
 from planner_api.plans import Db, _stored_scenario, _version
+from planner_api.pool import ProjectionPool
 from planner_api.projection import (
     cached_response,
     call_engine,
@@ -178,10 +179,13 @@ def cached_analysis(
     projection run plus the operation; a 409 or 422 from the engine is never stored."""
 
     def compute() -> bytes:
+        parallel = ProjectionPool(rules_dir())  # in-process for one worker or few candidates
         if operation == "levers":
-            result = call_engine(lambda: analyze_levers(scenario, _rules()))
+            result = call_engine(lambda: analyze_levers(scenario, _rules(), parallel))
         else:
-            result = call_engine(lambda: compare_claiming(scenario, _rules()))
+            result = call_engine(
+                lambda: compare_claiming(scenario, _rules(), parallel_map=parallel)
+            )
         return result.model_dump_json().encode()
 
     return cache.get_or_compute(scenario, rules_fingerprint(rules_dir()), compute, operation)
