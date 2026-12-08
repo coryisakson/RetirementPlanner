@@ -1,9 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchSample, type PersonPlan, type Scenario } from "./api";
+import {
+  ApiError,
+  createPlan,
+  fetchSample,
+  runProjection,
+  type PersonPlan,
+  type ProjectionResult,
+  type Scenario,
+} from "./api";
 import Explainer from "./Explainer";
 import { Check } from "./FormFields";
+import { money } from "./format";
 import { TYPICAL_VALUES } from "./help";
+import PlanSummary from "./PlanSummary";
+import { DRAFT_DELAY_MS } from "./ProjectionPage";
 import ScenarioSwitches from "./ScenarioSwitches";
 import {
   AccountsFields,
@@ -12,6 +23,7 @@ import {
   PersonFields,
   PersonIncomeFields,
   SpendingFields,
+  inputTabOf,
 } from "./ScenarioForm";
 import { blankDraft, clearDraft, loadDraft, loadStep, saveDraft } from "./wizardDraft";
 
@@ -124,34 +136,197 @@ function StepBody({
   }
 }
 
+/** The wizard step that owns an input tab (`INPUT_TABS` id); null for tabs the wizard skips. */
+const STEP_OF_TAB: Record<string, number> = {
+  household: 0,
+  accounts: 1,
+  income: 2,
+  spending: 3,
+  assumptions: 4,
+};
+
+function stepOfPath(path: string): number | null {
+  const tab = inputTabOf(path);
+  return tab === null ? null : (STEP_OF_TAB[tab] ?? null);
+}
+
+/** The "path: message" pairs of a 422 (the same text the editor reads its tab badges from);
+ * the create endpoint nests the scenario under `scenario.`. */
+function validationItems(error: Error | null): { path: string; msg: string }[] {
+  if (!(error instanceof ApiError) || error.status !== 422) return [];
+  return error.message.split("; ").map((part) => {
+    const i = part.indexOf(": ");
+    const path = (i < 0 ? part : part.slice(0, i)).replace(/^scenario\./, "");
+    return { path, msg: i < 0 ? "" : part.slice(i + 2) };
+  });
+}
+
+function GoToStep({ step, goTo }: { step: number; goTo: (step: number) => void }) {
+  const title = WIZARD_STEPS[step].title;
+  return (
+    <button
+      type="button"
+      className="link"
+      aria-label={`Go to step ${title}`}
+      onClick={() => goTo(step)}
+    >
+      Go to step
+    </button>
+  );
+}
+
+/** Slim headline of the draft's projection, shown on every step once there is an account. */
+function ProjectionStrip({ result }: { result: ProjectionResult }) {
+  const s = result.summary;
+  const shortfall = s.shortfall_years.length;
+  return (
+    <section className="wizard-strip" aria-label="Projection so far">
+      <strong>Projection so far:</strong>{" "}
+      {shortfall > 0
+        ? `Shortfall in ${shortfall} year${shortfall === 1 ? "" : "s"}`
+        : `Funded through ${result.end_year}`}
+      {" · "}Net to heirs {s.net_to_heirs == null ? "-" : money(Number(s.net_to_heirs))}
+    </section>
+  );
+}
+
+/** Last step: the read-only plan summary, what is still unfinished (warnings, not blockers),
+ * the server's validation paths when a create failed, and the Create button. */
+function ReviewStep({
+  scenario,
+  blank,
+  goTo,
+  error,
+  pending,
+  onCreate,
+}: {
+  scenario: Scenario;
+  blank: Scenario | null;
+  goTo: (step: number) => void;
+  error: Error | null;
+  pending: boolean;
+  onCreate: () => void;
+}) {
+  const warnings: { text: string; step: number }[] = [];
+  if (!scenario.name.trim()) warnings.push({ text: "The plan has no name.", step: 0 });
+  if (blank && scenario.taxpayer.birth_date === blank.taxpayer.birth_date)
+    warnings.push({ text: "Birth date is still the starting value.", step: 0 });
+  if (scenario.accounts.length === 0)
+    warnings.push({
+      text: "No accounts entered: the projection starts with nothing saved.",
+      step: 1,
+    });
+  if (blank && scenario.spending.annual === blank.spending.annual)
+    warnings.push({ text: "Annual spending is still the starting value.", step: 3 });
+  const items = validationItems(error);
+  return (
+    <div className="wizard-review">
+      {error && (
+        <div role="alert" className="error">
+          {items.length > 0 ? (
+            <>
+              <p>The server rejected the plan. Fix these and create it again:</p>
+              <ul>
+                {items.map((it, i) => {
+                  const step = stepOfPath(it.path);
+                  return (
+                    <li key={i}>
+                      {it.path}: {it.msg} {step !== null && <GoToStep step={step} goTo={goTo} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          ) : (
+            <p>Could not create the plan: {error.message}</p>
+          )}
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <>
+          <p>Still to check (you can create the plan anyway):</p>
+          <ul aria-label="Unfinished items">
+            {warnings.map((w) => (
+              <li key={w.text}>
+                <span aria-hidden="true">⚠ </span>
+                {w.text} <GoToStep step={w.step} goTo={goTo} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <PlanSummary
+        scenario={scenario}
+        onOpenInput={(id) => {
+          const step = STEP_OF_TAB[id];
+          if (step !== undefined) goTo(step);
+        }}
+      />
+      <div className="actions">
+        <button type="button" disabled={pending} onClick={onCreate}>
+          Create plan
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** The guided new-plan page (`#/new`): nothing is saved to the server until the last step. The
  * draft lives in state and in sessionStorage, so a reload keeps it. */
 export default function Wizard({
   onCancel,
+  onCreated,
 }: {
   onCancel: () => void;
   /** Called with the new plan's id once the last step has created it. */
   onCreated?: (id: number) => void;
 }) {
+  const client = useQueryClient();
   const sample = useQuery({ queryKey: ["sample"], queryFn: fetchSample });
-  // The draft is the stored one, else the blank one built from the sample; the first edit
-  // edits replace it.
+  // The draft is the stored one, else the blank one built from the sample; edits replace it.
   const [edited, setDraft] = useState<Scenario | null>(loadDraft);
   const blank = useMemo(() => (sample.data ? blankDraft(sample.data) : null), [sample.data]);
   const draft = edited ?? blank;
   const [step, setStep] = useState(() => Math.min(loadStep(), LAST));
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
+  const finished = useRef(false); // created or cancelled: the draft must not be written again
 
   useEffect(() => {
-    if (draft) saveDraft(draft, step);
+    if (draft && !finished.current) saveDraft(draft, step);
   }, [draft, step]);
   useEffect(() => {
     if (moved.current) heading.current?.focus();
     moved.current = true;
   }, [step]);
 
+  // "Projection so far": a debounced run of the draft once it holds an account.
+  const [settled, setSettled] = useState<Scenario | null>(null);
+  useEffect(() => {
+    if (!draft) return;
+    const t = setTimeout(() => setSettled(draft), DRAFT_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [draft]);
+  const projection = useQuery({
+    queryKey: ["wizard-projection", settled],
+    queryFn: () => runProjection(settled as Scenario),
+    enabled: settled !== null && settled.accounts.length > 0,
+    retry: false,
+    placeholderData: keepPreviousData,
+  });
+
+  const create = useMutation({
+    mutationFn: (s: Scenario) => createPlan(s.name.trim() || "New plan", s),
+    onSuccess: async (plan) => {
+      finished.current = true;
+      clearDraft();
+      await client.invalidateQueries({ queryKey: ["plans"] });
+      onCreated?.(plan.id);
+    },
+  });
+
   const cancel = () => {
+    finished.current = true;
     clearDraft();
     onCancel();
   };
@@ -191,17 +366,31 @@ export default function Wizard({
           </li>
         ))}
       </ol>
+      {projection.data && settled && settled.accounts.length > 0 && (
+        <ProjectionStrip result={projection.data} />
+      )}
       <section aria-labelledby="wizard-heading" className="wizard-step">
         <h3 id="wizard-heading" tabIndex={-1} ref={heading}>
           {current.title}
         </h3>
-        <form
-          className="wizard-form"
-          aria-label={current.title}
-          onSubmit={(e) => e.preventDefault()}
-        >
-          <StepBody id={current.id} scenario={draft} set={set} />
-        </form>
+        {current.id === "review" ? (
+          <ReviewStep
+            scenario={draft}
+            blank={blank}
+            goTo={setStep}
+            error={create.error}
+            pending={create.isPending}
+            onCreate={() => create.mutate(draft)}
+          />
+        ) : (
+          <form
+            className="wizard-form"
+            aria-label={current.title}
+            onSubmit={(e) => e.preventDefault()}
+          >
+            <StepBody id={current.id} scenario={draft} set={set} />
+          </form>
+        )}
       </section>
       <div className="actions wizard-nav">
         <button

@@ -731,6 +731,14 @@ button.save.dirty .dot {
   margin-top: 1rem;
 }
 
+.wizard-strip {
+  padding: 0.4rem 0.75rem;
+  margin: 0.5rem 0;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: none;
