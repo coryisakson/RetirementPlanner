@@ -1,0 +1,376 @@
+import type { ReactNode } from "react";
+import type { AccountPlan, PersonPlan, Scenario } from "./api";
+import { money, percent } from "./format";
+import { KIND_LABELS, capitalize, humanize } from "./labels";
+import { diffScenarios, showValue } from "./scenarioDiff";
+
+export interface PlanSummaryProps {
+  /** The current scenario (including unsaved edits). */
+  scenario: Scenario;
+  /** Open an input tab by id: each section heading links to the tab holding its fields. */
+  onOpenInput: (id: string) => void;
+  /** The last SAVED version's scenario: the change list at the top compares against it. */
+  saved?: Scenario | null;
+}
+
+const FILING: Record<string, string> = {
+  single: "Single",
+  mfj: "Married filing jointly",
+  mfs: "Married filing separately",
+  hoh: "Head of household",
+};
+
+const num = (v: string | null | undefined) => Number(v ?? 0) || 0;
+const dash = "—";
+
+function Section({
+  title,
+  tab,
+  onOpenInput,
+  children,
+}: {
+  title: string;
+  tab: string;
+  onOpenInput: (id: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="summary-section" aria-label={`${title} summary`}>
+      <h3>
+        <button type="button" className="link summary-link" onClick={() => onOpenInput(tab)}>
+          {title}
+        </button>
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** A table whose columns marked `true` hold numbers (right-aligned, units in the header). */
+function Table({
+  name,
+  head,
+  rows,
+}: {
+  name: string;
+  head: [string, boolean?][];
+  rows: ReactNode[][];
+}) {
+  return (
+    <table className="summary-table" aria-label={name}>
+      <thead>
+        <tr>
+          {head.map(([h, right]) => (
+            <th key={h} scope="col" className={right ? "num" : undefined}>
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={i}>
+            {r.map((c, j) => (
+              <td key={j} className={head[j][1] ? "num" : undefined}>
+                {c}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Balance per tax bucket for one account, whatever its kind. */
+function buckets(a: AccountPlan["account"]): [string, number][] {
+  const n = (k: string) => num(a[k] as string | undefined);
+  switch (a.kind) {
+    case "cash":
+      return [["Cash", n("balance")]];
+    case "taxable":
+      return [["Taxable (brokerage)", n("balance")]];
+    case "traditional_ira":
+      return [["Pre-tax", n("balance")]];
+    case "hsa":
+      return [["HSA", n("balance")]];
+    case "roth_ira":
+      return [["Roth", n("contributions") + n("earnings")]];
+    case "employer_plan":
+      return [
+        ["Pre-tax", n("pre_tax")],
+        ["Roth", n("roth_contributions") + n("roth_earnings")],
+        ["After-tax", n("after_tax_basis") + n("after_tax_earnings")],
+      ];
+    default:
+      return [["Other", n("balance")]];
+  }
+}
+
+/** A read-only, printable one-page summary of every input of the current scenario. */
+export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSummaryProps) {
+  const changes = saved ? diffScenarios(saved, s) : [];
+  const people: [string, PersonPlan][] = [["taxpayer", s.taxpayer]];
+  if (s.spouse) people.push(["spouse", s.spouse]);
+  const nameOf = (role: string) =>
+    (role === "spouse" ? s.spouse?.name : s.taxpayer.name) || capitalize(role);
+  const locationName = (id: string) =>
+    [...(s.locations ?? []), ...(s.location ? [s.location] : [])].find((l) => l.id === id)?.name ??
+    id;
+
+  const accounts = s.accounts.map(
+    (e) => ((e as { account?: AccountPlan["account"] }).account ?? e) as AccountPlan["account"],
+  );
+  const totals = new Map<string, number>();
+  for (const a of accounts)
+    for (const [b, v] of buckets(a)) totals.set(b, (totals.get(b) ?? 0) + v);
+  const accountTotal = [...totals.values()].reduce((x, y) => x + y, 0);
+
+  const returns = Object.entries(s.assumptions.returns);
+  const mortgage = s.mortgage;
+  const props = s.properties ?? [];
+  const estate = s.estate;
+  const timeline = s.location_timeline ?? [];
+  const coverage = s.health?.coverage ?? [];
+  const oneOff = s.spending.one_off ?? [];
+  const link = { onOpenInput };
+
+  return (
+    <section className="plan-summary" aria-label="Plan summary">
+      <div className="summary-head">
+        <h3>{s.name || "Plan summary"}</h3>
+        <button type="button" className="secondary no-print" onClick={() => window.print()}>
+          Print
+        </button>
+      </div>
+
+      {saved && (
+        <details className="summary-changes no-print" open={changes.length > 0}>
+          <summary>Changes since the saved version ({changes.length})</summary>
+          {changes.length === 0 ? (
+            <p>No changes.</p>
+          ) : (
+            <ul aria-label="Changed fields">
+              {changes.map((c) => (
+                <li key={c.path}>{`${c.path}: ${showValue(c.a)} -> ${showValue(c.b)}`}</li>
+              ))}
+            </ul>
+          )}
+        </details>
+      )}
+
+      <Section title="Household" tab="household" {...link}>
+        <p>
+          Filing status: <strong>{FILING[s.filing_status] ?? humanize(s.filing_status)}</strong>;
+          plan runs {s.start_year} to {s.end_year ?? "the end of life expectancy"}.
+        </p>
+        <Table
+          name="Household"
+          head={[
+            ["Person"],
+            ["Name"],
+            ["Born"],
+            ["Age at start (years)", true],
+            ["Retires"],
+            ["Life expectancy (years)", true],
+          ]}
+          rows={people.map(([role, p]) => [
+            capitalize(role),
+            p.name || dash,
+            p.birth_date,
+            s.start_year - Number(p.birth_date.slice(0, 4)),
+            p.retirement_date ?? dash,
+            p.life_expectancy,
+          ])}
+        />
+      </Section>
+
+      <Section title="Accounts" tab="accounts" {...link}>
+        <Table
+          name="Accounts"
+          head={[["Account"], ["Type"], ["Owner"], ["Balance ($)", true]]}
+          rows={accounts.map((a) => [
+            a.name || a.id,
+            KIND_LABELS[a.kind] ?? humanize(a.kind),
+            nameOf(a.owner),
+            money(buckets(a).reduce((sum, [, v]) => sum + v, 0)),
+          ])}
+        />
+        <Table
+          name="Totals by tax bucket"
+          head={[["Bucket"], ["Total ($)", true]]}
+          rows={[
+            ...[...totals].filter(([, v]) => v !== 0).map(([b, v]) => [b, money(v)]),
+            [<strong key="t">All accounts</strong>, <strong key="v">{money(accountTotal)}</strong>],
+          ]}
+        />
+      </Section>
+
+      <Section title="Income and Social Security" tab="income" {...link}>
+        <Table
+          name="Income and Social Security"
+          head={[
+            ["Person"],
+            ["Wages ($/year)", true],
+            ["Retires"],
+            ["Benefit at full age (PIA, $/month)", true],
+            ["Claim age (years, months)", true],
+          ]}
+          rows={people.map(([role, p]) => {
+            const ss = p.social_security;
+            return [
+              nameOf(role),
+              money(num(p.wages)),
+              p.retirement_date ?? dash,
+              ss?.pia_monthly ? money(num(ss.pia_monthly)) : dash,
+              ss ? `${ss.claim_age_years} y ${ss.claim_age_months} m` : dash,
+            ];
+          })}
+        />
+        {s.never_claim_social_security && <p>No Social Security is paid in this plan.</p>}
+        {s.ss_claim_early_reinvest && (
+          <p>Claims at 62 and invests the net benefit in its own account.</p>
+        )}
+      </Section>
+
+      <Section title="Spending" tab="spending" {...link}>
+        <p>
+          Spending: {money(num(s.spending.annual))} a year in today&apos;s dollars,{" "}
+          {s.spending.indexed ? "rising with inflation" : "not indexed to inflation"}. Medical:{" "}
+          {money(num(s.spending.medical_annual))} a year.
+        </p>
+        {oneOff.length > 0 && (
+          <Table
+            name="One-off spending"
+            head={[["Year", true], ["Item"], ["Amount ($)", true]]}
+            rows={oneOff.map((o) => [o.year, o.label || dash, money(num(o.amount))])}
+          />
+        )}
+      </Section>
+
+      <Section title="Health and cliffs" tab="health" {...link}>
+        {coverage.length === 0 ? (
+          <p>No coverage entered.</p>
+        ) : (
+          <Table
+            name="Health coverage"
+            head={[
+              ["Person"],
+              ["Coverage"],
+              ["From", true],
+              ["To", true],
+              ["Premium ($/year)", true],
+            ]}
+            rows={coverage.map((c) => [
+              nameOf(c.person),
+              humanize(c.kind),
+              c.start_year,
+              c.end_year ?? dash,
+              c.premium_annual ? money(num(c.premium_annual)) : dash,
+            ])}
+          />
+        )}
+        <p>
+          Near-cliff warning margin: {money(num(s.health?.near_cliff_margin ?? "5000"))} of income.
+        </p>
+      </Section>
+
+      <Section title="Locations and timeline" tab="locations" {...link}>
+        {timeline.length === 0 ? (
+          <p>No location timeline: US federal tax only.</p>
+        ) : (
+          <Table
+            name="Location timeline"
+            head={[["From (year)", true], ["Location"], ["Notes"]]}
+            rows={timeline.map((seg) => [
+              seg.start_year,
+              locationName(seg.location_id),
+              [
+                seg.sofa_exemption ? "SOFA exemption" : "",
+                Object.values(seg.feie ?? {}).some((c) => c?.claim_feie) ? "FEIE claimed" : "",
+              ]
+                .filter(Boolean)
+                .join(", ") || dash,
+            ])}
+          />
+        )}
+      </Section>
+
+      <Section title="Housing" tab="mortgage" {...link}>
+        {s.home ? (
+          <p>
+            {`Home: ${money(num(s.home.value))} in ${locationName(s.home.location_id)}${
+              s.home.primary_residence === false ? "" : ", primary residence"
+            }${s.home.sold_year ? `, sold ${s.home.sold_year}` : ""}`}
+          </p>
+        ) : (
+          <p>No home entered.</p>
+        )}
+        {mortgage ? (
+          <p>
+            {`Mortgage: ${money(num(mortgage.balance))} at ${percent(mortgage.annual_rate, 2)}, ${money(
+              num(mortgage.monthly_payment),
+            )}/month, ${mortgage.remaining_months} months left, ${capitalize(mortgage.policy)}`}
+          </p>
+        ) : (
+          <p>No mortgage.</p>
+        )}
+        {props.length === 0 ? (
+          <p>No other properties.</p>
+        ) : (
+          <Table
+            name="Properties"
+            head={[
+              ["Property"],
+              ["Location"],
+              ["Value ($)", true],
+              ["Rented"],
+              ["Rent ($/month)", true],
+              ["Sale"],
+            ]}
+            rows={props.map((p) => [
+              p.label || p.id,
+              locationName(p.location_id),
+              money(num(p.value)),
+              p.rented ? "Rented" : "No",
+              p.rented ? money(num(p.monthly_rent)) : dash,
+              p.sold_year ? `Sold ${p.sold_year}` : "No sale",
+            ])}
+          />
+        )}
+      </Section>
+
+      <Section title="Assumptions" tab="assumptions" {...link}>
+        <p>Inflation: {percent(s.assumptions.inflation)} a year</p>
+        <Table
+          name="Returns"
+          head={[["Asset class"], ["Return (% a year)", true]]}
+          rows={returns.map(([k, v]) => [humanize(capitalize(k)), percent(v)])}
+        />
+      </Section>
+
+      <Section title="Estate and heirs" tab="estate" {...link}>
+        {estate && estate.heirs.length > 0 ? (
+          <>
+            <Table
+              name="Heirs"
+              head={[["Heir"], ["Relationship"], ["Born"], ["Other income ($/year)", true]]}
+              rows={estate.heirs.map((h) => [
+                h.name,
+                humanize(h.relationship),
+                h.birth_date,
+                money(num(h.income)),
+              ])}
+            />
+            <p>
+              Heirs&apos; withdrawals: {humanize(estate.heir_policy)}. Spouse:{" "}
+              {humanize(estate.spouse_election)}.
+            </p>
+          </>
+        ) : (
+          <p>No heirs entered.</p>
+        )}
+      </Section>
+    </section>
+  );
+}

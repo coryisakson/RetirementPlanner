@@ -459,6 +459,13 @@ export function fakeServer(): FakeServer {
   return server;
 }
 
+/** The landing before the Overview page existed: the inputs shown, the Projection results tab
+ * selected. Tests of other pages start from it (a saved choice wins over the Overview default). */
+export function legacyLanding() {
+  window.localStorage.setItem("rp.navInputs", "1");
+  window.localStorage.setItem("rp.tab.out", "projection");
+}
+
 /** Select an input or output tab on the plan page by the start of its label. */
 export function openTab(label: string) {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

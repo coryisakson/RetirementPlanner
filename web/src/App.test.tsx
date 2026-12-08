@@ -2,9 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App, { DISCLAIMER } from "./App";
-import { fakeServer } from "./testServer";
+import { fakeServer, legacyLanding } from "./testServer";
 
 beforeEach(() => {
+  legacyLanding();
   window.location.hash = "";
 });
 afterEach(() => vi.restoreAllMocks());

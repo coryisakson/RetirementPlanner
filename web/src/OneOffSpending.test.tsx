@@ -1,14 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { OneOffSpending, Scenario, YearRow } from "./api";
 import { mergeRepeat, repeatItems } from "./OneOffSpending";
 import ProjectionPage from "./ProjectionPage";
 import ScenarioForm from "./ScenarioForm";
 import { spendingSplit } from "./SpendingSplit";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openTab } from "./testServer";
 import YearTable from "./YearTable";
 
 // Plan 8's real shape: 30 items, 2027 "30000.00" growing 2.5% a year to 2056 "61392.22", blank labels.
@@ -35,6 +35,7 @@ function Harness({ initial }: { initial: Scenario }) {
   return <ScenarioForm scenario={scenario} onChange={onChange} />;
 }
 
+beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
 
 function openSpending(initial: Scenario) {

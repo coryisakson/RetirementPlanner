@@ -1,14 +1,15 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { OptimizerJob, Scenario } from "./api";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
 import { INPUT_TABS } from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer, openTab, type FakeServer } from "./testServer";
+import { fakeServer, legacyLanding, openTab, type FakeServer } from "./testServer";
 
+beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
 
 function wrap(node: ReactNode) {
@@ -401,6 +402,8 @@ test("locations, each profile and the mortgage collapse to a summary and remembe
 
 /** A landmark that only the given output tab shows. */
 const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegExp | string }> = {
+  overview: { role: "region", name: "Overview" },
+  summary: { role: "region", name: "Plan summary" },
   projection: { role: "region", name: "Results" },
   strategy: { role: "group", name: "Strategy" },
   waterfall: { role: "region", name: "Income waterfall" },

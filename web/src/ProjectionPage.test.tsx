@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
 import YearTable from "./YearTable";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openTab, type FakeServer } from "./testServer";
+import { fakeServer, legacyLanding, openTab, type FakeServer } from "./testServer";
 import type { Scenario } from "./api";
 
+beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
 
 function renderPage(planId = 1) {
