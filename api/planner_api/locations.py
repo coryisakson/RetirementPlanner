@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from planner_api.db.models import LocationProfileRow, utcnow
+from planner_api.location_check import CheckResult, check_reply
 from planner_api.location_prompt import PlaceRequest, build_location_prompt, trimmed_example
 from planner_api.location_schema import location_schema
 from planner_api.plans import Db
@@ -91,6 +92,18 @@ def list_locations(db: Db) -> list[LocationEntry]:
             for r in rows
         ]
     return out
+
+
+class CheckRequest(BaseModel):
+    text: str = Field(max_length=500_000)
+
+
+@router.post("/check", response_model=CheckResult)
+def check_location_reply(body: CheckRequest, db: Db) -> CheckResult:
+    """Extract, repair and validate a pasted AI reply. Reads existing ids; writes nothing."""
+    with db.begin():
+        taken = {r for r in db.scalars(select(LocationProfileRow.profile_id)).all()}
+    return check_reply(body.text, taken | set(seeds()))
 
 
 class AiKit(BaseModel):
