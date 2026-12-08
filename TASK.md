@@ -1,124 +1,46 @@
-# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
+# TASK: HSA medical spending while working (tasks H1-H4)
 
-Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
-listed below, in order, one task per commit.
+Follow the repo's CLAUDE.md. ONE approved change (four tasks, one commit each). Engine + api + web. Do ONLY these.
 
-**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
-screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
-or versions. Do not touch the live app or database in any way.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or screenshot Cory's live plan data or database contents. Do not touch the live app or database.**
 
-## Why (user request)
-Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
-fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
-optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
-a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
-NOT expected in this run — if you believe one is needed, STOP and report instead.
+## Feature (Cory's words)
+"For HSA we have the option to enter a Yearly contribution while working, I also want to enter Yearly spend while working that also shows the configured medical expenses entry and allows the user to enter values up to that amount, but shows the difference as a note that says Leave $xxx invested, pay medical from Income. Effectively allowing no HSA deductions for the medical needs while working."
 
-## Source of truth
-Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
-(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
-trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
-deviations below).
+## Current behaviour (read before changing)
+`spending.medical_annual` (start-year dollars, indexed with `spending.indexed`) is added to spending each year (`projection/run.py` ~line 1572, `medical`), passed to the step as `YearInput.medical_expenses`, and in `step.py` (~line 645) every HSA pays it first, tax-free, up to its balance (`ledger.take(a.id, inp.medical_expenses - medical, "medical")`); the rest is funded by income/withdrawals as part of spending. So today an HSA of a working household is drained by medical expenses while the owner is still working. `ContributionPlan` (`projection/models.py` ~line 83; `while_working` pro-rata via the `fraction` in `_contribution_input`, `run.py` ~line 225) holds the yearly HSA contribution `amount`.
 
-## Baseline
-Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
-vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
-existing test; do not change engine/API behaviour.
-
-## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
-- `web/src/api.ts`:
-  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
-    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
-    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
-    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
-  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
-    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
-    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
-  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
-  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
-    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
-    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
-    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
-  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
-    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
-- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
-  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
-  `ScheduleSummary` renders limits incl. aca_cliff.
-- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
-  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
-- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
-  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
-- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
-- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
-  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
-- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
-  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
-- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
-  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
-  the preset's `law` into `scenario.law` (and leave other law flags untouched).
-  Getting this wrong silently loses the CSR modelling.
+## Model
+New optional field on `ContributionPlan`: `hsa_medical_while_working: Cents | None = None`. Meaning, for an HSA account only: the most the HSA pays toward the household's medical expenses PER YEAR while its owner is still working (start-year dollars, indexed like `medical_annual`, i.e. by the spending index when `spending.indexed`). `None` keeps today's behaviour exactly (HSA pays all medical). Any value (including 0) caps the HSA's medical payment while the owner works; the remaining medical cost is simply paid from income/regular funding (it is already part of `spending`), so the HSA stays invested. After the owner retires the cap no longer applies (HSA pays medical as today). In the retirement year (`fraction` strictly between 0 and 1) apply the cap pro rata: effective cap = medical - (medical - cap) * fraction, so fraction 1 gives the cap and 0 gives no cap. "Working" and `fraction` are the same notion as the contribution's `while_working` logic, but the cap must apply even when the year's contribution is zero or `end_year` has passed or `while_working` is false (compute it from the owner's work years like the contribution fraction does; find where `fraction` is derived and reuse it), and it must not be lost when `_contribution_input` returns None.
+Validation (Scenario model validator, error text names the field path): value >= 0; only allowed on HSA accounts; the SUM over HSAs of `hsa_medical_while_working` must not exceed `spending.medical_annual` ("HSA medical spending while working cannot exceed the household's medical expenses (...)"); if `spending.medical_annual` is 0 a non-null value must be 0 or null (error otherwise). Multiple HSAs: each pays up to its own cap in account order; None means uncapped for that HSA.
+Step input: add `hsa_medical_caps` to `YearInput` (account id -> cap in dollars for that year; absent id = uncapped) and use it in the HSA loop of `step.py`. Trace: when a cap reduces the HSA payment add a trace line stating the medical total, what the HSA paid, and the amount paid from income, with the rule/source "plan input".
+Schema: follow the repo convention for additive scenario fields (check `git log` for how earlier optional fields were added: bump `SCHEMA_VERSION` and register a no-op/`setdefault` migration if that is the convention; the projection cache key already includes `SCHEMA_VERSION`). API/JSON: the new field appears in the scenario schema/TypeScript types (`web/src/api.ts`).
 
 ## Tasks
-- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
-  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
-  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
-  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
-  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
-  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
-  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
-  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
-  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
-- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
-  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
-  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
-  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
-  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
-  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
-  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
-  in user-facing text — follow labels.ts conventions.
-- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
-  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
-  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
-  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
-  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
-  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
-  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
-  it as A vs B with the presets selectable — and say so in your report.
-- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
-  headroom overlay — conversion amounts vs remaining headroom in working years.
+### H1 - engine
+Red-first tests with SYNTHETIC scenarios (a working couple, medical_annual 6000, an HSA with balance and contribution): (a) no field => results identical to today (hash/JSON equality against a baseline computed in the test from the same scenario without the field); (b) cap 2000 while working => the working years' HSA payment is 2000, 4000 comes from income (cash need/withdrawals/net income reflect it), HSA balance after those years is higher than in (a); (c) cap 0 => HSA pays nothing while working; (d) after retirement the HSA pays all medical as before; (e) retirement year pro rata; (f) indexed with the spending index; (g) two HSAs; (h) validation errors (sum over medical, non-HSA account, negative, medical_annual 0). Also run `scripts/equiv_hashes.py` on a git worktree of the base commit and on this branch: all existing synthetic variants must hash identically (the field defaults to None).
+Commit: `feat(engine): optional cap on HSA-paid medical expenses while working`
 
-## Deviations from the plan (explicit, approved by the task author)
-1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
-2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
-   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
+### H2 - api/schema
+Schema version/migration per convention, OpenAPI/TS types updated, API tests: field round-trips through save/open/run, validation errors return 422 with the field path, the projection cache key differs when the field differs, old stored scenarios still open and run unchanged.
+Commit: `feat(api): HSA medical-while-working field in the scenario schema`
 
-## Out of scope
-- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
-- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
-  genuinely missing, STOP and report).
-- Never `git stash`. Do NOT push. Do not merge.
+### H3 - UI
+Where the HSA account's contribution plan is edited (accounts drawer; find the "Yearly contribution" field for HSA accounts), add directly under it "Yearly medical spend from this HSA while working" (`hsa_medical_while_working`), a money input with `min=0` and `max` = the household's medical expenses (`spending.medical_annual`), empty = no limit (today's behaviour; show the helper "Empty: the HSA pays all medical expenses, as before"). Show the configured medical expenses beside it: "Medical expenses entered: $X a year (Budget and Market)" with a link that opens the Budget and Market panel, and, when a value is entered, the difference as a note exactly: "Leave $D invested, pay medical from income" with D = medical expenses minus the entry (with several HSAs, minus the sum of all entries; if D would be negative show the inline field error instead). When `medical_annual` is 0 show the field disabled with the hint "Enter medical expenses in Budget and Market first". Values above the max show an inline error (use the field error mechanism of `Field`) and are not sent. Add help text (`help.ts`, a source-less "how this works" note: HSA balance stays invested while you work; medical is paid from income; after retirement the HSA pays medical as before). Add the field to the Plan summary's account section if contributions are listed there. Tests: field shows the medical amount and the note, max and inline error, disabled state, empty = null in the request, round trip.
+Commit: `feat(ui): yearly HSA medical spend while working with the leave-invested note`
+
+### H4 - docs
+README/BRIEF: the new option and its behaviour, with the pro-rata and indexing rules and the simplification note ("while working" follows the owner's work years). Full `make check`.
+Commit: `docs: HSA medical spending while working`
+
+## Baseline
+Branch `cc/hsa-medical-working` from the current main (pytest 994, vitest 361).
 
 ## Rules
-- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
-  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
-  report which tasks had a clean red run.
-- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
-  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
-  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
-  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
-- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
-- Finish with a short report: what changed per task, red/green evidence, anything left for
-  Run D (verification + ship), and any engine/API gap you found but did not fix.
+- One task per commit, EXACT messages. Red first (failing test, see it fail, implement; never `git stash`). `make check` green before each commit; check its exit code, never pipe it. Python is `/opt/data/repos/RetirementPlanner/.venv/bin/python`; never create a venv, never pip/npm install.
+- Do NOT push, deploy or restart anything. `npm run build` is fine. No scheme-qualified URLs in web/.
+- NEVER run `pkill -f` or kill processes. Out of scope: olares/, version bumps of the chart.
+- Results for scenarios without the new field must be byte-identical to today.
 
 ## Acceptance
-1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
-   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
-   scenario and the run payload carries cap 250 + buffer 5000.
-2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
-   headroom and over-cap notes; no raw ids in UI text.
-3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
-   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
-4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
-   ruff/mypy/tsc clean.
-5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
-   and TASK.md); no live data touched.
+1. Behaviour as specified, hand-checkable in the tests. 2. No change for existing scenarios (equiv hashes identical). 3. UI field with the max, the medical amount, the note, errors. 4. `make check` exit 0. 5. No push/deploy/restart/stash. 6. Final report: how "working" and the retirement-year fraction were derived, schema/migration decision, tests added, anything not verified.
