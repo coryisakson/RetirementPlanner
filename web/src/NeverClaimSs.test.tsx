@@ -33,7 +33,7 @@ function open(initial: Scenario = SAMPLE) {
       <Harness initial={initial} />
     </QueryClientProvider>,
   );
-  openTab("Income and Social Security");
+  openTab("Household");
 }
 
 const LABEL = "Never claim Social Security (model retirement without it)";
@@ -56,6 +56,7 @@ test("the never-claim checkbox round-trips and keeps the entered PIA and claim a
 
 test("per-person PIA and claim-age fields are disabled while ticked, enabled when unticked", () => {
   open({ ...SAMPLE, never_claim_social_security: true });
+  openTab("Income and Social Security"); // the switch is on Household; the fields it locks here
   const fields = () =>
     screen
       .getAllByRole("group", { name: /wages and Social Security/ })

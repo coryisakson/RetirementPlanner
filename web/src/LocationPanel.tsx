@@ -37,7 +37,7 @@ const NEW_MORTGAGE: MortgagePlan = {
   policy: "keep",
 };
 
-function nameOf(p: LocationProfile | undefined, id: string): string {
+export function nameOf(p: LocationProfile | undefined, id: string): string {
   return p ? p.name || p.id : id;
 }
 
@@ -176,21 +176,6 @@ export function LocationsSection({
           </li>
         ))}
       </ul>
-      <Field label="State of domicile" help="domicile_state">
-        <select
-          value={scenario.domicile_state_id ?? ""}
-          onChange={(e) => onChange({ ...scenario, domicile_state_id: e.target.value || null })}
-        >
-          <option value="">None</option>
-          {profiles
-            .filter((p) => p.us_resident)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {nameOf(p, p.id)}
-              </option>
-            ))}
-        </select>
-      </Field>
       <div className="row">
         <Field label="Add a profile from the library" help="location.add_profile">
           <select value={pick} onChange={(e) => setPick(e.target.value)}>

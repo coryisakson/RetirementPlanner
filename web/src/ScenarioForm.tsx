@@ -18,6 +18,7 @@ import { LocationsSection, MortgageSection } from "./LocationPanel";
 import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import RepeatingList, { RecountContext } from "./RepeatingList";
+import ScenarioSwitches from "./ScenarioSwitches";
 import Sidebar from "./Sidebar";
 import { Badge, TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
@@ -947,7 +948,7 @@ export const INPUT_TABS = [
     id: "household",
     label: "Household",
     short: "Household",
-    sections: ["Household", "Taxpayer", "Spouse"],
+    sections: ["Scenario switches", "Household", "Taxpayer", "Spouse"],
   },
   {
     id: "accounts",
@@ -959,11 +960,7 @@ export const INPUT_TABS = [
     id: "income",
     label: "Income and Social Security",
     short: "Income",
-    sections: [
-      "Social Security for the plan",
-      "Taxpayer wages and Social Security",
-      "Spouse wages and Social Security",
-    ],
+    sections: ["Taxpayer wages and Social Security", "Spouse wages and Social Security"],
   },
   { id: "spending", label: "Spending", short: "Spending", sections: ["Spending"] },
   {
@@ -1136,6 +1133,7 @@ export default function ScenarioForm({
         {panel(
           "household",
           <>
+            <ScenarioSwitches scenario={scenario} set={set} />
             <fieldset>
               <legend>Household</legend>
               <Explainer id="household" />
@@ -1198,52 +1196,6 @@ export default function ScenarioForm({
           "income",
           <>
             <Explainer id="income" />
-            <fieldset>
-              <legend>Social Security for the plan</legend>
-              <Check
-                label="Never claim Social Security (model retirement without it)"
-                help="never_claim_social_security"
-                checked={scenario.never_claim_social_security ?? false}
-                disabled={scenario.ss_claim_early_reinvest ?? false}
-                onChange={(on) => set({ never_claim_social_security: on })}
-              />
-              <Check
-                label="Claim as early as possible (Age 62) and invest 100% into brokerage/investment account"
-                help="ss_claim_early_reinvest"
-                checked={scenario.ss_claim_early_reinvest ?? false}
-                disabled={scenario.never_claim_social_security ?? false}
-                onChange={(on) => set({ ss_claim_early_reinvest: on })}
-              />
-              {scenario.ss_claim_early_reinvest && (
-                <Field
-                  label="Reinvestment account: stocks (%), rest bonds"
-                  help="ss_reinvest_asset_mix"
-                >
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step={5}
-                    placeholder="same as brokerage"
-                    value={
-                      scenario.ss_reinvest_asset_mix
-                        ? Math.round(Number(scenario.ss_reinvest_asset_mix.stocks ?? 0) * 100)
-                        : ""
-                    }
-                    onChange={(e) => {
-                      if (e.target.value === "") return set({ ss_reinvest_asset_mix: null });
-                      const s = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
-                      set({
-                        ss_reinvest_asset_mix: {
-                          stocks: (s / 100).toFixed(2),
-                          bonds: ((100 - s) / 100).toFixed(2),
-                        },
-                      });
-                    }}
-                  />
-                </Field>
-              )}
-            </fieldset>
             <PersonIncomeFields
               title="Taxpayer wages and Social Security"
               person={scenario.taxpayer}
