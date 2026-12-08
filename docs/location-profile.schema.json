@@ -1,0 +1,1641 @@
+{
+  "$defs": {
+    "AgePremium": {
+      "additionalProperties": false,
+      "properties": {
+        "from_age": {
+          "type": "integer",
+          "description": "Age from which this premium applies."
+        },
+        "annual": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Yearly premium per person, profile currency, start-year dollars."
+        }
+      },
+      "required": [
+        "from_age",
+        "annual"
+      ],
+      "type": "object",
+      "description": "A yearly health premium from an age."
+    },
+    "AssetTaxes": {
+      "additionalProperties": false,
+      "properties": {
+        "financial_assets_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RateLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Yearly rate on account balances; null if none/unknown."
+        },
+        "foreign_property_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RateLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Yearly rate on a home in another country; null if none."
+        },
+        "home_property_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RateLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Yearly property tax as a fraction of home value (0.0047 = 0.47%). Not for Germany-style multiplier systems; null if unknown."
+        },
+        "home_exemption_share": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RateLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Homeowner exemption: share of value exempt; null if none."
+        },
+        "home_exemption_cap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MoneyLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cap on the exempt amount, profile currency; null if none."
+        },
+        "home_multiplier": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MultiplierLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Municipal multiplier for base-amount systems (Hebesatz 160% is 1.60). Not with home_property_rate."
+        },
+        "home_base_amount": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "User input per home. Leave null."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional note."
+        }
+      },
+      "type": "object",
+      "description": "Yearly taxes on what the household owns while living here."
+    },
+    "BoolLeaf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ProfileLeaf"
+        }
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "true, false, or null when unknown."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object",
+      "description": "A leaf holding true or false."
+    },
+    "EligibilityItem": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Short unique key."
+        },
+        "label": {
+          "type": "string",
+          "description": "The condition in plain words."
+        },
+        "ticked": {
+          "default": false,
+          "type": "boolean",
+          "description": "Always false in a new profile; the user ticks it."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Official page for the condition."
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "type": "object",
+      "description": "One personal condition of a special regime that the user ticks."
+    },
+    "FlatGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Name of the group, e.g. 'Capital income tax'."
+        },
+        "rate": {
+          "$ref": "#/$defs/RateLeaf",
+          "description": "Flat rate as a fraction."
+        },
+        "allowance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerHouseholdLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Allowance deducted from the group's income first; null if none."
+        }
+      },
+      "required": [
+        "label",
+        "rate"
+      ],
+      "type": "object",
+      "description": "Income taxed apart from the schedule at one flat rate."
+    },
+    "IncomeTreatment": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "schedule",
+            "flat",
+            "exempt"
+          ],
+          "type": "string",
+          "description": "schedule, flat or exempt."
+        },
+        "flat_group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Key into flat_groups; set exactly when method is flat."
+        },
+        "taxable_share": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RateLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Share of the amount taxed (fraction); null means all of it."
+        },
+        "share_by_start_year": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/YearSharesLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Taxable share by the year the benefit started, instead of taxable_share; else null."
+        },
+        "us_taxes": {
+          "default": true,
+          "type": "boolean",
+          "description": "false only if a tax treaty leaves this income to the place of residence even for US citizens. Default true."
+        },
+        "credit": {
+          "default": "full",
+          "enum": [
+            "full",
+            "none"
+          ],
+          "type": "string",
+          "description": "full: local tax on it can be credited against US tax; none: no credit (US states)."
+        },
+        "treaty_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Plain-English treaty or law note for this income type."
+        },
+        "treaty_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Official page for the treaty or law note."
+        },
+        "assumption": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when this treatment is a modelling choice, not a rule."
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "type": "object",
+      "description": "How one income type is taxed locally. schedule: added to the progressive base; flat: taxed in a flat group; exempt: left out."
+    },
+    "InheritanceBand": {
+      "additionalProperties": false,
+      "properties": {
+        "up_to": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Upper limit of the band (taxable amount); null for the last band."
+        },
+        "rates": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "type": "object",
+          "description": "Rate (fraction) by tax class key."
+        }
+      },
+      "required": [
+        "up_to",
+        "rates"
+      ],
+      "type": "object",
+      "description": "One band of the inheritance tax."
+    },
+    "InheritanceBandsLeaf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ProfileLeaf"
+        }
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/InheritanceBand"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "List of bands ([] means no inheritance tax), or null."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object",
+      "description": "A leaf holding inheritance-tax bands."
+    },
+    "InheritanceClass": {
+      "additionalProperties": false,
+      "properties": {
+        "relationship": {
+          "type": "string",
+          "description": "spouse, child, grandchild, parent, sibling, niece_nephew or other."
+        },
+        "exemption": {
+          "$ref": "#/$defs/MoneyLeaf",
+          "description": "Allowance per heir, profile currency; null leaf if unknown."
+        },
+        "tax_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Key into each band's rates; null if there is one class."
+        },
+        "extra_exemption": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MoneyLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Second allowance on top; null if none."
+        }
+      },
+      "required": [
+        "relationship",
+        "exemption"
+      ],
+      "type": "object",
+      "description": "One relationship's allowance and tax class."
+    },
+    "InheritanceTax": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "default": "whole_amount",
+          "enum": [
+            "whole_amount",
+            "marginal"
+          ],
+          "type": "string",
+          "description": "whole_amount (the band's rate applies to all of it) or marginal (each band's rate to the part inside)."
+        },
+        "exemptions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/InheritanceClass"
+          },
+          "type": "array",
+          "description": "Allowance per relationship. Default []."
+        },
+        "bands": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InheritanceBandsLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bands leaf; [] with a source means no tax; null leaf if unknown."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional note."
+        }
+      },
+      "type": "object",
+      "description": "Inheritance tax each heir pays on what they receive."
+    },
+    "IntLeaf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ProfileLeaf"
+        }
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A whole number (years, age), or null when unknown."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object",
+      "description": "A leaf holding a whole number."
+    },
+    "LivingCost": {
+      "additionalProperties": false,
+      "properties": {
+        "multiplier": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 10.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "1",
+          "description": "Baseline spending x this (1 = same as now). Above 0, at most 10."
+        },
+        "extra_annual": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "0",
+          "description": "Extra yearly spending (e.g. rent), profile currency, start-year."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional note."
+        }
+      },
+      "type": "object",
+      "description": "Spending here relative to the baseline. User assumptions, not rules."
+    },
+    "LocalBracket": {
+      "additionalProperties": false,
+      "properties": {
+        "over": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Income above which the rate applies (first bracket starts at 0)."
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Marginal rate as a fraction (0.053 = 5.3%)."
+        }
+      },
+      "required": [
+        "over",
+        "rate"
+      ],
+      "type": "object",
+      "description": "One marginal bracket of a schedule."
+    },
+    "LocalHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "us_cliffs",
+            "percent_of_income",
+            "fixed_annual",
+            "premium_by_age",
+            "none"
+          ],
+          "type": "string",
+          "description": "us_cliffs, percent_of_income, fixed_annual, premium_by_age or none. Unknown abroad: fixed_annual with a null minimum_annual leaf."
+        },
+        "components": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RateComponent"
+          },
+          "type": "array",
+          "description": "Contribution rates for percent_of_income. Default []."
+        },
+        "childless": {
+          "default": false,
+          "type": "boolean",
+          "description": "Household has no children; leave false."
+        },
+        "income_types": {
+          "default": [],
+          "items": {
+            "enum": [
+              "wages",
+              "pensions",
+              "pretax_distributions",
+              "roth_distributions",
+              "roth_conversions",
+              "social_security",
+              "interest_dividends",
+              "capital_gains"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Income types the contributions are charged on. Default []."
+        },
+        "income_cap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MoneyLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Yearly income cap per person for contributions; null if none."
+        },
+        "minimum_annual": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MoneyLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Yearly cost per person (fixed_annual) or the minimum (percent_of_income); profile currency, start-year dollars. Use the null leaf if unknown."
+        },
+        "premiums": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/AgePremium"
+          },
+          "type": "array",
+          "description": "Premiums by age for premium_by_age. Default []."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional note: what the figure covers."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object",
+      "description": "Health cost here. us_cliffs: ACA/Medicaid/Medicare through the US modules (nothing extra). percent_of_income, fixed_annual, premium_by_age: local cost. none: no cost."
+    },
+    "LocalTax": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "enum": [
+            "federal_taxable_income",
+            "local_income"
+          ],
+          "type": "string",
+          "description": "federal_taxable_income: start from US taxable income (a US state); local_income: add up the income types taxed on the schedule (a foreign country)."
+        },
+        "tables": {
+          "items": {
+            "$ref": "#/$defs/TaxTable"
+          },
+          "type": "array",
+          "description": "Tax tables in ascending, unique tax years (at least one)."
+        },
+        "income": {
+          "additionalProperties": {
+            "$ref": "#/$defs/IncomeTreatment"
+          },
+          "propertyNames": {
+            "enum": [
+              "wages",
+              "pensions",
+              "pretax_distributions",
+              "roth_distributions",
+              "roth_conversions",
+              "social_security",
+              "interest_dividends",
+              "capital_gains"
+            ]
+          },
+          "type": "object",
+          "description": "A treatment for EVERY income type: wages, pensions, pretax_distributions, roth_distributions, roth_conversions, social_security, interest_dividends, capital_gains."
+        },
+        "flat_groups": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FlatGroup"
+          },
+          "type": "object",
+          "description": "Flat-rate groups by key, used by income treatments. Default {}."
+        },
+        "surcharges": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Surcharge"
+          },
+          "type": "array",
+          "description": "Surcharges on the tax or base. Default []."
+        },
+        "foreign_tax_credit": {
+          "default": false,
+          "type": "boolean",
+          "description": "true for a foreign country: local tax is credited against US tax. false for a US state."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Assumptions and what is not modelled."
+        }
+      },
+      "required": [
+        "base",
+        "tables",
+        "income"
+      ],
+      "type": "object",
+      "description": "Local income tax."
+    },
+    "MoneyLeaf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ProfileLeaf"
+        }
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Amount, 0 or more, in the profile currency, start-year dollars; or null."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object",
+      "description": "A leaf holding an amount of money."
+    },
+    "MultiplierLeaf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ProfileLeaf"
+        }
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "maximum": 50.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Multiplier 0 to 50 (Hebesatz 160% is 1.60), or null when unknown."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object",
+      "description": "A leaf holding a multiplier."
+    },
+    "PerHousehold": {
+      "additionalProperties": false,
+      "properties": {
+        "single": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Amount for one filer, profile currency, 0 or more."
+        },
+        "joint": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Amount for a couple filing jointly, profile currency, 0 or more."
+        }
+      },
+      "required": [
+        "single",
+        "joint"
+      ],
+      "type": "object",
+      "description": "An amount for a single filer and for a couple assessed jointly."
+    },
+    "PerHouseholdLeaf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ProfileLeaf"
+        }
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerHousehold"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "{single, joint} amounts in the profile currency, or null."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object",
+      "description": "A leaf holding a single and a joint amount."
+    },
+    "ProfileLeaf": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The value, or null when unknown (then todo is required)."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Official page name/URL the value came from. For a value an AI chat supplies: 'Provided by AI chat (unverified): <official page name>'."
+        },
+        "verified": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Date the value was entered or checked. AI replies write false (never true); the app stores the entry date and keeps the 'unverified' source text."
+        },
+        "todo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Required when value is null: 'TODO(verify) <what is missing>'."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional quote or explanation of where the value comes from."
+        },
+        "indexed": {
+          "default": false,
+          "type": "boolean",
+          "description": "true when the amount rises with inflation by law (thresholds)."
+        },
+        "projected_from": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set by the app. Leave out."
+        },
+        "estimate": {
+          "default": false,
+          "type": "boolean",
+          "description": "true when the value is a rough estimate the user should edit."
+        },
+        "cross_check": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional note on checking the value against an official page."
+        },
+        "cross_check_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional official page used for that check."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A sourced value: {value, source, verified} or {value: null, todo}. Use the null form for anything not known with confidence; never invent a number."
+    },
+    "RateComponent": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Name of the contribution."
+        },
+        "rate": {
+          "$ref": "#/$defs/RateLeaf",
+          "description": "Rate on income as a fraction."
+        },
+        "childless_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RateLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Rate for childless people; goes with childless_from_age."
+        },
+        "childless_from_age": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Age from which childless_rate applies."
+        }
+      },
+      "required": [
+        "label",
+        "rate"
+      ],
+      "type": "object",
+      "description": "One health contribution rate."
+    },
+    "RateLeaf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ProfileLeaf"
+        }
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Fraction between 0 and 1 (0.05 = 5%), or null when unknown."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object",
+      "description": "A leaf holding a rate as a fraction."
+    },
+    "Schedule": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "brackets",
+            "zones"
+          ],
+          "type": "string",
+          "description": "brackets (marginal bracket list) or zones (formula tariff)."
+        },
+        "brackets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LocalBracket"
+          },
+          "type": "array",
+          "description": "Brackets in ascending order, the first with over 0. Empty for zones."
+        },
+        "zones": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Zone"
+          },
+          "type": "array",
+          "description": "Formula zones in ascending order. Empty for brackets."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object",
+      "description": "A progressive tariff. Use brackets unless the law gives a formula."
+    },
+    "ScheduleLeaf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ProfileLeaf"
+        }
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Schedule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A Schedule object, or null when the rates are not known."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object",
+      "description": "A leaf holding a progressive tax schedule."
+    },
+    "SpecialRegime": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name of the regime."
+        },
+        "rate": {
+          "$ref": "#/$defs/RateLeaf",
+          "description": "Flat rate as a fraction."
+        },
+        "covers": {
+          "items": {
+            "enum": [
+              "wages",
+              "pensions",
+              "pretax_distributions",
+              "roth_distributions",
+              "roth_conversions",
+              "social_security",
+              "interest_dividends",
+              "capital_gains"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Income types taxed at the regime rate."
+        },
+        "duration_years": {
+          "$ref": "#/$defs/IntLeaf",
+          "description": "Number of years the regime lasts."
+        },
+        "start_year": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Year the regime starts; null means the year of the move."
+        },
+        "checklist": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EligibilityItem"
+          },
+          "type": "array",
+          "description": "Eligibility conditions; the regime needs every one ticked."
+        },
+        "exempts_asset_taxes": {
+          "default": false,
+          "type": "boolean",
+          "description": "true if foreign-asset and property taxes are waived."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional note."
+        }
+      },
+      "required": [
+        "name",
+        "rate",
+        "covers",
+        "duration_years"
+      ],
+      "type": "object",
+      "description": "A flat rate on foreign-source income in place of the normal local tax."
+    },
+    "Surcharge": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Short unique key, e.g. regional."
+        },
+        "label": {
+          "type": "string",
+          "description": "Display name."
+        },
+        "kind": {
+          "enum": [
+            "on_tax",
+            "on_base"
+          ],
+          "type": "string",
+          "description": "on_tax (rate x the tax) or on_base (rate x the taxable base)."
+        },
+        "applies_to": {
+          "default": "schedule",
+          "type": "string",
+          "description": "schedule or a flat_groups key; the tax an on_tax surcharge uses."
+        },
+        "rate": {
+          "$ref": "#/$defs/RateLeaf",
+          "description": "Rate as a fraction. Use the null leaf if unknown."
+        },
+        "exemption": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerHouseholdLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Charged only when the tax exceeds this; null if always charged."
+        },
+        "phase_in_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RateLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cap: at most this rate x (tax - exemption); null if none."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional note."
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "kind",
+        "rate"
+      ],
+      "type": "object",
+      "description": "A tax on the income tax (on_tax) or on the progressive base (on_base)."
+    },
+    "TaxTable": {
+      "additionalProperties": false,
+      "properties": {
+        "tax_year": {
+          "type": "integer",
+          "description": "Year the table is written for, e.g. 2026."
+        },
+        "schedule": {
+          "$ref": "#/$defs/ScheduleLeaf",
+          "description": "Single-filer schedule (also used for a couple unless joint says else)."
+        },
+        "joint": {
+          "default": "splitting",
+          "enum": [
+            "splitting",
+            "joint_schedule",
+            "individual"
+          ],
+          "type": "string",
+          "description": "How a couple is taxed: splitting (twice the tax on half), joint_schedule (own table), individual (each person taxed alone on half)."
+        },
+        "joint_schedule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScheduleLeaf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Couple schedule; required when joint is joint_schedule."
+        },
+        "round_down": {
+          "default": false,
+          "type": "boolean",
+          "description": "true when the base and tax are rounded down to whole units."
+        },
+        "indexed": {
+          "default": false,
+          "type": "boolean",
+          "description": "true when thresholds rise with inflation by law."
+        }
+      },
+      "required": [
+        "tax_year",
+        "schedule"
+      ],
+      "type": "object",
+      "description": "The progressive tax of one tax year."
+    },
+    "YearShare": {
+      "additionalProperties": false,
+      "properties": {
+        "from_year": {
+          "type": "integer",
+          "description": "First start year this share applies to."
+        },
+        "share": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Taxable share as a fraction."
+        }
+      },
+      "required": [
+        "from_year",
+        "share"
+      ],
+      "type": "object",
+      "description": "Taxable share of a benefit by the year it started."
+    },
+    "YearSharesLeaf": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ProfileLeaf"
+        }
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/YearShare"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "List of {from_year, share}, or null when unknown."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object",
+      "description": "A leaf holding taxable shares by start year."
+    },
+    "Zone": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Income where the zone starts (first zone starts at 0)."
+        },
+        "base": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "0",
+          "description": "Amount subtracted from income before dividing."
+        },
+        "divisor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "1",
+          "description": "Divisor for t (above 0)."
+        },
+        "a": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "0",
+          "description": "Quadratic coefficient (0 for a linear zone)."
+        },
+        "b": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "0",
+          "description": "Linear coefficient."
+        },
+        "c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": "0",
+          "description": "Constant term."
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "type": "object",
+      "description": "One zone of a formula tariff: tax = (a*t + b)*t + c, t = (x - base) / divisor."
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "maxLength": 80,
+      "minLength": 1,
+      "type": "string",
+      "description": "Unique lowercase slug, e.g. us-id-boise, it-sulmona. Pattern: country-region-place."
+    },
+    "name": {
+      "default": "",
+      "type": "string",
+      "description": "Display name, e.g. 'Boise, Idaho'."
+    },
+    "country": {
+      "default": "US",
+      "pattern": "^[A-Z]{2}$",
+      "type": "string",
+      "description": "ISO 3166-1 alpha-2 country code, upper case (US, IT, DE)."
+    },
+    "region": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "State or province code (ID, TX, BY) or null for a whole country."
+    },
+    "currency": {
+      "default": "USD",
+      "pattern": "^[A-Z]{3}$",
+      "type": "string",
+      "description": "ISO 4217 code (USD, EUR). Every amount in this profile is in this currency."
+    },
+    "us_resident": {
+      "default": true,
+      "type": "boolean",
+      "description": "true when US-resident rules (ACA marketplace, Medicaid) apply while living here: true for any US place, false abroad."
+    },
+    "fpl_area": {
+      "default": "contiguous_48_and_dc",
+      "enum": [
+        "contiguous_48_and_dc",
+        "alaska",
+        "hawaii"
+      ],
+      "type": "string",
+      "description": "Which US poverty-guideline table applies: alaska, hawaii or contiguous_48_and_dc (default; use it abroad)."
+    },
+    "medicaid_expansion": {
+      "$ref": "#/$defs/BoolLeaf",
+      "description": "Leaf: true if the state covers the ACA adult group (adults 19-64 up to 138% of poverty), false if not. If unknown or not in the US, use the null leaf with a todo."
+    },
+    "local_tax": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LocalTax"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Local income tax (state tax in the US, national tax abroad). null when the place has none or it cannot be resolved; the profile then adds no local tax."
+    },
+    "special_regime": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpecialRegime"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A flat-rate regime for foreign income (e.g. Italy's 7% retiree regime). null if none or unknown."
+    },
+    "asset_taxes": {
+      "$ref": "#/$defs/AssetTaxes",
+      "default": {
+        "financial_assets_rate": null,
+        "foreign_property_rate": null,
+        "home_property_rate": null,
+        "home_exemption_share": null,
+        "home_exemption_cap": null,
+        "home_multiplier": null,
+        "home_base_amount": null,
+        "note": null
+      },
+      "description": "Yearly taxes on assets and a home owned here. Omit to keep the defaults (no asset tax entered)."
+    },
+    "health": {
+      "$ref": "#/$defs/LocalHealth",
+      "default": {
+        "kind": "us_cliffs",
+        "components": [],
+        "childless": false,
+        "income_types": [],
+        "income_cap": null,
+        "minimum_annual": null,
+        "premiums": [],
+        "note": null
+      },
+      "description": "Health cost while living here. US: kind us_cliffs. Abroad: a kind whose amounts are known, else a fixed_annual with a null leaf."
+    },
+    "living_cost": {
+      "$ref": "#/$defs/LivingCost",
+      "default": {
+        "multiplier": "1",
+        "extra_annual": "0",
+        "note": null
+      },
+      "description": "Spending here relative to the baseline. Omit to keep multiplier 1 and extra_annual 0."
+    },
+    "inheritance": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InheritanceTax"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Inheritance tax each heir pays. null if unknown; an empty bands list (with source) means the place has none."
+    },
+    "feie_housing_location": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z]{2}-[a-z0-9-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Row id of the IRS foreign-housing table (e.g. IT-rome) for the US foreign earned income exclusion. null for US places and when unknown."
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Free text. End it with a short list of what could not be resolved."
+    }
+  },
+  "required": [
+    "id",
+    "medicaid_expansion"
+  ],
+  "type": "object",
+  "description": "One place a household might live: its local income tax, property tax, health cost, living cost and inheritance tax. US federal tax is always computed separately."
+}
