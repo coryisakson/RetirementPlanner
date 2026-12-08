@@ -17,12 +17,14 @@ function Harness({
   initial = SAMPLE,
   result = null,
   savedResult = null,
-  onOpenInput = () => {},
+  onInvalid,
+  openSignal,
 }: {
   initial?: Scenario;
   result?: ProjectionResult | null;
   savedResult?: ProjectionResult | null;
-  onOpenInput?: (id: string) => void;
+  onInvalid?: (n: number) => void;
+  openSignal?: number;
 }) {
   const [scenario, setScenario] = useState(initial);
   return (
@@ -35,7 +37,8 @@ function Harness({
         result={result}
         savedResult={savedResult}
         real={false}
-        onOpenInput={onOpenInput}
+        onInvalid={onInvalid}
+        openSignal={openSignal}
       />
       <output data-testid="annual">{scenario.spending.annual}</output>
       <output data-testid="stocks">{scenario.assumptions.returns.stocks}</output>
@@ -125,20 +128,58 @@ test("shows the net-to-heirs change against the saved version", () => {
   expect(screen.getByTestId("what-if-delta")).toHaveTextContent("Net to heirs +$12,340 vs saved");
 });
 
-test("links to the one-off items on the Spending tab, and names the spending strategy", () => {
-  const open = vi.fn();
-  const scenario = {
-    ...SAMPLE,
-    spending: {
-      ...SAMPLE.spending,
-      one_off: [{ label: "Roof", year: 2028, amount: "12000" }],
-    },
-  } as Scenario;
-  render(<Harness initial={scenario} onOpenInput={open} />);
+const WITH_ROOF = {
+  ...SAMPLE,
+  spending: {
+    ...SAMPLE.spending,
+    one_off: [{ label: "Roof", year: 2028, amount: "12000" }],
+  },
+} as Scenario;
+
+test("the one-off list lives in the panel, and the strategy is named", () => {
+  render(<Harness initial={WITH_ROOF} />);
   fireEvent.click(screen.getByRole("button", { name: /What if/ }));
   const region = screen.getByRole("region", { name: "What if: spending and investments" });
-  expect(within(region).getByText(/One-off items: \$12,000 in total/)).toBeInTheDocument();
-  fireEvent.click(within(region).getByRole("button", { name: "Edit on the Spending tab" }));
-  expect(open).toHaveBeenCalledWith("spending");
+  expect(within(region).getByText("Roof")).toBeInTheDocument();
+  expect(within(region).getByText(/1 item, \$12,000 in total/)).toBeInTheDocument();
+  fireEvent.click(within(region).getByRole("button", { name: "Add item" }));
+  expect(within(region).getByLabelText("Amount of item 2")).toBeInTheDocument();
   expect(within(region).getByText(/Spending strategy: .*Active strategy bar/)).toBeInTheDocument();
+});
+
+test("the collapsed summary mentions the one-offs when there are any", () => {
+  expect(whatIfSummary(SAMPLE)).not.toContain("one-off");
+  expect(whatIfSummary(WITH_ROOF)).toContain("1 one-off, $12,000 total");
+  const two = {
+    ...WITH_ROOF,
+    spending: {
+      ...WITH_ROOF.spending,
+      one_off: [
+        { label: "Roof", year: 2028, amount: "12000" },
+        { label: "Car", year: 2030, amount: "33000" },
+      ],
+    },
+  } as Scenario;
+  expect(whatIfSummary(two)).toContain("2 one-offs, $45,000 total");
+});
+
+test("both explainers are in the panel", () => {
+  render(<Harness />);
+  const region = screen.getByRole("region", { name: "What if: spending and investments" });
+  expect(region.querySelectorAll("details.explainer")).toHaveLength(2);
+});
+
+test("opens itself and reports the count when a field is invalid", () => {
+  const onInvalid = vi.fn();
+  const bad = { ...SAMPLE, spending: { ...SAMPLE.spending, annual: "-5" } } as Scenario;
+  render(<Harness initial={bad} onInvalid={onInvalid} />);
+  expect(screen.getByRole("button", { name: /What if/ })).toHaveAttribute("aria-expanded", "true");
+  expect(onInvalid).toHaveBeenLastCalledWith(1);
+});
+
+test("an open signal expands a collapsed panel", () => {
+  const { rerender } = render(<Harness openSignal={0} />);
+  expect(screen.getByRole("button", { name: /What if/ })).toHaveAttribute("aria-expanded", "false");
+  rerender(<Harness openSignal={1} />);
+  expect(screen.getByRole("button", { name: /What if/ })).toHaveAttribute("aria-expanded", "true");
 });

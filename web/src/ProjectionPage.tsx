@@ -285,6 +285,13 @@ function Editor({
   const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview", false);
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
   const [invalid, setInvalid] = useState<Record<string, number>>({});
+  // The What-if panel counts its own rejected fields; a bumped signal opens and scrolls to it.
+  const [whatIfInvalid, setWhatIfInvalid] = useState(0);
+  const [whatIfSignal, setWhatIfSignal] = useState(0);
+  const openWhatIf = () => {
+    setDrawerOpen(false);
+    setWhatIfSignal((n) => n + 1);
+  };
   const [visited, setVisited] = useState<Set<string>>(() => new Set([tab]));
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [successRate, setSuccessRate] = useState<string | null>(null);
@@ -567,10 +574,12 @@ function Editor({
     (invalid[id] ?? 0) + inputErrors.filter((p) => inputTabOf(p) === id).length;
   const issues =
     INPUT_TAB_IDS.reduce((n, id) => n + errorCount(id), 0) +
+    whatIfInvalid +
     (run.error && inputErrors.length === 0 ? 1 : 0);
   const openIssues = () => {
     const first = INPUT_TAB_IDS.find((id) => errorCount(id) > 0);
     if (first) setInTab(first);
+    else if (whatIfInvalid > 0) openWhatIf();
     else setTab("recommendations");
   };
   const navGroups: NavGroup[] = [
@@ -749,7 +758,8 @@ function Editor({
             result={ranCurrent ? (result ?? null) : null}
             savedResult={dirty ? savedRun.data : null}
             real={real}
-            onOpenInput={setInTab}
+            onInvalid={setWhatIfInvalid}
+            openSignal={whatIfSignal}
           />
           {run.error && (
             <p role="alert" className="error">
