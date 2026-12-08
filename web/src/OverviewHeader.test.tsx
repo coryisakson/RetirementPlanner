@@ -97,6 +97,21 @@ test("has no collapse button: metrics are centered, issues and save status sit a
   expect(metrics.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+test("Re-run shows only when the last run errored or the result is stale", () => {
+  const onRerun = vi.fn();
+  const { rerender } = render(<OverviewHeader {...props({ onRerun })} />);
+  const end = () => banner().querySelector(".ov-end") as HTMLElement;
+  expect(within(end()).queryByRole("button", { name: "Re-run" })).toBeNull();
+  rerender(<OverviewHeader {...props({ onRerun, status: "error" })} />);
+  fireEvent.click(within(end()).getByRole("button", { name: "Re-run" }));
+  expect(onRerun).toHaveBeenCalledTimes(1);
+  rerender(<OverviewHeader {...props({ onRerun, stale: true })} />);
+  expect(within(end()).getByRole("button", { name: "Re-run" })).toBeEnabled();
+  // While the rerun is in flight the button is still there but cannot be pressed twice.
+  rerender(<OverviewHeader {...props({ onRerun, stale: true, status: "calculating" })} />);
+  expect(within(end()).getByRole("button", { name: "Re-run" })).toBeDisabled();
+});
+
 // jsdom does no layout, so the layout contract is checked on the class structure and the base rules.
 test("the three metric blocks come first, the funded block last, then the status group", () => {
   const { container } = render(<OverviewHeader {...props()} />);

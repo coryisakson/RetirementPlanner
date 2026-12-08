@@ -214,8 +214,6 @@ test("a validation error puts a badge on the tab holding the field", async () =>
       { status: 422 },
     );
   await openPage();
-  await expandStrategyBar();
-  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
   await screen.findByRole("alert");
   expect(screen.getByRole("tab", { name: "Household 1 error" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Accounts and 401(k)s 1 error" })).toBeInTheDocument();
@@ -431,8 +429,7 @@ const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegEx
 test("each output panel shows only in its own tab", async () => {
   setup();
   await openPage();
-  await expandStrategyBar();
-  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  openTab("Projection");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   const results = screen.getByRole("tablist", { name: "Results" });
   expect(within(results).getAllByRole("tab")).toHaveLength(OUTPUT_TABS.length);
@@ -510,12 +507,13 @@ test("the active strategy is collapsed to its one-line summary, and the choice i
   expect(
     within(body).getByLabelText("Withdrawal policy", { selector: "select" }),
   ).toBeInTheDocument();
-  expect(within(bar).queryByRole("button", { name: "Run projection" })).not.toBeInTheDocument();
+  // No run button here: the projection reruns by itself and the header has the Re-run action.
+  expect(within(bar).queryByRole("button", { name: /Run projection|Re-run/ })).toBeNull();
 
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(body).not.toHaveAttribute("hidden");
-  expect(within(bar).getByRole("button", { name: "Run projection" })).toBeVisible();
+  expect(within(bar).queryByRole("button", { name: /Run projection|Re-run/ })).toBeNull();
 
   first.view.unmount();
   await openPage();
@@ -606,8 +604,9 @@ test("a save keeps the projection that was run on the same inputs", async () => 
   const server = setup();
   const { form } = await openPage();
   setSpending(form, "93000");
-  await expandStrategyBar();
-  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
+  // The edit reruns the projection by itself (debounced); wait for that run.
+  await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
+  openTab("Projection");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
@@ -628,6 +627,32 @@ test("switching a tab scrolls back to the top, under the fixed header", async ()
   scrollTo.mockClear();
   openTab("Overview");
   expect(scrollTo).toHaveBeenCalledWith(0, 0);
+});
+
+// --- re-run ---------------------------------------------------------------------------------------
+
+test("the header Re-run appears after a failed run, reruns, and goes away when it succeeds", async () => {
+  const server = setup();
+  const ok = server.run;
+  server.run = () => new Response(JSON.stringify({ detail: "engine busy" }), { status: 500 });
+  await openPage();
+  const header = screen.getByRole("region", { name: "Plan overview" });
+  const rerun = await within(header).findByRole("button", { name: "Re-run" });
+  server.run = ok;
+  fireEvent.click(rerun);
+  await waitFor(() => expect(within(header).queryByRole("button", { name: "Re-run" })).toBeNull());
+  expect(within(header).getByText("Updated")).toBeInTheDocument();
+});
+
+test("the header Re-run shows while an edit's result is outstanding, not on a clean page", async () => {
+  setup();
+  const { form } = await openPage();
+  const header = screen.getByRole("region", { name: "Plan overview" });
+  await within(header).findByText("Updated");
+  expect(within(header).queryByRole("button", { name: "Re-run" })).toBeNull();
+  setSpending(form, "95000"); // the debounced run has not started yet
+  expect(within(header).getByRole("button", { name: "Re-run" })).toBeEnabled();
+  await waitFor(() => expect(within(header).queryByRole("button", { name: "Re-run" })).toBeNull());
 });
 
 // --- landing tab ----------------------------------------------------------------------------------

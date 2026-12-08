@@ -338,11 +338,17 @@ function Editor({
   const [carried] = useState(() =>
     lastRun && lastRun.key === canonical(initial) ? lastRun : null,
   );
+  // The inputs a run was started with (an edit made while it is in flight must not pass for them).
+  const started = useRef(scenario);
   const run = useMutation({
-    mutationFn: () => (dirty ? runProjection(scenario) : runVersion(plan.id, version.number)),
+    mutationFn: () => {
+      started.current = scenario;
+      return dirty ? runProjection(scenario) : runVersion(plan.id, version.number);
+    },
     onSuccess: (r) => {
-      setRanScenario(scenario);
-      onRan({ key: canonical(scenario), scenario, result: r });
+      const ran = started.current;
+      setRanScenario(ran);
+      onRan({ key: canonical(ran), scenario: ran, result: r });
     },
   });
   const result = run.data ?? carried?.result;
@@ -591,6 +597,8 @@ function Editor({
         dirty={dirty}
         issues={issues}
         onOpenIssues={openIssues}
+        onRerun={() => run.mutate()}
+        stale={!!result && !ranCurrent}
         menu={
           <button
             type="button"
@@ -712,12 +720,6 @@ function Editor({
             scenario={scenario}
             onChange={setScenario}
             result={result}
-            running={run.isPending}
-            onRun={() => {
-              // An explicit run is a request to look at the results; automatic reruns stay put.
-              setInputsShown(false);
-              run.mutate();
-            }}
             real={real}
             onReal={setReal}
             successRate={successRate}

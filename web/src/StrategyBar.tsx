@@ -93,8 +93,6 @@ export function StrategyBar({
   scenario,
   onChange,
   result,
-  running,
-  onRun,
   real,
   onReal,
   successRate,
@@ -106,8 +104,6 @@ export function StrategyBar({
   scenario: Scenario;
   onChange: (s: Scenario) => void;
   result: ProjectionResult | undefined;
-  running: boolean;
-  onRun: () => void;
   real: boolean;
   onReal: (real: boolean) => void;
   successRate: string | null;
@@ -246,9 +242,6 @@ export function StrategyBar({
           </label>
         </div>
         <div className="actions">
-          <button type="button" onClick={onRun} disabled={running}>
-            {running ? "Running…" : "Run projection"}
-          </button>
           <fieldset className="toggle">
             <legend className="visually-hidden">Dollars</legend>
             <label>
