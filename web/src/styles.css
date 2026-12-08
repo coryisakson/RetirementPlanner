@@ -265,7 +265,10 @@ button.link {
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
   outline: 2px solid #0b5cd5;
   outline-offset: 2px;
 }
@@ -1535,7 +1538,8 @@ table.years tr.clickable {
   transform: none;
 }
 
-.shell-main:focus {
+.shell-main:focus,
+#app-main:focus {
   outline: none;
 }
 
@@ -1569,7 +1573,7 @@ table.years tr.clickable {
   line-height: 1.1rem;
   text-align: center;
   border-radius: 50%;
-  background: #bf8700;
+  background: #8a6100;
   color: #fff;
   font-weight: 700;
   font-size: 0.8rem;
