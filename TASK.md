@@ -1,124 +1,45 @@
-# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
+# TASK: UI rework phase 2, Overview page, plan summary, change-since-last-version (tasks O1-O4)
 
-Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
-listed below, in order, one task per commit.
+Follow the repo's CLAUDE.md. ONE approved change (four tasks, one commit each). UI ONLY (web/). Do ONLY these.
 
-**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
-screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
-or versions. Do not touch the live app or database in any way.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or screenshot Cory's live plan data or database contents. Do not touch the live app or database.**
 
-## Why (user request)
-Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
-fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
-optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
-a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
-NOT expected in this run — if you believe one is needed, STOP and report instead.
+Product scope: a retirement ESTIMATOR; keep it simple and readable; no deep tax detail. Plan context: /opt/data/.hermes/plans/2026-12-08_ui-review-retirement-planner.md (DECISIONS, header placement, field-help and UX research notes). Phase 1 (shipped, main 8d30426) added the fixed `OverviewHeader` and the `Sidebar` (Inputs / Results groups). Read `ProjectionPage.tsx`, `OverviewHeader.tsx`, `Sidebar.tsx`, `Tabs.tsx`, `api.ts` first. The projection now runs on open and re-runs (debounced) on every input change; reuse that result (`result`/`run`), do NOT add a second projection call.
 
-## Source of truth
-Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
-(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
-trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
-deviations below).
+## Design (decided by Cory: Overview first)
+1. **Overview** becomes the FIRST item of the RESULTS group (`id: "overview"`, label "Overview") and the DEFAULT page when a plan opens (the default for the `out` tab fallback and the initial shown group is Results/Overview; a saved `?in=`/`?out=`/localStorage choice still wins; keep every existing tab id and URL param).
+   Content, top to bottom (cards in a responsive grid, plain CSS in styles.css, existing colors):
+   - **Funded banner**: one sentence, large: "Funded through <year>" (green) or "Shortfall in N years, first in <year>" (red), plus the plan name and the nominal/real toggle already on the page (reuse the same `real` state).
+   - **KPI cards** (each with label, big number, unit, and a small "Details" link that opens the relevant tab via the existing tab setters): Net to heirs; Ending balance; Lifetime federal tax; Lifetime ACA/IRMAA cliff costs (use `lifetime_cliff_costs`); Social Security start and total (if present in the result); first RMD year. Use what the result summary already exposes; omit a card if its datum is absent. Each number has a `title`/aria-label with its full name and units.
+   - **One chart**: the existing balance-by-account chart component (`BalanceChart`) at a compact height, reused as is.
+   - **Top issues**: up to 3 items drawn from existing data: validation/browser issues (the header's issue counts), shortfall years, near-cliff years, notes/warnings already in the result; each links to its tab. If none: "No issues found" with a check mark (text).
+   - **Delta vs saved version**: when the inputs are dirty (unsaved), show next to Net to heirs, Ending balance and Lifetime tax the change versus the last SAVED version's result (green up / red down arrows with the amount). Compute it from a run of the saved version that the page already has or can fetch with the EXISTING `runVersion` endpoint once per opened version (react-query cached, `staleTime: Infinity`); if that is not cheap, show the deltas only in the Overview and not the header.
+   - "Why this number?": a single collapsible `<details>` panel "How these numbers are calculated" with 4-6 short plain sentences (projection runs year by year; taxes; withdrawals order; heirs figure after estate/inheritance/heirs' tax; real vs nominal) with NO formulas and NO tax-code detail; link "Source and rules" to the existing Locations/Rules page if there is one, else omit the link.
+2. **Plan summary** (RESULTS group, id `summary`, label "Plan summary", short "Summary"): a read-only, printable one-page summary of all inputs from the CURRENT scenario: household (names, ages, filing status), accounts table (name, type, owner, balance, bucket totals), income (wages/SS per person, claim ages), spending, health/cliffs, locations timeline, housing (mortgage, home, properties with sale/rental flags), assumptions (returns, inflation), estate/heirs; each section heading links to its input tab. Tables with right-aligned numbers and units in headers. Add print CSS (`@media print`: hide header, sidebar, buttons; black on white; page breaks avoid splitting tables). A "Print" button calls `window.print()`.
+3. **Change since last version** (inside Plan summary at the top, collapsible, default open only when dirty): a list of changed fields versus the saved version, using the existing diff (`FieldChange`, the plans/versions diff API if present, else a client-side path diff of the two scenarios) rendered as "Field path: old -> new" with readable labels where a label map exists (`labels.ts`), else the path.
+4. Do not change engine/API. Keep panels' keep-mounted logic consistent with `KEEP_MOUNTED`. No schema change.
 
 ## Baseline
-Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
-vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
-existing test; do not change engine/API behaviour.
-
-## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
-- `web/src/api.ts`:
-  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
-    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
-    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
-    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
-  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
-    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
-    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
-  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
-  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
-    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
-    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
-    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
-  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
-    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
-- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
-  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
-  `ScheduleSummary` renders limits incl. aca_cliff.
-- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
-  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
-- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
-  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
-- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
-- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
-  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
-- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
-  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
-- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
-  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
-  the preset's `law` into `scenario.law` (and leave other law flags untouched).
-  Getting this wrong silently loses the CSR modelling.
-
-## Tasks
-- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
-  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
-  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
-  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
-  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
-  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
-  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
-  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
-  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
-- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
-  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
-  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
-  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
-  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
-  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
-  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
-  in user-facing text — follow labels.ts conventions.
-- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
-  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
-  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
-  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
-  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
-  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
-  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
-  it as A vs B with the presets selectable — and say so in your report.
-- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
-  headroom overlay — conversion amounts vs remaining headroom in working years.
-
-## Deviations from the plan (explicit, approved by the task author)
-1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
-2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
-   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
-
-## Out of scope
-- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
-- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
-  genuinely missing, STOP and report).
-- Never `git stash`. Do NOT push. Do not merge.
+Branch `cc/ui-overview` from main (8d30426). Expected green: pytest 919, vitest 178, lint/types clean. Nothing deleted or weakened; update existing tests only where the default landing page changed, keeping every behavioural assertion.
 
 ## Rules
-- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
-  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
-  report which tasks had a clean red run.
-- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
-  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
-  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
-  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
-- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
-- Finish with a short report: what changed per task, red/green evidence, anything left for
-  Run D (verification + ship), and any engine/API gap you found but did not fix.
+- One task per commit, EXACT messages. Red first (failing test, see it fail, implement; never `git stash`). `make check` green before each commit; check its exit code, never pipe it. Python is `/opt/data/repos/RetirementPlanner/.venv/bin/python`; never create a venv, never pip/npm install.
+- Do NOT push, deploy or restart anything. `npm run build` is fine. Put ALL new CSS where the cascade is right: base rules BEFORE any @media overrides (Phase 1 had a bug from appending base rules after media blocks).
+- Out of scope: tab merging, RepeatingList/drawer, help tooltips registry, wizard, any engine/api change, olares/, version bumps.
+
+## Steps
+### O1 - Overview page
+`web/src/OverviewPage.tsx` (+ test), tab registered, default landing, KPI cards, banner, chart, issues, "how calculated" panel. Tests: renders KPI numbers from a synthetic result; shortfall state shows the red banner text; "Details" link switches tab; default landing is Overview and a saved tab choice still wins; no extra projection call (count requests).
+Commit: `feat(ui): Overview page as the default results view`
+### O2 - delta vs saved version
+Deltas on the Overview for unsaved edits. Tests: dirty vs clean; the deltas equal result differences; no extra calls beyond one saved-version run.
+Commit: `feat(ui): overview shows the change versus the saved version`
+### O3 - Plan summary
+`web/src/PlanSummary.tsx` (+ test) with the sections, print CSS and Print button. Tests: key values appear (account balance, claim age, property flags), section links open the input tab.
+Commit: `feat(ui): printable plan summary`
+### O4 - change list + docs
+Change list in the summary, README/BRIEF short note, full `make check`.
+Commit: `feat(ui): list the changes since the saved version`
 
 ## Acceptance
-1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
-   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
-   scenario and the run payload carries cap 250 + buffer 5000.
-2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
-   headroom and over-cap notes; no raw ids in UI text.
-3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
-   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
-4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
-   ruff/mypy/tsc clean.
-5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
-   and TASK.md); no live data touched.
+1. Overview is the default landing with KPIs, banner, chart, issues, how-calculated panel. 2. Deltas for unsaved edits. 3. Plan summary page with print CSS and links. 4. Change list. 5. `make check` exit 0, counts at or above baseline. 6. `git diff --name-only 8d30426..HEAD` only under web/ and README/BRIEF (+TASK.md). 7. No push/deploy/restart/stash. 8. Final report: what each card uses as its data source, deviations, existing tests changed and why.
