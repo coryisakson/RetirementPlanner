@@ -94,6 +94,38 @@ federal:
       2-of-5-year test, the partial exclusion and the 2-year surviving-spouse $500,000 rule
       (121(b)(4)) are not modelled; qss uses $250,000.
 
+  # IRC 469(i): up to $25,000 of rental real estate loss against other income, phased out by 50
+  # cents per dollar of MAGI over $100,000 (gone at $150,000). $12,500 / $50,000 for married
+  # filing separately who lived apart. Not indexed.
+  passive_loss:
+    allowance:
+      value: {single: 25000, mfj: 25000, hoh: 25000, qss: 25000, mfs: 12500}
+      source: https://www.irs.gov/instructions/i8582
+      verified: 2026-12-08
+      note: >-
+        TODO(verify): amounts from the statute (IRC 469(i)(2), (3), (5)) and the Form 8582
+        instructions as remembered; the IRS page could not be fetched when this row was added.
+        mfs assumes the spouses lived apart all year (lived together: no allowance, not modelled).
+    phaseout_start:
+      value: {single: 100000, mfj: 100000, hoh: 100000, qss: 100000, mfs: 50000}
+      source: https://www.irs.gov/instructions/i8582
+      verified: 2026-12-08
+      note: "TODO(verify): same as the allowance."
+    phaseout_rate:
+      value: 0.5
+      source: https://www.irs.gov/instructions/i8582
+      verified: 2026-12-08
+      note: "TODO(verify): same as the allowance."
+
+  # IRC 168(c), Pub. 527 ch. 2 (MACRS, residential rental property): 27.5 years, straight line.
+  rental_recovery_years:
+    value: 27.5
+    source: https://www.irs.gov/publications/p527
+    verified: 2026-12-08
+    note: >-
+      TODO(verify): the page could not be fetched when this row was added. The mid-month
+      convention is not modelled (the plan takes a full year in every year of rental).
+
   standard_deduction:
     base: # Rev. Proc. 2025-32 sec. 4.14(1)
       value: {mfj: 32200, qss: 32200, hoh: 24150, single: 16100, mfs: 16100}

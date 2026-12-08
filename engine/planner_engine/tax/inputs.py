@@ -65,6 +65,13 @@ class TaxInput(Frozen):
     # Foreign Earned Income Tax Worksheet line 2b: itemized deductions or exclusions that could not
     # be claimed because they relate to excluded income. Give `itemized_deductions` without them.
     feie_disallowed_itemized_deductions: Amount = Decimal(0)
+    # Schedule 1 line 5 (Schedule E) net rental real estate income after the passive-loss rules:
+    # negative is the loss allowed this year. Not earned income; net investment income for NIIT.
+    rental_income: SignedAmount = Decimal(0)
+    # Unrecaptured section 1250 gain (depreciation taken on a sold rental), up to a 25% maximum
+    # rate under IRC 1(h)(1)(E). The engine has no preferential slice for it: it is taxed here as
+    # ordinary income (an overstatement where the 25% cap would bind). Net investment income too.
+    unrecaptured_section_1250_gain: Amount = Decimal(0)
     # Form 5329 Part I line 3: early distributions (including Roth conversion amounts distributed
     # within their 5-year period) that no exception covers. The 10% rate comes from the rules.
     early_distributions_subject_to_additional_tax: Amount = Decimal(0)

@@ -168,8 +168,10 @@ class PropertySaleInput(Frozen):
     selling_costs: Cents
     basis: Cents
     exclusion: Cents = ZERO  # IRC 121, already taken off `taxable_gain`
-    gain: SignedCents  # price - selling costs - basis (negative: a loss, not taxed)
-    taxable_gain: Cents  # long-term gain after the exclusion, never negative
+    depreciation_taken: Cents = ZERO  # rental depreciation, lowers the basis for the gain
+    gain: SignedCents  # price - selling costs - (basis - depreciation) (negative: a loss)
+    recapture: Cents = ZERO  # part of the gain up to the depreciation, taxed as ordinary income
+    taxable_gain: Cents  # long-term gain after the exclusion and the recapture, never negative
     notes: tuple[str, ...] = ()
 
 
@@ -204,6 +206,11 @@ class YearInput(Frozen):
     reinvest_account_id: str | None = None
     ss_earnings_test_withheld: Cents = ZERO
     property_sales: tuple[PropertySaleInput, ...] = ()
+    # Rental real estate (schedule E): the taxable net after the passive-loss rules (negative: the
+    # loss allowed) and the cash it brings in (rent less vacancy and expenses; the property tax
+    # is a local cost and depreciation is not cash).
+    rental_taxable_income: SignedCents = ZERO
+    rental_cash: SignedCents = ZERO
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -705,6 +712,7 @@ def step_year(
     paid_in = _sum([c.household_cash for c in contributions])
     reinvest = inp.reinvest_social_security and ss > 0
     sale_gain = _sum([x.taxable_gain for x in inp.property_sales])
+    sale_recapture = _sum([x.recapture for x in inp.property_sales])
     # With the benefit reinvested it is not cash the household can spend (`reinvest` below).
     base_cash = (
         wages
@@ -714,6 +722,7 @@ def step_year(
         + required_cash
         + medical
         + strategy_cash
+        + inp.rental_cash
     )
     if inp.qcd_in_spending:
         base_cash += qcds  # the giving inside `spending` was paid straight from the IRAs
@@ -841,11 +850,16 @@ def step_year(
                 [r.additional_tax_base for r in records]
             ),
             sepp_recapture_tax=recapture,
+            rental_income=inp.rental_taxable_income,
+            unrecaptured_section_1250_gain=sale_recapture,
             foreign_earned_income=tuple(feie_facts.values()),
         )
         without_ss = tax_input.model_copy(update={"social_security_benefits": ZERO})
         without_sale = tax_input.model_copy(
-            update={"long_term_capital_gain": tax_input.long_term_capital_gain - sale_gain}
+            update={
+                "long_term_capital_gain": tax_input.long_term_capital_gain - sale_gain,
+                "unrecaptured_section_1250_gain": ZERO,
+            }
         )
         tax_input, tax, itemized = taxes_of(tax_input)
         local_year = local(tax_input, tax, records, growth) if local is not None else None
@@ -860,7 +874,7 @@ def step_year(
             wo_cost = wo_tax.total_tax + (wo_local.net_cost if wo_local is not None else ZERO)
             caused = max(with_cost - wo_cost, ZERO)
         sale_caused = ZERO
-        if sale_gain > 0:
+        if sale_gain + sale_recapture > 0:
             # Same idea for the sales: the year's federal and local tax with the gains in income
             # minus the same year without them (same withdrawals). The proceeds pay it.
             sw_input, sw_tax, _ = taxes_of(without_sale)
@@ -1316,9 +1330,10 @@ def step_year(
     for sale in inp.property_sales:
         # The proceeds never reach `base_cash`; the tax the gains cause comes out of them, split
         # over the sales by taxable gain. A deposit like the surplus, at year end, basis = amount.
+        weight = sale.taxable_gain + sale.recapture
         tax_share = (
-            cents(attempt.sale_tax_caused * sale.taxable_gain / sale_gain)
-            if sale_gain > 0
+            cents(attempt.sale_tax_caused * weight / (sale_gain + sale_recapture))
+            if weight > 0
             else ZERO
         )
         net = max(sale.price - sale.selling_costs - tax_share, ZERO)
@@ -1328,7 +1343,9 @@ def step_year(
                 step=f"property_sale:{sale.id}",
                 description=f"Sale of {sale.label}: price less selling costs less basis is the "
                 "gain; any IRC 121 exclusion comes off; the taxable gain is long-term capital "
-                "gain in the year's tax (stacked on ordinary income, NIIT, state); the net "
+                "gain in the year's tax (stacked on ordinary income, NIIT, state); depreciation "
+                "taken lowers the basis and that much of the gain (unrecaptured section 1250 "
+                "gain) is taxed as ordinary income here (no 25% slice); the net "
                 "proceeds (price - costs - the tax the gain causes: the year's federal and "
                 "local tax with it minus without it) are deposited in "
                 f"{sale.account_id} at year end with basis equal to the amount. A loss is not "
@@ -1338,8 +1355,10 @@ def step_year(
                     "price": sale.price,
                     "selling_costs": sale.selling_costs,
                     "basis": sale.basis,
+                    "depreciation_taken": sale.depreciation_taken,
                     "exclusion": sale.exclusion,
                     "gain": sale.gain,
+                    "recapture": sale.recapture,
                     "taxable_gain": sale.taxable_gain,
                     "tax": tax_share,
                     "net_proceeds": net,

@@ -175,7 +175,9 @@ def compute_federal_tax(
         )
     )
     # Schedule 1 line 10: business income (line 3) less the exclusion (line 8d, negative income)
-    other_income = business - excluded
+    rental = w(tax.rental_income)
+    recapture = w(tax.unrecaptured_section_1250_gain)
+    other_income = business - excluded + rental + recapture
     before_ss = wages + interest + dividends + distributions + gains.included + other_income
 
     # --- Social Security -------------------------------------------------------------------------
@@ -230,6 +232,8 @@ def compute_federal_tax(
                 "7a": gains.included,
                 "8": other_income,
                 "s1_3": business,
+                **({"s1_5_rental": rental} if rental else {}),
+                **({"unrecaptured_1250": recapture} if recapture else {}),
                 "9": total_income,
                 "10": adjustments,
                 "11": agi,
@@ -375,7 +379,7 @@ def compute_federal_tax(
 
     # --- NIIT ------------------------------------------------------------------------------------
     niit = net_investment_income_tax(
-        net_investment_income=interest + dividends + gains.included,
+        net_investment_income=interest + dividends + gains.included + rental + recapture,
         magi=niit_magi,
         status=status,
         rules=rules,

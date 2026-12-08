@@ -10,6 +10,9 @@ Simplifications (also in the README):
   joint return, from the rules); the 2-of-5-year ownership and use test, the partial exclusion and
   the 2-year surviving-spouse rule are not modelled. Properties never get the exclusion; IRC 1031
   exchanges are not modelled.
+- Depreciation taken on a rental lowers the basis; that much of the gain (the unrecaptured
+  section 1250 gain, IRC 1(h)(1)(E)) is taxed as ordinary income, NOT at the 25% maximum rate: the
+  tax engine has no preferential slice, so it overstates the tax where 25% would bind.
 - Foreign tax on the gain is not modelled; a home sold leaves the household with nowhere to live
   in the model (no replacement housing cost).
 """
@@ -45,12 +48,16 @@ def sale_of(
     selling_cost_pct: Decimal,
     basis: Decimal,
     exclusion_cap: Decimal,
+    depreciation_taken: Decimal = ZERO,
     notes: tuple[str, ...] = (),
 ) -> PropertySaleInput:
     """`exclusion_cap` is what IRC 121 allows this seller (0: none)."""
     costs = cents(price * selling_cost_pct)
-    gain = price - costs - basis
+    gain = price - costs - (basis - depreciation_taken)
     exclusion = min(max(gain, ZERO), exclusion_cap)
+    # Unrecaptured section 1250 gain: the depreciation taken, up to the gain (a rental is never
+    # a home, so no exclusion is taken off it). Taxed as ordinary income by the step.
+    recapture = min(max(gain, ZERO) - exclusion, depreciation_taken)
     return PropertySaleInput(
         id=id,
         label=label,
@@ -59,7 +66,9 @@ def sale_of(
         selling_costs=costs,
         basis=basis,
         exclusion=exclusion,
+        depreciation_taken=depreciation_taken,
         gain=gain,
-        taxable_gain=max(gain, ZERO) - exclusion,
+        recapture=recapture,
+        taxable_gain=max(gain, ZERO) - exclusion - recapture,
         notes=notes,
     )
