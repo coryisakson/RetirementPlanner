@@ -6,6 +6,7 @@ import { DEFAULT_ESTATE, type Scenario } from "./api";
 import { HELP, HELP_EXEMPT } from "./help";
 import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
+import BudgetMarketBar from "./BudgetMarketBar";
 import { fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
 
 // Synthetic household only.
@@ -57,15 +58,15 @@ test("a field's ? opens with the registry text, for a keyboard user", () => {
 
 test("each of these tabs opens with a How this works note", () => {
   open();
-  for (const id of ["household", "accounts", "income", "spending"]) {
+  for (const id of ["household", "accounts", "income"]) {
     const panel = document.getElementById(`input-panel-${id}`) as HTMLElement;
     expect(within(panel).getByText("How this works"), id).toBeInTheDocument();
   }
 });
 
-test("household, income and spending fields all have a ? or are exempt", () => {
+test("household and income fields all have a ? or are exempt", () => {
   open();
-  for (const id of ["household", "income", "spending"]) {
+  for (const id of ["household", "income"]) {
     const panel = document.getElementById(`input-panel-${id}`) as HTMLElement;
     expect(unhelped(panel), id).toEqual([]);
   }
@@ -89,17 +90,7 @@ test("every account type's drawer fields have a ? or are exempt", () => {
   }
 });
 
-const ALL_TABS = [
-  "household",
-  "accounts",
-  "income",
-  "spending",
-  "health",
-  "locations",
-  "mortgage",
-  "assumptions",
-  "estate",
-];
+const ALL_TABS = ["household", "accounts", "income", "health", "locations", "mortgage", "estate"];
 
 test("every input tab opens with a How this works note", () => {
   open();
@@ -109,7 +100,7 @@ test("every input tab opens with a How this works note", () => {
   }
 });
 
-test("health, assumptions and estate fields all have a ? or are exempt", () => {
+test("health and estate fields all have a ? or are exempt", () => {
   open({ ...SAMPLE, estate: { ...DEFAULT_ESTATE } });
   openTab("Health and cliffs");
   // One row of each coverage kind shows every coverage field.
@@ -120,7 +111,7 @@ test("health, assumptions and estate fields all have a ? or are exempt", () => {
       target: { value: kind },
     });
   }
-  for (const id of ["health", "assumptions"]) {
+  for (const id of ["health"]) {
     const panel = document.getElementById(`input-panel-${id}`) as HTMLElement;
     expect(unhelped(panel), id).toEqual([]);
   }
@@ -175,4 +166,19 @@ test("locations and housing fields all have a ? or are exempt, drawers included"
   expect(unhelped(housing), "housing").toEqual([]);
   fireEvent.click(within(housing).getByRole("button", { name: "Edit Synthetic lot" }));
   expect(unhelped(screen.getByRole("dialog")), "property").toEqual([]);
+});
+
+test("spending and assumptions fields in the Budget and Market panel all have a ? or are exempt", () => {
+  render(
+    <BudgetMarketBar
+      planId={1}
+      scenario={SAMPLE}
+      onChange={() => {}}
+      saved={SAMPLE}
+      result={null}
+      savedResult={null}
+      real={false}
+    />,
+  );
+  expect(unhelped(screen.getByRole("region", { name: /Budget and Market/ }))).toEqual([]);
 });

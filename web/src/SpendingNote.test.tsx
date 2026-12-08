@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { EXPLAINERS, HELP, SPENDING_NOTE } from "./help";
 import ProjectionPage from "./ProjectionPage";
 import Wizard from "./Wizard";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer } from "./testServer";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -26,7 +26,7 @@ test("the note says what the plan already calculates and what to enter", () => {
   expect(SPENDING_NOTE).toContain("Medical field");
 });
 
-test("the note shows on the Spending tab and in the What-if panel", async () => {
+test("the note shows in the Budget and Market panel", async () => {
   fakeServer().addPlan("Synthetic plan");
   render(
     <QueryClientProvider client={client()}>
@@ -34,12 +34,8 @@ test("the note shows on the Spending tab and in the What-if panel", async () => 
     </QueryClientProvider>,
   );
   await screen.findByRole("region", { name: "Strategy bar" });
-  openTab("Spending");
-  const form = screen.getByRole("form", { name: "Scenario" });
-  expect(within(form).getByTestId("spending-note")).toHaveTextContent(SPENDING_NOTE);
-  expect(within(form).getByTestId("spending-note")).toBeVisible();
-  const panel = screen.getByRole("region", { name: "What if: spending and investments" });
-  fireEvent.click(within(panel).getByRole("button", { name: /What if/ }));
+  const panel = screen.getByRole("region", { name: "Budget and Market" });
+  fireEvent.click(within(panel).getByRole("button", { name: /Budget and Market/ }));
   expect(within(panel).getByTestId("spending-note")).toHaveTextContent(SPENDING_NOTE);
   expect(within(panel).getByTestId("spending-note")).toBeVisible();
 });

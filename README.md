@@ -136,7 +136,7 @@ personalised financial or tax advice.
     no benefits for anyone, survivors included; your PIAs and claim ages stay saved; a partial
     benefit haircut is not built; a second checkbox, "Claim as early as possible (Age 62) and
     invest 100% into brokerage/investment account", claims everyone with a PIA at 62 and invests
-    the net benefit, see the early-claim comparison below), health coverage, spending, mortgage and home, other owned properties (each
+    the net benefit, see the early-claim comparison below), health coverage, mortgage and home, other owned properties (each
     taxed at its own location's property-tax rate, no homeowner exemption, even while you live
     abroad; the tax counts toward next year's SALT deduction when the property is in a US
     profile, and a property in the same place as the home gets a possible-duplicate note; an
@@ -165,15 +165,22 @@ personalised financial or tax advice.
     each location in the timeline (see below).
 
 **Page layout.** A plan page has a fixed overview header at the very top (net to heirs, ending
-balance, lifetime federal tax, funded state or shortfall years, an issues button, a
-Calculating/Updated/Error chip and Saved/Unsaved changes; it reads the page's live projection and
-collapses to one line). Below it a left sidebar lists the INPUTS tabs and the RESULTS tabs (short
+balance and lifetime federal tax flush left, the funded state or shortfall years centered in the
+space between, and an issues button, a Calculating/Updated/Error chip and Saved/Unsaved changes
+flush right; it reads the page's live projection and stays on one line). The issues button opens
+the **Issues** fly-out: a right-side, non-modal panel listing every problem in plain words, under
+"Fix these first" (server validation errors, one row per field, and fields the browser rejects,
+each with a *Go to field* link that opens the right tab or the Budget and Market panel and focuses
+the field) and "Heads up" (the projection's warnings, with a severity). The button's number is the
+number of rows. Esc or *Close* returns focus to the button. The input tabs carry no error badges. Below it a left sidebar lists the INPUTS tabs and the RESULTS tabs (short
 labels; the full names are the tooltips, panel headings and accessible names). One group's panel
 is shown at a time: picking an INPUTS item shows that input tab, picking a RESULTS item shows that
 result, and *Run projection* switches to the results. The strategy bar stays above both, with the
-**What if: spending and investments** panel directly under it on every page. The panel edits the
-same fields as the Spending and Assumptions tabs (yearly spending, rises with inflation, inflation
-and the four fixed returns; one source of truth, no copies), has -10%/+10% spending, -1/+1 point
+**Budget and Market** panel directly under it on every page. The panel is where
+spending and assumptions are edited (yearly spending, rises with inflation, the one-off spending
+items, inflation and the four fixed returns, plus their "How this works" notes; there are no
+Spending or Assumptions input tabs, and the panel opens itself when one of its fields is invalid),
+has -10%/+10% spending, -1/+1 point
 returns and -0.5/+0.5 point inflation buttons, a *Reset to saved* button (shown only when changed)
 and a "Net to heirs +$X vs saved" line. It starts collapsed to a one-line summary when the plan has
 spending and assumptions, and expanded for an empty plan. Group
@@ -190,8 +197,8 @@ so the header and the projection keep updating, and there is no OK/Cancel. *Esc*
 it and puts focus back on the row's *Edit* button. *Add* (an account asks for its type first)
 appends a new item and opens it; *Duplicate* copies a row; *Delete* removes it with a 5-second
 *Undo*; accounts also have *Move up/down* (their order is kept). The timeline stays sorted by start
-year. Each tab's error badge still counts a problem in an item whose drawer is closed (the row's "!"
-counts once); an open item counts its own fields.
+year. The Issues fly-out still lists a problem in an item whose drawer is closed (the row's "!" counts
+once); an open item lists its own fields.
 
 **Overview and Plan summary.** A plan opens on *Overview* (first RESULTS item): a one-sentence
 funded/shortfall banner, cards for net to heirs, ending balance, lifetime federal tax, ACA/IRMAA
@@ -219,7 +226,7 @@ between the two Social Security boxes are unchanged. Rarely edited fields are fo
 *Advanced* sections, closed by default and remembered in the browser: a taxable account's dividend
 and gain yields, an account's asset mix, the Health tab's poverty-level household size, IRMAA
 history and ACA-cliff law scenario, and the Locations tab's living-cost multipliers and exchange
-rates. Folded fields are still validated and counted in the tab's error badge, and the fold's
+rates. Folded fields are still validated and listed in the Issues fly-out, and the fold's
 summary says when one needs attention.
 
 **Guided new plan.** *New plan (guided)* on the Plans page opens `#/new`, a six-step wizard (About

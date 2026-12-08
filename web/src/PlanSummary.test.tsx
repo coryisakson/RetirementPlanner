@@ -230,3 +230,26 @@ test("the Plan summary tab shows the current scenario and a section link opens i
   );
   expect(screen.getByRole("form", { name: "Scenario" })).toBeVisible();
 });
+
+test("the Spending and Assumptions section links open the Budget and Market panel", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan", FULL);
+  window.history.replaceState(null, "", "/#/plans/1?out=summary");
+  window.localStorage.setItem("rp.navInputs", "0");
+  window.localStorage.setItem("rp.budgetMarketOpen.1", "0");
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ProjectionPage planId={1} />
+    </QueryClientProvider>,
+  );
+  const summary = await screen.findByRole("region", { name: "Plan summary" });
+  const toggle = screen.getByRole("button", { name: /Budget and Market/ });
+  for (const name of ["Spending", "Assumptions"]) {
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(within(summary).getByRole("button", { name }));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle); // collapse again
+  }
+  expect(screen.queryByRole("tab", { name: "Spending" })).toBeNull();
+});

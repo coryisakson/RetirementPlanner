@@ -9,6 +9,14 @@ export const GLOSSARY_PICKERS: { id: PickerId; heading: string; options: [string
   { id: "withdrawal", heading: "Withdrawal policy", options: WITHDRAWAL_OPTIONS },
   { id: "conversion", heading: "Roth conversion policy", options: CONVERSION_OPTIONS },
   { id: "market", heading: "Market model", options: Object.entries(MODEL_LABELS) },
+  {
+    id: "dollars",
+    heading: "Nominal and real dollars",
+    options: [
+      ["nominal", "Nominal"],
+      ["real", "Real (start-year $)"],
+    ],
+  },
 ];
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';

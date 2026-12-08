@@ -82,14 +82,14 @@ export default function OverviewHeader({
         <Metric name={`Lifetime federal tax, ${units}`} label="Lifetime federal tax">
           {dollars(s?.lifetime_federal_tax)}
         </Metric>
-        <div
-          className={`ov-metric ov-funded${shortfall > 0 ? " bad" : ""}`}
-          role="group"
-          aria-label="Funded state"
-          title="Funded state: whether spending is covered through the end of the plan"
-        >
-          <span className="ov-value">{funded}</span>
-        </div>
+      </div>
+      <div
+        className={`ov-funded${shortfall > 0 ? " bad" : ""}`}
+        role="group"
+        aria-label="Funded state"
+        title="Funded state: whether spending is covered through the end of the plan"
+      >
+        <span className="ov-value">{funded}</span>
       </div>
       <div className="ov-end">
         <button

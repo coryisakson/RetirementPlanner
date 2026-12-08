@@ -317,6 +317,7 @@ export function StrategyBar({
             withdrawal: st.withdrawal.kind,
             conversion: st.roth_conversion.kind,
             market: scenario.market?.model ?? "fixed",
+            dollars: real ? "real" : "nominal",
           }}
           onClose={() => setGlossary(false)}
         />

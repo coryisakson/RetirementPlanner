@@ -904,8 +904,8 @@ ul.profiles {
   font-weight: 600;
 }
 
-/* What-if panel: the strategy bar's family, raised and with an accent bar so it stands out. */
-.what-if {
+/* Budget and Market panel: the strategy bar's family, raised and with an accent bar so it stands out. */
+.budget-market {
   margin-top: 0.5rem;
   border: 1px solid #9ec5ee;
   border-left: 5px solid #0b5cad;
@@ -915,14 +915,14 @@ ul.profiles {
   padding: 0.5rem 0.75rem;
 }
 
-.what-if-head {
+.budget-market-head {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 0.75rem;
 }
 
-.what-if-toggle {
+.budget-market-toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -934,30 +934,30 @@ ul.profiles {
   cursor: pointer;
 }
 
-.what-if-summary {
+.budget-market-summary {
   flex: 1 1 20rem;
   min-width: 0;
 }
 
-.what-if-delta {
+.budget-market-delta {
   font-weight: 600;
 }
 
-.what-if-cols {
+.budget-market-cols {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 1rem;
   margin-top: 0.5rem;
 }
 
-.what-if-nudges {
+.budget-market-nudges {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   margin: 0.5rem 0;
 }
 
-.what-if-delta-line {
+.budget-market-delta-line {
   margin: 0.25rem 0 0;
   font-weight: 600;
 }
@@ -1029,7 +1029,7 @@ ul.profiles {
   }
 }
 
-/* --- one-time spending items (Spending tab) ------------------------------ */
+/* --- one-time spending items (Budget and Market panel) ------------------------------ */
 .tab-grid > .spending {
   grid-column: 1 / -1;
 }
@@ -1291,17 +1291,17 @@ html {
   scroll-margin-top: calc(var(--overview-h) + 4rem);
 }
 
-/* Menu (narrow screens) | the metric group, which takes ALL the space between the two ends and is
-   centered as a whole | issues and save status at the right. */
+/* Menu (narrow screens) | the three metrics, flush left | the funded text, centered in all the
+   space between | issues and save status, flush right. */
 .ov-menu {
   flex: 0 0 auto;
 }
 
 .ov-metrics {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.5rem 1.25rem;
   min-width: 0;
 }
@@ -1340,11 +1340,14 @@ html {
 }
 
 .ov-funded {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
 }
 
 /* The funded text grows to its full width; the ellipsis only shows when the row is out of room. */
 .ov-funded .ov-value {
+  display: block;
   white-space: nowrap;
 }
 
@@ -1609,7 +1612,7 @@ html {
   .skip-link,
   .toolbar,
   .strategy-bar,
-  .what-if,
+  .budget-market,
   .glossary-backdrop,
   .no-print,
   button:not(.summary-link) {
@@ -1663,10 +1666,6 @@ html {
 
   .ov-metric {
     flex-basis: 5.5rem;
-  }
-
-  .ov-funded {
-    flex-basis: auto;
   }
 
   .ov-chip {
@@ -1837,6 +1836,38 @@ html {
   padding: var(--space-2) var(--space-4) var(--space-4);
 }
 
+/* Issues fly-out rows: full-width wrapping text, never truncated. */
+.issue-list {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+}
+
+.issue-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.issue-severity {
+  font-size: 0.7rem;
+  padding: 0 0.35rem;
+  border-radius: 3px;
+  border: 1px solid currentcolor;
+}
+
+.issue-severity.high {
+  color: #b42318;
+}
+
+.issue-severity.medium {
+  color: #8a5a00;
+}
+
 @media (max-width: 899px) {
   .drawer {
     width: 100%;
@@ -1861,14 +1892,10 @@ html {
   .ov-metric {
     flex-basis: 4.5rem;
   }
-
-  .ov-funded {
-    flex-basis: auto;
-  }
 }
 
 @media (max-width: 899px) {
-  .what-if-cols {
+  .budget-market-cols {
     grid-template-columns: minmax(0, 1fr);
   }
 }

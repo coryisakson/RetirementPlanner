@@ -1,9 +1,14 @@
+import { useEffect, useRef, useState } from "react";
 import type { ProjectionResult, Scenario } from "./api";
+import Explainer from "./Explainer";
 import { Check, MoneyInput, PercentInput } from "./FormFields";
 import { money, percent } from "./format";
 import { SPENDING_NOTE } from "./help";
 import { Icon } from "./icons";
+import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
 import { SPENDING_LABELS } from "./MonteCarloPanel";
+import OneOffSpendingFields from "./OneOffSpending";
+import { RecountContext } from "./RepeatingList";
 import { useStoredFlag } from "./Tabs";
 
 const RETURN_CLASSES = [
@@ -13,7 +18,7 @@ const RETURN_CLASSES = [
   ["real_estate", "Real estate"],
 ] as const;
 
-const TITLE = "What if: spending and investments";
+const TITLE = "Budget and Market";
 
 /** Spending and assumptions have values: the panel starts collapsed to its summary. A new or empty
  * plan (nothing to summarize) starts expanded so there is something to fill in. */
@@ -27,18 +32,23 @@ export function isPopulated(s: Scenario): boolean {
 }
 
 /** "Spend $90,000/yr, rises with inflation · Stocks 6.0%, Bonds 3.5% ... · Inflation 2.5%". */
-export function whatIfSummary(s: Scenario): string {
+export function budgetMarketSummary(s: Scenario): string {
   const r = s.assumptions.returns;
   const spend = `Spend ${money(Number(s.spending.annual))}/yr, ${
     s.spending.indexed ? "rises with inflation" : "stays flat"
   }`;
   const returns = RETURN_CLASSES.map(([k, name]) => `${name} ${percent(r[k] ?? "0")}`).join(", ");
-  return `${spend} · ${returns} · Inflation ${percent(s.assumptions.inflation)}`;
+  const oneOffs = s.spending.one_off ?? [];
+  const oneOff = oneOffs.length
+    ? ` · ${oneOffs.length} one-off${oneOffs.length === 1 ? "" : "s"}, ${money(
+        oneOffs.reduce((n, i) => n + Number(i.amount), 0),
+      )} total`
+    : "";
+  return `${spend} · ${returns} · Inflation ${percent(s.assumptions.inflation)}${oneOff}`;
 }
 
-/** The fields this panel edits, as one comparable string (the same fields the Spending and
- * Assumptions tabs edit: this panel keeps no copy of them). */
-function whatIfKey(s: Scenario): string {
+/** The fields this panel edits, as one comparable string (this panel keeps no copy of them). */
+function budgetMarketKey(s: Scenario): string {
   return JSON.stringify([
     s.spending.annual,
     s.spending.indexed,
@@ -53,7 +63,7 @@ const shift = (value: string | undefined, by: number) =>
 /** Spending and market assumptions to experiment with, on every plan page under the Active strategy
  * bar. The controls edit the plan's own scenario fields; the projection reruns through the editor's
  * debounced run, and the saved version's result gives the change line. */
-export default function WhatIfBar({
+export default function BudgetMarketBar({
   planId,
   scenario,
   onChange,
@@ -61,7 +71,9 @@ export default function WhatIfBar({
   result,
   savedResult,
   real,
-  onOpenInput,
+  onInvalid,
+  onIssues,
+  openSignal = 0,
 }: {
   planId: number;
   scenario: Scenario;
@@ -72,9 +84,40 @@ export default function WhatIfBar({
   /** The saved version's result, present only while the inputs are unsaved. */
   savedResult: ProjectionResult | null | undefined;
   real: boolean;
-  onOpenInput: (id: string) => void;
+  /** Reports how many fields in the panel the browser rejects (for the header issue count). */
+  onInvalid?: (count: number) => void;
+  /** Reports each rejected field (for the issues fly-out). */
+  onIssues?: (items: FieldIssue[]) => void;
+  /** A counter the page bumps to ask for the panel to be opened and scrolled into view. */
+  openSignal?: number;
 }) {
-  const [open, setOpen] = useStoredFlag(`whatIfOpen.${planId}`, !isPopulated(scenario));
+  const [open, setOpen] = useStoredFlag(
+    `budgetMarketOpen.${planId}`,
+    !isPopulated(scenario),
+    `whatIfOpen.${planId}`,
+  );
+  const root = useRef<HTMLElement>(null);
+  const [fields, setFields] = useState<FieldIssue[]>([]);
+  const invalid = fields.length;
+  const recount = () => {
+    const next = collectInvalid(
+      root.current?.querySelector("#budget-market-body"),
+      "budget-market",
+    );
+    setFields((old) => (issueSignature(old) === issueSignature(next) ? old : next));
+  };
+  useEffect(recount);
+  useEffect(() => onInvalid?.(invalid), [invalid]); // eslint-disable-line react-hooks/exhaustive-deps -- report on change
+  const signature = issueSignature(fields);
+  useEffect(() => onIssues?.(fields), [signature]); // eslint-disable-line react-hooks/exhaustive-deps -- report on change
+  const first = useRef(openSignal);
+  useEffect(() => {
+    if (openSignal === first.current) return;
+    setOpen(true);
+    root.current?.scrollIntoView?.({ block: "start" });
+  }, [openSignal]); // eslint-disable-line react-hooks/exhaustive-deps -- only on a new request
+  // A problem is never hidden in a collapsed panel (the stored open state is left as it was).
+  const shown = open || invalid > 0;
   const returns = scenario.assumptions.returns;
   const setSpending = (patch: Partial<Scenario["spending"]>) =>
     onChange({ ...scenario, spending: { ...scenario.spending, ...patch } });
@@ -82,7 +125,7 @@ export default function WhatIfBar({
     onChange({ ...scenario, assumptions: { ...scenario.assumptions, ...patch } });
   const setReturn = (cls: string, v: string) =>
     setAssumptions({ returns: { ...returns, [cls]: v } });
-  const changed = whatIfKey(scenario) !== whatIfKey(saved);
+  const changed = budgetMarketKey(scenario) !== budgetMarketKey(saved);
 
   const nudgeSpending = (factor: number) =>
     setSpending({ annual: String(Math.round(Number(scenario.spending.annual) * factor)) });
@@ -125,38 +168,43 @@ export default function WhatIfBar({
       ? "Net to heirs: no change vs saved"
       : `Net to heirs ${(delta ?? 0) > 0 ? "+" : "-"}${money(Math.abs(delta ?? 0))} vs saved`;
 
-  const oneOffTotal = (scenario.spending.one_off ?? []).reduce((n, i) => n + Number(i.amount), 0);
   const strategyName = SPENDING_LABELS[scenario.spending.strategy?.kind ?? "fixed"];
 
   return (
-    <section className="what-if" aria-label={TITLE}>
-      <div className="what-if-head">
+    <section className="budget-market" aria-label={TITLE} ref={root}>
+      <div className="budget-market-head">
         <button
           type="button"
-          className="what-if-toggle"
-          aria-expanded={open}
-          aria-controls="what-if-body"
-          onClick={() => setOpen(!open)}
+          className="budget-market-toggle"
+          aria-expanded={shown}
+          aria-controls="budget-market-body"
+          onClick={() => setOpen(!shown)}
         >
           <Icon name="flask" size={18} />
-          <strong>{TITLE}</strong> <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+          <strong>{TITLE}</strong> <span aria-hidden="true">{shown ? "▴" : "▾"}</span>
         </button>
-        {!open && (
-          <span className="what-if-summary" data-testid="what-if-summary">
-            {whatIfSummary(scenario)}
+        {!shown && (
+          <span className="budget-market-summary" data-testid="budget-market-summary">
+            {budgetMarketSummary(scenario)}
           </span>
         )}
-        {!open && delta !== null && changed && (
-          <span className="what-if-delta" data-testid="what-if-delta-collapsed">
+        {!shown && delta !== null && changed && (
+          <span className="budget-market-delta" data-testid="budget-market-delta-collapsed">
             {deltaText}
           </span>
         )}
       </div>
       {/* Hidden, not unmounted: the fields keep their place and validity while collapsed. */}
-      <div id="what-if-body" className="what-if-body" hidden={!open}>
-        <div className="what-if-cols">
-          <fieldset className="what-if-group">
+      <div
+        id="budget-market-body"
+        className="budget-market-body"
+        hidden={!shown}
+        onChange={recount}
+      >
+        <div className="budget-market-cols">
+          <fieldset className="budget-market-group">
             <legend>Spending</legend>
+            <Explainer id="spending" />
             <p className="spending-note small" data-testid="spending-note">
               {SPENDING_NOTE}
             </p>
@@ -175,15 +223,16 @@ export default function WhatIfBar({
             <p className="muted small">
               Spending strategy: {strategyName}. Change it in the Active strategy bar above.
             </p>
-            <p className="muted small">
-              One-off items: {money(oneOffTotal)} in total.{" "}
-              <button type="button" className="link" onClick={() => onOpenInput("spending")}>
-                Edit on the Spending tab
-              </button>
-            </p>
+            <RecountContext.Provider value={recount}>
+              <OneOffSpendingFields
+                scenario={scenario}
+                onChange={(one_off) => setSpending({ one_off })}
+              />
+            </RecountContext.Provider>
           </fieldset>
-          <fieldset className="what-if-group">
+          <fieldset className="budget-market-group">
             <legend>Assumptions</legend>
+            <Explainer id="assumptions" />
             <PercentInput
               label="Inflation rate"
               help="assumptions.inflation"
@@ -201,7 +250,7 @@ export default function WhatIfBar({
             ))}
           </fieldset>
         </div>
-        <div className="what-if-nudges" role="group" aria-label="Quick changes">
+        <div className="budget-market-nudges" role="group" aria-label="Quick changes">
           <button type="button" className="secondary" onClick={() => nudgeSpending(0.9)}>
             Spending -10%
           </button>
@@ -226,7 +275,7 @@ export default function WhatIfBar({
             </button>
           )}
         </div>
-        <p className="what-if-delta-line" role="status" data-testid="what-if-delta">
+        <p className="budget-market-delta-line" role="status" data-testid="budget-market-delta">
           {delta !== null
             ? deltaText
             : changed

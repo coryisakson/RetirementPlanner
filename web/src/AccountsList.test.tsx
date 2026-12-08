@@ -3,12 +3,14 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { DEFAULT_ESTATE, type Scenario } from "./api";
+import type { FieldIssue } from "./issues";
 import ScenarioForm from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
 
 // Synthetic accounts only.
 let latest: Scenario | null = null;
+let reported: FieldIssue[] = [];
 
 function Harness({ initial }: { initial: Scenario }) {
   const [scenario, setScenario] = useState(initial);
@@ -19,12 +21,14 @@ function Harness({ initial }: { initial: Scenario }) {
         latest = s;
         setScenario(s);
       }}
+      onIssues={(items) => (reported = items)}
     />
   );
 }
 
 function open(initial: Scenario = SAMPLE) {
   latest = null;
+  reported = [];
   fakeServer();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -94,7 +98,7 @@ test("Delete removes the account and Undo brings it back", () => {
   expect(latest!.accounts.map((p) => p.account.name)).toEqual(["Joint brokerage", "Savings"]);
 });
 
-test("an invalid account in a closed drawer warns on its row and still badges the tab", () => {
+test("an invalid account in a closed drawer warns on its row and is reported as one issue", () => {
   const bad: Scenario = {
     ...SAMPLE,
     accounts: [SAMPLE.accounts[0], { account: { ...SAMPLE.accounts[1].account, balance: "-5" } }],
@@ -102,19 +106,21 @@ test("an invalid account in a closed drawer warns on its row and still badges th
   open(bad);
   expect(screen.getByTitle("A balance is below $0")).toBeInTheDocument();
   const tab = screen.getByRole("tab", { name: /^Accounts and 401\(k\)s/ });
-  expect(tab).toHaveTextContent("1 error");
+  expect(tab).not.toHaveTextContent("error");
+  expect(reported).toHaveLength(1);
 
   // Open: the field itself is counted (once, not as the field and the row), then fixed.
   openDrawer("Savings");
-  expect(tab).toHaveTextContent("1 error");
+  expect(reported).toHaveLength(1);
+  expect(reported[0].label).toBe("Balance");
   fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Balance"), {
     target: { value: "10" },
   });
-  expect(tab).not.toHaveTextContent("error");
+  expect(reported).toHaveLength(0);
   expect(screen.queryByTitle("A balance is below $0")).toBeNull();
 });
 
-test("a heir with a problem badges the Estate tab while their drawer is closed, then clears", () => {
+test("a heir with a problem is reported while their drawer is closed, then clears", () => {
   const heir = {
     id: "heir-1",
     name: "Synthetic heir",
@@ -125,11 +131,13 @@ test("a heir with a problem badges the Estate tab while their drawer is closed, 
   };
   open({ ...SAMPLE, estate: { ...DEFAULT_ESTATE, heirs: [heir] } });
   const tab = screen.getByRole("tab", { name: /^Estate and heirs/ });
-  expect(tab).toHaveTextContent("1 error");
+  expect(tab).not.toHaveTextContent("error");
+  expect(reported).toHaveLength(1);
+  expect(reported[0].tab).toBe("estate");
   openTab("Estate and heirs");
   openDrawer("Synthetic heir");
   fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Birth date"), {
     target: { value: "1990-05-01" },
   });
-  expect(tab).not.toHaveTextContent("error");
+  expect(reported).toHaveLength(0);
 });

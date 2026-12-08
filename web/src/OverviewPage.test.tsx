@@ -317,10 +317,10 @@ test("page: an edit shows deltas against the saved version without another saved
   const server = serve();
   window.localStorage.setItem("rp.navInputs", "1");
   openPage();
-  const form = await screen.findByRole("form", { name: "Scenario" });
+  await screen.findByRole("form", { name: "Scenario" });
   await waitFor(() => expect(calls(server, /\/versions\/1\/run$/)).toHaveLength(1));
   expect(screen.queryByTestId("delta-net_to_heirs")).toBeNull(); // clean: no deltas
-  fireEvent.change(within(form).getByLabelText("Annual spending (today's $)"), {
+  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "91000" },
   });
   fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
