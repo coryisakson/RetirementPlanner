@@ -1114,8 +1114,7 @@ table.years tr.clickable {
   z-index: 100;
   height: var(--overview-h);
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
   gap: 0.5rem 1.25rem;
   padding: 0 1rem;
@@ -1147,14 +1146,14 @@ html {
   scroll-margin-top: calc(var(--overview-h) + 4rem);
 }
 
-/* Three columns: Menu (narrow screens) | centered results | issues and save status at the right. */
+/* Menu (narrow screens) | the metric group, which takes ALL the space between the two ends and is
+   centered as a whole | issues and save status at the right. */
 .ov-menu {
-  grid-column: 1;
-  justify-self: start;
+  flex: 0 0 auto;
 }
 
 .ov-metrics {
-  grid-column: 2;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1163,8 +1162,7 @@ html {
 }
 
 .ov-end {
-  grid-column: 3;
-  justify-self: end;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 0.5rem 0.75rem;
@@ -1174,7 +1172,9 @@ html {
 .ov-metric {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   justify-content: center;
+  text-align: left;
   flex: 0 0 8.5rem;
   min-width: 0;
 }
@@ -1195,7 +1195,12 @@ html {
 }
 
 .ov-funded {
-  flex-basis: 9.5rem;
+  flex: 0 1 auto;
+}
+
+/* The funded text grows to its full width; the ellipsis only shows when the row is out of room. */
+.ov-funded .ov-value {
+  white-space: nowrap;
 }
 
 .ov-funded.bad .ov-value,
@@ -1487,9 +1492,8 @@ html {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* The header must fit one line at 800px: tighter columns; the middle column takes the slack. */
+  /* The header must fit one line at 800px: tighter gaps; the metric group takes the slack. */
   .overview-header {
-    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0.5rem 0.75rem;
     padding: 0 0.5rem;
   }
@@ -1499,7 +1503,7 @@ html {
   }
 
   .ov-funded {
-    flex-basis: 7.5rem;
+    flex-basis: auto;
   }
 
   .ov-chip {
@@ -1691,8 +1695,11 @@ html {
     display: none;
   }
 
-  .ov-metric,
-  .ov-funded {
+  .ov-metric {
     flex-basis: 4.5rem;
+  }
+
+  .ov-funded {
+    flex-basis: auto;
   }
 }

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { ProjectionResult } from "./api";
 import OverviewHeader, { type OverviewHeaderProps } from "./OverviewHeader";
+import css from "./styles.css?raw";
 import { RESULT } from "./testFixtures";
 
 // Synthetic figures only.
@@ -94,6 +95,28 @@ test("has no collapse button: metrics are centered, issues and save status sit a
   expect(within(end as HTMLElement).getByText("Updated")).toBeVisible();
   // Order in the bar: metrics, then the right-hand group.
   expect(metrics.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+// jsdom does no layout, so the layout contract is checked on the class structure and the base rules.
+test("the three metric blocks come first, the funded block last, then the status group", () => {
+  const { container } = render(<OverviewHeader {...props()} />);
+  const metrics = container.querySelector(".ov-metrics")!;
+  const blocks = Array.from(metrics.children);
+  expect(blocks).toHaveLength(4);
+  expect(blocks.slice(0, 3).every((b) => b.classList.contains("ov-metric"))).toBe(true);
+  expect(blocks[3].classList.contains("ov-funded")).toBe(true);
+  expect(metrics.nextElementSibling?.classList.contains("ov-end")).toBe(true);
+});
+
+test("the middle area takes the free space, metrics are left aligned, funded text never clips", () => {
+  const rule = (sel: string) =>
+    new RegExp(`(?:^|\\n)${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  expect(rule(".ov-metrics")).toMatch(/flex: 1 1 auto/);
+  expect(rule(".ov-metrics")).toMatch(/min-width: 0/);
+  expect(rule(".ov-metrics")).toMatch(/justify-content: center/);
+  expect(rule(".ov-metric")).toMatch(/text-align: left/);
+  expect(rule(".ov-funded")).toMatch(/flex: 0 1 auto/);
+  expect(rule(".ov-funded .ov-value")).toMatch(/white-space: nowrap/);
 });
 
 test("shows 'cached' next to Updated only for a cache hit, and not while calculating", () => {
