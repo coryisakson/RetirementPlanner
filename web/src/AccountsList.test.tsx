@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Scenario } from "./api";
+import { DEFAULT_ESTATE, type Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
@@ -112,4 +112,24 @@ test("an invalid account in a closed drawer warns on its row and still badges th
   });
   expect(tab).not.toHaveTextContent("error");
   expect(screen.queryByTitle("A balance is below $0")).toBeNull();
+});
+
+test("a heir with a problem badges the Estate tab while their drawer is closed, then clears", () => {
+  const heir = {
+    id: "heir-1",
+    name: "Synthetic heir",
+    relationship: "child" as const,
+    birth_date: "",
+    income: "0",
+    filing_status: "single" as const,
+  };
+  open({ ...SAMPLE, estate: { ...DEFAULT_ESTATE, heirs: [heir] } });
+  const tab = screen.getByRole("tab", { name: /^Estate and heirs/ });
+  expect(tab).toHaveTextContent("1 error");
+  openTab("Estate and heirs");
+  openDrawer("Synthetic heir");
+  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Birth date"), {
+    target: { value: "1990-05-01" },
+  });
+  expect(tab).not.toHaveTextContent("error");
 });

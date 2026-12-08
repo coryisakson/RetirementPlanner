@@ -176,6 +176,17 @@ by the header's *Menu* button. The selected tabs stay in the URL hash (`?in=...&
 collapsed states and the shown group are remembered in the browser. *Skip to content* is the first
 tab stop.
 
+**Repeating lists and the side drawer.** Accounts, other properties, one-time spending items, heirs
+and the location timeline show as compact tables, one summary row per item (numbers right-aligned,
+units in the headers, a totals row where it helps, a "!" on a row that has a problem). *Edit* opens
+a side drawer (about 28 rem, full width below 900 px) holding the item's fields; edits apply live,
+so the header and the projection keep updating, and there is no OK/Cancel. *Esc* or *Close* closes
+it and puts focus back on the row's *Edit* button. *Add* (an account asks for its type first)
+appends a new item and opens it; *Duplicate* copies a row; *Delete* removes it with a 5-second
+*Undo*; accounts also have *Move up/down* (their order is kept). The timeline stays sorted by start
+year. Each tab's error badge still counts a problem in an item whose drawer is closed (the row's "!"
+counts once); an open item counts its own fields.
+
 **Overview and Plan summary.** A plan opens on *Overview* (first RESULTS item): a one-sentence
 funded/shortfall banner, cards for net to heirs, ending balance, lifetime federal tax, ACA/IRMAA
 cliff costs, Social Security and the first RMD year (each with a *Details* link), one balance chart,
