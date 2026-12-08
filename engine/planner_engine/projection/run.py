@@ -44,7 +44,7 @@ both are then treated as dying at its end) the final estate passes to the heirs
 from __future__ import annotations
 
 import calendar
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 
@@ -57,6 +57,7 @@ from planner_engine.accounts.models import (
     CashAccount,
     EmployerPlan,
     InheritedFrom,
+    OwnerId,
     TaxableAccount,
     TraditionalIra,
     is_ss_reinvest,
@@ -257,6 +258,35 @@ def _contribution(
     )
     total = out.employee_deferral + out.employer + out.after_tax + out.amount
     return out if total else None
+
+
+def _hsa_medical_caps(
+    plans: dict[str, AccountPlan],
+    accounts: list[Account],
+    year: int,
+    fractions: Mapping[OwnerId, Decimal],
+    medical: Decimal,
+    spend_index: Decimal,
+) -> dict[str, Decimal]:
+    """Per HSA, the most it pays toward the year's `medical` while its owner works.
+
+    The cap is indexed with the spending index. `fraction` is the owner's share of the year worked
+    (the same `_work_fraction` the contributions use), so the cap is `medical - (medical - cap) *
+    fraction`: the plain cap while working all year, none after retirement. It does not depend on
+    the contribution (which may be zero, ended or not tied to work).
+    """
+    out: dict[str, Decimal] = {}
+    for acct in accounts:
+        plan = plans.get(acct.id)
+        if plan is None or plan.contributions is None or acct.kind != "hsa":
+            continue
+        cap = plan.contributions.hsa_medical_while_working
+        fraction = fractions.get(acct.owner, ZERO)
+        if cap is None or not fraction:
+            continue
+        cap_now = min(cents(cap * spend_index), medical)
+        out[acct.id] = max(cents(medical - (medical - cap_now) * fraction), ZERO)
+    return out
 
 
 def _initial_accounts(scenario: Scenario) -> list[Account]:
@@ -1811,6 +1841,9 @@ def project_fixed(
             accounts=tuple(_owners_for_step(accounts, survivor)),
             spending=spending,
             medical_expenses=medical,
+            hsa_medical_caps=_hsa_medical_caps(
+                plans, accounts, year, fractions, medical, spend_index
+            ),
             contributions=contributions,
             property_sales=property_sales,
             rental_taxable_income=passive.taxable_income if passive is not None else ZERO,

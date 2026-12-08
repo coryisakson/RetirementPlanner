@@ -95,6 +95,11 @@ class ContributionPlan(Frozen):
     indexed: bool = True
     while_working: bool = True
     end_year: int | None = None  # last year of contributions
+    # HSA only: the most this HSA pays toward the household's medical expenses per year while its
+    # owner works (start-year dollars, indexed with the spending index like `medical_annual`).
+    # None: the HSA pays all medical expenses, as before. The rest is paid from income, so the HSA
+    # stays invested. Cut pro rata in the retirement year; no cap after retirement.
+    hsa_medical_while_working: Cents | None = None
 
 
 class AccountPlan(Frozen):
@@ -470,6 +475,27 @@ class Scenario(Frozen):
     # own mix, as before), and the recommendation weights and settings.
     allocation: AllocationPlan | None = None
     recommendation: RecommendationSettings = RecommendationSettings()
+
+    @model_validator(mode="after")
+    def _hsa_medical_while_working(self) -> Self:
+        total = Decimal(0)
+        for i, plan in enumerate(self.accounts):
+            c = plan.contributions
+            cap = c.hsa_medical_while_working if c is not None else None
+            if cap is None:
+                continue
+            path = f"accounts[{i}].contributions.hsa_medical_while_working"
+            if plan.account.kind != "hsa":
+                raise ValueError(f"{path}: only an HSA account can pay medical expenses")
+            total += cap
+        medical = self.spending.medical_annual
+        if total > medical:
+            raise ValueError(
+                "spending.medical_annual / accounts[].contributions.hsa_medical_while_working: "
+                "HSA medical spending while working cannot exceed the household's medical "
+                f"expenses ({medical}); the HSA entries add up to {total}"
+            )
+        return self
 
     @model_validator(mode="after")
     def _reinvest_mix(self) -> Self:
