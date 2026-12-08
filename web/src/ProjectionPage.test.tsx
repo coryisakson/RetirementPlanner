@@ -365,6 +365,7 @@ test("save creates a new version with the note and shows it in the history", asy
   };
   expect(sent.note).toBe("leaner");
   expect(sent.scenario.spending.annual).toBe("91000");
+  openTab("Version history");
   const history = screen.getByRole("table", { name: "Versions" });
   const rows = within(history).getAllByRole("row");
   expect(rows[1]).toHaveTextContent("v2");
@@ -388,13 +389,15 @@ test("edits are autosaved to the server as a draft and reopened after a reload",
   const again = await screen.findByRole("form", { name: "Scenario" });
   expect(within(again).getByLabelText("Annual spending (today's $)")).toHaveValue(77000);
   expect(screen.getByText(/Reopened your unsaved edits/)).toBeInTheDocument();
+  openTab("Version history");
   expect(screen.getByRole("table", { name: "Versions" })).toHaveTextContent("v1");
 
   fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
   await waitFor(() => expect(server.plans.get(1)!.detail.draft).toBeNull());
   expect(
-    within(await screen.findByRole("form", { name: "Scenario" })).getByLabelText(
+    within(await screen.findByRole("form", { name: "Scenario", hidden: true })).getByLabelText(
       "Annual spending (today's $)",
+      { selector: "input" },
     ),
   ).toHaveValue(Number(SAMPLE.spending.annual));
 });
@@ -406,8 +409,9 @@ test("open an old version and restore it as the latest", async () => {
   const form = await screen.findByRole("form", { name: "Scenario" });
   expect(within(form).getByLabelText("Scenario name")).toHaveValue("Second try");
 
+  openTab("Version history");
   fireEvent.click(screen.getByRole("button", { name: "Open version 1" }));
-  const old = await screen.findByRole("form", { name: "Scenario" });
+  const old = await screen.findByRole("form", { name: "Scenario", hidden: true });
   await waitFor(() =>
     expect(within(old).getByLabelText("Scenario name")).toHaveValue("Test couple"),
   );
@@ -449,6 +453,7 @@ test("compare two versions shows field changes and headline results side by side
   };
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
+  openTab("Version history");
   expect(screen.getByLabelText("Version A")).toHaveValue("1");
   expect(screen.getByLabelText("Version B")).toHaveValue("2");
   fireEvent.click(screen.getByRole("button", { name: "Compare" }));

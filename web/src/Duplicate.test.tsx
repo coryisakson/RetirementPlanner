@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, type FakeServer } from "./testServer";
+import { fakeServer, legacyLanding, openTab, type FakeServer } from "./testServer";
 import type { Scenario } from "./api";
 
 beforeEach(legacyLanding);
@@ -102,6 +102,8 @@ test("version history: Copy to new plan uses that version's scenario", async () 
   server.saveVersion(1, withHidden("Newer", "99000"));
   const onOpenPlan = vi.fn();
   wrap(<ProjectionPage planId={1} onOpenPlan={onOpenPlan} />);
+  await screen.findByRole("tab", { name: "Version history" });
+  openTab("Version history");
   const table = await screen.findByRole("table", { name: "Versions" });
   fireEvent.click(within(table).getByRole("button", { name: "Copy version 1 to new plan" }));
   expect(screen.getByLabelText("Name for the new plan")).toHaveValue("Copy of Our plan (v1)");

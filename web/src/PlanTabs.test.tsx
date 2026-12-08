@@ -625,3 +625,40 @@ test("switching a tab scrolls back to the top, under the fixed header", async ()
   openTab("Overview");
   expect(scrollTo).toHaveBeenCalledWith(0, 0);
 });
+
+// --- version history tab --------------------------------------------------------------------------
+
+test("Version history is the last Results tab and appears only on its own tab", async () => {
+  setup();
+  await openPage();
+  const results = screen.getByRole("tablist", { name: "Results" });
+  const tabs = within(results).getAllByRole("tab");
+  const last = tabs[tabs.length - 1];
+  expect(last).toHaveAccessibleName("Version history");
+  expect(last.querySelector(".side-short")).toHaveTextContent("History");
+  expect(OUTPUT_TABS[OUTPUT_TABS.length - 1]).toMatchObject({
+    id: "history",
+    label: "Version history",
+    short: "History",
+  });
+  // Not at the bottom of every page: nothing until the tab is opened.
+  expect(screen.queryByRole("table", { name: "Versions", hidden: true })).toBeNull();
+  openTab("Version history");
+  expect(screen.getByRole("table", { name: "Versions" })).toBeVisible();
+  expect(window.location.hash).toContain("out=history");
+  // Kept mounted but hidden once another tab is shown.
+  openTab("Overview");
+  expect(screen.getByRole("table", { name: "Versions", hidden: true })).not.toBeVisible();
+});
+
+test("?out=history opens the history tab", async () => {
+  setup();
+  window.localStorage.removeItem("rp.navInputs");
+  window.history.replaceState(null, "", "/#/plans/1?out=history");
+  await openPage({ hidden: true });
+  expect(screen.getByRole("tab", { name: "Version history" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.getByRole("table", { name: "Versions" })).toBeVisible();
+});

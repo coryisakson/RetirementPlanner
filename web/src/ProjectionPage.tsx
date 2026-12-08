@@ -81,6 +81,7 @@ export const OUTPUT_TABS = [
   { id: "cliffs", label: "Cliffs", short: "Cliffs" },
   { id: "inheritance", label: "Inheritance", short: "Inheritance" },
   { id: "recommendations", label: "Recommendations", short: "Recommend" },
+  { id: "history", label: "Version history", short: "History" },
 ] as const;
 type OutputTab = (typeof OUTPUT_TABS)[number]["id"];
 const OUTPUT_TAB_IDS: string[] = OUTPUT_TABS.map((t) => t.id);
@@ -95,6 +96,7 @@ const KEEP_MOUNTED = new Set<string>([
   "roth",
   "locations",
   "recommendations",
+  "history",
 ]);
 
 /** Pinned options live in the browser (they are references to saved versions, not inputs). */
@@ -237,8 +239,11 @@ function Editor({
   lastRun,
   onRan,
   onOpenPlan,
+  history,
 }: {
   onOpenPlan: (id: number) => void;
+  /** The version history panel (it needs the plan's version list, which lives above the editor). */
+  history: ReactNode;
   plan: PlanDetail;
   version: VersionDetail;
   initial: Scenario;
@@ -950,6 +955,8 @@ function Editor({
                 onRunning={setBusyFor("recommendations")}
               />,
             )}
+
+            {out("history", history)}
           </section>
         </div>
       </div>
@@ -1016,23 +1023,27 @@ export default function ProjectionPage({
         lastRun={lastRun}
         onRan={setLastRun}
         onOpenPlan={onOpenPlan}
-      />
-      {restore.error && (
-        <p role="alert" className="error">
-          {restore.error.message}
-        </p>
-      )}
-      <VersionHistory
-        planId={p.id}
-        planName={p.name}
-        onCopied={onOpenPlan}
-        versions={p.versions}
-        current={number}
-        onOpen={(n) => {
-          setOpened(n);
-          setEpoch((e) => e + 1);
-        }}
-        onRestore={(n) => restore.mutate(n)}
+        history={
+          <>
+            {restore.error && (
+              <p role="alert" className="error">
+                {restore.error.message}
+              </p>
+            )}
+            <VersionHistory
+              planId={p.id}
+              planName={p.name}
+              onCopied={onOpenPlan}
+              versions={p.versions}
+              current={number}
+              onOpen={(n) => {
+                setOpened(n);
+                setEpoch((e) => e + 1);
+              }}
+              onRestore={(n) => restore.mutate(n)}
+            />
+          </>
+        }
       />
     </div>
   );
