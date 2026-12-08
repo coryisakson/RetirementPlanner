@@ -45,6 +45,13 @@ export const HELP_SOURCES: Record<string, string> = {
   feie: "www.irs.gov/instructions/i2555",
 };
 
+/** Shown beside every annual spending field. The list is what the engine really charges on top of
+ * the entered spending: mortgage payments, escrow and payoff; property tax and rental expenses of
+ * the properties; a location's local health cost; yearly medical expenses and one-time items (their
+ * own fields); and the federal, state and local income taxes (paid by the withdrawals). */
+export const SPENDING_NOTE =
+  "Don't include your mortgage payment or any other cost the plan already calculates (mortgage payments and escrow, property tax, rental expenses, a location's local health cost, medical expenses and one-time items entered in their own fields, and federal, state and local income taxes). Enter only everyday living costs.";
+
 /** Field help by id (the scenario field path where natural). Filled in per tab. */
 export const HELP: Record<string, HelpEntry> = {
   // Monte Carlo: spending strategy
@@ -421,7 +428,7 @@ export const HELP: Record<string, HelpEntry> = {
   // Spending
   "spending.annual": {
     short:
-      "What the household spends each year, in today's dollars, before one-time items and medical costs.",
+      "What the household spends each year, in today's dollars, before one-time items and medical costs. Leave out costs the plan already calculates (mortgage, property tax, rental expenses, taxes).",
   },
   // Health
   "coverage.kind": {
@@ -860,6 +867,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "One-time items are added on top in the year you give.",
       "The spending strategy (fixed, guardrails, percentage rules) is chosen on the strategy bar and Monte Carlo tab.",
       "Spending decides how much is needed; the tax engine decides which accounts pay for it.",
+      SPENDING_NOTE,
     ],
     simplifications: [
       "Spending is a single total, not categories.",

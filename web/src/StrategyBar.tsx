@@ -12,7 +12,9 @@ import {
 } from "./api";
 import { ComparisonTable } from "./ComparePage";
 import { money } from "./format";
-import { MODEL_LABELS, SPENDING_LABELS } from "./MonteCarloPanel";
+import { Icon } from "./icons";
+import { EssentialsFields, MODEL_LABELS, SPENDING_LABELS } from "./MonteCarloPanel";
+import StrategyGlossary from "./StrategyGlossary";
 import { CONVERSION_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
 import { useStoredFlag } from "./Tabs";
 
@@ -28,6 +30,29 @@ export interface Pin {
 }
 
 const short = (label: string) => label.split(/[:(]/)[0].trim();
+
+/** Essentials vs discretionary needs at least one non-zero amount (the server rejects 0 and 0). */
+export function essentialsError(s: Scenario): string | null {
+  const st = s.spending.strategy;
+  if (st?.kind !== "essentials") return null;
+  return Number(st.essentials ?? 0) || Number(st.discretionary ?? 0)
+    ? null
+    : "Enter essential and discretionary spending: at least one must be above 0.";
+}
+
+/** The spending strategy after picking `kind`. Essentials vs discretionary starts as a 70/30 split of
+ * the plan's annual spending (whole dollars, summing to it), unless amounts are already entered. */
+function withSpendingKind(s: Scenario, kind: SpendingKind): Scenario["spending"] {
+  const strategy = { ...s.spending.strategy, kind };
+  const entered = Number(strategy.essentials ?? 0) || Number(strategy.discretionary ?? 0);
+  if (kind === "essentials" && !entered) {
+    const annual = Math.round(Number(s.spending.annual) || 0);
+    const essentials = Math.round(annual * 0.7);
+    strategy.essentials = String(essentials);
+    strategy.discretionary = String(annual - essentials);
+  }
+  return { ...s.spending, strategy };
+}
 
 /** "Guardrails · Bracket fill · Roth to IRMAA tier 1 · SS 67/70 · Monte Carlo". */
 export function strategyLabel(s: Scenario): string {
@@ -118,6 +143,7 @@ export function StrategyBar({
     onChange({ ...scenario, strategy: { ...st, ...next } });
   const people = (["taxpayer", "spouse"] as const).filter((k) => scenario[k]?.social_security);
   const [open, setOpen] = useStoredFlag("strategyBarOpen", false);
+  const [glossary, setGlossary] = useState(false);
   return (
     <section className="strategy-bar" aria-label="Strategy bar">
       <p className="strategy-line">
@@ -144,13 +170,7 @@ export function StrategyBar({
               onChange={(e) =>
                 onChange({
                   ...scenario,
-                  spending: {
-                    ...scenario.spending,
-                    strategy: {
-                      ...scenario.spending.strategy,
-                      kind: e.target.value as SpendingKind,
-                    },
-                  },
+                  spending: withSpendingKind(scenario, e.target.value as SpendingKind),
                 })
               }
             >
@@ -161,6 +181,17 @@ export function StrategyBar({
               ))}
             </select>
           </label>
+          {scenario.spending.strategy?.kind === "essentials" && (
+            <div className="essentials-fields">
+              <EssentialsFields
+                value={scenario.spending.strategy}
+                onChange={(strategy) =>
+                  onChange({ ...scenario, spending: { ...scenario.spending, strategy } })
+                }
+              />
+              <p className="muted small">Starts as a 70/30 split of your annual spending</p>
+            </div>
+          )}
           <label className="field">
             <span>Withdrawal policy</span>
             <select
@@ -241,6 +272,16 @@ export function StrategyBar({
             </select>
           </label>
         </div>
+        <p className="glossary-link">
+          <button
+            type="button"
+            className="link"
+            aria-haspopup="dialog"
+            onClick={() => setGlossary(true)}
+          >
+            <Icon name="book" size={16} /> What do these mean?
+          </button>
+        </p>
         <div className="actions">
           <fieldset className="toggle">
             <legend className="visually-hidden">Dollars</legend>
@@ -269,6 +310,22 @@ export function StrategyBar({
         </div>
         <Headline result={result} real={real} successRate={successRate} />
       </div>
+      {glossary && (
+        <StrategyGlossary
+          selected={{
+            spending: scenario.spending.strategy?.kind ?? "fixed",
+            withdrawal: st.withdrawal.kind,
+            conversion: st.roth_conversion.kind,
+            market: scenario.market?.model ?? "fixed",
+          }}
+          onClose={() => setGlossary(false)}
+        />
+      )}
+      {essentialsError(scenario) && (
+        <p role="alert" aria-label="Essentials vs discretionary" className="error">
+          {essentialsError(scenario)}
+        </p>
+      )}
       {pins.length > 0 && (
         <ul className="chips" aria-label="Pinned options">
           {pins.map((p) => (

@@ -100,6 +100,48 @@ function MoneyField({
   );
 }
 
+/** Essentials vs discretionary amounts, the share of the starting portfolio below which the
+ * discretionary part is cut, and the size of the cut. */
+export function EssentialsFields({
+  value,
+  onChange,
+}: {
+  value: Strategy;
+  onChange: (s: Strategy) => void;
+}) {
+  const set = (next: Strategy) => onChange({ ...value, ...next });
+  return (
+    <div className="row">
+      <MoneyField
+        help="mc.essentials"
+        label="Essentials (today's $)"
+        value={value.essentials}
+        onChange={(v) => set({ essentials: v ?? "0" })}
+      />
+      <MoneyField
+        help="mc.discretionary"
+        label="Discretionary (today's $)"
+        value={value.discretionary}
+        onChange={(v) => set({ discretionary: v ?? "0" })}
+      />
+      <PercentField
+        help="mc.threshold"
+        label="Cut below this share of the starting portfolio (real)"
+        value={value.threshold}
+        fallback="0.75"
+        onChange={(v) => set({ threshold: v })}
+      />
+      <PercentField
+        help="mc.discretionary_cut"
+        label="Discretionary cut"
+        value={value.discretionary_cut}
+        fallback="0.5"
+        onChange={(v) => set({ discretionary_cut: v })}
+      />
+    </div>
+  );
+}
+
 /** A spending strategy and the parameters its rule uses (all saved with the plan). */
 export function StrategyFields({
   value,
@@ -288,36 +330,7 @@ export function StrategyFields({
           </WithHelp>
         </div>
       )}
-      {kind === "essentials" && (
-        <div className="row">
-          <MoneyField
-            help="mc.essentials"
-            label="Essentials (today's $)"
-            value={value.essentials}
-            onChange={(v) => set({ essentials: v ?? "0" })}
-          />
-          <MoneyField
-            help="mc.discretionary"
-            label="Discretionary (today's $)"
-            value={value.discretionary}
-            onChange={(v) => set({ discretionary: v ?? "0" })}
-          />
-          <PercentField
-            help="mc.threshold"
-            label="Cut below this share of the starting portfolio (real)"
-            value={value.threshold}
-            fallback="0.75"
-            onChange={(v) => set({ threshold: v })}
-          />
-          <PercentField
-            help="mc.discretionary_cut"
-            label="Discretionary cut"
-            value={value.discretionary_cut}
-            fallback="0.5"
-            onChange={(v) => set({ discretionary_cut: v })}
-          />
-        </div>
-      )}
+      {kind === "essentials" && <EssentialsFields value={value} onChange={onChange} />}
     </fieldset>
   );
 }
