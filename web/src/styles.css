@@ -557,7 +557,7 @@ td.winner {
 /* --- plan page: sticky toolbar, tabs, strategy bar ------------------------ */
 .toolbar {
   position: sticky;
-  top: 0;
+  top: var(--overview-h, 0);
   z-index: 10;
   background: #fff;
   border-bottom: 1px solid #d0d7de;
@@ -598,50 +598,9 @@ button.save.dirty .dot {
   color: #ffd33d;
 }
 
-.section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-}
-
-.section-head h2,
+.inputs > h2,
 .results > h2 {
   margin: 1rem 0 0.5rem;
-}
-
-.inputs-summary {
-  flex: 1 1 20rem;
-}
-
-/* Tab bars scroll sideways on narrow screens instead of wrapping. */
-.tabbar {
-  display: flex;
-  gap: 0.25rem;
-  overflow-x: auto;
-  white-space: nowrap;
-  border-bottom: 1px solid #d0d7de;
-  margin: 0.5rem 0 0.75rem;
-  scrollbar-width: thin;
-}
-
-.tabbar [role="tab"] {
-  flex: 0 0 auto;
-  background: none;
-  color: #1f2328;
-  border: none;
-  border-bottom: 3px solid transparent;
-  border-radius: 0;
-  padding: 0.45rem 0.7rem;
-}
-
-.tabbar [role="tab"][aria-selected="true"] {
-  border-bottom-color: #1f6feb;
-  font-weight: 600;
-}
-
-.tabbar [role="tab"]:hover {
-  background: #f6f8fa;
 }
 
 .tab-badge {
@@ -867,4 +826,375 @@ tr.chosen > * {
 
 table.years tr.clickable {
   cursor: pointer;
+}
+
+/* --- app shell: sidebar + main column under the fixed header --------------- */
+.shell {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.shell-main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.inputs[hidden],
+.results[hidden] {
+  display: none;
+}
+
+.sidebar {
+  box-sizing: border-box;
+  width: 13.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.5rem 1rem 0;
+  border-right: 1px solid #d0d7de;
+}
+
+.shell-nav {
+  position: sticky;
+  top: var(--overview-h);
+  flex: 0 0 auto;
+  height: calc(100vh - var(--overview-h));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.side-rail-toggle {
+  align-self: flex-end;
+  padding: 0.1rem 0.5rem;
+}
+
+.side-group-head {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  color: #59636e;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.4rem 0.25rem;
+}
+
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  background: none;
+  color: #1f2328;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 0 4px 4px 0;
+  padding: 0.4rem 0.5rem;
+}
+
+.side-item:hover {
+  background: #f6f8fa;
+}
+
+.side-item[aria-selected="true"] {
+  background: #ddf4ff;
+  border-left-color: #1f6feb;
+  font-weight: 600;
+}
+
+.side-mono {
+  flex: 0 0 1.6rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-align: center;
+  color: #59636e;
+}
+
+.side-short {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar .tab-badge {
+  margin-left: 0;
+  white-space: nowrap;
+}
+
+/* Collapsed rail: monograms only; badges shrink to a dot (their text stays in the accessible name). */
+.sidebar.rail {
+  width: 3rem;
+  padding-right: 0.25rem;
+}
+
+.sidebar.rail .side-short,
+.sidebar.rail .side-group-label {
+  display: none;
+}
+
+.sidebar.rail .side-group-head {
+  text-align: center;
+  padding: 0;
+}
+
+.sidebar.rail .side-item {
+  justify-content: center;
+  padding: 0.4rem 0;
+  gap: 0;
+  position: relative;
+}
+
+.sidebar.rail .tab-badge {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.1rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  padding: 0;
+  overflow: hidden;
+  font-size: 0;
+  border-radius: 50%;
+}
+
+.side-rule {
+  margin: 0.25rem 0;
+  border: 0;
+  border-top: 1px solid #d0d7de;
+}
+
+/* --- fixed overview header (base rules) ------------------------------------ */
+:root {
+  --overview-h: 3.25rem;
+}
+
+.overview-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: var(--overview-h);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0 1rem;
+  background: #0f2a43;
+  color: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.overview-spacer {
+  height: var(--overview-h);
+}
+
+.ov-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 0 0 8.5rem;
+  min-width: 0;
+}
+
+.ov-label {
+  font-size: 0.68rem;
+  color: #b8c7d6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-value {
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-funded {
+  flex-basis: 9.5rem;
+}
+
+.ov-funded.bad .ov-value,
+.ov-issues.has-issues {
+  color: #ffb4a8;
+}
+
+.ov-issues,
+.ov-toggle {
+  background: transparent;
+  color: inherit;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 4px;
+  padding: 0.2rem 0.6rem;
+  cursor: pointer;
+}
+
+.ov-chip {
+  flex: 0 0 6.5rem;
+  font-size: 0.8rem;
+  text-align: center;
+  padding: 0.15rem 0.4rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 15%);
+}
+
+.ov-chip.busy,
+.ov-chip.calculating {
+  background: #7a5b00;
+}
+
+.ov-chip.error {
+  background: #8a1f11;
+}
+
+.ov-saved {
+  flex: 0 0 8rem;
+  font-size: 0.8rem;
+  color: #b8c7d6;
+}
+
+.ov-menu {
+  display: none;
+}
+
+.ov-saved.dirty {
+  color: #ffd479;
+}
+
+.ov-toggle {
+  margin-left: auto;
+}
+
+.overview-header.collapsed {
+  gap: 1rem;
+}
+
+@media (max-width: 1180px) {
+  .ov-saved {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .overview-header > div.ov-metric:nth-of-type(3) {
+    display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .ov-menu {
+    display: inline-block;
+  }
+
+  /* The header must fit one line at 800px: tighter columns, the toggle shows only its arrow. */
+  .overview-header {
+    gap: 0.5rem 0.75rem;
+    padding: 0 0.5rem;
+  }
+
+  .ov-metric {
+    flex-basis: 5.5rem;
+  }
+
+  .ov-funded {
+    flex-basis: 7.5rem;
+  }
+
+  .ov-chip {
+    flex-basis: 5.5rem;
+  }
+
+  .ov-saved {
+    flex-basis: 5rem;
+    font-size: 0.7rem;
+    white-space: normal;
+  }
+
+  .ov-toggle-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The sidebar becomes a drawer under the header, opened by the Menu button. */
+  .shell {
+    display: block;
+  }
+
+  .shell-nav {
+    display: none;
+    position: fixed;
+    top: var(--overview-h);
+    left: 0;
+    right: 0;
+    z-index: 90;
+    height: auto;
+    max-height: calc(100vh - var(--overview-h));
+    background: #fff;
+    border-bottom: 1px solid #afb8c1;
+    box-shadow: 0 6px 12px rgb(31 35 40 / 15%);
+  }
+
+  .shell-nav.open {
+    display: block;
+  }
+
+  .sidebar,
+  .sidebar.rail {
+    width: auto;
+    border-right: none;
+    padding: 0.5rem 1rem 1rem;
+  }
+
+  .side-rail-toggle {
+    display: none;
+  }
+
+  .sidebar.rail .side-short,
+  .sidebar.rail .side-group-label {
+    display: inline;
+  }
+
+  .sidebar.rail .side-item {
+    justify-content: flex-start;
+    gap: 0.5rem;
+    padding: 0.4rem 0.5rem;
+  }
+
+  .sidebar.rail .tab-badge {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: inherit;
+    font-size: inherit;
+    border-radius: 999px;
+  }
+}
+
+/* Skip link: off screen until it gets keyboard focus, then above the fixed header. */
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 200;
+  transform: translateY(-300%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.shell-main:focus {
+  outline: none;
 }

@@ -164,6 +164,18 @@ personalised financial or tax advice.
   - *Recommendations* (step 12b): a working-years recommendation and a retirement recommendation for
     each location in the timeline (see below).
 
+**Page layout.** A plan page has a fixed overview header at the very top (net to heirs, ending
+balance, lifetime federal tax, funded state or shortfall years, an issues button, a
+Calculating/Updated/Error chip and Saved/Unsaved changes; it reads the page's live projection and
+collapses to one line). Below it a left sidebar lists the INPUTS tabs and the RESULTS tabs (short
+labels; the full names are the tooltips, panel headings and accessible names). One group's panel
+is shown at a time: picking an INPUTS item shows that input tab, picking a RESULTS item shows that
+result, and *Run projection* switches to the results. The strategy bar stays above both. Group
+headings fold, the sidebar folds to an icon-width rail, and below 900 px it becomes a drawer opened
+by the header's *Menu* button. The selected tabs stay in the URL hash (`?in=...&out=...`), and the
+collapsed states and the shown group are remembered in the browser. *Skip to content* is the first
+tab stop.
+
 **The full flow.**
 1. Create a plan (or import one), fill in the inputs, *Save version*.
 2. *Run projection* and read the year table; open "show the math" on any figure you doubt.

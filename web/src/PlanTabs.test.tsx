@@ -29,9 +29,10 @@ function calls(server: FakeServer, url: string, method = "GET") {
   );
 }
 
-async function openPage() {
+/** `hidden`: the inputs may be in the hidden group (the sidebar shows one group at a time). */
+async function openPage({ hidden = false } = {}) {
   const view = wrap(<ProjectionPage planId={1} />);
-  const form = await screen.findByRole("form", { name: "Scenario" });
+  const form = await screen.findByRole("form", { name: "Scenario", hidden });
   return { view, form };
 }
 
@@ -92,12 +93,15 @@ test("Ctrl/Cmd+S saves, and leaving with unsaved edits asks first", async () => 
 test("every input section is reachable through exactly one input tab", async () => {
   setup();
   const { form } = await openPage();
-  const tablist = within(form).getByRole("tablist", { name: "Plan inputs" });
-  expect(
-    within(tablist)
-      .getAllByRole("tab")
-      .map((t) => t.textContent),
-  ).toEqual(INPUT_TABS.map((t) => t.label));
+  // The sidebar (outside the form) lists the tabs: short labels shown, long labels as names.
+  const tablist = screen.getByRole("tablist", { name: "Inputs" });
+  const items = within(tablist).getAllByRole("tab");
+  expect(items.map((t) => t.querySelector(".visually-hidden")?.textContent)).toEqual(
+    INPUT_TABS.map((t) => t.label),
+  );
+  expect(items.map((t) => t.querySelector(".side-short")?.textContent)).toEqual(
+    INPUT_TABS.map((t) => t.short),
+  );
   const seen: string[] = [];
   for (const tab of INPUT_TABS) {
     fireEvent.click(within(tablist).getByRole("tab", { name: tab.label }));
@@ -119,20 +123,22 @@ test("every input section is reachable through exactly one input tab", async () 
 test("input tabs: arrow keys, Home and End move the selection and focus", async () => {
   setup();
   const { form } = await openPage();
-  const tabs = within(form).getAllByRole("tab");
+  const list = screen.getByRole("tablist", { name: "Inputs" });
+  expect(list).toHaveAttribute("aria-orientation", "vertical");
+  const tabs = within(list).getAllByRole("tab");
   expect(tabs[0]).toHaveAttribute("aria-selected", "true");
   expect(tabs[0]).toHaveAttribute("tabindex", "0");
   expect(tabs[1]).toHaveAttribute("tabindex", "-1");
   tabs[0].focus();
-  fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
+  fireEvent.keyDown(tabs[0], { key: "ArrowDown" });
   expect(tabs[1]).toHaveAttribute("aria-selected", "true");
   expect(tabs[1]).toHaveFocus();
   fireEvent.keyDown(tabs[1], { key: "End" });
   expect(tabs[tabs.length - 1]).toHaveAttribute("aria-selected", "true");
   expect(tabs[tabs.length - 1]).toHaveFocus();
-  fireEvent.keyDown(tabs[tabs.length - 1], { key: "ArrowRight" }); // wraps
+  fireEvent.keyDown(tabs[tabs.length - 1], { key: "ArrowDown" }); // wraps
   expect(tabs[0]).toHaveFocus();
-  fireEvent.keyDown(tabs[0], { key: "ArrowLeft" });
+  fireEvent.keyDown(tabs[0], { key: "ArrowUp" });
   expect(tabs[tabs.length - 1]).toHaveAttribute("aria-selected", "true");
   fireEvent.keyDown(tabs[tabs.length - 1], { key: "Home" });
   expect(tabs[0]).toHaveAttribute("aria-selected", "true");
@@ -145,11 +151,17 @@ test("input tabs: arrow keys, Home and End move the selection and focus", async 
 test("the URL hash restores both tabs, and a tab click writes it", async () => {
   setup();
   window.history.replaceState(null, "", "/#/plans/1?in=accounts&out=levers");
-  const { form, view } = await openPage();
-  expect(within(form).getByRole("tab", { name: "Accounts and 401(k)s" })).toHaveAttribute(
+  const { view } = await openPage();
+  // One group is shown at a time (a link with both params opens the stored group: the inputs).
+  // Its selected tab is the `in` one; the `out` tab is only remembered by the Results group.
+  expect(screen.getByRole("tab", { name: "Accounts and 401(k)s" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
+  expect(screen.getByRole("tab", { name: "Levers" })).toHaveAttribute("aria-selected", "false");
+  expect(screen.getByRole("tab", { name: "Levers" })).toHaveAttribute("tabindex", "0");
+  expect(screen.queryByRole("region", { name: "Lever analysis" })).toBeNull();
+  openTab("Levers");
   expect(screen.getByRole("tab", { name: "Levers" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("region", { name: "Lever analysis" })).toBeInTheDocument();
 
@@ -157,15 +169,25 @@ test("the URL hash restores both tabs, and a tab click writes it", async () => {
   openTab("Monte Carlo");
   expect(window.location.hash).toBe("#/plans/1?in=estate&out=montecarlo");
 
-  // Reload without the query (opened from the plans list): the last tabs come back.
+  // Reload without the query (opened from the plans list): the last tabs come back, on the group
+  // used last (Results).
   view.unmount();
   window.history.replaceState(null, "", "/#/plans/1");
-  const again = await openPage();
-  expect(within(again.form).getByRole("tab", { name: "Estate and heirs" })).toHaveAttribute(
+  await openPage({ hidden: true });
+  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toHaveAttribute("aria-selected", "true");
+  openTab("Estate and heirs");
+  expect(screen.getByRole("tab", { name: "Estate and heirs" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("a link with only ?in= opens the inputs, even when the results were shown last", async () => {
+  setup();
+  window.localStorage.setItem("rp.navInputs", "0");
+  window.history.replaceState(null, "", "/#/plans/1?in=spending");
+  await openPage();
+  expect(screen.getByRole("tab", { name: "Spending" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("a validation error puts a badge on the tab holding the field", async () => {
@@ -180,14 +202,20 @@ test("a validation error puts a badge on the tab holding the field", async () =>
       }),
       { status: 422 },
     );
-  const { form } = await openPage();
+  await openPage();
   fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
   await screen.findByRole("alert");
-  expect(within(form).getByRole("tab", { name: "Household 1 error" })).toBeInTheDocument();
-  expect(
-    within(form).getByRole("tab", { name: "Accounts and 401(k)s 1 error" }),
-  ).toBeInTheDocument();
-  expect(within(form).getByRole("tab", { name: "Spending" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Household 1 error" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Accounts and 401(k)s 1 error" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Spending" })).toBeInTheDocument();
+  // The header counts them and its issues button opens the first tab with an error.
+  const issues = screen.getByRole("button", { name: "2 issues, open the first" });
+  openTab("Projection");
+  fireEvent.click(issues);
+  expect(screen.getByRole("tab", { name: "Household 1 error" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 });
 
 test("a field the browser rejects badges its tab", async () => {
@@ -198,30 +226,94 @@ test("a field the browser rejects badges its tab", async () => {
     target: { value: "75" },
   });
   expect(
-    within(form).getByRole("tab", { name: "Income and Social Security 1 error" }),
+    screen.getByRole("tab", { name: "Income and Social Security 1 error" }),
   ).toBeInTheDocument();
 });
 
-test("Edit inputs collapses the inputs to a summary line, remembered across reloads", async () => {
+test("the sidebar shows one group's panel at a time, remembered across reloads", async () => {
   setup();
   const { view } = await openPage();
-  const toggle = screen.getByRole("button", { name: "Hide inputs" });
-  expect(toggle).toHaveAttribute("aria-expanded", "true");
-  fireEvent.click(toggle);
-  expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
-  expect(screen.getByTestId("inputs-summary")).toHaveTextContent(
-    "Test couple · MFJ · 2026–2027 · 2 accounts · $105,000/yr spending · No location profiles",
-  );
-  // The outputs stay: strategy bar and the Projection tab.
+  // Both groups are always listed; the inputs are shown first and the strategy bar stays.
+  expect(screen.getByRole("tablist", { name: "Inputs" })).toBeInTheDocument();
+  expect(screen.getByRole("tablist", { name: "Results" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Strategy bar" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Inputs" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Strategy and results" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "false");
+
+  openTab("Projection");
+  expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
+  expect(screen.getByRole("region", { name: "Strategy and results" })).toBeVisible();
   expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Household" })).toHaveAttribute("aria-selected", "false");
+  // The inputs stay mounted while hidden (their invalid fields are still counted).
+  expect(screen.getByRole("form", { name: "Scenario", hidden: true })).toBeInTheDocument();
 
   view.unmount();
-  wrap(<ProjectionPage planId={1} />);
-  const edit = await screen.findByRole("button", { name: "Edit inputs" });
-  expect(edit).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(edit);
+  await openPage({ hidden: true });
+  expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+  openTab("Household");
   expect(screen.getByRole("form", { name: "Scenario" })).toBeInTheDocument();
+});
+
+test("a result group of the sidebar collapses and the whole sidebar folds to a rail", async () => {
+  setup();
+  await openPage();
+  const heading = screen.getByRole("button", { name: "Results" });
+  fireEvent.click(heading);
+  expect(heading).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("tab", { name: "Levers" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Household" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Collapse navigation" }));
+  expect(screen.getByRole("navigation", { name: "Plan navigation" })).toHaveClass("rail");
+});
+
+test("Skip to content moves focus to the main column without touching the URL hash", async () => {
+  setup();
+  window.history.replaceState(null, "", "/#/plans/1?in=spending&out=levers");
+  await openPage();
+  const skip = screen.getByRole("button", { name: "Skip to content" });
+  fireEvent.click(skip);
+  expect(document.getElementById("main-content")).toHaveFocus();
+  expect(window.location.hash).toBe("#/plans/1?in=spending&out=levers");
+});
+
+test("the overview header stays on every plan page and shows the live result", async () => {
+  setup();
+  await openPage();
+  const header = screen.getByRole("region", { name: "Plan overview" });
+  // The projection runs when the page opens, so the header fills without a click.
+  await waitFor(() =>
+    expect(
+      within(header).getByLabelText("Lifetime federal tax, nominal dollars"),
+    ).toHaveTextContent("$"),
+  );
+  expect(within(header).getByLabelText("Lifetime federal tax, nominal dollars")).toHaveTextContent(
+    "$",
+  );
+  // Same header on the inputs and on every results tab (it is not part of a panel).
+  for (const label of ["Household", "Cliffs", "Levers"]) {
+    openTab(label);
+    expect(screen.getByRole("region", { name: "Plan overview" })).toBeVisible();
+  }
+  fireEvent.click(screen.getByLabelText(/Real \(start-year/));
+  expect(within(header).getByLabelText(/Ending balance, real/)).toBeInTheDocument();
+});
+
+test("narrow screens: the Menu button in the header opens the navigation drawer", async () => {
+  setup();
+  await openPage();
+  const menu = screen.getByRole("button", { name: "Menu" });
+  const nav = document.getElementById("shell-nav")!;
+  expect(menu).toHaveAttribute("aria-expanded", "false");
+  expect(nav).not.toHaveClass("open");
+  fireEvent.click(menu);
+  expect(menu).toHaveAttribute("aria-expanded", "true");
+  expect(nav).toHaveClass("open");
+  // Picking an item closes the drawer.
+  openTab("Cliffs");
+  expect(nav).not.toHaveClass("open");
 });
 
 // --- collapsible locations and mortgage ---------------------------------------------------------
@@ -342,8 +434,7 @@ test("each output panel shows only in its own tab", async () => {
 test("switching tabs keeps results and does not run anything again", async () => {
   const server = setup();
   await openPage();
-  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
-  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  await waitFor(() => expect(calls(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1));
   openTab("Levers");
   fireEvent.click(screen.getByRole("button", { name: "Analyze levers" }));
   expect(await screen.findByTestId("lever-recommendation")).toBeInTheDocument();
@@ -396,8 +487,6 @@ test("the strategy bar changes the strategy and the headline follows it", async 
   await openPage();
   const bar = screen.getByRole("region", { name: "Strategy bar" });
   expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Baseline order");
-  expect(within(bar).getByLabelText("Headline metrics")).toHaveTextContent("Lifetime federal tax—");
-  fireEvent.click(within(bar).getByRole("button", { name: "Run projection" }));
   await waitFor(() =>
     expect(within(bar).getByLabelText("Headline metrics")).not.toHaveTextContent(
       "Lifetime federal tax—",

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type {
   AccountPlan,
   CoverageKind,
@@ -13,7 +13,8 @@ import EstateFields from "./EstateFields";
 import { fromPercent, money, toPercent } from "./format";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import OneOffSpendingFields from "./OneOffSpending";
-import { Badge, TabBar, TabPanel, useTabState } from "./Tabs";
+import Sidebar from "./Sidebar";
+import { Badge, TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
 
 type Owner = "taxpayer" | "spouse";
@@ -999,31 +1000,59 @@ function HealthFields({
 
 /** The input tabs, in order, and the sections each one holds. */
 export const INPUT_TABS = [
-  { id: "household", label: "Household", sections: ["Household", "Taxpayer", "Spouse"] },
+  {
+    id: "household",
+    label: "Household",
+    short: "Household",
+    sections: ["Household", "Taxpayer", "Spouse"],
+  },
   {
     id: "accounts",
     label: "Accounts and 401(k)s",
+    short: "Accounts",
     sections: ["Accounts (balances at December 31 before the start year)"],
   },
   {
     id: "income",
     label: "Income and Social Security",
+    short: "Income",
     sections: [
       "Social Security for the plan",
       "Taxpayer wages and Social Security",
       "Spouse wages and Social Security",
     ],
   },
-  { id: "spending", label: "Spending", sections: ["Spending"] },
-  { id: "health", label: "Health and cliffs", sections: ["Health coverage and cliffs"] },
-  { id: "locations", label: "Locations and timeline", sections: ["Locations and timeline"] },
+  { id: "spending", label: "Spending", short: "Spending", sections: ["Spending"] },
+  {
+    id: "health",
+    label: "Health and cliffs",
+    short: "Health",
+    sections: ["Health coverage and cliffs"],
+  },
+  {
+    id: "locations",
+    label: "Locations and timeline",
+    short: "Locations",
+    sections: ["Locations and timeline"],
+  },
   {
     id: "mortgage",
     label: "Mortgage and housing",
+    short: "Housing",
     sections: ["Mortgage", "Home (property taxes)", "Other properties (property taxes)"],
   },
-  { id: "assumptions", label: "Assumptions and markets", sections: ["Assumptions"] },
-  { id: "estate", label: "Estate and heirs", sections: ["Estate: heirs and beneficiaries"] },
+  {
+    id: "assumptions",
+    label: "Assumptions and markets",
+    short: "Assumptions",
+    sections: ["Assumptions"],
+  },
+  {
+    id: "estate",
+    label: "Estate and heirs",
+    short: "Estate",
+    sections: ["Estate: heirs and beneficiaries"],
+  },
 ] as const;
 
 export type InputTab = (typeof INPUT_TABS)[number]["id"];
@@ -1068,6 +1097,29 @@ function useInvalidCounts(
 const canonicalCounts = (c: Record<string, number>) =>
   JSON.stringify(Object.entries(c).sort(([a], [b]) => (a < b ? -1 : 1)));
 
+/** The input tabs for the navigation, badged with the error counts (browser-rejected fields plus
+ * server validation paths). */
+export function inputTabDefs(invalid: Record<string, number>, errors: string[]): TabDef[] {
+  const server: Record<string, number> = {};
+  for (const p of errors) {
+    const t = inputTabOf(p);
+    if (t) server[t] = (server[t] ?? 0) + 1;
+  }
+  return INPUT_TABS.map((t) => {
+    const n = (invalid[t.id] ?? 0) + (server[t.id] ?? 0);
+    return {
+      id: t.id,
+      label: t.label,
+      short: t.short,
+      badge: n ? (
+        <Badge kind="danger">
+          {n} error{n === 1 ? "" : "s"}
+        </Badge>
+      ) : undefined,
+    };
+  });
+}
+
 /** All plan inputs, one tab per area. Every tab stays mounted (inputs are light), so field
  * validity can be counted on tabs that are not shown. */
 export default function ScenarioForm({
@@ -1075,9 +1127,17 @@ export default function ScenarioForm({
   onChange,
   errors = [],
   result,
+  tab: controlledTab,
+  onTab,
+  onInvalid,
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
+  /** The selected input tab, when the page owns it (so it can open a tab from elsewhere). */
+  tab?: string;
+  onTab?: (id: string) => void;
+  /** Reports the browser-rejected field counts per tab (for the page's navigation badges). */
+  onInvalid?: (counts: Record<string, number>) => void;
   /** Validation paths from the server ("taxpayer.birth_date"), badged on their tab. */
   errors?: string[];
   /** The last projection of exactly these inputs: plan cards show the amounts applied. */
@@ -1088,26 +1148,16 @@ export default function ScenarioForm({
   const returns = scenario.assumptions.returns;
   const setReturn = (cls: string, v: string) =>
     set({ assumptions: { ...scenario.assumptions, returns: { ...returns, [cls]: v } } });
-  const [tab, setTab] = useTabState("in", INPUT_TAB_IDS, "household");
+  const own = useTabState("in", INPUT_TAB_IDS, "household");
+  const standalone = controlledTab === undefined || !onTab;
+  const [tab, setTab] = standalone ? own : [controlledTab, onTab];
   const ref = useRef<HTMLFormElement>(null);
   const [invalid, recount] = useInvalidCounts(ref);
-  const serverErrors: Record<string, number> = {};
-  for (const p of errors) {
-    const t = inputTabOf(p);
-    if (t) serverErrors[t] = (serverErrors[t] ?? 0) + 1;
-  }
-  const tabs = INPUT_TABS.map((t) => {
-    const n = (invalid[t.id] ?? 0) + (serverErrors[t.id] ?? 0);
-    return {
-      id: t.id,
-      label: t.label,
-      badge: n ? (
-        <Badge kind="danger">
-          {n} error{n === 1 ? "" : "s"}
-        </Badge>
-      ) : undefined,
-    };
-  });
+  const counts = canonicalCounts(invalid);
+  useEffect(() => {
+    onInvalid?.(invalid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- report when the counts change
+  }, [counts]);
   const panel = (id: InputTab, children: ReactNode) => (
     <TabPanel prefix="input" id={id} active={tab === id}>
       <div className="tab-grid">{children}</div>
@@ -1122,7 +1172,22 @@ export default function ScenarioForm({
       onSubmit={(e) => e.preventDefault()}
       onChange={recount}
     >
-      <TabBar label="Plan inputs" prefix="input" tabs={tabs} active={tab} onSelect={setTab} />
+      {standalone && (
+        <Sidebar
+          label="Plan inputs"
+          activeGroup="inputs"
+          groups={[
+            {
+              id: "inputs",
+              label: "Inputs",
+              prefix: "input",
+              tabs: inputTabDefs(invalid, errors),
+              active: tab,
+              onSelect: setTab,
+            },
+          ]}
+        />
+      )}
       {panel(
         "household",
         <>

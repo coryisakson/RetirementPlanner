@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 /** UI view state (tabs, collapsed sections) is remembered in localStorage under this prefix. It
  * is not plan input: plan inputs persist on the server (versions and the draft). */
@@ -73,62 +73,10 @@ export function useTabState(
 export interface TabDef {
   id: string;
   label: string;
+  /** Short label for the sidebar; `label` stays the panel heading, tooltip and accessible name. */
+  short?: string;
   /** Shown after the label: an error count, a running spinner. */
   badge?: ReactNode;
-}
-
-/** WAI-ARIA tabs: arrow keys, Home and End move between tabs and select them. */
-export function TabBar({
-  label,
-  prefix,
-  tabs,
-  active,
-  onSelect,
-}: {
-  label: string;
-  prefix: string;
-  tabs: TabDef[];
-  active: string;
-  onSelect: (id: string) => void;
-}) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const onKey = (e: KeyboardEvent, i: number) => {
-    const n = tabs.length;
-    const next: Record<string, number> = {
-      ArrowRight: (i + 1) % n,
-      ArrowLeft: (i - 1 + n) % n,
-      Home: 0,
-      End: n - 1,
-    };
-    const j = next[e.key];
-    if (j === undefined) return;
-    e.preventDefault();
-    onSelect(tabs[j].id);
-    refs.current[j]?.focus();
-  };
-  return (
-    <div role="tablist" aria-label={label} className="tabbar">
-      {tabs.map((t, i) => (
-        <button
-          key={t.id}
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-          type="button"
-          role="tab"
-          id={`${prefix}-tab-${t.id}`}
-          aria-selected={t.id === active}
-          aria-controls={`${prefix}-panel-${t.id}`}
-          tabIndex={t.id === active ? 0 : -1}
-          onClick={() => onSelect(t.id)}
-          onKeyDown={(e) => onKey(e, i)}
-        >
-          {t.label}
-          {t.badge && <> {t.badge}</>}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 export function TabPanel({
