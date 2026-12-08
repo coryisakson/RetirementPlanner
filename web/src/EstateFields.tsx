@@ -7,7 +7,8 @@ import {
   type Heir,
   type Scenario,
 } from "./api";
-import { fromPercent, toPercent } from "./format";
+import { fromPercent, money, toPercent } from "./format";
+import RepeatingList from "./RepeatingList";
 
 const REL_LABELS: Record<string, string> = {
   child: "Child",
@@ -55,30 +56,30 @@ export default function EstateFields({
   const estate: EstatePlan = { ...DEFAULT_ESTATE, ...(scenario.estate ?? {}) };
   const setEstate = (patch: Partial<EstatePlan>) => onChange({ estate: { ...estate, ...patch } });
   const heirs = estate.heirs;
-  const setHeir = (i: number, patch: Partial<Heir>) =>
-    setEstate({ heirs: heirs.map((h, j) => (j === i ? { ...h, ...patch } : h)) });
-  const addHeir = () => {
+  const newHeir = (): Heir => {
     let n = heirs.length + 1;
     while (heirs.some((h) => h.id === `heir-${n}`)) n += 1;
+    return {
+      id: `heir-${n}`,
+      name: `Heir ${n}`,
+      relationship: "child",
+      birth_date: "2000-01-01",
+      income: "60000",
+      filing_status: "single",
+    };
+  };
+  // A removed heir also loses their beneficiary designations.
+  const setHeirs = (next: Heir[]) => {
+    const kept = new Set(next.map((h) => h.id));
     setEstate({
-      heirs: [
-        ...heirs,
-        {
-          id: `heir-${n}`,
-          name: `Heir ${n}`,
-          relationship: "child",
-          birth_date: "2000-01-01",
-          income: "60000",
-          filing_status: "single",
-        },
-      ],
+      heirs: next,
+      designations: estate.designations.filter((d) =>
+        d.primary.every(
+          (s) => kept.has(s.beneficiary) || !heirs.some((h) => h.id === s.beneficiary),
+        ),
+      ),
     });
   };
-  const removeHeir = (id: string) =>
-    setEstate({
-      heirs: heirs.filter((h) => h.id !== id),
-      designations: estate.designations.filter((d) => !d.primary.some((s) => s.beneficiary === id)),
-    });
   const designate = (accountId: string, choice: string) => {
     const rest = estate.designations.filter((d) => d.account_id !== accountId);
     if (choice === "default") return setEstate({ designations: rest });
@@ -97,66 +98,89 @@ export default function EstateFields({
         heirs at the end of the projection. Heir income and filing status set the tax on what they
         draw from inherited IRAs and plans.
       </p>
-      {heirs.map((h, i) => (
-        <div className="row" key={h.id} aria-label={`Heir ${h.name || h.id}`}>
-          <Field label="Heir name">
-            <input value={h.name} onChange={(e) => setHeir(i, { name: e.target.value })} />
-          </Field>
-          <Field label="Relationship">
-            <select
-              value={h.relationship}
-              onChange={(e) => setHeir(i, { relationship: e.target.value as Heir["relationship"] })}
-            >
-              {RELATIONSHIPS.map((r) => (
-                <option key={r} value={r}>
-                  {REL_LABELS[r]}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Birth date">
-            <input
-              type="date"
-              value={h.birth_date}
-              onChange={(e) => setHeir(i, { birth_date: e.target.value })}
-            />
-          </Field>
-          <Field label="Other income (today's $)">
-            <input
-              type="number"
-              min={0}
-              value={h.income}
-              onChange={(e) => setHeir(i, { income: e.target.value || "0" })}
-            />
-          </Field>
-          <Field label="Filing status">
-            <select
-              value={h.filing_status}
-              onChange={(e) =>
-                setHeir(i, { filing_status: e.target.value as Heir["filing_status"] })
-              }
-            >
-              <option value="single">Single</option>
-              <option value="mfj">Married filing jointly</option>
-              <option value="hoh">Head of household</option>
-            </select>
-          </Field>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={h.disabled_or_chronically_ill ?? false}
-              onChange={(e) => setHeir(i, { disabled_or_chronically_ill: e.target.checked })}
-            />
-            Disabled or chronically ill
-          </label>
-          <button type="button" onClick={() => removeHeir(h.id)}>
-            Remove heir
-          </button>
-        </div>
-      ))}
-      <button type="button" onClick={addHeir}>
-        Add heir
-      </button>
+      <RepeatingList<Heir>
+        label="Heirs"
+        noun="heir"
+        addLabel="Add heir"
+        items={heirs}
+        onChange={setHeirs}
+        itemName={(h) => h.name || h.id}
+        columns={[
+          { header: "Name", cell: (h) => h.name || h.id },
+          { header: "Relationship", cell: (h) => REL_LABELS[h.relationship] },
+          { header: "Birth date", cell: (h) => h.birth_date },
+          { header: "Other income ($/yr)", cell: (h) => money(Number(h.income)), numeric: true },
+        ]}
+        warn={(h) =>
+          !h.birth_date
+            ? "Enter a birth date"
+            : !Number.isFinite(Number(h.income)) || Number(h.income) < 0
+              ? "The income is not a dollar amount of $0 or more"
+              : null
+        }
+        empty="No heirs yet. Add the people who inherit; their income and filing status set the tax on inherited IRAs and plans."
+        newItem={newHeir}
+        duplicate={(h) => ({ ...structuredClone(h), id: newHeir().id, name: `${h.name} copy` })}
+        renderEditor={(h, update, _i, remove) => (
+          <div className="row" aria-label={`Heir ${h.name || h.id}`}>
+            <Field label="Heir name">
+              <input value={h.name} onChange={(e) => update({ ...h, name: e.target.value })} />
+            </Field>
+            <Field label="Relationship">
+              <select
+                value={h.relationship}
+                onChange={(e) =>
+                  update({ ...h, relationship: e.target.value as Heir["relationship"] })
+                }
+              >
+                {RELATIONSHIPS.map((r) => (
+                  <option key={r} value={r}>
+                    {REL_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Birth date">
+              <input
+                type="date"
+                value={h.birth_date}
+                onChange={(e) => update({ ...h, birth_date: e.target.value })}
+              />
+            </Field>
+            <Field label="Other income (today's $)">
+              <input
+                type="number"
+                min={0}
+                value={h.income}
+                onChange={(e) => update({ ...h, income: e.target.value || "0" })}
+              />
+            </Field>
+            <Field label="Filing status">
+              <select
+                value={h.filing_status}
+                onChange={(e) =>
+                  update({ ...h, filing_status: e.target.value as Heir["filing_status"] })
+                }
+              >
+                <option value="single">Single</option>
+                <option value="mfj">Married filing jointly</option>
+                <option value="hoh">Head of household</option>
+              </select>
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={h.disabled_or_chronically_ill ?? false}
+                onChange={(e) => update({ ...h, disabled_or_chronically_ill: e.target.checked })}
+              />
+              Disabled or chronically ill
+            </label>
+            <button type="button" onClick={remove}>
+              Remove heir
+            </button>
+          </div>
+        )}
+      />
 
       <Field label="Heirs draw inherited pre-tax money">
         <select

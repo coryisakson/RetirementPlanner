@@ -97,11 +97,7 @@ export function LocationsSection({
   const timeline = scenario.location_timeline ?? [];
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const [pick, setPick] = useState("");
-  const setTimeline = (t: LocationSegment[]) =>
-    onChange({
-      ...scenario,
-      location_timeline: [...t].sort((a, b) => a.start_year - b.start_year),
-    });
+  const setTimeline = (t: LocationSegment[]) => onChange({ ...scenario, location_timeline: t });
   const setProfile = (p: LocationProfile) =>
     onChange({ ...scenario, locations: profiles.map((x) => (x.id === p.id ? p : x)) });
   const currencies = Array.from(
@@ -228,93 +224,89 @@ export function LocationsSection({
       </div>
 
       <h4>Timeline</h4>
-      {timeline.length === 0 && <p className="muted">No timeline: US location every year.</p>}
-      {timeline.map((seg, i) => (
-        <div key={i}>
-          <div className="row">
-            <label className="field">
-              <span>From year</span>
-              <input
-                type="number"
-                aria-label={`Segment ${i + 1} start year`}
-                value={seg.start_year}
-                onChange={(e) =>
-                  setTimeline(
-                    timeline.map((s, j) =>
-                      j === i ? { ...s, start_year: Number(e.target.value) } : s,
-                    ),
-                  )
-                }
-              />
-            </label>
-            <label className="field">
-              <span>Live at</span>
-              <select
-                aria-label={`Segment ${i + 1} location`}
-                value={seg.location_id}
-                onChange={(e) =>
-                  setTimeline(
-                    timeline.map((s, j) => (j === i ? { ...s, location_id: e.target.value } : s)),
-                  )
-                }
-              >
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {nameOf(p, p.id)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setTimeline(timeline.filter((_, j) => j !== i))}
-            >
-              Remove
-            </button>
+      <RepeatingList<LocationSegment>
+        label="Location timeline"
+        noun="segment"
+        addLabel="Add segment"
+        addDisabled={profiles.length === 0}
+        items={timeline}
+        onChange={setTimeline}
+        sort={(t) => [...t].sort((x, y) => x.start_year - y.start_year)}
+        itemName={(seg, i) => `Segment ${i + 1}, from ${seg.start_year}`}
+        columns={[
+          { header: "From year", cell: (seg) => seg.start_year },
+          {
+            header: "Until year",
+            cell: (_seg, i, all) =>
+              i + 1 < all.length ? all[i + 1].start_year - 1 : "end of plan",
+          },
+          {
+            header: "Lives at",
+            cell: (seg) =>
+              byId[seg.location_id]
+                ? nameOf(byId[seg.location_id], seg.location_id)
+                : seg.location_id,
+          },
+        ]}
+        warn={(seg) => (byId[seg.location_id] ? null : "Its location is not in this plan")}
+        empty="No timeline: US location every year. Add a segment to say where you live from a given year."
+        newItem={() => ({
+          location_id: profiles[0]?.id ?? "",
+          start_year: timeline.length
+            ? timeline[timeline.length - 1].start_year + 5
+            : scenario.start_year,
+        })}
+        duplicate={(seg) => ({ ...structuredClone(seg), start_year: seg.start_year + 5 })}
+        renderEditor={(seg, update, i, remove) => (
+          <div>
+            <div className="row">
+              <label className="field">
+                <span>From year</span>
+                <input
+                  type="number"
+                  aria-label={`Segment ${i + 1} start year`}
+                  value={seg.start_year}
+                  onChange={(e) => update({ ...seg, start_year: Number(e.target.value) })}
+                />
+              </label>
+              <label className="field">
+                <span>Live at</span>
+                <select
+                  aria-label={`Segment ${i + 1} location`}
+                  value={seg.location_id}
+                  onChange={(e) => update({ ...seg, location_id: e.target.value })}
+                >
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {nameOf(p, p.id)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="secondary" onClick={remove}>
+                Remove
+              </button>
+            </div>
+            {byId[seg.location_id]?.country === "DE" && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  aria-label={`Segment ${i + 1} SOFA exemption`}
+                  checked={seg.sofa_exemption ?? false}
+                  onChange={(e) => update({ ...seg, sofa_exemption: e.target.checked })}
+                />
+                SOFA exemption (no local health premiums or German income tax for these years)
+              </label>
+            )}
+            <FeieSegmentFields
+              scenario={scenario}
+              index={i}
+              profile={byId[seg.location_id]}
+              onChange={update}
+            />
           </div>
-          {byId[seg.location_id]?.country === "DE" && (
-            <label className="check">
-              <input
-                type="checkbox"
-                aria-label={`Segment ${i + 1} SOFA exemption`}
-                checked={seg.sofa_exemption ?? false}
-                onChange={(e) =>
-                  setTimeline(
-                    timeline.map((s, j) =>
-                      j === i ? { ...s, sofa_exemption: e.target.checked } : s,
-                    ),
-                  )
-                }
-              />
-              SOFA exemption (no local health premiums or German income tax for these years)
-            </label>
-          )}
-          <FeieSegmentFields
-            scenario={scenario}
-            index={i}
-            profile={byId[seg.location_id]}
-            onChange={(next) => setTimeline(timeline.map((s, j) => (j === i ? next : s)))}
-          />
-        </div>
-      ))}
-      <button
-        type="button"
-        disabled={profiles.length === 0}
-        onClick={() =>
-          setTimeline([
-            ...timeline,
-            {
-              location_id: profiles[0]?.id ?? "",
-              start_year: timeline.length
-                ? timeline[timeline.length - 1].start_year + 5
-                : scenario.start_year,
-            },
-          ])
-        }
-      >
-        Add segment
-      </button>
+        )}
+      />
       {currencies.map((c) => (
         <label className="field" key={c}>
           <span>US dollars per {c} (fixed FX assumption)</span>

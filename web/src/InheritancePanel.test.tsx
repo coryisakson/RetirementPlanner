@@ -156,6 +156,30 @@ test("heirs and beneficiary designations are edited into the scenario", () => {
   expect(last.estate?.designations).toEqual([]);
 });
 
+test("heirs are summary rows with a drawer; Delete also drops their designations", () => {
+  let last: Scenario = SAMPLE;
+  render(<Harness onScenario={(s) => (last = s)} />);
+  fireEvent.click(screen.getByText("Add heir"));
+  const heir = last.estate!.heirs.at(-1)!;
+  const table = screen.getByRole("table", { name: "Heirs" });
+  expect(within(table).getByRole("row", { name: new RegExp(heir.name) })).toHaveTextContent(
+    "$60,000",
+  );
+  const dialog = screen.getByRole("dialog", { name: heir.name });
+  fireEvent.change(within(dialog).getByLabelText("Heir name"), { target: { value: "Sam" } });
+  expect(last.estate!.heirs.at(-1)!.name).toBe("Sam");
+  expect(screen.getByRole("dialog", { name: "Sam" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate Sam" }));
+  expect(last.estate!.heirs.at(-1)!.name).toBe("Sam copy");
+  const account = SAMPLE.accounts[0].account;
+  fireEvent.change(
+    screen.getByRole("combobox", { name: `Beneficiary of ${account.name || account.id}` }),
+    { target: { value: heir.id } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Delete Sam" }));
+  expect(last.estate!.designations).toEqual([]);
+});
+
 test("heirs breakdown shows a property line and the properties note", () => {
   const first = INHERITANCE.events[0];
   const heir = first.heirs[0];

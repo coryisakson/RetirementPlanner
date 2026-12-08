@@ -3,7 +3,7 @@ import Drawer from "./Drawer";
 
 export interface ListColumn<T> {
   header: string;
-  cell: (item: T) => ReactNode;
+  cell: (item: T, index: number, items: readonly T[]) => ReactNode;
   /** A number column: right-aligned (put the unit in the header). */
   numeric?: boolean;
 }
@@ -34,6 +34,7 @@ export default function RepeatingList<T>({
   warn,
   reorder = false,
   duplicate,
+  sort,
 }: {
   /** Names the table ("Accounts"). */
   label: string;
@@ -68,6 +69,8 @@ export default function RepeatingList<T>({
   reorder?: boolean;
   /** How to copy an item (default: a structured clone). */
   duplicate?: (item: T, items: readonly T[]) => T;
+  /** Keep the list in a derived order (a timeline by start year); the open drawer follows its item. */
+  sort?: (items: T[]) => T[];
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const [undo, setUndo] = useState<{ item: T; index: number } | null>(null);
@@ -97,20 +100,22 @@ export default function RepeatingList<T>({
     refocus.current = open;
     setOpen(null);
   };
+  const commit = (next: T[]) => (sort ? sort(next) : next);
   const append = (item: T) => {
-    onChange([...items, item]);
-    setOpen(items.length);
+    const next = commit([...items, item]);
+    onChange(next);
+    setOpen(next.indexOf(item));
   };
   const remove = (i: number) => {
     setUndo({ item: items[i], index: i });
     setOpen(null);
-    onChange(items.filter((_, j) => j !== i));
+    onChange(commit(items.filter((_, j) => j !== i)));
   };
   const restore = () => {
     if (!undo) return;
     const next = [...items];
     next.splice(Math.min(undo.index, next.length), 0, undo.item);
-    onChange(next);
+    onChange(commit(next));
     setUndo(null);
   };
   const move = (i: number, by: -1 | 1) => {
@@ -120,7 +125,11 @@ export default function RepeatingList<T>({
     if (open === i) setOpen(i + by);
     else if (open === i + by) setOpen(i);
   };
-  const update = (i: number, item: T) => onChange(items.map((x, j) => (j === i ? item : x)));
+  const update = (i: number, item: T) => {
+    const next = commit(items.map((x, j) => (j === i ? item : x)));
+    onChange(next);
+    if (sort) setOpen(next.indexOf(item));
+  };
   const totalRow = items.length > 0 ? totals?.(items) : null;
   const current = open !== null && open < items.length ? open : null;
 
@@ -150,7 +159,7 @@ export default function RepeatingList<T>({
                 <tr key={i} aria-current={current === i ? "true" : undefined}>
                   {columns.map((c, j) => (
                     <td key={c.header} className={c.numeric ? "num" : undefined}>
-                      {c.cell(item)}
+                      {c.cell(item, i, items)}
                       {j === 0 && warning && (
                         <span
                           className="row-warning"
