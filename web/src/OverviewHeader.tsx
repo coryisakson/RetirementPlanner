@@ -112,7 +112,10 @@ export default function OverviewHeader({
         aria-expanded={!collapsed}
         onClick={() => setCollapsed(!collapsed)}
       >
-        {collapsed ? "Expand overview" : "Collapse overview"}
+        <span className="ov-toggle-text">
+          {collapsed ? "Expand overview" : "Collapse overview"}
+        </span>
+        <span aria-hidden="true">{collapsed ? " ▾" : " ▴"}</span>
       </button>
     </section>
   );
