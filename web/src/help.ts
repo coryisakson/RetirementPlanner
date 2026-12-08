@@ -633,6 +633,11 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
 };
 
 /** Fields that need no "?" (names, dates and the like), by field label. */
+/** The guided wizard's hint under the assumptions: rough long-run ranges people plan with, not
+ * forecasts and not rule values. */
+export const TYPICAL_VALUES =
+  "Typical values: inflation 2 to 3 %, stocks 5 to 7 %, bonds 3 to 4 %, cash 1 to 3 %, real estate 3 to 4 %. The pre-filled numbers are a reasonable start; they are assumptions, not forecasts.";
+
 export const HELP_EXEMPT: string[] = [
   "Scenario name",
   "Name (for labels)",
