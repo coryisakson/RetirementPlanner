@@ -546,6 +546,7 @@ function AccountFields({
   onChange,
   onRemove,
   result,
+  hsaMedical,
 }: {
   plan: AccountPlan;
   owners: Owner[];
@@ -553,6 +554,7 @@ function AccountFields({
   onChange: (p: AccountPlan) => void;
   onRemove: () => void;
   result?: ProjectionResult | null;
+  hsaMedical?: HsaMedical;
 }) {
   const a = plan.account;
   const setAccount = (patch: Record<string, unknown>) => {
@@ -653,6 +655,9 @@ function AccountFields({
             onChange({ ...plan, contributions: { ...contributions, [contributionField]: v } })
           }
         />
+      )}
+      {a.kind === "hsa" && hsaMedical && (
+        <HsaMedicalField plan={plan} onChange={onChange} ctx={hsaMedical} />
       )}
       {a.kind === "hsa" && <HsaCoverageField plan={plan} onChange={onChange} result={result} />}
       {a.kind === "employer_plan" && (
@@ -795,6 +800,89 @@ function CoverageFields({
         Remove coverage
       </button>
     </div>
+  );
+}
+
+/** The household's medical expenses and what the other HSAs already take, for the HSA cap field. */
+interface HsaMedical {
+  medical: number;
+  others: number;
+  onOpenMedical?: () => void;
+}
+
+/** Yearly medical spend from this HSA while working. Empty keeps the old behaviour (the HSA pays
+ * all medical expenses). A value above what is left of the household's medical expenses is shown as
+ * a field error and is not sent. */
+function HsaMedicalField({
+  plan,
+  onChange,
+  ctx,
+}: {
+  plan: AccountPlan;
+  onChange: (p: AccountPlan) => void;
+  ctx: HsaMedical;
+}) {
+  const saved = plan.contributions?.hsa_medical_while_working ?? null;
+  const max = Math.max(ctx.medical - ctx.others, 0);
+  const inRange = (v: string) => v !== "" && Number(v) >= 0 && Number(v) <= max;
+  const [draft, setDraft] = useState(saved ?? "");
+  // The plan changed from outside (another version opened, undo): follow it.
+  const [seen, setSeen] = useState(saved);
+  if (saved !== seen) {
+    setSeen(saved);
+    if (saved === null ? inRange(draft) : Number(saved) !== Number(draft)) setDraft(saved ?? "");
+  }
+  const send = (v: string | null) =>
+    onChange({ ...plan, contributions: { ...plan.contributions, hsa_medical_while_working: v } });
+  const none = ctx.medical <= 0;
+  const left = ctx.medical - ctx.others - Number(saved ?? 0);
+  return (
+    <>
+      <Field
+        label="Yearly medical spend from this HSA while working"
+        help="account.hsa_medical_while_working"
+      >
+        <input
+          type="number"
+          min={0}
+          max={max}
+          step={1}
+          inputMode="decimal"
+          disabled={none}
+          value={none ? "" : draft}
+          onChange={(e) => {
+            const v = e.target.value;
+            setDraft(v);
+            if (v === "") send(null);
+            else if (inRange(v)) send(v);
+          }}
+        />
+      </Field>
+      {none ? (
+        <p className="muted help">Enter medical expenses in Health first</p>
+      ) : (
+        <>
+          <p className="muted help">
+            Medical expenses entered: {money(ctx.medical)} a year (
+            {ctx.onOpenMedical ? (
+              <button type="button" className="link" onClick={ctx.onOpenMedical}>
+                Health tab
+              </button>
+            ) : (
+              "Health tab"
+            )}
+            )
+          </p>
+          {saved === null ? (
+            <p className="muted help">Empty: the HSA pays all medical expenses, as before</p>
+          ) : (
+            left >= 0 && (
+              <p className="muted help">Leave {money(left)} invested, pay medical from income</p>
+            )
+          )}
+        </>
+      )}
+    </>
   );
 }
 
@@ -1190,10 +1278,13 @@ export function AccountsFields({
   scenario,
   set,
   result,
+  onOpenMedical,
 }: {
   scenario: Scenario;
   set: SetScenario;
   result?: ProjectionResult | null;
+  /** Goes to where the household's medical expenses are entered (the Health tab). */
+  onOpenMedical?: () => void;
 }) {
   const owners: Owner[] = scenario.spouse ? ["taxpayer", "spouse"] : ["taxpayer"];
   return (
@@ -1235,6 +1326,13 @@ export function AccountsFields({
             onChange={update}
             onRemove={remove}
             result={result}
+            hsaMedical={{
+              medical: Number(scenario.spending.medical_annual ?? 0),
+              others: scenario.accounts
+                .filter((p) => p.account.id !== plan.account.id)
+                .reduce((n, p) => n + Number(p.contributions?.hsa_medical_while_working ?? 0), 0),
+              onOpenMedical,
+            }}
           />
         )}
       />
@@ -1364,7 +1462,15 @@ export default function ScenarioForm({
 
         {panel("mortgage", <MortgageSection scenario={scenario} onChange={onChange} />)}
 
-        {panel("accounts", <AccountsFields scenario={scenario} set={set} result={result} />)}
+        {panel(
+          "accounts",
+          <AccountsFields
+            scenario={scenario}
+            set={set}
+            result={result}
+            onOpenMedical={() => setTab("health")}
+          />,
+        )}
 
         {panel("estate", <EstateFields scenario={scenario} onChange={set} />)}
       </RecountContext.Provider>

@@ -181,6 +181,9 @@ class YearInput(Frozen):
     accounts: tuple[Account, ...]  # balances at the prior December 31
     spending: Cents = ZERO  # cash need for the year, including medical expenses
     medical_expenses: Cents = ZERO  # part of spending; HSAs pay it first
+    # Most an HSA pays toward `medical_expenses` this year (account id -> dollars); an id not
+    # listed is uncapped. The rest is paid from income and regular funding (it is in `spending`).
+    hsa_medical_caps: dict[str, Cents] = Field(default_factory=dict)
     contributions: tuple[ContributionInput, ...] = ()
     sepp_plans: tuple[SeppPlan, ...] = ()
     strategy_withdrawals: tuple[WithdrawalRequest, ...] = ()
@@ -645,8 +648,30 @@ def step_year(
     medical = ZERO
     for a in ledger.list():
         if isinstance(a, Hsa) and medical < inp.medical_expenses:
-            r = ledger.take(a.id, inp.medical_expenses - medical, "medical")
-            medical += r.amount if r else ZERO
+            want = inp.medical_expenses - medical
+            cap = inp.hsa_medical_caps.get(a.id)
+            if cap is not None:
+                want = min(want, cap)
+            r = ledger.take(a.id, want, "medical") if want > 0 else None
+            paid = r.amount if r else ZERO
+            medical += paid
+            if cap is not None and cap < inp.medical_expenses - (medical - paid):
+                trace.append(
+                    TraceEntry(
+                        step=f"hsa_medical_cap_{a.id}",
+                        description=(
+                            "HSA medical payment capped while working (plan input: "
+                            f"{a.id} pays at most {cap} of the year's medical expenses); the rest "
+                            "is paid from income and regular funding"
+                        ),
+                        lines={
+                            "medical": inp.medical_expenses,
+                            "cap": cap,
+                            "paid_by_hsa": paid,
+                            "paid_from_income": inp.medical_expenses - medical,
+                        },
+                    )
+                )
 
     for w in inp.strategy_withdrawals:
         r = ledger.take(w.account_id, w.amount, "strategy", sources=w.sources)
