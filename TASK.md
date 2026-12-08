@@ -1,44 +1,124 @@
-# TASK: performance phases A and B, benchmark then projection cache (tasks B1-B5)
+# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
 
-Follow the repo's CLAUDE.md. ONE approved change (five tasks, one commit each). Do ONLY these.
+Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
+listed below, in order, one task per commit.
 
-**PRIVACY: all tests, fixtures and benchmarks use SYNTHETIC scenarios only. Never read, copy, print or screenshot Cory's live plan data or database contents. Do not touch the live app or database (the live data dir); tests use temp dirs.**
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
+screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
+or versions. Do not touch the live app or database in any way.**
 
-Plan: /opt/data/.hermes/plans/2026-12-08_performance.md (read it). Cory: "Project re-runs a lot. Make it faster and cache it if nothing changes between saves and loads." The UI re-runs `POST /api/projection/run` (and the version run endpoints) on open and on every input change (debounced).
+## Why (user request)
+Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
+fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
+optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
+a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
+NOT expected in this run — if you believe one is needed, STOP and report instead.
 
-HARD RULE: results must stay BYTE-IDENTICAL to base. Speed/caching must never change a number or a response body. Cache only pure functions of (scenario, rules, engine version).
-
-## Read first
-`api/planner_api/projection.py` (`run_projection`, `call_engine`, `verified_rules`, `rules_dir`), the version run endpoints in `plans.py` (search `/run`), `engine/planner_engine/projection/run.py::project`, `api/planner_api/db/` (engine, migrations; how tables are added; `SCHEMA` / migration pattern), `scenario_schema.py`, `rules/` loading (`verified_rules`), `engine` version constant, `api/planner_api/pool.py`.
-
-## Tasks
-### B1 - benchmark script (measure, no behaviour change)
-`scripts/bench_engine.py` (run with `.venv/bin/python scripts/bench_engine.py`): builds a SYNTHETIC large scenario (use the sample from `planner_api.sample` as the base, then add several accounts, two properties incl. one rented and one sold, early-claim reinvest on, 40-year horizon) and times, best of 3: `project`, `compare_claiming` if it exists, `analyze_levers`, `recommend` (fixed small time budget/seed so it is repeatable), reporting wall time and the NUMBER OF `project` CALLS each makes (count by wrapping/monkeypatching `project` in the module namespaces that call it). Print cProfile top 20 cumulative for `project` and for `analyze_levers`. Write the baseline numbers into new `docs/PERFORMANCE.md` (a table: operation, seconds, project calls) with the command to reproduce. Test: a smoke test that the script's functions run on the small sample quickly (do not run the full benchmark in tests).
-Commit: `perf: engine benchmark script and baseline numbers`
-
-### B2 - cache key
-`api/planner_api/projection_cache.py`: `cache_key(scenario, rules_fingerprint) -> str` = SHA-256 over canonical JSON of the scenario (sorted keys, no whitespace, via the pydantic dump used for storage), the engine version, the scenario SCHEMA_VERSION and a fingerprint of the verified rules files that are actually loaded (hash of the bytes of the rules YAML files in `rules_dir()` plus any rules the engine reads; compute once per process and per mtime). Tests: same scenario => same key; reordering dict keys => same key; changing any input field, the engine version or a rules byte => different key.
-Commit: `perf: projection cache key (scenario, engine version, rules)`
-
-### B3 - server cache
-In front of `run_projection` and the saved-version run endpoint: an in-process LRU (64 entries, thread-safe, stores the serialized response bytes) plus a persistent table `projection_cache(key TEXT PRIMARY KEY, result_json TEXT, engine_version TEXT, created_at TEXT)` created through the existing migration mechanism; pruned to the newest 500 rows. Lookup order: LRU, table, engine. Only successful results are cached (never 409/422). Add response header `X-Cache: hit` or `miss`. The response BODY must be byte-identical for hit and miss. Do not change any other endpoint behaviour. Tests: miss then hit (header + identical bytes); different scenario misses; error not cached; table survives a new process (new app instance on the same db); pruning at 500; rules/engine change misses.
-Commit: `perf: cache projection results in memory and in the database`
-
-### B4 - UI shows it, no extra work
-In the web client, read `X-Cache` where the run result is received (api.ts) and show "cached" next to "Updated" in the overview header status when it was a hit (no layout change at 800-1440px; header stays one line). If reading the header needs CORS/fetch changes, keep it minimal. Tests for the label.
-Commit: `feat(ui): header status shows when a result came from the cache`
-
-### B5 - verify and document
-Dual-run: with `git worktree` of main (name `wt-base`, NOT stash) run `project` on 6 synthetic scenarios (the sample, the bench scenario, one with early-claim reinvest, one with a rented and a sold property, one single-filer, one with the mortgage) through the real API app (TestClient) cached vs uncached vs base and assert byte-identical response bodies; commit this as a test that compares cached to uncached (base comparison is the assistant's job). Measure and record in `docs/PERFORMANCE.md`: cold vs cached request time on the bench scenario via TestClient. Full `make check`.
-Commit: `docs: performance notes and cache verification`
+## Source of truth
+Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
+(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
+trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
+deviations below).
 
 ## Baseline
-Branch `cc/perf-cache` from main (dce0f9c). Expected green: pytest 919, vitest 297, lint/types clean.
+Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
+vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
+existing test; do not change engine/API behaviour.
+
+## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
+- `web/src/api.ts`:
+  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
+    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
+    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
+    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
+  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
+    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
+    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
+  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
+  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
+    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
+    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
+    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
+  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
+    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
+- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
+  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
+  `ScheduleSummary` renders limits incl. aca_cliff.
+- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
+  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
+- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
+  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
+- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
+- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
+  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
+- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
+  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
+- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
+  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
+  the preset's `law` into `scenario.law` (and leave other law flags untouched).
+  Getting this wrong silently loses the CSR modelling.
+
+## Tasks
+- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
+  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
+  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
+  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
+  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
+  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
+  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
+  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
+  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
+- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
+  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
+  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
+  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
+  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
+  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
+  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
+  in user-facing text — follow labels.ts conventions.
+- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
+  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
+  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
+  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
+  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
+  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
+  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
+  it as A vs B with the presets selectable — and say so in your report.
+- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
+  headroom overlay — conversion amounts vs remaining headroom in working years.
+
+## Deviations from the plan (explicit, approved by the task author)
+1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
+2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
+   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
+
+## Out of scope
+- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
+- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
+  genuinely missing, STOP and report).
+- Never `git stash`. Do NOT push. Do not merge.
 
 ## Rules
-- One task per commit, EXACT messages. Red first where testable (failing test, see it fail, implement; never `git stash`). `make check` green before each commit; check its exit code, never pipe it. Python is `/opt/data/repos/RetirementPlanner/.venv/bin/python`; never create a venv, never pip/npm install.
-- Do NOT push, deploy or restart anything. `npm run build` is fine. NEVER run `pkill -f` or kill processes.
-- Out of scope: engine algorithm changes (that is phase C), Monte Carlo, olares/, version bumps.
+- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
+  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
+  report which tasks had a clean red run.
+- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
+  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
+  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
+  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
+- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
+- Finish with a short report: what changed per task, red/green evidence, anything left for
+  Run D (verification + ship), and any engine/API gap you found but did not fix.
 
 ## Acceptance
-1. Benchmark script and baseline numbers in docs/PERFORMANCE.md (call counts for Levers and Recommend included). 2. Cached repeat of an unchanged scenario returns without running the engine, byte-identical body, `X-Cache` header. 3. Survives restart via the table. 4. Errors never cached; rules/engine changes miss. 5. `make check` exit 0, counts at or above baseline. 6. `git diff --name-only dce0f9c..HEAD` only under api/, web/, scripts/, docs/, tests/ (+TASK.md). 7. No push/deploy/restart/stash. 8. Final report: baseline timings and project-call counts for Levers/Recommend, cold vs cached times, deviations.
+1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
+   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
+   scenario and the run payload carries cap 250 + buffer 5000.
+2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
+   headroom and over-cap notes; no raw ids in UI text.
+3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
+   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
+4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
+   ruff/mypy/tsc clean.
+5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
+   and TASK.md); no live data touched.
