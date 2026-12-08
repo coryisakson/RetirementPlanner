@@ -204,7 +204,7 @@ Outputs and planning:
 10. A 401k with a 40% Roth split produces sub-balances that sum to the account, and a post-59½ withdrawal from the Roth source adds nothing to AGI or MAGI while the pre-tax source adds its full amount.
 11. A plan retiring at 52 funds every year to 59½ without penalty when the bridge covers it, and shows the 10% additional tax as its own line when it doesn't; rule-of-55 withdrawals are allowed only from the qualifying plan.
 12. Conversion-ladder amounts become penalty-free exactly five tax years after conversion.
-13. You can add a new location profile from scratch in the UI, with no code change, and use it in a scenario.
+13. You can add a new location profile from scratch in the UI, with no code change, and use it in a scenario. *(Also by AI chat: the UI gives a self-contained prompt and the JSON schema; a pasted reply is checked and repaired with safe defaults, AI values are stored as unverified, and the profile is created from the editor. See README "Adding a place".)*
 14. The same plan compared across McCall, Sulmona and Stuttgart shows US tax, local tax, credits, health and living costs as separate lines for each year.
 15. When a special regime's duration ends, the profile switches to its post-regime tax settings in the right year.
 16. The 4% rule on fixed returns matches a hand calculation, and the same Monte Carlo seed gives identical results twice.
