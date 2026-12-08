@@ -136,7 +136,7 @@ personalised financial or tax advice.
     no benefits for anyone, survivors included; your PIAs and claim ages stay saved; a partial
     benefit haircut is not built; a second checkbox, "Claim as early as possible (Age 62) and
     invest 100% into brokerage/investment account", claims everyone with a PIA at 62 and invests
-    the net benefit, see the early-claim comparison below), health coverage, spending, mortgage and home, other owned properties (each
+    the net benefit, see the early-claim comparison below), health coverage, mortgage and home, other owned properties (each
     taxed at its own location's property-tax rate, no homeowner exemption, even while you live
     abroad; the tax counts toward next year's SALT deduction when the property is in a US
     profile, and a property in the same place as the home gets a possible-duplicate note; an
@@ -171,9 +171,11 @@ collapses to one line). Below it a left sidebar lists the INPUTS tabs and the RE
 labels; the full names are the tooltips, panel headings and accessible names). One group's panel
 is shown at a time: picking an INPUTS item shows that input tab, picking a RESULTS item shows that
 result, and *Run projection* switches to the results. The strategy bar stays above both, with the
-**What if: spending and investments** panel directly under it on every page. The panel edits the
-same fields as the Spending and Assumptions tabs (yearly spending, rises with inflation, inflation
-and the four fixed returns; one source of truth, no copies), has -10%/+10% spending, -1/+1 point
+**What if: spending and investments** panel directly under it on every page. The panel is where
+spending and assumptions are edited (yearly spending, rises with inflation, the one-off spending
+items, inflation and the four fixed returns, plus their "How this works" notes; there are no
+Spending or Assumptions input tabs, and the panel opens itself when one of its fields is invalid),
+has -10%/+10% spending, -1/+1 point
 returns and -0.5/+0.5 point inflation buttons, a *Reset to saved* button (shown only when changed)
 and a "Net to heirs +$X vs saved" line. It starts collapsed to a one-line summary when the plan has
 spending and assumptions, and expanded for an empty plan. Group

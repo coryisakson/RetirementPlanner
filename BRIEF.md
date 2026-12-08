@@ -156,7 +156,7 @@ Outputs and planning:
 - Charts: balances by account type, taxable income vs bracket and cliff lines per year, conversion amounts, SS cumulative benefits.
 - "Near a cliff" warnings: any year within a chosen dollar margin of a threshold.
 - Export: full plan as JSON (re-importable), results as CSV.
-- What-if panel on every plan page: spending and the inflation/return assumptions can be nudged in place (same fields as the Spending and Assumptions tabs), with the net-to-heirs change against the saved version and a reset to it.
+- What-if panel on every plan page: spending and the inflation/return assumptions can be nudged in place (it replaces the Spending and Assumptions input tabs and also holds the one-off spending items and the explainers; it opens itself when a field is invalid), with the net-to-heirs change against the saved version and a reset to it.
 
 ## 4. Out of scope for v1
 - Live prices, account aggregation, any external API.

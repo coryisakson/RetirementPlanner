@@ -1029,7 +1029,7 @@ ul.profiles {
   }
 }
 
-/* --- one-time spending items (Spending tab) ------------------------------ */
+/* --- one-time spending items (What-if panel) ------------------------------ */
 .tab-grid > .spending {
   grid-column: 1 / -1;
 }
