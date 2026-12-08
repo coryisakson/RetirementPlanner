@@ -1,0 +1,59 @@
+import { expect, test } from "vitest";
+import { EXPLAINERS, HELP, HELP_EXEMPT, HELP_SOURCES, sourceUrl } from "./help";
+
+// Source text of every component, to find the help ids it uses.
+const sources = import.meta.glob("./*.tsx", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+const code = Object.entries(sources)
+  .filter(([file]) => !file.endsWith(".test.tsx"))
+  .map(([, text]) => text)
+  .join("\n");
+
+const used = (re: RegExp) => new Set([...code.matchAll(re)].map((m) => m[1]));
+const usedHelp = used(/\bhelp="([\w.]+)"/g);
+const usedExplainers = used(/<Explainer id="([\w.]+)"/g);
+
+test("every help id used in a component is registered", () => {
+  expect([...usedHelp].filter((id) => !(id in HELP))).toEqual([]);
+});
+
+test("every registered help id is used", () => {
+  expect(Object.keys(HELP).filter((id) => !usedHelp.has(id))).toEqual([]);
+});
+
+test("every explainer id used is registered, and every registered one is used", () => {
+  expect([...usedExplainers].filter((id) => !(id in EXPLAINERS))).toEqual([]);
+  expect(Object.keys(EXPLAINERS).filter((id) => !usedExplainers.has(id))).toEqual([]);
+});
+
+test("every sourceKey resolves to an https URL in HELP_SOURCES", () => {
+  const keys = [...Object.values(HELP), ...Object.values(EXPLAINERS)]
+    .map((e) => e.sourceKey)
+    .filter((k): k is string => k !== undefined);
+  for (const k of keys) expect(sourceUrl(k), k).toMatch(/^https:\/\/[a-z.]+\/\S+$/);
+});
+
+test("every source is a host and path, and none is listed twice", () => {
+  const paths = Object.values(HELP_SOURCES);
+  for (const p of paths) expect(p).toMatch(/^[a-z.]+\.(gov|edu)\/\S+$/);
+  expect(new Set(paths).size).toBe(paths.length);
+});
+
+test("help text is short and explainers stay within their limits", () => {
+  for (const [id, e] of Object.entries(HELP)) {
+    expect(e.short.length, id).toBeGreaterThan(0);
+    expect(e.short.length, id).toBeLessThanOrEqual(240);
+  }
+  for (const [id, e] of Object.entries(EXPLAINERS)) {
+    expect(e.body.length, id).toBeGreaterThanOrEqual(3);
+    expect(e.body.length, id).toBeLessThanOrEqual(6);
+    expect((e.simplifications ?? []).length, id).toBeLessThanOrEqual(4);
+  }
+});
+
+test("the exemption list stays short", () => {
+  expect(HELP_EXEMPT.length).toBeLessThanOrEqual(30);
+});
