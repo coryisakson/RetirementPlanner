@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -341,6 +341,17 @@ def _v18_to_v19(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v19_to_v20(data: ScenarioJson) -> ScenarioJson:
+    """Cap on the medical expenses an HSA pays while its owner works. Version 19 had none; every
+    HSA reads as before (null: it pays all the household's medical expenses). Written here so the
+    stored shape is explicit."""
+    for plan in data.get("accounts") or []:
+        contributions = plan.get("contributions") if isinstance(plan, dict) else None
+        if isinstance(contributions, dict):
+            contributions.setdefault("hsa_medical_while_working", None)
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -361,6 +372,7 @@ MIGRATIONS: dict[int, Migration] = {
     16: _v16_to_v17,
     17: _v17_to_v18,
     18: _v18_to_v19,
+    19: _v19_to_v20,
 }
 
 

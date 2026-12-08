@@ -38,6 +38,9 @@ export interface ContributionPlan {
   after_tax?: Dec;
   amount?: Dec;
   hsa_coverage?: "self_only" | "family";
+  /** HSA only: most this HSA pays toward medical expenses a year while its owner works (start-year
+   * dollars). null/absent = it pays all medical expenses. */
+  hsa_medical_while_working?: Dec | null;
   [key: string]: unknown;
 }
 
