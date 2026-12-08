@@ -283,11 +283,12 @@ test("the overview header stays on every plan page and shows the live result", a
   setup();
   await openPage();
   const header = screen.getByRole("region", { name: "Plan overview" });
-  expect(within(header).getByLabelText("Lifetime federal tax, nominal dollars")).toHaveTextContent(
-    "-",
+  // The projection runs when the page opens, so the header fills without a click.
+  await waitFor(() =>
+    expect(
+      within(header).getByLabelText("Lifetime federal tax, nominal dollars"),
+    ).toHaveTextContent("$"),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
-  await screen.findByRole("table", { name: /Year-by-year projection/ });
   expect(within(header).getByLabelText("Lifetime federal tax, nominal dollars")).toHaveTextContent(
     "$",
   );
@@ -433,8 +434,7 @@ test("each output panel shows only in its own tab", async () => {
 test("switching tabs keeps results and does not run anything again", async () => {
   const server = setup();
   await openPage();
-  fireEvent.click(screen.getByRole("button", { name: "Run projection" }));
-  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  await waitFor(() => expect(calls(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1));
   openTab("Levers");
   fireEvent.click(screen.getByRole("button", { name: "Analyze levers" }));
   expect(await screen.findByTestId("lever-recommendation")).toBeInTheDocument();
@@ -487,8 +487,6 @@ test("the strategy bar changes the strategy and the headline follows it", async 
   await openPage();
   const bar = screen.getByRole("region", { name: "Strategy bar" });
   expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Baseline order");
-  expect(within(bar).getByLabelText("Headline metrics")).toHaveTextContent("Lifetime federal tax—");
-  fireEvent.click(within(bar).getByRole("button", { name: "Run projection" }));
   await waitFor(() =>
     expect(within(bar).getByLabelText("Headline metrics")).not.toHaveTextContent(
       "Lifetime federal tax—",

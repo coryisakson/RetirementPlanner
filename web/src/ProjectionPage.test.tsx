@@ -59,9 +59,8 @@ test("form loads the saved version and edits go into the run request", async () 
 
 test("an unchanged saved version runs through the plan endpoint", async () => {
   const server = setup();
-  renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: "Run projection" }));
-  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  renderPage(); // the projection runs once when the editor opens (the inputs group is shown)
+  await screen.findByRole("table", { name: /Year-by-year projection/, hidden: true });
   expect(calls(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1);
   expect(calls(server, "/api/projection/run", "POST")).toHaveLength(0);
 });

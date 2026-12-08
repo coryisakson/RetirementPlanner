@@ -346,24 +346,19 @@ function Editor({
     retry: false,
   });
 
-  // A projection ran before a save, but on other inputs (a strategy changed just before Pin):
-  // run the saved inputs so the headline stays filled.
+  // Run the projection when the editor opens (unless a result for exactly these inputs is
+  // carried over from before a save), so the fixed overview header is filled on every page.
   const reran = useRef(false);
   useEffect(() => {
     if (reran.current) return;
     reran.current = true;
-    if (lastRun && !carried) run.mutate();
+    if (!carried) run.mutate();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor opens
   }, []);
 
-  // The headline follows the strategy: once a projection has run, a strategy change reruns it.
-  const strategyKey = canonical([
-    scenario.strategy,
-    scenario.spending.strategy,
-    scenario.market,
-    scenario.taxpayer.social_security,
-    scenario.spouse?.social_security,
-  ]);
+  // The headline follows the inputs: once a projection has run, any input change reruns it
+  // (debounced), so the overview header stays live while a field is edited.
+  const strategyKey = canonical(scenario);
   const lastKey = useRef(strategyKey);
   useEffect(() => {
     if (lastKey.current === strategyKey) return;
@@ -371,7 +366,7 @@ function Editor({
     if (!result) return;
     const t = setTimeout(() => run.mutate(), DRAFT_DELAY_MS);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- rerun only when the strategy changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rerun only when the inputs change
   }, [strategyKey]);
 
   // Ctrl/Cmd+S saves a version; leaving the page with unsaved edits asks first.
