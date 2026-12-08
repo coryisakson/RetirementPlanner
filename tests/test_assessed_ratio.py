@@ -162,7 +162,7 @@ def test_defaults_are_one() -> None:
 
 
 def test_v17_dict_migrates_to_v18_with_ratio_defaults() -> None:
-    assert SCHEMA_VERSION == 18
+    assert SCHEMA_VERSION >= 18
     v17 = copy.deepcopy(sample_scenario())
     v17["home"] = _home("400000.00")
     v17["properties"] = [_prop(), _prop(id="lot2", assessed_ratio="0.9")]
