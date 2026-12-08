@@ -365,3 +365,49 @@ def location_schema() -> dict[str, Any]:
 def schema_text() -> str:
     """The checked-in file's exact text."""
     return json.dumps(location_schema(), indent=2, ensure_ascii=False) + "\n"
+
+
+def _type(prop: dict[str, Any]) -> str:
+    if "$ref" in prop:
+        return str(prop["$ref"]).rsplit("/", 1)[-1]
+    if "enum" in prop:
+        return "|".join(str(v) for v in prop["enum"])
+    if "anyOf" in prop:
+        parts = prop["anyOf"]
+        if any(p.get("type") == "number" for p in parts):  # a Decimal: number or numeric string
+            parts = [p for p in parts if p.get("type") != "string"]
+        return " | ".join(dict.fromkeys(_type(p) for p in parts))
+    kind = prop.get("type", "any")
+    bounds = ""
+    lo = prop.get("minimum", prop.get("exclusiveMinimum"))
+    hi = prop.get("maximum")
+    if lo is not None or hi is not None:
+        op = ">" if "exclusiveMinimum" in prop else ">="
+        bounds = (f" {op}{lo}" if lo is not None else "") + (f" <={hi}" if hi is not None else "")
+    if kind == "array":
+        return f"[{_type(prop.get('items', {}))}]"
+    if kind == "object" and "additionalProperties" in prop:
+        return f"{{key: {_type(prop['additionalProperties'])}}}"
+    if kind == "string" and "pattern" in prop:
+        return f"string /{prop['pattern']}/"
+    return f"{kind}{bounds}"
+
+
+def compact_schema(schema: dict[str, Any] | None = None) -> dict[str, dict[str, str]]:
+    """The schema as `{object: {field: type}}`: names, types, enums, ranges, defaults and which
+    fields are required (a trailing `*`), without the prose. Small enough to paste into a prompt;
+    the full described schema is `location_schema()`."""
+    schema = schema or location_schema()
+    out: dict[str, dict[str, str]] = {}
+    for owner, node in [("LocationProfile", schema), *schema["$defs"].items()]:
+        required = set(node.get("required", ()))
+        fields: dict[str, str] = {}
+        props = node.get("properties", {})
+        for name, prop in props.items():
+            text = _type(prop)
+            default = prop.get("default")
+            if isinstance(default, (str, int, float, bool)):  # object defaults: see the guide
+                text += f" = {json.dumps(default)}"
+            fields[name + ("*" if name in required else "")] = text
+        out[owner] = fields
+    return out
