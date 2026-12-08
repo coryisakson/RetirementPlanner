@@ -38,7 +38,7 @@ engine. Only successful results are stored; 409 and 422 never are. The response 
 
 Limits worth knowing: `verified_rules()` is cached per process, so editing a rules file while the
 server runs changes the key (a new entry) but not the rules the engine already loaded; restart after
-editing rules, as before. Recommend, Levers, Monte Carlo and the other endpoints are not cached.
+editing rules, as before. Levers and claiming are cached too (phase C); Recommend (stored runs), Monte Carlo and the other endpoints are not.
 A saved version's run still checks the older per-version `result_cache` table first.
 
 Cold vs cached on the bench scenario, through `TestClient` (median of 5, one process):
@@ -56,3 +56,59 @@ early-claim reinvest, rented and sold property, single filer, mortgage) and asse
 memory-hit and table-hit bodies are byte-identical to the direct engine run. The same six were also
 posted to a `git worktree` of main (dce0f9c) and to this branch: the SHA-256 of every response body
 is identical to base, for the miss and for the hit.
+
+## Phase C: levers, claiming and Recommend
+
+All numbers: the same synthetic bench scenario and sample, one machine (24 CPUs, up to 8 workers).
+
+| operation | baseline | now | how |
+|---|---:|---:|---|
+| project | 0.126 s | 0.11 s | hot paths (C4) |
+| analyze_levers (bench, 20 runs) | 2.81 s | 1.5 s through the API (pool); 2.6 s serial | C2 pool, C4 |
+| compare_claiming (sample, 81 runs) | 5.02 s | 2.3 s through the API (pool); 4.8 s serial | C2 pool |
+| recommend (bench request, serial evaluator) | 1.89 s | 1.6 s | C4 (heir-tax cache, no re-validation in `grow`) |
+| levers request, cached (`X-Cache: hit`) | 2.8 s | 5.2 ms | C1 |
+| claiming request, cached | 5.0 s | 3.8 ms | C1 |
+
+`bench_engine.py` keeps best of 3 in one process, so its second and third runs see warm caches; the
+first (cold) run is what the "now" column quotes where they differ.
+
+**C1 cache.** `POST /api/strategies/levers`, `/social-security` and the stored
+`/api/plans/{id}/versions/{n}/levers|social-security` answer from the projection cache. Key: the
+projection key plus an operation tag (`levers` / `claiming`), so projection keys are unchanged.
+Only successes are stored; `X-Cache` and byte-identical bodies as in phase B. Timelines are not cached.
+
+**C2 parallel candidates.** `analyze_levers` and `compare_claiming` take an optional
+`parallel_map`; the API passes `pool.ProjectionPool`, which runs the candidates in the spawn
+process pool (scenarios cross as JSON, results come back in the original order). Dedupe and skip
+logic run before any projection. It stays in-process for one worker, fewer than 4 candidates, or if
+the pool cannot start or breaks (the serial run then reproduces any error exactly). Blocked rules and
+`ValueError` keep their types and messages; the first failing candidate in order wins.
+
+**C3 Recommend.** Review found no repeated candidate work to remove: the per-run memo keyed on
+the scenario hash already existed (each distinct candidate is evaluated once, the incumbent re-run in
+every decision is a memo hit), rules projection is already shared, and the final fixed-return projection is a different
+run from the baseline path runs, so there is no baseline projection to reuse. Added `SearchStats`
+(memo hits, evaluations) and tests. The production run already evaluates each candidate's paths in
+the pool; evaluating several candidates at once was skipped because it would change which
+candidates a time or count budget reaches. With a time budget, faster evaluation may legitimately
+cover more candidates; with `max_candidates` the evaluated set is identical.
+
+**C4 hot paths (all proven identical).** (1) `check_runnable` caches the blocked values per
+(rule set identity, features) when no RMD birth dates are involved. (2) `HeirTax.extra` caches per
+(heir, inflation, start year, rules identity, year, amount, exponent). (3) `grow` builds its
+`GrowthRecord`/`TraceEntry` with `model_construct` (all fields are already `Decimal`s).
+Skipped as not provably identical or not worth it: memoising `grow` or `compute_federal_tax` on
+pydantic equality (equal values with different Decimal exponents would share an entry and could change
+JSON bytes; only ~18% of tax calls repeat anyway), fewer iterations in `largest_within` (already
+secant/bisection; its cost is the tax evaluations), `model_construct` elsewhere (some callers
+pass ints that validation turns into `Decimal`s).
+
+## Verification (phase C)
+
+`scripts/equiv_hashes.py` prints a SHA-256 of the serialized `project`, `analyze_levers`,
+`compare_claiming` and `recommend` output on the six synthetic variants; run on a `git worktree` of
+base 073755e and on this branch the 24 hashes are identical. In the test suite:
+`tests/test_levers_parallel.py` (parallel vs serial JSON on 4 + 4 scenarios, ordering, errors,
+fallbacks), `tests/test_analysis_cache.py`, `tests/test_recommend_memo.py`,
+`tests/test_perf_identical.py`, plus the existing suite.
