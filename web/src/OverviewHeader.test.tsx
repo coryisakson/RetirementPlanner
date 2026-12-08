@@ -78,20 +78,20 @@ test("the issues button opens the first issue", () => {
   expect(onOpenIssues).toHaveBeenCalledTimes(1);
 });
 
-test("collapses to one line, remembered across a remount", () => {
-  const first = render(<OverviewHeader {...props()} />);
-  const toggle = within(banner()).getByRole("button", { name: "Collapse overview" });
-  expect(toggle).toHaveAttribute("aria-expanded", "true");
-  fireEvent.click(toggle);
-  expect(banner()).toHaveClass("collapsed");
-  // Never hidden: the status and the funded state stay.
-  expect(within(banner()).getByText("Updated")).toBeVisible();
-  expect(within(banner()).getByLabelText("Funded state")).toBeVisible();
-  first.unmount();
-  render(<OverviewHeader {...props()} />);
-  expect(banner()).toHaveClass("collapsed");
-  expect(within(banner()).getByRole("button", { name: "Expand overview" })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+test("has no collapse button: metrics are centered, issues and save status sit at the right", () => {
+  render(<OverviewHeader {...props({ issues: 2, dirty: true })} />);
+  const b = within(banner());
+  expect(b.queryByRole("button", { name: /overview/i })).not.toBeInTheDocument();
+  const metrics = banner().querySelector(".ov-metrics")!;
+  expect(
+    within(metrics as HTMLElement).getByLabelText("Net to heirs, nominal dollars"),
+  ).toBeVisible();
+  expect(within(metrics as HTMLElement).getByLabelText("Funded state")).toBeVisible();
+  expect(metrics.querySelectorAll(".ov-metric")).toHaveLength(4);
+  const end = banner().querySelector(".ov-end")!;
+  expect(within(end as HTMLElement).getByRole("button", { name: /2 issues/ })).toBeVisible();
+  expect(within(end as HTMLElement).getByText("Unsaved changes")).toBeVisible();
+  expect(within(end as HTMLElement).getByText("Updated")).toBeVisible();
+  // Order in the bar: metrics, then the right-hand group.
+  expect(metrics.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

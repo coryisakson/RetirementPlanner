@@ -1106,7 +1106,8 @@ table.years tr.clickable {
   z-index: 100;
   height: var(--overview-h);
   box-sizing: border-box;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem 1.25rem;
   padding: 0 1rem;
@@ -1136,6 +1137,30 @@ html {
 #app-main,
 #app-main h2 {
   scroll-margin-top: calc(var(--overview-h) + 4rem);
+}
+
+/* Three columns: Menu (narrow screens) | centered results | issues and save status at the right. */
+.ov-menu {
+  grid-column: 1;
+  justify-self: start;
+}
+
+.ov-metrics {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1.25rem;
+  min-width: 0;
+}
+
+.ov-end {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
 }
 
 .ov-metric {
@@ -1170,8 +1195,7 @@ html {
   color: #ffb4a8;
 }
 
-.ov-issues,
-.ov-toggle {
+.ov-issues {
   background: transparent;
   color: inherit;
   border: 1px solid rgb(255 255 255 / 35%);
@@ -1210,14 +1234,6 @@ html {
 
 .ov-saved.dirty {
   color: #ffd479;
-}
-
-.ov-toggle {
-  margin-left: auto;
-}
-
-.overview-header.collapsed {
-  gap: 1rem;
 }
 
 /* --- Overview page (base rules, before the media overrides below) ----------- */
@@ -1441,7 +1457,7 @@ html {
 }
 
 @media (max-width: 980px) {
-  .overview-header > div.ov-metric:nth-of-type(3) {
+  .ov-metrics > .ov-metric:nth-child(3) {
     display: none;
   }
 }
@@ -1455,8 +1471,9 @@ html {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* The header must fit one line at 800px: tighter columns, the toggle shows only its arrow. */
+  /* The header must fit one line at 800px: tighter columns; the middle column takes the slack. */
   .overview-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0.5rem 0.75rem;
     padding: 0 0.5rem;
   }
@@ -1477,14 +1494,6 @@ html {
     flex-basis: 5rem;
     font-size: 0.7rem;
     white-space: normal;
-  }
-
-  .ov-toggle-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   /* The sidebar becomes a drawer under the header, opened by the Menu button. */
