@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -377,6 +377,18 @@ def _v21_to_v22(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v22_to_v23(data: ScenarioJson) -> ScenarioJson:
+    """Roth conversions pay their tax from the working-year leftover by default: the leftover is
+    spending money, so converting while working should not draw extra withdrawals. Every saved
+    conversion plan is set to \"leftover\" (v22 stored \"withdrawals\" only as a migration default).
+    Years nobody works still use withdrawals. Results change by design."""
+    strategy = data.get("strategy")
+    plan = strategy.get("roth_conversion") if isinstance(strategy, dict) else None
+    if isinstance(plan, dict):
+        plan["tax_paid_from"] = "leftover"
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -400,6 +412,7 @@ MIGRATIONS: dict[int, Migration] = {
     19: _v19_to_v20,
     20: _v20_to_v21,
     21: _v21_to_v22,
+    22: _v22_to_v23,
 }
 
 

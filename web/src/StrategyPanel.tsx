@@ -363,13 +363,13 @@ export default function StrategyPanel({
             <label className="field">
               <span>Pay the conversion tax from</span>
               <select
-                value={c.tax_paid_from ?? "withdrawals"}
+                value={c.tax_paid_from ?? "leftover"}
                 onChange={(e) =>
                   setC({ tax_paid_from: e.target.value as "withdrawals" | "leftover" })
                 }
               >
-                <option value="withdrawals">Withdrawals</option>
-                <option value="leftover">This year&apos;s spending leftover while working</option>
+                <option value="leftover">Spending leftover while working (default)</option>
+                <option value="withdrawals">Withdrawals (years with no leftover)</option>
               </select>
               <HelpTip id="conversion.tax_paid_from" label="Pay the conversion tax from" />
             </label>

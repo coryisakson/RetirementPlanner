@@ -321,7 +321,7 @@ class ConversionSpec(Frozen):
     # Who pays the tax the conversion causes while a person is working: "withdrawals" (extra
     # withdrawals cover it, the year's leftover is unchanged) or "leftover" (this year's leftover
     # pays it before anything is spent; withdrawals cover only what is short).
-    tax_paid_from: Literal["withdrawals", "leftover"] = "withdrawals"
+    tax_paid_from: Literal["withdrawals", "leftover"] = "leftover"
     label: str = ""
 
 
