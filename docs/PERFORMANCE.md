@@ -112,3 +112,12 @@ base 073755e and on this branch the 24 hashes are identical. In the test suite:
 `tests/test_levers_parallel.py` (parallel vs serial JSON on 4 + 4 scenarios, ordering, errors,
 fallbacks), `tests/test_analysis_cache.py`, `tests/test_recommend_memo.py`,
 `tests/test_perf_identical.py`, plus the existing suite.
+
+### Intentional hash change: leftover income is spent while working
+
+Engine rule change (schema 21): in a working year the income left after tax, contributions and
+planned spending is reported as `leftover_spent` and not deposited. Every `project`, `levers`,
+`claiming` and `recommend` hash on the synthetic variants therefore differs from the pre-change
+checkout by design (lower brokerage balances, less investment income, less tax). The fixtures
+`tests/fixtures/pre11_sample.json` and `pre12_sample.json` were regenerated for the same reason.
+`scripts/equiv_hashes.py` hardcodes no expected values and was not changed.

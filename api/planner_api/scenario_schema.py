@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -352,6 +352,12 @@ def _v19_to_v20(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v20_to_v21(data: ScenarioJson) -> ScenarioJson:
+    """Leftover income while working is spent, not deposited (engine rule, no new field). The JSON
+    shape is unchanged; the version marks that saved results change by design."""
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -373,6 +379,7 @@ MIGRATIONS: dict[int, Migration] = {
     17: _v17_to_v18,
     18: _v18_to_v19,
     19: _v19_to_v20,
+    20: _v20_to_v21,
 }
 
 

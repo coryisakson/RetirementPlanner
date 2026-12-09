@@ -189,6 +189,9 @@ class YearInput(Frozen):
     strategy_withdrawals: tuple[WithdrawalRequest, ...] = ()
     distribution_date: date | None = None
     surplus_account_id: str | None = None  # default: first cash, else first taxable account
+    # A working year: the leftover (income after tax, contributions and planned spending) is spent,
+    # reported as `leftover_spent`, and never deposited. Investing more is a contribution.
+    spend_leftover: bool = False
     itemized_deductions: Cents | None = None
     # Schedule A facts (mortgage interest, state and local taxes): the itemized total is computed
     # each gross-up round from the year's MAGI (SALT phasedown). Replaces `itemized_deductions`.
@@ -391,6 +394,7 @@ class CashFlow(Frozen):
     tax: Cents
     surplus: Cents
     shortfall: Cents
+    leftover_spent: Cents = ZERO  # working year: income left after tax and planned spending
     local_cost: SignedCents = ZERO  # local tax + asset taxes + health - foreign tax credit
 
 
@@ -1302,6 +1306,18 @@ def step_year(
 
     # --- 7. end balances -------------------------------------------------------------------------
     ended = [grow(a, returns.rate(year, a))[0] for a in work.list()]
+    leftover_spent = ZERO
+    if surplus and inp.spend_leftover:
+        leftover_spent, surplus = surplus, ZERO
+        trace.append(
+            TraceEntry(
+                step="leftover_spent",
+                description="Working year: the income left after tax, contributions and planned "
+                "spending is spent (extra spending), not deposited; to invest more, enter a "
+                "yearly contribution on an account",
+                lines={"leftover_spent": leftover_spent, "planned_spending": inp.spending},
+            )
+        )
     if surplus:
         target_id = inp.surplus_account_id or next(
             (a.id for a in ended if isinstance(a, CashAccount)),
@@ -1430,6 +1446,7 @@ def step_year(
         tax=tax.total_tax,
         surplus=surplus,
         shortfall=shortfall,
+        leftover_spent=leftover_spent,
         local_cost=attempt.local.net_cost if attempt.local is not None else ZERO,
     )
     return YearResult(

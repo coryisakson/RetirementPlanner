@@ -48,8 +48,8 @@ def _hsa_medical(rows: list[dict[str, Any]], year: int) -> str:
     return w["amount"]
 
 
-def test_schema_version_is_20() -> None:
-    assert SCHEMA_VERSION == 20
+def test_schema_version_is_21() -> None:
+    assert SCHEMA_VERSION == 21
 
 
 def test_field_round_trips_through_save_open_and_run(client: TestClient) -> None:

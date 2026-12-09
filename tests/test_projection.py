@@ -179,7 +179,7 @@ def test_conservation_each_year(rules: list[TaxRules], scenario: Scenario) -> No
             - r.contributions_from_household
             + r.withdrawals_total
         )
-        assert cash_in == r.spending + r.federal_tax + r.surplus - r.shortfall, r.year
+        assert cash_in == r.total_spending + r.federal_tax + r.surplus - r.shortfall, r.year
         if prev is not None:
             assert r.start_balances == prev
         prev = r.end_balances

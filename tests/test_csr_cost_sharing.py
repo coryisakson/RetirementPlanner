@@ -155,4 +155,8 @@ def test_lifetime_totals_reflect_the_reduced_out_of_pocket() -> None:
         D(0),
     )
     assert abs(saved - expected) <= D("0.03")
-    assert on.summary.ending_balance > off.summary.ending_balance
+    # While working the saving is spent as leftover, not invested: the balance does not move.
+    leftover = sum(
+        (b.leftover_spent - a.leftover_spent for a, b in zip(off.rows, on.rows, strict=True)), D(0)
+    )
+    assert leftover == saved

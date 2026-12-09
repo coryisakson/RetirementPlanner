@@ -821,7 +821,9 @@ class YearRow(Frozen):
     rmds: dict[str, Cents]  # per account
     contributions: Cents  # accepted into accounts, employer money included
     contributions_from_household: Cents
-    spending: Cents
+    spending: Cents  # planned spending (the budget); the leftover spent while working is extra
+    total_spending: Cents = Decimal(0)  # planned spending plus `leftover_spent`
+    leftover_spent: Cents = Decimal(0)  # working year: income left after tax, spent not invested
     agi: Decimal
     taxable_income: Decimal
     income_tax: Decimal

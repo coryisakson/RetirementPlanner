@@ -668,6 +668,8 @@ def _row(
         contributions=sum((c.accepted for c in res.contributions), ZERO),
         contributions_from_household=cf.contributions_paid,
         spending=cf.spending,
+        total_spending=cf.spending + cf.leftover_spent,
+        leftover_spent=cf.leftover_spent,
         agi=tax.agi,
         taxable_income=tax.taxable_income,
         income_tax=tax.income_tax,
@@ -1865,7 +1867,10 @@ def project_fixed(
             ),
             conversion=conversion,
             harvest_gains=strategy.ltcg_harvest,
-            surplus_account_id=surplus_target,
+            surplus_account_id=surplus_target
+            if any(x.id == surplus_target for x in accounts)
+            else None,
+            spend_leftover=any(working.values()),
             qcd_in_spending=bool(qcd_giving),
             reinvest_social_security=reinvest_to is not None,
             reinvest_account_id=reinvest_to,
