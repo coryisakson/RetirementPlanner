@@ -104,6 +104,7 @@ test("the one-line summary reflects each switch, in the control order", () => {
 test("the glossary has an entry for each switch", async () => {
   await open();
   expect(Object.keys(STRATEGY_GLOSSARY.switches).sort()).toEqual([
+    "aca_cliff",
     "claim_early",
     "never_claim",
     "reinvest_surplus",
@@ -111,7 +112,7 @@ test("the glossary has an entry for each switch", async () => {
   fireEvent.click(screen.getByRole("button", { name: "What do these mean?" }));
   const dialog = screen.getByRole("dialog", { name: "Strategy glossary" });
   const section = within(dialog).getByRole("region", { name: "Plan switches" });
-  expect(within(section).getAllByRole("term")).toHaveLength(3);
+  expect(within(section).getAllByRole("term")).toHaveLength(4);
 });
 
 test("changing a switch re-runs the projection with the scenario field", async () => {
@@ -137,4 +138,34 @@ test("changing a switch re-runs the projection with the scenario field", async (
     const sent = JSON.parse(String((posts[0][1] as RequestInit).body)) as Scenario;
     expect(sent.reinvest_surplus).toBe(true);
   });
+});
+
+const CLIFF = "ACA 400% FPL subsidy cliff (law scenario)";
+
+test("the law scenario select lives in a Tax law assumptions group and is gone from Health", async () => {
+  await open();
+  const law = screen.getByRole("group", { name: "Tax law assumptions" });
+  const select = within(law).getByLabelText(CLIFF) as HTMLSelectElement;
+  expect(select.value).toBe("rules");
+  expect(showHelp(law, CLIFF).textContent?.length).toBeGreaterThan(20);
+  fireEvent.change(select, { target: { value: "off" } });
+  expect(latest.law?.aca_subsidy_cliff).toBe(false);
+  fireEvent.change(select, { target: { value: "on" } });
+  expect(latest.law?.aca_subsidy_cliff).toBe(true);
+  fireEvent.change(select, { target: { value: "rules" } });
+  expect(latest.law?.aca_subsidy_cliff).toBeNull();
+  const health = document.getElementById("input-panel-health") as HTMLElement;
+  expect(within(health).queryByLabelText(CLIFF)).toBeNull();
+});
+
+test("the summary says ACA cliff on/off only when the law is overridden", () => {
+  expect(strategyLabel({ ...SAMPLE, law: undefined })).not.toContain("ACA cliff");
+  expect(strategyLabel({ ...SAMPLE, law: { aca_subsidy_cliff: null } })).not.toContain("ACA cliff");
+  expect(strategyLabel({ ...SAMPLE, law: { aca_subsidy_cliff: true } })).toContain("ACA cliff on");
+  const off = strategyLabel({
+    ...SAMPLE,
+    law: { aca_subsidy_cliff: false },
+    reinvest_surplus: true,
+  });
+  expect(off).toContain("surplus invested · ACA cliff off");
 });

@@ -16,6 +16,7 @@ export const GLOSSARY_PICKERS: { id: PickerId; heading: string; options: [string
       ["never_claim", "Never claim Social Security"],
       ["claim_early", "Claim at 62 and invest"],
       ["reinvest_surplus", "Reinvest surplus"],
+      ["aca_cliff", "ACA cliff law scenario"],
     ],
   },
   {

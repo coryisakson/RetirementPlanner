@@ -37,11 +37,11 @@ test("the health fold is collapsed by default and holds the rarely edited fields
   openTab("Health and cliffs");
   const health = fold(/^Advanced: poverty-level size/);
   expect(health.open).toBe(false);
-  for (const label of [
-    "Household size for FPL (blank: the people in the plan)",
-    "ACA 400% FPL subsidy cliff (law scenario)",
-  ])
-    expect(within(health).getByLabelText(label)).toBeInTheDocument();
+  expect(
+    within(health).getByLabelText("Household size for FPL (blank: the people in the plan)"),
+  ).toBeInTheDocument();
+  // The law scenario moved to the Active strategy bar.
+  expect(screen.queryByLabelText("ACA 400% FPL subsidy cliff (law scenario)")).toBeNull();
   // The everyday fields stay outside it.
   expect(within(health).queryByLabelText("Yearly medical expenses (today's $)")).toBeNull();
   expect(screen.getByLabelText("Yearly medical expenses (today's $)")).toBeInTheDocument();

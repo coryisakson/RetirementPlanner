@@ -237,11 +237,11 @@ without the scheme (`tests/test_no_external_origins.py` bans scheme-qualified or
 they are click-through links, never fetched. The plan-level switches sit in the expanded Active strategy bar: *Never claim Social Security* and
 *Claim at 62 and invest* (with its asset-mix field) under "Social Security", and *Reinvest surplus*
 under "Surplus"; the one-line summary names them when on. *State of domicile* is on the Locations
-tab. Their saved values and the either-or between the two Social Security boxes are unchanged.
+tab. The ACA 400% cliff *law scenario* is under "Tax law assumptions" in the same bar (the summary adds "ACA cliff on/off" only when overridden). Their saved values and the either-or between the two Social Security boxes are unchanged.
 Rarely edited fields are folded into
 *Advanced* sections, closed by default and remembered in the browser: a taxable account's dividend
 and gain yields, an account's asset mix, the Health tab's poverty-level household size, IRMAA
-history and ACA-cliff law scenario, and the Locations tab's living-cost multipliers and exchange
+history, and the Locations tab's living-cost multipliers and exchange
 rates. Folded fields are still validated and listed in the Issues fly-out, and the fold's
 summary says when one needs attention.
 
