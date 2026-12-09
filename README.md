@@ -310,8 +310,10 @@ trace, and the summary totals `lifetime_leftover_spent`, `lifetime_surplus_spent
   names an account under **Reinvest proceeds in** (brokerage or cash only), optionally a share of
   the proceeds.
 - **Social Security**: reinvested only with "Claim at 62 and invest" ticked.
-- **Roth conversions**: **Pay the conversion tax from** withdrawals (default) or, while someone
-  works, this year's leftover first (withdrawals cover the rest).
+- **Roth conversions**: **Pay the conversion tax from** the working-year leftover (default: while
+  someone works, this year's leftover pays the tax first and withdrawals cover only what is
+  short) or from withdrawals (choose it for years with no leftover). Years nobody works always
+  use withdrawals.
 
 ### Worked example (the acceptance test, `tests/test_acceptance_leftover.py`)
 
@@ -338,8 +340,9 @@ contribution, and what controls it now:
 2. **Property and home sale proceeds** (`sale_proceeds_to`, `sale_reinvest_pct`): spent by default;
    deposited only when the sale names an account (taxable/cash, validated). Previously defaulted to
    the first taxable account.
-3. **Roth-conversion tax**: paid by withdrawals by default; `tax_paid_from: "leftover"` (Strategy,
-   "Pay the conversion tax from") lets the working-year leftover pay it first. The conversion amount
+3. **Roth-conversion tax**: paid by the working-year leftover by default (`tax_paid_from: "leftover"`, schema 23);
+   `"withdrawals"` (Strategy, "Pay the conversion tax from") draws extra withdrawals instead. Years
+   nobody works always use withdrawals. The conversion amount
    itself is a visible strategy setting.
 4. **Social Security reinvestment**: only with the "Claim at 62 and invest" switch; the net benefit
    goes to its own ring-fenced account and is reported under "Reinvested" (source Social Security).

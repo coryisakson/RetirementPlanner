@@ -635,7 +635,7 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "conversion.tax_paid_from": {
     short:
-      "Withdrawals: extra withdrawals pay the conversion's tax. Leftover: while someone works, the year's leftover pays it first (less is spent); withdrawals cover the rest. Years nobody works use withdrawals.",
+      "Leftover (default): while someone works, the spending leftover pays the conversion tax first (less is spent). Withdrawals: extra withdrawals pay it, for years with no leftover. Years nobody works use withdrawals.",
   },
   "sale.sold_year": {
     short: "Calendar year the home is sold. Blank: never.",

@@ -195,8 +195,8 @@ def test_schema_22_migration_keeps_choices_and_adds_the_new_fields() -> None:
         "sold_year": 2030,
         "sale_proceeds_to": "brokerage",
     }
-    up = upgrade_scenario(data, 21)
-    assert SCHEMA_VERSION == 22
+    up = upgrade_scenario(data, 21, target=22)
+    assert SCHEMA_VERSION >= 22
     assert up["reinvest_surplus"] is False and up["reinvest_surplus_to"] is None
     assert up["home"]["sale_proceeds_to"] == "brokerage"
     assert up["home"]["sale_reinvest_pct"] == "1"
