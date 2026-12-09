@@ -271,6 +271,7 @@ def year_conversion(
             aca_buffer_usd=lim.aca_buffer_usd,
             aca_target_fpl_pct=aca_target_fpl_pct,
             tax_from_taxable=lim.tax_from_taxable,
+            tax_paid_from=plan.tax_paid_from,
             label=label,
         )
 

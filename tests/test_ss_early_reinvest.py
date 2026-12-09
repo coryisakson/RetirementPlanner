@@ -323,8 +323,19 @@ def test_money_is_conserved_against_claiming_at_62_and_spending(
     and spends the benefit ends with the same total and pays the same federal tax, with or without
     tax caused by the benefit (so the tax paid out of the benefit is neither lost nor counted
     twice)."""
-    on = project(household(pension=pension, spending=spending), rules)
-    off = project(claims_at_62(household(on=False, pension=pension, spending=spending)), rules)
+    both = {"reinvest_surplus": True, "reinvest_surplus_to": "cash"}
+    on = project(
+        household(pension=pension, spending=spending).model_copy(update=both),
+        rules,
+    )
+    # The surplus is spent unless reinvested (S1b): the spending household reinvests it in
+    # cash (where it used to land), so the comparison is only about where the benefit sits.
+    off = project(
+        claims_at_62(household(on=False, pension=pension, spending=spending)).model_copy(
+            update=both
+        ),
+        rules,
+    )
     assert [r.income.social_security for r in on.rows] == [
         r.income.social_security for r in off.rows
     ]

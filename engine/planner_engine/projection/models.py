@@ -315,10 +315,12 @@ class HomePlan(Frozen):
     # Schema 19, the sale in `sold_year`: price = the indexed value, less selling costs, less the
     # cost basis (start-year dollars, NOT indexed; None: the start `value`, no gain at the start)
     # = the gain. A loss is not taxed and not carried over. The net proceeds after tax go to the
-    # account `sale_proceeds_to` (None: the first taxable account, else the first cash account).
+    # account `sale_proceeds_to` (None: the proceeds are SPENT in the sale year; only a taxable or
+    # cash account can be chosen), `sale_reinvest_pct` of them (default all) when it is set.
     purchase_basis: Cents | None = None
     selling_cost_pct: SellingCostPct = Decimal("0.06")
     sale_proceeds_to: str | None = None
+    sale_reinvest_pct: Annotated[Decimal, Field(ge=0, le=1)] = Decimal(1)
     # IRC 121: the exclusion ($250,000 single, $500,000 joint) applies when this is the primary
     # residence. The 2-of-5-year ownership and use test is not modelled.
     primary_residence: bool = True
@@ -345,6 +347,7 @@ class PropertyPlan(Frozen):
     purchase_basis: Cents | None = None
     selling_cost_pct: SellingCostPct = Decimal("0.06")
     sale_proceeds_to: str | None = None
+    sale_reinvest_pct: Annotated[Decimal, Field(ge=0, le=1)] = Decimal(1)
     # Schema 19, rental while `rented` and not sold. Amounts are start-year dollars: rent grows
     # with `rent_growth` (None: inflation), expenses with inflation. Property tax is added
     # automatically. 0 rent keeps the old behaviour (no income, no property tax).
@@ -465,6 +468,12 @@ class Scenario(Frozen):
     # Schema 17: asset mix of the ring-fenced account that holds the reinvested benefit (None:
     # the mix of the plan's first taxable account). Only read while `ss_claim_early_reinvest`.
     ss_reinvest_asset_mix: dict[AssetClass, Share] | None = None
+    # Schema 22: "Reinvest surplus": the surplus of a non-working year (income and withdrawals
+    # above spending and tax) is deposited in `reinvest_surplus_to` (a taxable or cash account)
+    # instead of being spent. Off by default: the surplus is spent and reported. Working years
+    # invest only through account contributions.
+    reinvest_surplus: bool = False
+    reinvest_surplus_to: str | None = None
     # Step 10: weights for the scenario comparison's overall winner.
     comparison: ComparisonWeights = ComparisonWeights()
     # Step 11: heirs, beneficiary designations and survivor settings.
@@ -544,16 +553,18 @@ class Scenario(Frozen):
         for sold_year, dest, where in sales:
             if sold_year is None:
                 continue
-            if dest is None and not sinks:
-                raise ValueError(
-                    f"{where}: a sale year is set but the plan has no taxable or cash account "
-                    "to receive the proceeds; add one"
-                )
             if dest is not None and dest not in sinks:
                 raise ValueError(
                     f"{where}: sale_proceeds_to {dest!r} is not a taxable or cash account in "
                     "the plan"
                 )
+        if self.reinvest_surplus and self.reinvest_surplus_to is None:
+            raise ValueError("reinvest_surplus is on: choose reinvest_surplus_to")
+        if self.reinvest_surplus_to is not None and self.reinvest_surplus_to not in sinks:
+            raise ValueError(
+                f"reinvest_surplus_to {self.reinvest_surplus_to!r} is not a taxable or cash "
+                "account in the plan"
+            )
         if self.domicile_state_id is not None:
             known_profiles = {p.id: p for p in self.locations}
             if self.location is not None:
@@ -822,8 +833,12 @@ class YearRow(Frozen):
     contributions: Cents  # accepted into accounts, employer money included
     contributions_from_household: Cents
     spending: Cents  # planned spending (the budget); the leftover spent while working is extra
-    total_spending: Cents = Decimal(0)  # planned spending plus `leftover_spent`
+    total_spending: Cents = Decimal(0)  # planned spending plus leftover and surplus spent
     leftover_spent: Cents = Decimal(0)  # working year: income left after tax, spent not invested
+    surplus_spent: Cents = Decimal(0)  # non-working year: surplus not reinvested, spent
+    sale_proceeds_spent: Cents = Decimal(0)  # sale proceeds not reinvested (spent this year)
+    reinvested: Cents = Decimal(0)  # deposited because of an explicit reinvest option
+    reinvested_by_source: dict[str, Cents] = Field(default_factory=dict)
     agi: Decimal
     taxable_income: Decimal
     income_tax: Decimal
@@ -835,8 +850,8 @@ class YearRow(Frozen):
     marginal_preferential_rate: Decimal | None
     penalties: tuple[PenaltyLine, ...]
     growth: SignedCents
-    surplus: Cents  # cash left after spending and tax
-    surplus_deposited: Cents  # to cash or taxable at year end (else it leaves the plan)
+    surplus: Cents  # cash left after (total) spending and tax: only the part reinvested
+    surplus_deposited: Cents  # reinvested surplus only (explicit setting), else 0
     shortfall: Cents
     shortfall_flag: bool
     start_balances: dict[str, SignedCents]
@@ -889,6 +904,9 @@ class ProjectionSummary(Frozen):
     years: int
     lifetime_federal_tax: Decimal
     lifetime_additional_tax: Decimal
+    lifetime_leftover_spent: Decimal = Decimal(0)  # working-year leftover spent
+    lifetime_surplus_spent: Decimal = Decimal(0)  # non-working surplus spent
+    lifetime_reinvested: Decimal = Decimal(0)  # all explicit reinvestment deposits
     shortfall_years: tuple[int, ...]
     first_rmd_year: int | None
     social_security_start: dict[str, int | None]

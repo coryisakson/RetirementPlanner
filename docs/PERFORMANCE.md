@@ -121,3 +121,12 @@ planned spending is reported as `leftover_spent` and not deposited. Every `proje
 checkout by design (lower brokerage balances, less investment income, less tax). The fixtures
 `tests/fixtures/pre11_sample.json` and `pre12_sample.json` were regenerated for the same reason.
 `scripts/equiv_hashes.py` hardcodes no expected values and was not changed.
+
+### Intentional hash change: explicit reinvestment (schema 22)
+
+Retired-year surplus, property-sale proceeds and the Roth-conversion tax source are now explicit
+options (`reinvest_surplus`, `sale_proceeds_to`/`sale_reinvest_pct`, `tax_paid_from`). With none set,
+surplus and sale proceeds are spent and reported (`surplus_spent`, `sale_proceeds_spent`) rather
+than deposited, so the `project`, `levers`, `claiming` and `recommend` hashes differ again by design.
+Fixtures `pre11_sample.json` and `pre12_sample.json` were regenerated (`scripts/regen_pre11_fixture.py`,
+`tests/regression_fixture.py`). `scripts/equiv_hashes.py` still hardcodes nothing.

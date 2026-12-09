@@ -48,12 +48,28 @@ def test_ranges(kw: dict[str, Any]) -> None:
         PropertyPlan.model_validate(_prop(**kw))
 
 
-def test_sale_year_without_a_sink_account_is_rejected() -> None:
+def test_sale_year_without_a_sink_account_is_allowed_proceeds_are_spent() -> None:
     data = _scenario(properties=[_prop(sold_year=2040)])
     data["accounts"] = [
         a for a in data["accounts"] if a["account"]["kind"] not in ("taxable", "cash")
     ]
-    with pytest.raises(ValidationError, match="no taxable or cash account"):
+    assert Scenario.model_validate(data).properties[0].sale_proceeds_to is None
+
+
+def test_sale_proceeds_to_rejects_a_retirement_account() -> None:
+    data = _scenario(properties=[_prop(sold_year=2040, sale_proceeds_to="ira")])
+    data["accounts"].append(
+        {
+            "account": {
+                "kind": "traditional_ira",
+                "id": "ira",
+                "owner": "taxpayer",
+                "balance": "1",
+            },
+            "asset_mix": {"bonds": "1"},
+        }
+    )
+    with pytest.raises(ValidationError, match="not a taxable or cash account"):
         Scenario.model_validate(data)
 
 

@@ -181,10 +181,10 @@ def test_wages_contributions_and_hsa_medical(rules: TaxRules) -> None:
     assert res.tax_input.wages == D(85000) and res.tax_input.adjustments == D(4400)
     assert res.tax.agi == D(80600) and res.tax.total_tax == D(8908)
     assert res.cash_flow.hsa_medical == D(1000)
-    assert res.cash_flow.surplus == D(17692)
+    assert res.cash_flow.surplus == D(17692) and res.cash_flow.surplus_spent == D(17692)
     k, hsa, c = res.accounts
     assert isinstance(k, EmployerPlan) and (k.pre_tax, k.roth_contributions) == (D(15000), D(5000))
-    assert hsa.total == D(6400) and c.total == D(17692)
+    assert hsa.total == D(6400) and c.total == 0  # the surplus is spent, not deposited
 
 
 def test_rules_year_must_match(rules: TaxRules) -> None:

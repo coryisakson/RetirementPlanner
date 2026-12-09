@@ -83,11 +83,19 @@ def _scenario(
                 "location_id": "us-id-mccall",
                 "value": "500000",
                 "growth": "0",
+                # Proceeds are spent unless a target is set (S1b); these tests pin the deposit.
+                "sale_proceeds_to": "brokerage",
                 **prop,
             }
         ]
     if home is not None:
-        data["home"] = {"location_id": "us-id-mccall", "value": "500000", "growth": "0", **home}
+        data["home"] = {
+            "location_id": "us-id-mccall",
+            "value": "500000",
+            "growth": "0",
+            "sale_proceeds_to": "brokerage",
+            **home,
+        }
     return data
 
 
@@ -227,8 +235,8 @@ def test_no_sale_fields_means_identical_results() -> None:
     assert explicit.model_dump(mode="json") == plain.model_dump(mode="json")
 
 
-def test_no_destination_account_is_a_validation_error() -> None:
+def test_destination_account_missing_from_the_plan_is_a_validation_error() -> None:
     data = _scenario(prop={"sold_year": 2026})
     data["accounts"] = []
-    with pytest.raises(ValidationError, match="no taxable or cash account"):
+    with pytest.raises(ValidationError, match="not a taxable or cash account"):
         Scenario.model_validate(data)

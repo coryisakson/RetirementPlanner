@@ -918,16 +918,16 @@
    {
     "agi": "249300",
     "cliff_cost": "0",
-    "conversions": "112317.00",
+    "conversions": "112492.00",
     "end_balances": {
      "alex-401k": "728175.00",
-     "alex-old-401k": "96267.15",
+     "alex-old-401k": "96083.40",
      "brokerage": "399950.00",
-     "cash": "24619.74",
+     "cash": "15692.70",
      "sam-roth": "131875.00",
-     "taxpayer-roth-ira": "117932.85"
+     "taxpayer-roth-ira": "118116.60"
     },
-    "end_total": "1498819.74",
+    "end_total": "1489892.70",
     "federal_tax": "36787",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -935,168 +935,168 @@
     "social_security": "0.00",
     "spending": "105000.00",
     "taxable_income": "217100",
-    "withdrawals_total": "128180.00",
+    "withdrawals_total": "137107.00",
     "year": 2026
    },
    {
-    "agi": "211498",
+    "agi": "210958",
     "cliff_cost": "0",
-    "conversions": "71067.00",
+    "conversions": "70883.00",
     "end_balances": {
      "alex-401k": "798485.63",
-     "alex-old-401k": "26460.16",
+     "alex-old-401k": "26460.42",
      "brokerage": "420947.38",
-     "cash": "18469.89",
+     "cash": "298.55",
      "sam-roth": "139128.13",
-     "taxpayer-roth-ira": "198449.84"
+     "taxpayer-roth-ira": "198449.58"
     },
-    "end_total": "1601941.03",
-    "federal_tax": "28008",
+    "end_total": "1583769.69",
+    "federal_tax": "27889",
     "local_tax": "0.00",
     "rmd_required": "0.00",
     "shortfall": "0.00",
     "social_security": "0.00",
     "spending": "107625.00",
-    "taxable_income": "178493",
-    "withdrawals_total": "77579.00",
+    "taxable_income": "177953",
+    "withdrawals_total": "86283.00",
     "year": 2027
    },
    {
-    "agi": "144105",
+    "agi": "143742",
     "cliff_cost": "0",
     "conversions": "0.00",
     "end_balances": {
      "alex-401k": "873159.34",
-     "alex-old-401k": "27783.17",
+     "alex-old-401k": "27783.44",
      "brokerage": "443047.12",
-     "cash": "18839.29",
+     "cash": "304.52",
      "sam-roth": "146780.18",
-     "taxpayer-roth-ira": "208372.33"
+     "taxpayer-roth-ira": "208372.06"
     },
-    "end_total": "1717981.43",
-    "federal_tax": "12901",
+    "end_total": "1699446.66",
+    "federal_tax": "12811",
     "local_tax": "0.00",
     "rmd_required": "0.00",
     "shortfall": "0.00",
     "social_security": "0.00",
     "spending": "110315.63",
-    "taxable_income": "110275",
+    "taxable_income": "109912",
     "withdrawals_total": "0.00",
     "year": 2028
    },
    {
-    "agi": "147880",
+    "agi": "147509",
     "cliff_cost": "0",
     "conversions": "0.00",
     "end_balances": {
      "alex-401k": "952435.47",
-     "alex-old-401k": "29172.33",
+     "alex-old-401k": "29172.61",
      "brokerage": "466307.09",
-     "cash": "19216.08",
+     "cash": "310.61",
      "sam-roth": "154853.09",
-     "taxpayer-roth-ira": "218790.95"
+     "taxpayer-roth-ira": "218790.66"
     },
-    "end_total": "1840775.01",
-    "federal_tax": "13250",
+    "end_total": "1821869.53",
+    "federal_tax": "13158",
     "local_tax": "0.00",
     "rmd_required": "0.00",
     "shortfall": "0.00",
     "social_security": "0.00",
     "spending": "113073.52",
-    "taxable_income": "113204",
+    "taxable_income": "112833",
     "withdrawals_total": "0.00",
     "year": 2029
    },
    {
-    "agi": "306741",
+    "agi": "315306",
     "cliff_cost": "0",
-    "conversions": "196699.00",
+    "conversions": "196700.00",
     "end_balances": {
-     "alex-401k": "811777.60",
-     "alex-old-401k": "30630.95",
-     "brokerage": "412985.25",
+     "alex-401k": "811776.55",
+     "alex-old-401k": "30631.24",
+     "brokerage": "391391.67",
      "cash": "0.00",
      "sam-roth": "163370.01",
-     "taxpayer-roth-ira": "436264.45"
+     "taxpayer-roth-ira": "436265.19"
     },
-    "end_total": "1855028.26",
-    "federal_tax": "46778",
+    "end_total": "1833434.66",
+    "federal_tax": "48389",
     "local_tax": "0.00",
     "rmd_required": "0.00",
     "shortfall": "0.00",
     "social_security": "0.00",
     "spending": "115900.35",
-    "taxable_income": "271198",
-    "withdrawals_total": "289837.13",
+    "taxable_income": "279763",
+    "withdrawals_total": "291449.13",
     "year": 2030
    },
    {
-    "agi": "357228",
+    "agi": "356876",
     "cliff_cost": "0",
     "conversions": "275610.00",
     "end_balances": {
-     "alex-401k": "562975.98",
-     "alex-old-401k": "32162.50",
-     "brokerage": "250695.39",
+     "alex-401k": "562974.87",
+     "alex-old-401k": "32162.80",
+     "brokerage": "228036.56",
      "cash": "0.00",
      "sam-roth": "172355.36",
-     "taxpayer-roth-ira": "747468.17"
+     "taxpayer-roth-ira": "747468.95"
     },
-    "end_total": "1765657.40",
-    "federal_tax": "55997",
+    "end_total": "1742998.54",
+    "federal_tax": "55932",
     "local_tax": "0.00",
     "rmd_required": "0.00",
     "shortfall": "0.00",
     "social_security": "0.00",
     "spending": "118797.86",
-    "taxable_income": "320797",
-    "withdrawals_total": "450404.86",
+    "taxable_income": "320445",
+    "withdrawals_total": "450339.86",
     "year": 2031
    },
    {
-    "agi": "365945",
+    "agi": "365574",
     "cliff_cost": "0",
     "conversions": "282500.00",
     "end_balances": {
-     "alex-401k": "294499.78",
-     "alex-old-401k": "33770.63",
-     "brokerage": "75326.98",
+     "alex-401k": "294498.62",
+     "alex-old-401k": "33770.95",
+     "brokerage": "51552.24",
      "cash": "0.00",
      "sam-roth": "181834.90",
-     "taxpayer-roth-ira": "1081466.58"
+     "taxpayer-roth-ira": "1081467.40"
     },
-    "end_total": "1666898.87",
-    "federal_tax": "57358",
+    "end_total": "1643124.11",
+    "federal_tax": "57288",
     "local_tax": "0.00",
     "rmd_required": "0.00",
     "shortfall": "0.00",
     "social_security": "0.00",
     "spending": "121767.81",
-    "taxable_income": "328603",
-    "withdrawals_total": "461625.81",
+    "taxable_income": "328232",
+    "withdrawals_total": "461555.81",
     "year": 2032
    },
    {
-    "agi": "241863",
-    "cliff_cost": "3002.00",
-    "conversions": "206268.00",
+    "agi": "230629",
+    "cliff_cost": "3190.00",
+    "conversions": "206267.00",
     "end_balances": {
      "alex-401k": "92643.21",
      "alex-old-401k": "35458.94",
      "brokerage": "0.00",
      "cash": "0.00",
-     "sam-roth": "108724.33",
-     "taxpayer-roth-ira": "1352121.31"
+     "sam-roth": "85419.83",
+     "taxpayer-roth-ira": "1352121.12"
     },
-    "end_total": "1588947.79",
-    "federal_tax": "29294",
+    "end_total": "1565643.10",
+    "federal_tax": "27609",
     "local_tax": "0.00",
     "rmd_required": "0.00",
     "shortfall": "0.00",
     "social_security": "0.00",
     "spending": "124812.00",
-    "taxable_income": "201626",
-    "withdrawals_total": "360374.00",
+    "taxable_income": "190392",
+    "withdrawals_total": "358688.00",
     "year": 2033
    },
    {
@@ -1109,9 +1109,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1403887.39"
+     "taxpayer-roth-ira": "1379417.47"
     },
-    "end_total": "1538394.65",
+    "end_total": "1513924.73",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1132,9 +1132,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1396102.74"
+     "taxpayer-roth-ira": "1370409.33"
     },
-    "end_total": "1537335.36",
+    "end_total": "1511641.95",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1155,9 +1155,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1394581.55"
+     "taxpayer-roth-ira": "1367603.46"
     },
-    "end_total": "1542875.80",
+    "end_total": "1515897.71",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1178,9 +1178,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1391201.16"
+     "taxpayer-roth-ira": "1362874.17"
     },
-    "end_total": "1546910.13",
+    "end_total": "1518583.14",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1201,9 +1201,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1385824.01"
+     "taxpayer-roth-ira": "1356080.67"
     },
-    "end_total": "1549318.43",
+    "end_total": "1519575.09",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1224,9 +1224,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1378304.58"
+     "taxpayer-roth-ira": "1347074.07"
     },
-    "end_total": "1549973.72",
+    "end_total": "1518743.21",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1247,9 +1247,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1368488.95"
+     "taxpayer-roth-ira": "1335696.92"
     },
-    "end_total": "1548741.55",
+    "end_total": "1515949.52",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1270,9 +1270,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1356214.19"
+     "taxpayer-roth-ira": "1321782.56"
     },
-    "end_total": "1545479.42",
+    "end_total": "1511047.79",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1293,9 +1293,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1341308.24"
+     "taxpayer-roth-ira": "1305155.03"
     },
-    "end_total": "1540036.73",
+    "end_total": "1503883.52",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1316,9 +1316,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1323589.13"
+     "taxpayer-roth-ira": "1285628.26"
     },
-    "end_total": "1532254.04",
+    "end_total": "1494293.17",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1339,9 +1339,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1302864.44"
+     "taxpayer-roth-ira": "1263005.53"
     },
-    "end_total": "1521962.59",
+    "end_total": "1482103.68",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1362,9 +1362,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1278930.84"
+     "taxpayer-roth-ira": "1237078.98"
     },
-    "end_total": "1508983.90",
+    "end_total": "1467132.04",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1385,9 +1385,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1251573.70"
+     "taxpayer-roth-ira": "1207629.24"
     },
-    "end_total": "1493129.42",
+    "end_total": "1449184.96",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1408,9 +1408,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1220566.13"
+     "taxpayer-roth-ira": "1174424.44"
     },
-    "end_total": "1474199.64",
+    "end_total": "1428057.95",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1431,9 +1431,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1185668.49"
+     "taxpayer-roth-ira": "1137219.72"
     },
-    "end_total": "1451983.67",
+    "end_total": "1403534.90",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1454,9 +1454,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1146627.77"
+     "taxpayer-roth-ira": "1095756.56"
     },
-    "end_total": "1426258.71",
+    "end_total": "1375387.50",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1477,9 +1477,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1103176.90"
+     "taxpayer-roth-ira": "1049762.13"
     },
-    "end_total": "1396789.39",
+    "end_total": "1343374.62",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1500,9 +1500,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1055034.00"
+     "taxpayer-roth-ira": "998948.50"
     },
-    "end_total": "1363327.12",
+    "end_total": "1307241.62",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1523,9 +1523,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "1001901.46"
+     "taxpayer-roth-ira": "943011.69"
     },
-    "end_total": "1325609.24",
+    "end_total": "1266719.47",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1546,9 +1546,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "943465.17"
+     "taxpayer-roth-ira": "881630.91"
     },
-    "end_total": "1283358.34",
+    "end_total": "1221524.08",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1569,9 +1569,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "879393.64"
+     "taxpayer-roth-ira": "814467.66"
     },
-    "end_total": "1236281.47",
+    "end_total": "1171355.49",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1592,9 +1592,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "809337.42"
+     "taxpayer-roth-ira": "741165.14"
     },
-    "end_total": "1184069.64",
+    "end_total": "1115897.36",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1615,9 +1615,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "732927.87"
+     "taxpayer-roth-ira": "661346.97"
     },
-    "end_total": "1126396.70",
+    "end_total": "1054815.80",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1638,9 +1638,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "649775.87"
+     "taxpayer-roth-ira": "574615.92"
     },
-    "end_total": "1062918.14",
+    "end_total": "987758.19",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1661,9 +1661,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "559471.32"
+     "taxpayer-roth-ira": "480553.37"
     },
-    "end_total": "993270.70",
+    "end_total": "914352.75",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1684,9 +1684,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "461581.66"
+     "taxpayer-roth-ira": "378717.81"
     },
-    "end_total": "917071.01",
+    "end_total": "834207.16",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1707,9 +1707,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "355651.00"
+     "taxpayer-roth-ira": "268643.96"
     },
-    "end_total": "833914.82",
+    "end_total": "746907.78",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1730,9 +1730,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "241198.63"
+     "taxpayer-roth-ira": "149841.24"
     },
-    "end_total": "743375.64",
+    "end_total": "652018.25",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1753,9 +1753,9 @@
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
-     "taxpayer-roth-ira": "117717.66"
+     "taxpayer-roth-ira": "21792.40"
     },
-    "end_total": "645003.52",
+    "end_total": "549078.26",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1771,14 +1771,14 @@
     "cliff_cost": "0",
     "conversions": "0.00",
     "end_balances": {
-     "alex-401k": "385072.83",
+     "alex-401k": "284351.31",
      "alex-old-401k": "153251.49",
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
      "taxpayer-roth-ira": "0.00"
     },
-    "end_total": "538324.32",
+    "end_total": "437602.80",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1794,14 +1794,14 @@
     "cliff_cost": "0",
     "conversions": "0.00",
     "end_balances": {
-     "alex-401k": "261923.78",
+     "alex-401k": "156166.19",
      "alex-old-401k": "160914.06",
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
      "taxpayer-roth-ira": "0.00"
     },
-    "end_total": "422837.84",
+    "end_total": "317080.25",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1817,14 +1817,14 @@
     "cliff_cost": "0",
     "conversions": "0.00",
     "end_balances": {
-     "alex-401k": "129057.33",
+     "alex-401k": "18011.86",
      "alex-old-401k": "168959.76",
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00",
      "taxpayer-roth-ira": "0.00"
     },
-    "end_total": "298017.09",
+    "end_total": "186971.62",
     "federal_tax": "0",
     "local_tax": "0.00",
     "rmd_required": "0.00",
@@ -1837,23 +1837,23 @@
    }
   ],
   "summary": {
-   "after_tax_ending_balance": "298017.09",
-   "ending_balance": "298017.09",
-   "ending_balance_real": "113765.46",
+   "after_tax_ending_balance": "186971.62",
+   "ending_balance": "186971.62",
+   "ending_balance_real": "71374.81",
    "ending_pretax_balance": "0.00",
    "first_rmd_year": null,
-   "lifetime_aca_cliff_loss": "144.40",
+   "lifetime_aca_cliff_loss": "332.40",
    "lifetime_aca_credit": "5613.76",
    "lifetime_additional_tax": "0.00",
-   "lifetime_cliff_costs": "6516.80",
-   "lifetime_conversions": "1144461.00",
-   "lifetime_federal_tax": "280373.00",
+   "lifetime_cliff_costs": "6704.80",
+   "lifetime_conversions": "1144452.00",
+   "lifetime_federal_tax": "279863.00",
    "lifetime_irmaa_surcharge": "6372.40",
    "lifetime_local_tax": "0.00",
    "lifetime_qcds": "0.00",
-   "lifetime_us_and_local_tax": "280373.00",
+   "lifetime_us_and_local_tax": "279863.00",
    "near_cliff_years": [],
-   "score": "281131.64",
+   "score": "280621.64",
    "shortfall_years": [],
    "social_security_start": {
     "spouse": 2034,
@@ -2071,10 +2071,10 @@
      "alex-401k": "922092.75",
      "alex-old-401k": "332294.51",
      "brokerage": "0.00",
-     "cash": "0.04",
+     "cash": "0.00",
      "sam-roth": "213518.06"
     },
-    "end_total": "1467905.36",
+    "end_total": "1467905.32",
     "federal_tax": "17660",
     "local_tax": "77775.39",
     "rmd_required": "0.00",
@@ -2090,13 +2090,13 @@
     "cliff_cost": "0",
     "conversions": "0.00",
     "end_balances": {
-     "alex-401k": "778952.61",
+     "alex-401k": "778952.57",
      "alex-old-401k": "348909.23",
      "brokerage": "0.00",
-     "cash": "0.03",
+     "cash": "0.00",
      "sam-roth": "225261.55"
     },
-    "end_total": "1353123.42",
+    "end_total": "1353123.35",
     "federal_tax": "16116",
     "local_tax": "79700.35",
     "rmd_required": "0.00",
@@ -2112,13 +2112,13 @@
     "cliff_cost": "0",
     "conversions": "0.00",
     "end_balances": {
-     "alex-401k": "623924.20",
+     "alex-401k": "623924.13",
      "alex-old-401k": "366354.69",
      "brokerage": "0.00",
-     "cash": "0.03",
+     "cash": "0.00",
      "sam-roth": "237650.94"
     },
-    "end_total": "1227929.86",
+    "end_total": "1227929.76",
     "federal_tax": "16519",
     "local_tax": "82508.09",
     "rmd_required": "0.00",
@@ -2134,13 +2134,13 @@
     "cliff_cost": "0",
     "conversions": "0.00",
     "end_balances": {
-     "alex-401k": "456293.82",
+     "alex-401k": "456293.71",
      "alex-old-401k": "384672.43",
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "250721.74"
     },
-    "end_total": "1091687.99",
+    "end_total": "1091687.88",
     "federal_tax": "16932",
     "local_tax": "85386.95",
     "rmd_required": "0.00",
@@ -2156,13 +2156,13 @@
     "cliff_cost": "0",
     "conversions": "0.00",
     "end_balances": {
-     "alex-401k": "275403.80",
+     "alex-401k": "275403.68",
      "alex-old-401k": "403906.05",
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "264511.44"
     },
-    "end_total": "943821.29",
+    "end_total": "943821.17",
     "federal_tax": "17335",
     "local_tax": "88248.57",
     "rmd_required": "0.00",
@@ -2179,12 +2179,12 @@
     "conversions": "0.00",
     "end_balances": {
      "alex-401k": "130358.31",
-     "alex-old-401k": "374442.18",
+     "alex-old-401k": "374442.06",
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "279059.57"
     },
-    "end_total": "783860.06",
+    "end_total": "783859.94",
     "federal_tax": "17702",
     "local_tax": "90962.77",
     "rmd_required": "0.00",
@@ -2201,12 +2201,12 @@
     "conversions": "0.00",
     "end_balances": {
      "alex-401k": "136876.23",
-     "alex-old-401k": "179800.77",
+     "alex-old-401k": "179800.64",
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "294407.85"
     },
-    "end_total": "611084.85",
+    "end_total": "611084.72",
     "federal_tax": "18076",
     "local_tax": "93744.02",
     "rmd_required": "0.00",
@@ -2226,9 +2226,9 @@
      "alex-old-401k": "55008.45",
      "brokerage": "0.00",
      "cash": "0.00",
-     "sam-roth": "225605.72"
+     "sam-roth": "225605.57"
     },
-    "end_total": "424334.21",
+    "end_total": "424334.06",
     "federal_tax": "8231",
     "local_tax": "96594.62",
     "rmd_required": "0.00",
@@ -2236,7 +2236,7 @@
     "social_security": "77095.32",
     "spending": "155873.09",
     "taxable_income": "74713",
-    "withdrawals_total": "207975.34",
+    "withdrawals_total": "207975.35",
     "year": 2042
    },
    {
@@ -2248,9 +2248,9 @@
      "alex-old-401k": "57758.87",
      "brokerage": "0.00",
      "cash": "0.00",
-     "sam-roth": "13439.35"
+     "sam-roth": "13439.19"
     },
-    "end_total": "222104.26",
+    "end_total": "222104.10",
     "federal_tax": "0",
     "local_tax": "99516.90",
     "rmd_required": "0.00",
@@ -2267,12 +2267,12 @@
     "conversions": "0.00",
     "end_balances": {
      "alex-401k": "0.00",
-     "alex-old-401k": "4435.86",
+     "alex-old-401k": "4435.69",
      "brokerage": "0.00",
      "cash": "0.00",
      "sam-roth": "0.00"
     },
-    "end_total": "4435.86",
+    "end_total": "4435.69",
     "federal_tax": "0",
     "local_tax": "102510.84",
     "rmd_required": "0.00",
@@ -2298,11 +2298,11 @@
     "federal_tax": "0",
     "local_tax": "12756.14",
     "rmd_required": "0.00",
-    "shortfall": "111810.37",
+    "shortfall": "111810.50",
     "social_security": "83023.20",
     "spending": "167858.27",
     "taxable_income": "0",
-    "withdrawals_total": "4435.86",
+    "withdrawals_total": "4435.69",
     "year": 2045
    },
    {
@@ -2761,9 +2761,9 @@
    "lifetime_irmaa_surcharge": "0.00",
    "lifetime_local_tax": "1392645.03",
    "lifetime_qcds": "0.00",
-   "lifetime_us_and_local_tax": "1447663.07",
+   "lifetime_us_and_local_tax": "1447663.08",
    "near_cliff_years": [],
-   "score": "2336615.36",
+   "score": "2336615.33",
    "shortfall_years": [
     2045,
     2046,
