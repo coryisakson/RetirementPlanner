@@ -237,7 +237,7 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
   expect(last.location_timeline![1].sofa_exemption).toBe(false);
 });
 
-test("state of domicile (Scenario switches, Household tab) lists only US-resident profiles and round-trips", () => {
+test("state of domicile (Locations tab) lists only US-resident profiles and round-trips", () => {
   fakeServer();
   let last: Scenario = PLAN;
   function Own() {
@@ -254,6 +254,9 @@ test("state of domicile (Scenario switches, Household tab) lists only US-residen
   }
   wrap(<Own />);
   openTab("Household");
+  const household = document.getElementById("input-panel-household") as HTMLElement;
+  expect(within(household).queryByLabelText("State of domicile")).toBeNull();
+  openTab("Locations");
   const select = screen.getByLabelText("State of domicile") as HTMLSelectElement;
   const options = within(select)
     .getAllByRole("option")

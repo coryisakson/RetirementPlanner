@@ -1,6 +1,5 @@
 import type { Scenario } from "./api";
 import { Check, Field } from "./FormFields";
-import { nameOf } from "./LocationPanel";
 
 /** The plan-level switches in one card: they change how the whole plan is projected, not one
  * account or person. The state of the fields (saved values, the either-or between the two
@@ -15,7 +14,6 @@ export default function ScenarioSwitches({
   /** Only the two Social Security switches, titled "Social Security" (the guided wizard). */
   socialSecurityOnly?: boolean;
 }) {
-  const profiles = scenario.locations ?? [];
   // Only brokerage (taxable) and cash accounts can receive reinvested money.
   const sinks = scenario.accounts.filter((a) => ["taxable", "cash"].includes(a.account.kind));
   return (
@@ -98,22 +96,6 @@ export default function ScenarioSwitches({
               </select>
             </Field>
           )}
-          <Field label="State of domicile" help="domicile_state">
-            <select
-              value={scenario.domicile_state_id ?? ""}
-              onChange={(e) => set({ domicile_state_id: e.target.value || null })}
-            >
-              <option value="">None</option>
-              {profiles
-                .filter((p) => p.us_resident)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {nameOf(p, p.id)}
-                  </option>
-                ))}
-            </select>
-          </Field>
-          <p className="muted help">The state that keeps taxing you as a resident, even abroad.</p>
         </>
       )}
     </fieldset>

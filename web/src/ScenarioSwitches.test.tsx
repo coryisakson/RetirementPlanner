@@ -47,18 +47,13 @@ test("the card is the first block of the Household tab and holds the plan-level 
   expect(grid.firstElementChild).toBe(card);
   expect(within(card).getByLabelText(NEVER)).toBeInTheDocument();
   expect(within(card).getByLabelText(EARLY)).toBeInTheDocument();
-  expect(within(card).getByLabelText("State of domicile")).toBeInTheDocument();
+  expect(within(card).queryByLabelText("State of domicile")).toBeNull();
 });
 
 test("each switch has a one-line description and a ?", () => {
   const card = open();
-  expect(card.querySelectorAll(":scope > p.help")).toHaveLength(4);
-  for (const name of [
-    NEVER,
-    EARLY,
-    "Reinvest surplus (years when nobody works)",
-    "State of domicile",
-  ])
+  expect(card.querySelectorAll(":scope > p.help")).toHaveLength(3);
+  for (const name of [NEVER, EARLY, "Reinvest surplus (years when nobody works)"])
     expect(showHelp(card, name).textContent?.length).toBeGreaterThan(20);
 });
 
@@ -68,8 +63,9 @@ test("the switches are gone from the Income tab and the Locations tab", () => {
     const panel = document.getElementById(`input-panel-${id}`) as HTMLElement;
     expect(within(panel).queryByLabelText(NEVER)).toBeNull();
     expect(within(panel).queryByLabelText(EARLY)).toBeNull();
-    expect(within(panel).queryByLabelText("State of domicile")).toBeNull();
   }
+  const loc = document.getElementById("input-panel-locations") as HTMLElement;
+  expect(within(loc).getByLabelText("State of domicile")).toBeInTheDocument();
 });
 
 test("the two Social Security switches still exclude each other and keep saved values", () => {

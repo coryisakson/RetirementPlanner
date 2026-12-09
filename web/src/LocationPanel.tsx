@@ -112,6 +112,22 @@ export function LocationsSection({
   return (
     <Collapsible id="locations" title="Locations and timeline" summary={locationsSummary(scenario)}>
       <Explainer id="locations" />
+      <Field label="State of domicile" help="domicile_state">
+        <select
+          value={scenario.domicile_state_id ?? ""}
+          onChange={(e) => onChange({ ...scenario, domicile_state_id: e.target.value || null })}
+        >
+          <option value="">None</option>
+          {profiles
+            .filter((p) => p.us_resident)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {nameOf(p, p.id)}
+              </option>
+            ))}
+        </select>
+      </Field>
+      <p className="muted help">The state that keeps taxing you as a resident, even abroad.</p>
       <p className="help">
         Where you live each year. With no timeline every year uses the plan&apos;s US location.
       </p>
