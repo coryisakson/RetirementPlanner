@@ -16,7 +16,7 @@ import Explainer from "./Explainer";
 import { money } from "./format";
 import { capitalize } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
-import { SPENDING_NOTE } from "./help";
+import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
 import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
@@ -1208,6 +1208,9 @@ export function SpendingFields({ scenario, set }: { scenario: Scenario; set: Set
       <Explainer id="spending" />
       <p className="spending-note" data-testid="spending-note">
         {SPENDING_NOTE}
+      </p>
+      <p className="spending-note" data-testid="spending-floor-note">
+        {SPENDING_FLOOR_NOTE}
       </p>
       <MoneyInput
         label="Annual spending (today's $)"

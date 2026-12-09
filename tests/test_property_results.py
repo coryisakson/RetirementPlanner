@@ -108,4 +108,4 @@ def test_api_rejects_a_sale_year_without_an_account_to_receive_it(client: TestCl
     data["accounts"] = []
     r = client.post("/api/projection/run", json=data)
     assert r.status_code == 422
-    assert "no taxable or cash account" in " ".join(e["msg"] for e in r.json()["detail"])
+    assert "not a taxable or cash account" in " ".join(e["msg"] for e in r.json()["detail"])

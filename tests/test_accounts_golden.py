@@ -363,7 +363,9 @@ def test_penalty_line_through_the_step(rules: TaxRules) -> None:
     ]
     assert res.tax.total_tax == D(1000)
     assert res.cash_flow.surplus == D(9000)
-    assert {a.id: a.total for a in res.accounts} == {"ira": D(40000), "c": D(9000)}
+    # The 9,000 left after the 1,000 penalty is spent (extra spending), not deposited.
+    assert res.cash_flow.surplus_spent == D(9000)
+    assert {a.id: a.total for a in res.accounts} == {"ira": D(40000), "c": D(0)}
 
 
 # --- Roth ordering and seasoning --------------------------------------------------------------

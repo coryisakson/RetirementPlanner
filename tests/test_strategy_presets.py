@@ -85,8 +85,11 @@ def test_baseline_preset_matches_the_unchanged_default() -> None:
 
 
 def test_cap_presets_have_no_avoidable_over_cap_years_on_the_sample() -> None:
-    for key in ["aca_400", "convert_early_shift"]:
-        assert run(key).summary.over_aca_target_years == (), key
+    assert run("convert_early_shift").summary.over_aca_target_years == ()
+    # Leftover income while working is spent, not deposited, so the brokerage that used to fill
+    # the early retirement years is smaller: 2035 (cash and taxable exhausted, before Social
+    # Security) now draws pre-tax money over the 400% cap. Intended change of the leftover rule.
+    assert run("aca_400").summary.over_aca_target_years == (2035,)
     # At 250% the only years over are those where Sam's Social Security (claimed at 64, 2034)
     # starts: mandatory income the cap cannot move.
     assert all(y >= 2034 for y in run("aca_250_csr").summary.over_aca_target_years)

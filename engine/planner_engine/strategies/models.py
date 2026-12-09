@@ -146,6 +146,9 @@ class RothConversionPlan(Frozen):
     ceiling: BracketCeiling = "bracket_22"
     threshold: Threshold = "irmaa_tier_1"
     aca_target_fpl_pct: Annotated[int, Field(ge=100, le=800)] = 400
+    # Who pays the conversion's tax in a year a person works: extra withdrawals, or this year's
+    # leftover (spending money) before anything is spent; withdrawals cover only what is short.
+    tax_paid_from: Literal["withdrawals", "leftover"] = "withdrawals"
     fallback_ceiling: BracketCeiling | None = None
     start_year: int | None = None
     end_year: int | None = None

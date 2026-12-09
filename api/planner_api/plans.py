@@ -144,6 +144,9 @@ class DraftIn(BaseModel):
 class Headline(BaseModel):
     lifetime_federal_tax: str
     lifetime_additional_tax: str
+    lifetime_leftover_spent: str = "0.00"  # working-year income left after tax, spent
+    lifetime_surplus_spent: str = "0.00"  # non-working surplus, spent
+    lifetime_reinvested: str = "0.00"  # deposits from the explicit reinvest options
     lifetime_cliff_costs: str  # ACA subsidy lost to the cliff + IRMAA surcharges
     lifetime_aca_cliff_loss: str
     lifetime_irmaa_surcharge: str
@@ -342,6 +345,9 @@ def _headline(result_json: str) -> Headline:
     return Headline(
         lifetime_federal_tax=str(s.lifetime_federal_tax),
         lifetime_additional_tax=str(s.lifetime_additional_tax),
+        lifetime_leftover_spent=str(s.lifetime_leftover_spent),
+        lifetime_surplus_spent=str(s.lifetime_surplus_spent),
+        lifetime_reinvested=str(s.lifetime_reinvested),
         lifetime_cliff_costs=str(s.lifetime_cliff_costs),
         lifetime_aca_cliff_loss=str(s.lifetime_aca_cliff_loss),
         lifetime_irmaa_surcharge=str(s.lifetime_irmaa_surcharge),

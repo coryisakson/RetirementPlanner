@@ -3,7 +3,7 @@ import type { ProjectionResult, Scenario } from "./api";
 import Explainer from "./Explainer";
 import { Check, MoneyInput, PercentInput } from "./FormFields";
 import { money, percent } from "./format";
-import { SPENDING_NOTE } from "./help";
+import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
 import { Icon } from "./icons";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
 import { SPENDING_LABELS } from "./MonteCarloPanel";
@@ -207,6 +207,9 @@ export default function BudgetMarketBar({
             <Explainer id="spending" />
             <p className="spending-note small" data-testid="spending-note">
               {SPENDING_NOTE}
+            </p>
+            <p className="spending-note small" data-testid="spending-floor-note">
+              {SPENDING_FLOOR_NOTE}
             </p>
             <MoneyInput
               label="Yearly spending (today's $)"

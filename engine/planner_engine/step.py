@@ -159,11 +159,13 @@ class PropertySaleInput(Frozen):
     less selling costs is cash that is NOT available to this year's spending: like reinvested
     Social Security it is taxed (`taxable_gain` is long-term capital gain through the year's whole
     federal and local computation) and what is left after the tax it causes is deposited in
-    `account_id` at year end with basis equal to the amount."""
+    `account_id` at year end with basis equal to the amount. With no `account_id` the proceeds
+    (after that tax) are spendable cash this year; `reinvest_pct` of them go to `account_id`."""
 
     id: str
     label: str
-    account_id: str  # a cash or taxable account
+    account_id: str | None = None  # a cash or taxable account; None: the proceeds are spent
+    reinvest_pct: Annotated[Decimal, Field(ge=0, le=1)] = Decimal(1)
     price: Cents
     selling_costs: Cents
     basis: Cents
@@ -173,6 +175,25 @@ class PropertySaleInput(Frozen):
     recapture: Cents = ZERO  # part of the gain up to the depreciation, taxed as ordinary income
     taxable_gain: Cents  # long-term gain after the exclusion and the recapture, never negative
     notes: tuple[str, ...] = ()
+
+
+ONE = Decimal(1)
+
+
+def _reinvest_pct(sale: PropertySaleInput) -> Decimal:
+    """The share of the sale's net proceeds that is deposited (0 with no target account)."""
+    return sale.reinvest_pct if sale.account_id is not None else ZERO
+
+
+def _sale_tax_shares(sales: Sequence[PropertySaleInput], caused: Decimal) -> dict[str, Decimal]:
+    """The tax the sales' gains cause, split over the sales by taxable gain (+ recapture)."""
+    total = _sum([x.taxable_gain + x.recapture for x in sales])
+    return {
+        x.id: cents(caused * (x.taxable_gain + x.recapture) / total)
+        if total > 0 and x.taxable_gain + x.recapture > 0
+        else ZERO
+        for x in sales
+    }
 
 
 class YearInput(Frozen):
@@ -188,7 +209,12 @@ class YearInput(Frozen):
     sepp_plans: tuple[SeppPlan, ...] = ()
     strategy_withdrawals: tuple[WithdrawalRequest, ...] = ()
     distribution_date: date | None = None
-    surplus_account_id: str | None = None  # default: first cash, else first taxable account
+    # Explicit reinvestment of a non-working year's surplus (a cash or taxable account). None: the
+    # surplus is SPENT (reported as `surplus_spent`), never silently deposited.
+    surplus_account_id: str | None = None
+    # A working year: the leftover (income after tax, contributions and planned spending) is spent,
+    # reported as `leftover_spent`, and never deposited. Investing more is a contribution.
+    spend_leftover: bool = False
     itemized_deductions: Cents | None = None
     # Schedule A facts (mortgage interest, state and local taxes): the itemized total is computed
     # each gross-up round from the year's MAGI (SALT phasedown). Replaces `itemized_deductions`.
@@ -245,7 +271,9 @@ class YearInput(Frozen):
             if not isinstance(reinvest, (CashAccount, TaxableAccount)):
                 raise ValueError("reinvested Social Security goes to a taxable or cash account")
         for sale in self.property_sales:
-            if not isinstance(by_id.get(sale.account_id), (CashAccount, TaxableAccount)):
+            if sale.account_id is not None and not isinstance(
+                by_id.get(sale.account_id), (CashAccount, TaxableAccount)
+            ):
                 raise ValueError(f"sale of {sale.id!r}: proceeds go to a cash or taxable account")
         if self.distribution_date is not None and self.distribution_date.year != self.year:
             raise ValueError("distribution_date must be in the year")
@@ -290,6 +318,10 @@ class ConversionSpec(Frozen):
     # With `cliff="aca"`: the target as a share of the poverty line instead of the cliff's headroom.
     aca_target_fpl_pct: int | None = None
     tax_from_taxable: bool = False
+    # Who pays the tax the conversion causes while a person is working: "withdrawals" (extra
+    # withdrawals cover it, the year's leftover is unchanged) or "leftover" (this year's leftover
+    # pays it before anything is spent; withdrawals cover only what is short).
+    tax_paid_from: Literal["withdrawals", "leftover"] = "withdrawals"
     label: str = ""
 
 
@@ -314,7 +346,8 @@ class _Attempt:
     # benefit before it is reinvested, so the withdrawals do not cover it).
     ss_tax_caused: Decimal = ZERO
     # Property sales: the part of `cost` the sales' gains cause (paid out of the proceeds).
-    sale_tax_caused: Decimal = ZERO
+    sale_tax_caused: Decimal = ZERO  # the part paid out of the reinvested proceeds
+    sale_tax_total: Decimal = ZERO  # all the sales' gains cause
 
     @property
     def cost(self) -> Decimal:
@@ -391,6 +424,10 @@ class CashFlow(Frozen):
     tax: Cents
     surplus: Cents
     shortfall: Cents
+    leftover_spent: Cents = ZERO  # working year: income left after tax and planned spending
+    surplus_spent: Cents = ZERO  # non-working year: surplus not reinvested, spent
+    sale_proceeds_spent: Cents = ZERO  # sale proceeds (after their tax) that were spent
+    reinvested: dict[str, Cents] = Field(default_factory=dict)  # source -> deposited this year
     local_cost: SignedCents = ZERO  # local tax + asset taxes + health - foreign tax credit
 
 
@@ -738,6 +775,10 @@ def step_year(
     reinvest = inp.reinvest_social_security and ss > 0
     sale_gain = _sum([x.taxable_gain for x in inp.property_sales])
     sale_recapture = _sum([x.recapture for x in inp.property_sales])
+    # The share of each sale's price less costs that is not reinvested is spendable cash.
+    sale_spendable = _sum(
+        [cents((x.price - x.selling_costs) * (ONE - _reinvest_pct(x))) for x in inp.property_sales]
+    )
     # With the benefit reinvested it is not cash the household can spend (`reinvest` below).
     base_cash = (
         wages
@@ -748,6 +789,7 @@ def step_year(
         + medical
         + strategy_cash
         + inp.rental_cash
+        + sale_spendable
     )
     if inp.qcd_in_spending:
         base_cash += qcds  # the giving inside `spending` was paid straight from the IRAs
@@ -899,19 +941,25 @@ def step_year(
             wo_cost = wo_tax.total_tax + (wo_local.net_cost if wo_local is not None else ZERO)
             caused = max(with_cost - wo_cost, ZERO)
         sale_caused = ZERO
+        sale_total = ZERO
         if sale_gain + sale_recapture > 0:
             # Same idea for the sales: the year's federal and local tax with the gains in income
             # minus the same year without them (same withdrawals). The proceeds pay it.
             sw_input, sw_tax, _ = taxes_of(without_sale)
             sw_local = local(sw_input, sw_tax, records, growth) if local is not None else None
-            sale_caused = max(
+            sale_total = max(
                 tax.total_tax
                 + (local_year.net_cost if local_year is not None else ZERO)
                 - sw_tax.total_tax
                 - (sw_local.net_cost if sw_local is not None else ZERO),
                 ZERO,
             )
+            shares = _sale_tax_shares(inp.property_sales, sale_total)
+            # Only the reinvested share of each sale's proceeds pays its tax out of the deposit;
+            # the rest of the tax is an ordinary cost the spendable cash and withdrawals cover.
+            sale_caused = _sum([shares[x.id] * _reinvest_pct(x) for x in inp.property_sales])
         return _Attempt(
+            sale_tax_total=sale_total,
             ss_tax_caused=caused,
             sale_tax_caused=sale_caused,
             work=work,
@@ -972,6 +1020,17 @@ def step_year(
         need_from_policy = max(inp.spending - base_cash, ZERO)
         if beyond and room:
             need_from_policy = max(need_from_policy, room)
+        if (
+            conversion > 0
+            and inp.spend_leftover
+            and spec is not None
+            and spec.tax_paid_from == "withdrawals"
+        ):
+            # The conversion's tax is paid by withdrawals, not by this year's leftover: draw the
+            # extra tax it causes on top, so the leftover spent is the same as without it.
+            first = run(need_from_policy, conversion, room=room)
+            base = solve(ZERO)[0]
+            need_from_policy = cents_up(need_from_policy + max(first.cost - base.cost, ZERO))
         rounds = 0
         while True:
             rounds += 1
@@ -1302,31 +1361,43 @@ def step_year(
 
     # --- 7. end balances -------------------------------------------------------------------------
     ended = [grow(a, returns.rate(year, a))[0] for a in work.list()]
-    if surplus:
-        target_id = inp.surplus_account_id or next(
-            (a.id for a in ended if isinstance(a, CashAccount)),
-            next(
-                (a.id for a in ended if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)),
-                None,
-            ),
+    leftover_spent = ZERO
+    surplus_spent = ZERO
+    reinvested: dict[str, Cents] = {}
+    if surplus and inp.spend_leftover:
+        leftover_spent, surplus = surplus, ZERO
+        trace.append(
+            TraceEntry(
+                step="leftover_spent",
+                description="Working year: the income left after tax, contributions and planned "
+                "spending is spent (extra spending from surplus), not deposited; to invest more, "
+                "enter a yearly contribution on an account",
+                lines={"leftover_spent": leftover_spent, "planned_spending": inp.spending},
+            )
         )
-        if target_id is None:
-            trace.append(
-                TraceEntry(
-                    step="surplus",
-                    description="No cash or taxable account for the surplus; it leaves the plan",
-                    lines={"surplus": surplus},
-                )
+    target_id = inp.surplus_account_id
+    if surplus and target_id is not None and any(a.id == target_id for a in ended):
+        ended = [_deposit(a, surplus) if a.id == target_id else a for a in ended]
+        reinvested["surplus"] = surplus
+        trace.append(
+            TraceEntry(
+                step="surplus",
+                description=f"Surplus reinvested in {target_id} at year end (the plan's "
+                "'Reinvest surplus' setting, or bracket fill past the need)",
+                lines={"surplus": surplus},
             )
-        else:
-            ended = [_deposit(a, surplus) if a.id == target_id else a for a in ended]
-            trace.append(
-                TraceEntry(
-                    step="surplus",
-                    description=f"Surplus deposited to {target_id} at year end",
-                    lines={"surplus": surplus},
-                )
+        )
+        surplus = ZERO
+    elif surplus:
+        surplus_spent, surplus = surplus, ZERO
+        trace.append(
+            TraceEntry(
+                step="surplus_spent",
+                description="Surplus after spending and tax is spent (extra spending from "
+                "surplus), not deposited; turn on 'Reinvest surplus' to invest it",
+                lines={"surplus_spent": surplus_spent},
             )
+        )
 
     if reinvest:
         # The benefit is paid, taxed and invested: it never reaches `base_cash`, and the tax it
@@ -1336,6 +1407,7 @@ def step_year(
         net = max(ss - attempt.ss_tax_caused, ZERO)
         target = inp.reinvest_account_id
         ended = [_deposit(a, net) if a.id == target else a for a in ended]
+        reinvested["social_security"] = net
         trace.append(
             TraceEntry(
                 step="ss_reinvest",
@@ -1352,17 +1424,20 @@ def step_year(
             )
         )
 
+    sale_spent = ZERO
+    shares = _sale_tax_shares(inp.property_sales, attempt.sale_tax_total)
     for sale in inp.property_sales:
-        # The proceeds never reach `base_cash`; the tax the gains cause comes out of them, split
-        # over the sales by taxable gain. A deposit like the surplus, at year end, basis = amount.
-        weight = sale.taxable_gain + sale.recapture
-        tax_share = (
-            cents(attempt.sale_tax_caused * weight / (sale_gain + sale_recapture))
-            if weight > 0
-            else ZERO
-        )
+        # The reinvested share of the proceeds never reaches `base_cash`; the tax the gains cause
+        # is split over the sales by taxable gain and comes out of the deposit. The rest of the
+        # proceeds is spendable cash in `base_cash`. The deposit is at year end, basis = amount.
+        tax_share = shares[sale.id]
         net = max(sale.price - sale.selling_costs - tax_share, ZERO)
-        ended = [_deposit(a, net) if a.id == sale.account_id else a for a in ended]
+        pct = _reinvest_pct(sale)
+        deposit = max(cents((sale.price - sale.selling_costs) * pct) - cents(tax_share * pct), ZERO)
+        sale_spent += cents((sale.price - sale.selling_costs) * (ONE - pct))
+        if deposit:
+            ended = [_deposit(a, deposit) if a.id == sale.account_id else a for a in ended]
+            reinvested["sale_proceeds"] = reinvested.get("sale_proceeds", ZERO) + deposit
         trace.append(
             TraceEntry(
                 step=f"property_sale:{sale.id}",
@@ -1372,8 +1447,14 @@ def step_year(
                 "taken lowers the basis and that much of the gain (unrecaptured section 1250 "
                 "gain) is taxed as ordinary income here (no 25% slice); the net "
                 "proceeds (price - costs - the tax the gain causes: the year's federal and "
-                "local tax with it minus without it) are deposited in "
-                f"{sale.account_id} at year end with basis equal to the amount. A loss is not "
+                "local tax with it minus without it) are spent this year"
+                + (
+                    f" except {pct:.0%}, deposited in {sale.account_id} at year end with basis "
+                    "equal to the amount (the sale's 'Reinvest proceeds in' option)"
+                    if deposit
+                    else " (no 'Reinvest proceeds in' account is set)"
+                )
+                + ". A loss is not "
                 "taxed and not carried over" + "".join(f"; {n}" for n in sale.notes),
                 lines={
                     "price": sale.price,
@@ -1386,6 +1467,7 @@ def step_year(
                     "taxable_gain": sale.taxable_gain,
                     "tax": tax_share,
                     "net_proceeds": net,
+                    "reinvested": deposit,
                 },
             )
         )
@@ -1428,8 +1510,12 @@ def step_year(
         policy_withdrawals=supplied,
         spending=inp.spending,
         tax=tax.total_tax,
-        surplus=surplus,
+        surplus=surplus_spent + reinvested.get("surplus", ZERO),  # all but the working leftover
         shortfall=shortfall,
+        leftover_spent=leftover_spent,
+        surplus_spent=surplus_spent,
+        sale_proceeds_spent=sale_spent,
+        reinvested=reinvested,
         local_cost=attempt.local.net_cost if attempt.local is not None else ZERO,
     )
     return YearResult(

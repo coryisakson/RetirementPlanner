@@ -179,7 +179,7 @@ def test_conservation_each_year(rules: list[TaxRules], scenario: Scenario) -> No
             - r.contributions_from_household
             + r.withdrawals_total
         )
-        assert cash_in == r.spending + r.federal_tax + r.surplus - r.shortfall, r.year
+        assert cash_in == r.total_spending + r.federal_tax + r.surplus - r.shortfall, r.year
         if prev is not None:
             assert r.start_balances == prev
         prev = r.end_balances
@@ -213,8 +213,9 @@ def test_rmd_starts_at_73_for_1955_birth(rules: list[TaxRules]) -> None:
     r28 = res.rows[2]
     assert r28.rmd_required == D("20407.55")  # 540,800 / 26.5 = 20,407.547 -> up to the cent
     assert r28.withdrawals_by_treatment == {"ordinary": D("20407.55")}
-    # RMD cash beyond spending and tax; with no cash or taxable account it leaves the plan
-    assert r28.surplus == r28.rmd_required - r28.federal_tax and r28.surplus_deposited == 0
+    # RMD cash beyond spending and tax is spent (no Reinvest surplus), not deposited
+    assert r28.surplus_spent == r28.rmd_required - r28.federal_tax
+    assert r28.surplus == 0 and r28.surplus_deposited == 0
 
 
 def test_rmd_starts_at_75_for_1960_birth(rules: list[TaxRules]) -> None:

@@ -188,7 +188,9 @@ def test_schema_v3_plan_loads_unchanged(client: TestClient) -> None:
     assert v4["assumptions"]["fx"] == {} and "locations" not in v3
     rules = verified_rules(rules_dir())
     old = project(Scenario.model_validate(v4), rules)
-    assert str(old.summary.lifetime_federal_tax) == "403189.00"
+    assert (
+        str(old.summary.lifetime_federal_tax) == "384419.00"
+    )  # was 403189.00 before leftover income while working was spent
     export = {
         "format": "retirement-planner.plan",
         "export_version": 1,
@@ -203,7 +205,7 @@ def test_schema_v3_plan_loads_unchanged(client: TestClient) -> None:
     stored = client.get(f"/api/plans/{pid}/versions/1").json()
     assert stored["schema_version"] == SCHEMA_VERSION
     run = client.post(f"/api/plans/{pid}/versions/1/run").json()
-    assert run["summary"]["lifetime_federal_tax"] == "403189.00"
+    assert run["summary"]["lifetime_federal_tax"] == "384419.00"
     assert run["summary"]["lifetime_local_tax"] == "0.00"
 
 

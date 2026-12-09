@@ -237,6 +237,13 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
 
       <Section title="Spending" tab="spending" {...link}>
         <p>
+          While working, income left after tax, contributions and planned spending is spent. To
+          invest more, enter a yearly contribution on an account.{" "}
+          {s.reinvest_surplus
+            ? `After retirement, surplus is reinvested in ${s.reinvest_surplus_to ?? "the chosen account"}.`
+            : "After retirement, surplus is spent unless you turn on Reinvest surplus."}
+        </p>
+        <p>
           Spending: {money(num(s.spending.annual))} a year in today&apos;s dollars,{" "}
           {s.spending.indexed ? "rising with inflation" : "not indexed to inflation"}. Medical:{" "}
           {money(num(s.spending.medical_annual))} a year.

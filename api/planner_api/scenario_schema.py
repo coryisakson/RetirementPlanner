@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 22
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -352,6 +352,31 @@ def _v19_to_v20(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v20_to_v21(data: ScenarioJson) -> ScenarioJson:
+    """Leftover income while working is spent, not deposited (engine rule, no new field). The JSON
+    shape is unchanged; the version marks that saved results change by design."""
+    return data
+
+
+def _v21_to_v22(data: ScenarioJson) -> ScenarioJson:
+    """Explicit reinvestment. `sale_proceeds_to` None now means the proceeds are SPENT (it used to
+    pick the first taxable account); a set account is kept and reinvests all of the proceeds. The
+    surplus of a non-working year is spent unless `reinvest_surplus` is on (new, off); no saved
+    plan had a separate surplus account. Roth conversions pay their tax from withdrawals unless
+    `tax_paid_from` says "leftover". Results change by design."""
+    data.setdefault("reinvest_surplus", False)
+    data.setdefault("reinvest_surplus_to", None)
+    home = data.get("home")
+    for item in [home, *(data.get("properties") or [])]:
+        if isinstance(item, dict):
+            item.setdefault("sale_reinvest_pct", "1")
+    strategy = data.get("strategy")
+    plan = strategy.get("roth_conversion") if isinstance(strategy, dict) else None
+    if isinstance(plan, dict):
+        plan.setdefault("tax_paid_from", "withdrawals")
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -373,6 +398,8 @@ MIGRATIONS: dict[int, Migration] = {
     17: _v17_to_v18,
     18: _v18_to_v19,
     19: _v19_to_v20,
+    20: _v20_to_v21,
+    21: _v21_to_v22,
 }
 
 

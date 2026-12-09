@@ -444,10 +444,37 @@ const COLUMNS = [
   "Medicaid",
   "IRMAA",
   "Cliff headroom",
+  "Leftover spent",
+  "Surplus spent",
+  "Reinvested",
   "End balance",
   "Status",
   "Math",
 ];
+
+/** Plain tooltips for the columns that say where money went. */
+const COLUMN_TIPS: Record<string, string> = {
+  "Leftover spent":
+    "Working years: the income left after tax, contributions and planned spending. It is spent (extra spending), not invested. To invest more, enter a yearly contribution on an account.",
+  "Surplus spent":
+    "Years nobody works: cash above planned spending and tax (pension, RMDs, bracket fill, sale proceeds). It is spent (extra spending) unless 'Reinvest surplus' or a sale's 'Reinvest proceeds in' is set.",
+  Reinvested:
+    "Money deposited because of an option you set: surplus, sale proceeds, Social Security reinvestment. Hover a figure for the source. Yearly contributions on accounts are not counted here.",
+};
+
+/** "$1,000 surplus, $500 sale proceeds" for the Reinvested cell's tooltip. */
+const SOURCE_LABELS: Record<string, string> = {
+  surplus: "surplus",
+  sale_proceeds: "sale proceeds",
+  social_security: "Social Security",
+};
+
+function reinvestedTitle(row: YearRow, m: (v: string) => string): string | undefined {
+  const parts = Object.entries(row.reinvested_by_source ?? {})
+    .filter(([, v]) => Number(v) > 0)
+    .map(([k, v]) => `${m(v)} ${SOURCE_LABELS[k] ?? k}`);
+  return parts.length ? parts.join(", ") : undefined;
+}
 
 function TightestHeadroom({ cliffs, m }: { cliffs: CliffYear; m: (v: string) => string }) {
   const rooms = cliffs.headroom.filter((h) => h.headroom !== null);
@@ -492,7 +519,7 @@ export default function YearTable({
         <thead>
           <tr>
             {COLUMNS.map((c) => (
-              <th key={c} scope="col">
+              <th key={c} scope="col" title={COLUMN_TIPS[c]}>
                 {c}
               </th>
             ))}
@@ -572,6 +599,9 @@ export default function YearTable({
                   <td>
                     <TightestHeadroom cliffs={row.cliffs} m={m} />
                   </td>
+                  <td>{m(row.leftover_spent ?? "0")}</td>
+                  <td>{m(row.surplus_spent ?? "0")}</td>
+                  <td title={reinvestedTitle(row, m)}>{m(row.reinvested ?? "0")}</td>
                   <td>{m(row.end_total)}</td>
                   <td>
                     {row.shortfall_flag && (

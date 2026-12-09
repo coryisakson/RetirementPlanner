@@ -110,8 +110,8 @@ def test_cap_while_working_leaves_the_rest_to_income(rules: list[TaxRules]) -> N
         row, was = _row(res, year), _row(base, year)
         assert _drawn(row) == D(2000)
         assert row.spending == was.spending == D(56000)
-        # the other $4,000 is paid from income: that much less surplus, same tax
-        assert was.surplus - row.surplus == D(4000)
+        # the other $4,000 is paid from income: that much less leftover spent, same tax
+        assert was.leftover_spent - row.leftover_spent == D(4000)
         assert row.federal_tax == was.federal_tax
         assert row.end_balances["hsa"] == was.end_balances["hsa"] + D(4000) * (year - 2025)
     assert _row(res, 2027).end_balances["hsa"] == D(20000 + 2 * 1000 - 2 * 2000)

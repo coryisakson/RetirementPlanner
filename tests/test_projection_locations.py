@@ -22,9 +22,11 @@ RULES = verified_rules(DEFAULT_RULES_DIR)
 SEEDS = {p.id: p for p in load_location_dir(Path(__file__).parents[1] / "rules" / "locations")}
 
 # The step 9a sample result (baseline order), recorded before step 9b changed the engine.
-PRE_9B_LIFETIME_FEDERAL_TAX = D("403189.00")
-PRE_9B_SCORE = D("345200.98")
-PRE_9B_ENDING_BALANCE = D("976151.36")
+# Re-recorded when working-year leftover income became spent instead of deposited (was
+# 403189.00 / 345200.98 / 976151.36); the 9b check itself is unchanged.
+PRE_9B_LIFETIME_FEDERAL_TAX = D("384419.00")
+PRE_9B_SCORE = D("330263.74")
+PRE_9B_ENDING_BALANCE = D("766515.08")
 
 
 def seed(pid: str, **edit: Any) -> dict[str, Any]:

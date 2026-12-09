@@ -40,6 +40,13 @@ scenarios side by side, and shows the math behind every number.
   - Bracket edges, the 0% gains bracket, NIIT threshold, SS taxability thresholds.
 - State tax: pluggable module; v1 ships "no state tax" plus one flat-rate-with-brackets state. Foreign residence tax as a flat-rate input.
 
+### 3.2-bis Leftover income (explicit, never implied)
+- While someone works, the year's income after tax, contributions and planned spending is **spent** and reported as extra spending ("Leftover spent"). The entered budget is a floor; withdrawals cover any gap. Investing more is a yearly contribution on an account.
+- When nobody works, a surplus is spent ("Surplus spent") unless the plan's **Reinvest surplus** setting names a brokerage or cash account.
+- Sale proceeds (home, properties) are spendable in the sale year unless the sale names a brokerage or cash account (and optionally a share) to reinvest in.
+- Roth-conversion tax is paid from withdrawals unless the option says this year's working leftover pays it first.
+- Every deposit made because of one of these options is reported by source (surplus, sale proceeds, Social Security) in the rows, the trace and the summary. README "Implicit money movements" lists every place the engine can move money into an account and its control.
+
 ### 3.2a 401k Roth split and withdrawal mapping
 - Each 401k (and 403b/457) takes a **Roth percentage** of employee contributions, set per year range (e.g. 40% Roth, 60% pre-tax), plus separate settings for the employer match (pre-tax by default, Roth if the plan allows) and after-tax contributions. Plan features are checkboxes set when the account is created: allows after-tax contributions, allows in-plan Roth conversion (or in-service rollover), and allows Roth employer match. The mega-backdoor strategy is offered only on accounts with the first two ticked.
 - The engine tracks each account as sub-balances by tax source: pre-tax, designated Roth (contributions and earnings, with its own five-year clock), and after-tax (basis and earnings). Each grows at the account's return.

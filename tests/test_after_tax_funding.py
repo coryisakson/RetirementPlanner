@@ -77,14 +77,14 @@ def test_surplus_household_funds_after_tax_without_selling_brokerage(
     rules: list[TaxRules],
 ) -> None:
     """Wages 200,000, spending 50,000, after-tax 30,000: pay covers both, so nothing is drawn
-    and the brokerage is not reduced (the leftover surplus is deposited into it)."""
+    and the brokerage is not reduced (the leftover is spent, not deposited into it)."""
     res = project(_scenario(D(200000), D(50000), D(30000)), rules)
     row = res.rows[0]
     assert row.end_balances["k"] == D(30000)  # the after-tax money arrived in the plan
-    assert row.shortfall == 0 and row.surplus > 0
+    assert row.shortfall == 0 and row.leftover_spent > 0
     assert _sold(res, "brokerage") == 0
     assert row.end_balances["brokerage"] >= row.start_balances["brokerage"]
-    assert row.end_balances["brokerage"] == D(100000) + row.surplus_deposited
+    assert row.end_balances["brokerage"] == D(100000) and row.surplus_deposited == 0
 
 
 def test_no_surplus_year_documents_current_behaviour(rules: list[TaxRules]) -> None:

@@ -668,6 +668,12 @@ def _row(
         contributions=sum((c.accepted for c in res.contributions), ZERO),
         contributions_from_household=cf.contributions_paid,
         spending=cf.spending,
+        total_spending=cf.spending + cf.leftover_spent + cf.surplus_spent,
+        leftover_spent=cf.leftover_spent,
+        surplus_spent=cf.surplus_spent,
+        sale_proceeds_spent=cf.sale_proceeds_spent,
+        reinvested=sum(cf.reinvested.values(), ZERO),
+        reinvested_by_source=dict(cf.reinvested),
         agi=tax.agi,
         taxable_income=tax.taxable_income,
         income_tax=tax.income_tax,
@@ -679,10 +685,8 @@ def _row(
         marginal_preferential_rate=tax.marginal_preferential_rate,
         penalties=res.penalties,
         growth=sum((g.growth for g in res.growth), ZERO),
-        surplus=cf.surplus,
-        surplus_deposited=cf.surplus
-        if any(isinstance(a, (CashAccount, TaxableAccount)) for a in res.accounts)
-        else ZERO,
+        surplus=cf.surplus - cf.surplus_spent,  # what is left after the spending above
+        surplus_deposited=cf.reinvested.get("surplus", ZERO),
         shortfall=res.shortfall,
         shortfall_flag=res.shortfall > 0,
         start_balances={a.id: a.total for a in start},
@@ -881,18 +885,14 @@ def _property_values(
     return tuple(out)
 
 
-def _sale_account(
-    scenario: Scenario, chosen: str | None, accounts: Sequence[Account]
-) -> str | None:
-    """Where a sale's net proceeds go: the chosen account while it is still there, else the first
-    taxable account, else the first cash account (None: the plan has neither)."""
-    sinks = [a for a in accounts if isinstance(a, (TaxableAccount, CashAccount))]
-    if chosen is not None and any(a.id == chosen for a in sinks):
+def _sale_account(chosen: str | None, accounts: Sequence[Account]) -> str | None:
+    """Where a sale's net proceeds are reinvested: the chosen taxable or cash account while it is
+    still there; None: the proceeds are spent (the default)."""
+    if chosen is not None and any(
+        a.id == chosen and isinstance(a, (TaxableAccount, CashAccount)) for a in accounts
+    ):
         return chosen
-    taxable = [a.id for a in sinks if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)]
-    cash = [a.id for a in sinks if isinstance(a, CashAccount)]
-    first = taxable or cash
-    return first[0] if first else None
+    return None
 
 
 def _property_sales(
@@ -916,37 +916,36 @@ def _property_sales(
 
     home = scenario.home
     if home is not None and home.sold_year == year:
-        dest = _sale_account(scenario, home.sale_proceeds_to, accounts)
-        if dest is not None:
-            out.append(
-                sale_of(
-                    id="home",
-                    label="the home",
-                    account_id=dest,
-                    price=_indexed_value(scenario, home.value, home.growth, years_in, infl),
-                    selling_cost_pct=home.selling_cost_pct,
-                    basis=home.purchase_basis if home.purchase_basis is not None else home.value,
-                    exclusion_cap=home_sale_exclusion(rules, status)
-                    if home.primary_residence
-                    else ZERO,
-                    notes=(
-                        "the 2-of-5-year test is not modelled; the household needs no "
-                        "replacement home in the model",
-                        *abroad(home.location_id),
-                    ),
-                )
+        dest = _sale_account(home.sale_proceeds_to, accounts)
+        out.append(
+            sale_of(
+                id="home",
+                label="the home",
+                account_id=dest,
+                reinvest_pct=home.sale_reinvest_pct,
+                price=_indexed_value(scenario, home.value, home.growth, years_in, infl),
+                selling_cost_pct=home.selling_cost_pct,
+                basis=home.purchase_basis if home.purchase_basis is not None else home.value,
+                exclusion_cap=home_sale_exclusion(rules, status)
+                if home.primary_residence
+                else ZERO,
+                notes=(
+                    "the 2-of-5-year test is not modelled; the household needs no "
+                    "replacement home in the model",
+                    *abroad(home.location_id),
+                ),
             )
+        )
     for prop in scenario.properties:
         if prop.sold_year != year:
             continue
-        dest = _sale_account(scenario, prop.sale_proceeds_to, accounts)
-        if dest is None:
-            continue
+        dest = _sale_account(prop.sale_proceeds_to, accounts)
         out.append(
             sale_of(
                 id=prop.id,
                 label=prop.label,
                 account_id=dest,
+                reinvest_pct=prop.sale_reinvest_pct,
                 price=_indexed_value(scenario, prop.value, prop.growth, years_in, infl),
                 selling_cost_pct=prop.selling_cost_pct,
                 basis=prop.purchase_basis if prop.purchase_basis is not None else prop.value,
@@ -1256,10 +1255,12 @@ def project_fixed(
         if strategy.roth_conversion.kind != "none":
             raise
     start_accounts = list(accounts)
-    # Drawing pre-tax past the need: invest the surplus in the brokerage account rather than
-    # leaving it in cash (the step's default target).
+    # Explicit reinvestment of a non-working year's surplus: the plan's "Reinvest surplus" target,
+    # or (bracket fill "past the need", whose label says so) the first taxable account.
     surplus_target = (
-        next(
+        scenario.reinvest_surplus_to
+        if scenario.reinvest_surplus
+        else next(
             (x.id for x in accounts if isinstance(x, TaxableAccount) and not is_ss_reinvest(x)),
             None,
         )
@@ -1865,7 +1866,10 @@ def project_fixed(
             ),
             conversion=conversion,
             harvest_gains=strategy.ltcg_harvest,
-            surplus_account_id=surplus_target,
+            surplus_account_id=surplus_target
+            if any(x.id == surplus_target for x in accounts)
+            else None,
+            spend_leftover=any(working.values()),
             qcd_in_spending=bool(qcd_giving),
             reinvest_social_security=reinvest_to is not None,
             reinvest_account_id=reinvest_to,
@@ -2042,6 +2046,9 @@ def project_fixed(
         years=len(rows),
         lifetime_federal_tax=lifetime_tax,
         lifetime_additional_tax=sum((r.additional_tax for r in rows), ZERO),
+        lifetime_leftover_spent=sum((r.leftover_spent for r in rows), ZERO),
+        lifetime_surplus_spent=sum((r.surplus_spent for r in rows), ZERO),
+        lifetime_reinvested=sum((r.reinvested for r in rows), ZERO),
         shortfall_years=tuple(r.year for r in rows if r.shortfall_flag),
         first_rmd_year=first_rmd,
         social_security_start=ss_start,
