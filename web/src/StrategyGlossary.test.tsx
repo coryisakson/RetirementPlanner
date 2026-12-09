@@ -46,7 +46,11 @@ test("every option the four pickers render has a glossary entry", async () => {
     // And nothing in the glossary names an option the picker no longer has.
     expect(Object.keys(entries).sort(), id).toEqual([...values].sort());
   }
-  expect(GLOSSARY_PICKERS.map((p) => p.id)).toEqual([...Object.keys(PICKER_LABELS), "dollars"]);
+  expect(GLOSSARY_PICKERS.map((p) => p.id)).toEqual([
+    ...Object.keys(PICKER_LABELS),
+    "switches",
+    "dollars",
+  ]);
   // The Dollars toggle (radios, not a select): both options are defined.
   expect(screen.getByLabelText("Nominal")).toBeInTheDocument();
   expect(screen.getByLabelText(/^Real \(start-year/)).toBeInTheDocument();

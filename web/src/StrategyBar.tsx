@@ -14,6 +14,7 @@ import { ComparisonTable } from "./ComparePage";
 import { money } from "./format";
 import { Icon } from "./icons";
 import { EssentialsFields, MODEL_LABELS, SPENDING_LABELS } from "./MonteCarloPanel";
+import { SocialSecuritySwitches, SurplusSwitches } from "./PlanSwitches";
 import StrategyGlossary from "./StrategyGlossary";
 import { CONVERSION_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
 import { useStoredFlag } from "./Tabs";
@@ -73,10 +74,19 @@ export function strategyLabel(s: Scenario): string {
     .filter((p): p is PersonPlan => !!p?.social_security)
     .map((p) => p.social_security!.claim_age_years)
     .join("/");
+  // Never claim wins over the claim-at-62 switch (the form keeps them exclusive).
+  const ss = s.never_claim_social_security
+    ? "no Social Security"
+    : s.ss_claim_early_reinvest
+      ? "SS 62, invested"
+      : ages
+        ? `SS ${ages}`
+        : "";
+  const surplus = s.reinvest_surplus ? "surplus invested" : "";
   const spend = short(SPENDING_LABELS[s.spending.strategy?.kind ?? "fixed"]);
   const model = short(MODEL_LABELS[s.market?.model ?? "fixed"]);
   // Same order as the controls in the expanded bar: spending first.
-  return [spend, short(w), conv, ages ? `SS ${ages}` : "", model].filter(Boolean).join(" · ");
+  return [spend, short(w), conv, ss, surplus, model].filter(Boolean).join(" · ");
 }
 
 function Headline({
@@ -141,6 +151,7 @@ export function StrategyBar({
   const st = strategyOf(scenario);
   const setSt = (next: Partial<typeof st>) =>
     onChange({ ...scenario, strategy: { ...st, ...next } });
+  const setPlan = (patch: Partial<Scenario>) => onChange({ ...scenario, ...patch });
   const people = (["taxpayer", "spouse"] as const).filter((k) => scenario[k]?.social_security);
   const [open, setOpen] = useStoredFlag("strategyBarOpen", false);
   const [glossary, setGlossary] = useState(false);
@@ -272,6 +283,14 @@ export function StrategyBar({
             </select>
           </label>
         </div>
+        <fieldset className="switches">
+          <legend>Social Security</legend>
+          <SocialSecuritySwitches scenario={scenario} set={setPlan} />
+        </fieldset>
+        <fieldset className="switches">
+          <legend>Surplus</legend>
+          <SurplusSwitches scenario={scenario} set={setPlan} />
+        </fieldset>
         <p className="glossary-link">
           <button
             type="button"
@@ -317,6 +336,11 @@ export function StrategyBar({
             withdrawal: st.withdrawal.kind,
             conversion: st.roth_conversion.kind,
             market: scenario.market?.model ?? "fixed",
+            switches: [
+              scenario.never_claim_social_security && "never_claim",
+              scenario.ss_claim_early_reinvest && "claim_early",
+              scenario.reinvest_surplus && "reinvest_surplus",
+            ].filter((k): k is string => !!k),
             dollars: real ? "real" : "nominal",
           }}
           onClose={() => setGlossary(false)}

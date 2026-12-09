@@ -234,10 +234,11 @@ inputs, a source link, and at most four simplifications). The text lives in one 
 id is used but missing, registered but unused, or points at a source that is not listed, and
 `FieldHelp.test.tsx` fails when an input has neither a *?* nor an exemption. Source links are stored
 without the scheme (`tests/test_no_external_origins.py` bans scheme-qualified origins in `web/`);
-they are click-through links, never fetched. The plan-level switches (*Never claim Social Security*,
-*Claim at 62 and invest*, with its asset-mix field, and *State of domicile*) sit together in a
-*Scenario switches* card at the top of the Household tab; their saved values and the either-or
-between the two Social Security boxes are unchanged. Rarely edited fields are folded into
+they are click-through links, never fetched. The plan-level switches sit in the expanded Active strategy bar: *Never claim Social Security* and
+*Claim at 62 and invest* (with its asset-mix field) under "Social Security", and *Reinvest surplus*
+under "Surplus"; the one-line summary names them when on. *State of domicile* is on the Locations
+tab. Their saved values and the either-or between the two Social Security boxes are unchanged.
+Rarely edited fields are folded into
 *Advanced* sections, closed by default and remembered in the browser: a taxable account's dividend
 and gain yields, an account's asset mix, the Health tab's poverty-level household size, IRMAA
 history and ACA-cliff law scenario, and the Locations tab's living-cost multipliers and exchange

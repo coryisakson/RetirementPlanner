@@ -1,10 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import { accountLabel } from "./BalanceChart";
-import ScenarioForm from "./ScenarioForm";
+import { StrategyHarness } from "./StrategyHarness";
 import { EarlyClaimPanel } from "./StrategyViews";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer, openTab, showHelp } from "./testServer";
@@ -12,16 +11,7 @@ import { fakeServer, openTab, showHelp } from "./testServer";
 let latest: Scenario | null = null;
 
 function Harness({ initial }: { initial: Scenario }) {
-  const [scenario, setScenario] = useState(initial);
-  return (
-    <ScenarioForm
-      scenario={scenario}
-      onChange={(s) => {
-        latest = s;
-        setScenario(s);
-      }}
-    />
-  );
+  return <StrategyHarness initial={initial} onChange={(s) => (latest = s)} />;
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -36,7 +26,6 @@ function openForm(initial: Scenario = SAMPLE) {
   latest = null;
   fakeServer();
   render(wrap(<Harness initial={initial} />));
-  openTab("Household");
 }
 
 const EARLY =
@@ -61,7 +50,7 @@ test("the early-claim checkbox round-trips and keeps the saved claim age", () =>
 
 test("claim-age fields show 62 and are locked while on, then show the saved age again", () => {
   openForm({ ...SAMPLE, ss_claim_early_reinvest: true });
-  openTab("Income and Social Security"); // the switch is on Household; the fields it locks here
+  openTab("Income and Social Security"); // the switch is in the strategy bar; the fields it locks here
   const group = () => screen.getByRole("group", { name: "Taxpayer wages and Social Security" });
   const years = () => within(group()).getByLabelText("Claim age (years)") as HTMLInputElement;
   const months = () => within(group()).getByLabelText("and months") as HTMLInputElement;

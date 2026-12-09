@@ -21,7 +21,6 @@ import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
 import RepeatingList, { RecountContext } from "./RepeatingList";
-import ScenarioSwitches from "./ScenarioSwitches";
 import Sidebar from "./Sidebar";
 import { TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
@@ -1051,7 +1050,7 @@ export const INPUT_TABS = [
     id: "household",
     label: "Household",
     short: "Household",
-    sections: ["Scenario switches", "Household", "Taxpayer", "Spouse"],
+    sections: ["Household", "Taxpayer", "Spouse"],
   },
   {
     id: "accounts",
@@ -1418,7 +1417,6 @@ export default function ScenarioForm({
         {panel(
           "household",
           <>
-            <ScenarioSwitches scenario={scenario} set={set} />
             <HouseholdFields scenario={scenario} set={set} />
 
             <PersonFields
