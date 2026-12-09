@@ -1,25 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
-import ScenarioForm from "./ScenarioForm";
+import { StrategyHarness } from "./StrategyHarness";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer, openTab, showHelp } from "./testServer";
 
 let latest: Scenario | null = null;
 
 function Harness({ initial }: { initial: Scenario }) {
-  const [scenario, setScenario] = useState(initial);
-  return (
-    <ScenarioForm
-      scenario={scenario}
-      onChange={(s) => {
-        latest = s;
-        setScenario(s);
-      }}
-    />
-  );
+  return <StrategyHarness initial={initial} onChange={(s) => (latest = s)} />;
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -33,7 +23,6 @@ function open(initial: Scenario = SAMPLE) {
       <Harness initial={initial} />
     </QueryClientProvider>,
   );
-  openTab("Household");
 }
 
 const LABEL = "Never claim Social Security (model retirement without it)";
@@ -56,7 +45,7 @@ test("the never-claim checkbox round-trips and keeps the entered PIA and claim a
 
 test("per-person PIA and claim-age fields are disabled while ticked, enabled when unticked", () => {
   open({ ...SAMPLE, never_claim_social_security: true });
-  openTab("Income and Social Security"); // the switch is on Household; the fields it locks here
+  openTab("Income and Social Security"); // the switch is in the strategy bar; the fields it locks here
   const fields = () =>
     screen
       .getAllByRole("group", { name: /wages and Social Security/ })

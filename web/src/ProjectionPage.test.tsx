@@ -321,7 +321,8 @@ test("health coverage inputs go into the run request", async () => {
   fireEvent.change(within(form).getByLabelText("IRMAA MAGI for 2024 (sets 2026 premiums)"), {
     target: { value: "150000" },
   });
-  fireEvent.change(within(form).getByLabelText("ACA 400% FPL subsidy cliff (law scenario)"), {
+  await expandStrategyBar();
+  fireEvent.change(screen.getByLabelText("ACA 400% FPL subsidy cliff (law scenario)"), {
     target: { value: "off" },
   });
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));

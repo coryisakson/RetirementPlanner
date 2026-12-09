@@ -10,6 +10,16 @@ export const GLOSSARY_PICKERS: { id: PickerId; heading: string; options: [string
   { id: "conversion", heading: "Roth conversion policy", options: CONVERSION_OPTIONS },
   { id: "market", heading: "Market model", options: Object.entries(MODEL_LABELS) },
   {
+    id: "switches",
+    heading: "Plan switches",
+    options: [
+      ["never_claim", "Never claim Social Security"],
+      ["claim_early", "Claim at 62 and invest"],
+      ["reinvest_surplus", "Reinvest surplus"],
+      ["aca_cliff", "ACA cliff law scenario"],
+    ],
+  },
+  {
     id: "dollars",
     heading: "Nominal and real dollars",
     options: [
@@ -28,7 +38,7 @@ export default function StrategyGlossary({
   onClose,
 }: {
   /** The option currently chosen in each picker, marked "Selected". */
-  selected: Record<PickerId, string>;
+  selected: Record<PickerId, string | string[]>;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -94,7 +104,7 @@ export default function StrategyGlossary({
                     <div key={value} data-option={`${id}.${value}`}>
                       <dt>
                         {label}
-                        {selected[id] === value && (
+                        {[selected[id]].flat().includes(value) && (
                           <span className="glossary-selected"> Selected</span>
                         )}
                       </dt>

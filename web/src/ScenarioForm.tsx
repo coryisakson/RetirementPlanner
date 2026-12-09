@@ -21,7 +21,6 @@ import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
 import RepeatingList, { RecountContext } from "./RepeatingList";
-import ScenarioSwitches from "./ScenarioSwitches";
 import Sidebar from "./Sidebar";
 import { TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
@@ -937,7 +936,6 @@ function HealthFields({
   const health = { ...EMPTY_HEALTH, ...scenario.health };
   const setHealth = (patch: Partial<HealthPlan>) => onChange({ health: { ...health, ...patch } });
   const priorYears = [scenario.start_year - 2, scenario.start_year - 1];
-  const cliff = scenario.law?.aca_subsidy_cliff ?? null;
   const loc = scenario.location;
   const expansion = loc?.medicaid_expansion.value;
   return (
@@ -980,7 +978,7 @@ function HealthFields({
         value={scenario.spending.medical_annual ?? "0"}
         onChange={(v) => onChange({ spending: { ...scenario.spending, medical_annual: v } })}
       />
-      <Advanced id="health" title="Advanced: poverty-level size, IRMAA history and law scenario">
+      <Advanced id="health" title="Advanced: poverty-level size and IRMAA history">
         <div className="row">
           <Field
             label="Household size for FPL (blank: the people in the plan)"
@@ -1011,22 +1009,6 @@ function HealthFields({
             />
           ))}
         </div>
-        <Field label="ACA 400% FPL subsidy cliff (law scenario)" help="health.aca_cliff">
-          <select
-            value={cliff === null ? "rules" : cliff ? "on" : "off"}
-            onChange={(e) =>
-              onChange({
-                law: {
-                  aca_subsidy_cliff: e.target.value === "rules" ? null : e.target.value === "on",
-                },
-              })
-            }
-          >
-            <option value="rules">As in the tax rules</option>
-            <option value="on">On (no credit above 400% FPL)</option>
-            <option value="off">Off (credit continues above 400%)</option>
-          </select>
-        </Field>
       </Advanced>
       <p className="muted">
         Location:{" "}
@@ -1051,7 +1033,7 @@ export const INPUT_TABS = [
     id: "household",
     label: "Household",
     short: "Household",
-    sections: ["Scenario switches", "Household", "Taxpayer", "Spouse"],
+    sections: ["Household", "Taxpayer", "Spouse"],
   },
   {
     id: "accounts",
@@ -1418,7 +1400,6 @@ export default function ScenarioForm({
         {panel(
           "household",
           <>
-            <ScenarioSwitches scenario={scenario} set={set} />
             <HouseholdFields scenario={scenario} set={set} />
 
             <PersonFields

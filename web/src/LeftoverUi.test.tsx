@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
 import { beforeEach, expect, test } from "vitest";
 import type { Scenario, YearRow } from "./api";
 import { leftoverLines } from "./leftoverNote";
-import ScenarioForm, { SpendingFields } from "./ScenarioForm";
+import { SpendingFields } from "./ScenarioForm";
+import { StrategyHarness } from "./StrategyHarness";
 import { MCCALL, RESULT, SAMPLE } from "./testFixtures";
 import { fakeServer, legacyLanding } from "./testServer";
 import YearTable from "./YearTable";
@@ -13,16 +13,7 @@ import YearTable from "./YearTable";
 let latest: Scenario = SAMPLE;
 
 function Harness({ initial }: { initial: Scenario }) {
-  const [scenario, setScenario] = useState(initial);
-  return (
-    <ScenarioForm
-      scenario={scenario}
-      onChange={(s) => {
-        latest = s;
-        setScenario(s);
-      }}
-    />
-  );
+  return <StrategyHarness initial={initial} onChange={(s) => (latest = s)} />;
 }
 
 beforeEach(legacyLanding);
@@ -84,7 +75,7 @@ test("Reinvest surplus is off by default and offers only brokerage and cash acco
       <Harness initial={initial} />
     </QueryClientProvider>,
   );
-  const card = screen.getByRole("group", { name: "Scenario switches" });
+  const card = screen.getByRole("group", { name: "Surplus" });
   const box = within(card).getByLabelText("Reinvest surplus (years when nobody works)");
   expect((box as HTMLInputElement).checked).toBe(false);
   expect(within(card).queryByLabelText("Reinvest surplus in")).toBeNull();

@@ -5,8 +5,10 @@ export interface GlossaryEntry {
   definition: string;
 }
 
-export type PickerId = "spending" | "withdrawal" | "conversion" | "market" | "dollars";
+export type PickerId = "spending" | "withdrawal" | "conversion" | "market" | "switches" | "dollars";
 export type DollarsKind = "nominal" | "real";
+/** The on/off plan switches of the bar; each can be on at once (except the two Social Security ones). */
+export type SwitchKind = "never_claim" | "claim_early" | "reinvest_surplus" | "aca_cliff";
 
 /** Definitions of every option of the four Active strategy pickers, keyed by picker and option
  * value. The `Record` types make a new option fail to compile until it has an entry, and
@@ -16,6 +18,7 @@ export const STRATEGY_GLOSSARY: {
   withdrawal: Record<WithdrawalKind, GlossaryEntry>;
   conversion: Record<ConversionKind, GlossaryEntry>;
   market: Record<MarketModel, GlossaryEntry>;
+  switches: Record<SwitchKind, GlossaryEntry>;
   dollars: Record<DollarsKind, GlossaryEntry>;
 } = {
   spending: {
@@ -124,6 +127,24 @@ export const STRATEGY_GLOSSARY: {
     stress: {
       definition:
         "Runs a few set bad scenarios, such as poor returns in the first years of retirement or a decade of high inflation. Fits checking the worst cases rather than the likely ones.",
+    },
+  },
+  switches: {
+    never_claim: {
+      definition:
+        "Models retirement as if nobody is ever paid Social Security, spouse and survivor benefits included. Your saved benefit and claim ages are kept for when you untick it. Fits testing whether the plan works without the program.",
+    },
+    claim_early: {
+      definition:
+        "Everyone with a benefit claims at 62, with the early-claim reduction, and the benefit left after tax is invested in its own account instead of being spent. Fits comparing an early claim that is put to work against waiting for a larger check. It cannot be combined with never claiming.",
+    },
+    aca_cliff: {
+      definition:
+        "A what-if on the law rather than on you: whether the ACA premium credit stops above 400% of the poverty line. The default follows the tax rules file; On or Off overrides it for the whole plan. Fits testing how a plan holds up if the enhanced subsidies return or end.",
+    },
+    reinvest_surplus: {
+      definition:
+        "In years when nobody works, cash left after spending and tax is deposited in the brokerage or cash account you choose. Off (the default), that cash is spent and shown as extra spending. Working years are not affected: only yearly contributions on an account are invested then.",
     },
   },
   dollars: {

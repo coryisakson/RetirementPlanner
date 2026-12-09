@@ -839,6 +839,10 @@ ul.profiles {
   margin: 0.5rem 0;
 }
 
+.strategy-bar fieldset.switches {
+  margin: 0.5rem 0;
+}
+
 .strategy-bar .quick .essentials-fields {
   grid-column: 1 / -1;
 }

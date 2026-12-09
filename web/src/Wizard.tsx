@@ -15,7 +15,7 @@ import { money } from "./format";
 import { TYPICAL_VALUES } from "./help";
 import PlanSummary from "./PlanSummary";
 import { DRAFT_DELAY_MS } from "./ProjectionPage";
-import ScenarioSwitches from "./ScenarioSwitches";
+import SocialSecurityCard from "./PlanSwitches";
 import {
   AccountsFields,
   AssumptionsFields,
@@ -119,7 +119,7 @@ function StepBody({
               onChange={(p) => set({ spouse: p })}
             />
           )}
-          <ScenarioSwitches scenario={scenario} set={set} socialSecurityOnly />
+          <SocialSecurityCard scenario={scenario} set={set} />
         </>
       );
     case "spending":
