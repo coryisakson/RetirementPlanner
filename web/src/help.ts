@@ -52,6 +52,10 @@ export const HELP_SOURCES: Record<string, string> = {
 export const SPENDING_NOTE =
   "Don't include your mortgage payment or any other cost the plan already calculates (mortgage payments and escrow, property tax, rental expenses, a location's local health cost, medical expenses and one-time items entered in their own fields, and federal, state and local income taxes). Enter only everyday living costs. Health insurance premiums (marketplace plans, Medicare, and IRMAA surcharges) are shown as cliff costs but are not deducted from your balances, so include what you pay in everyday spending; out-of-pocket medical costs go in the Medical field.";
 
+/** Planned spending is a floor: stated beside every spending field. */
+export const SPENDING_FLOOR_NOTE =
+  'Planned spending is the amount for years nobody works, and a floor while someone works. While working, whatever is left after tax, contributions and planned spending is added to spending automatically (shown as "Leftover spent"); to invest more, enter a yearly contribution on an account.';
+
 /** Field help by id (the scenario field path where natural). Filled in per tab. */
 export const HELP: Record<string, HelpEntry> = {
   // Monte Carlo: spending strategy
@@ -356,7 +360,8 @@ export const HELP: Record<string, HelpEntry> = {
     long: "Employer match stays pre-tax unless the plan allows Roth employer contributions and you mark it Roth.",
   },
   "account.contribution": {
-    short: "What you add each year while working, in dollars (today's). Capped at the legal limit.",
+    short:
+      "Added each year while working, in dollars (today's), up to the legal limit. This is the only way money from your pay is invested. Anything not contributed here or to another account is spent.",
     sourceKey: "retirement_plans",
   },
   "account.employer_match": {
@@ -391,7 +396,8 @@ export const HELP: Record<string, HelpEntry> = {
     short: "The match goes in as Roth, so it is taxed as income in the year it is made.",
   },
   after_tax_contribution: {
-    short: "What you add after-tax each year while working, in dollars. Not deducted.",
+    short:
+      "Added after-tax each year while working, in dollars. Not deducted. Pay is invested only through contributions like this; what is left after tax and planned spending is spent.",
     long: "With in-plan Roth conversion ticked it is converted each year (the mega-backdoor); otherwise it stays in the plan's after-tax balance. It is paid from household cash flow: when income does not cover spending plus the contribution, the default withdrawal order sells taxable brokerage to close the gap. Cash held outside the plan is not counted.",
     sourceKey: "retirement_plans",
   },
@@ -613,7 +619,23 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "sale.proceeds": {
     short:
-      "The account that receives the net proceeds (price less costs and the tax the gain causes) at the end of the sale year. Default: your first taxable account, else a cash account.",
+      "Brokerage or cash account that gets the net proceeds at the end of the sale year. Default: none, so the proceeds are spent in the sale year and shown as extra spending.",
+  },
+  "sale.reinvest_pct": {
+    short:
+      "Share of the net proceeds put into the account above, in %. The rest is spent in the sale year. 100% reinvests everything.",
+  },
+  reinvest_surplus: {
+    short:
+      "Years when nobody works: cash left after spending and tax (pension, RMDs, bracket fill) goes to the account you choose. Off: it is spent and shown as extra spending.",
+    long: "While someone works, nothing is invested except through yearly contributions on an account; this setting does not change working years.",
+  },
+  reinvest_surplus_to: {
+    short: "The brokerage (taxable) or cash account that receives the reinvested surplus.",
+  },
+  "conversion.tax_paid_from": {
+    short:
+      "Withdrawals: extra withdrawals pay the conversion's tax. Leftover: while someone works, the year's leftover pays it first (less is spent); withdrawals cover the rest. Years nobody works use withdrawals.",
   },
   "sale.sold_year": {
     short: "Calendar year the home is sold. Blank: never.",

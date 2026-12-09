@@ -212,8 +212,10 @@ export interface HomePlan {
   purchase_basis?: Dec | null;
   /** Agent and closing costs as a share of the price (0 to 0.2). Default 0.06. */
   selling_cost_pct?: Dec;
-  /** Account that receives the net proceeds (null: the first taxable, else cash, account). */
+  /** Taxable or cash account that receives the net proceeds (null: the proceeds are spent). */
   sale_proceeds_to?: string | null;
+  /** Share of the net proceeds reinvested when an account is chosen (0 to 1, default 1). */
+  sale_reinvest_pct?: Dec;
   /** IRC 121 exclusion applies when this is the primary residence. Default true. */
   primary_residence?: boolean;
 }
@@ -233,6 +235,7 @@ export interface PropertyPlan {
   purchase_basis?: Dec | null;
   selling_cost_pct?: Dec;
   sale_proceeds_to?: string | null;
+  sale_reinvest_pct?: Dec;
   /** Rental while `rented` and not sold (schema 19). Rent 0: no rental income, as before. */
   monthly_rent?: Dec;
   /** Rent growth a year (null: inflation). */
@@ -296,6 +299,10 @@ export interface Scenario {
   ss_claim_early_reinvest?: boolean;
   /** Schema 17: asset mix of that account (null: the mix of the plan's first brokerage account). */
   ss_reinvest_asset_mix?: Record<string, Dec> | null;
+  /** Schema 22: deposit a non-working year's surplus in `reinvest_surplus_to` (off: it is spent). */
+  reinvest_surplus?: boolean;
+  /** A taxable or cash account of the plan. */
+  reinvest_surplus_to?: string | null;
   comparison?: ComparisonWeights;
   estate?: EstatePlan;
   market?: Partial<MarketSettings>;
@@ -495,6 +502,8 @@ export interface StrategyPlan {
     ceiling?: BracketCeiling;
     threshold?: Threshold;
     aca_target_fpl_pct?: number;
+    /** Who pays the conversion's tax in a working year (default withdrawals). */
+    tax_paid_from?: "withdrawals" | "leftover";
     fallback_ceiling?: BracketCeiling | null;
     start_year?: number | null;
     end_year?: number | null;
@@ -748,6 +757,16 @@ export interface YearRow {
   contributions: Dec;
   contributions_from_household: Dec;
   spending: Dec;
+  /** Planned spending plus the leftover and surplus spent (older results: absent). */
+  total_spending?: Dec;
+  /** Working year: income left after tax, contributions and planned spending, spent. */
+  leftover_spent?: Dec;
+  /** Non-working year: surplus not reinvested, spent. */
+  surplus_spent?: Dec;
+  sale_proceeds_spent?: Dec;
+  /** Deposits because of an explicit reinvest option, by source. */
+  reinvested?: Dec;
+  reinvested_by_source?: Record<string, Dec>;
   agi: Dec;
   taxable_income: Dec;
   income_tax: Dec;
@@ -820,6 +839,9 @@ export interface ProjectionResult {
     years: number;
     lifetime_federal_tax: Dec;
     lifetime_additional_tax: Dec;
+    lifetime_leftover_spent?: Dec;
+    lifetime_surplus_spent?: Dec;
+    lifetime_reinvested?: Dec;
     shortfall_years: number[];
     first_rmd_year: number | null;
     social_security_start: Record<string, number | null>;
@@ -1110,6 +1132,9 @@ export interface FieldChange {
 export interface Headline {
   lifetime_federal_tax: Dec;
   lifetime_additional_tax: Dec;
+  lifetime_leftover_spent?: Dec;
+  lifetime_surplus_spent?: Dec;
+  lifetime_reinvested?: Dec;
   lifetime_cliff_costs: Dec;
   lifetime_aca_cliff_loss: Dec;
   lifetime_irmaa_surcharge: Dec;

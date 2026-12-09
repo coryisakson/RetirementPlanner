@@ -3,6 +3,7 @@ import type { AccountPlan, ProjectionResult } from "./api";
 import BalanceChart from "./BalanceChart";
 import { money } from "./format";
 import { sourceUrl, WHY } from "./help";
+import { leftoverLines } from "./leftoverNote";
 import ProjectionStatus from "./ProjectionStatus";
 import { whyTrace } from "./why";
 
@@ -417,6 +418,14 @@ export default function OverviewPage({
           onClose={() => setWhyOpen(null)}
         />
       )}
+
+      <div className="ov-leftover" aria-label="Where leftover income goes">
+        {leftoverLines(result.rows).map((t) => (
+          <p key={t} className="muted">
+            {t}
+          </p>
+        ))}
+      </div>
 
       <div className="ov-lower">
         <div className="ov-chart">

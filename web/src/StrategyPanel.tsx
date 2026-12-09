@@ -1,4 +1,5 @@
 import { useState } from "react";
+import HelpTip from "./HelpTip";
 import {
   applyPreset,
   DEFAULT_STRATEGY,
@@ -244,7 +245,7 @@ export default function StrategyPanel({
                 checked={w.fill_beyond_need ?? false}
                 onChange={(e) => setW({ fill_beyond_need: e.target.checked })}
               />
-              Fill past the need before RMDs (surplus to brokerage)
+              Fill past the need before RMDs (the extra is invested in your brokerage account)
             </label>
           </>
         )}
@@ -358,6 +359,19 @@ export default function StrategyPanel({
                 value={c.end_year ?? ""}
                 onChange={(e) => setC({ end_year: year(e.target.value) })}
               />
+            </label>
+            <label className="field">
+              <span>Pay the conversion tax from</span>
+              <select
+                value={c.tax_paid_from ?? "withdrawals"}
+                onChange={(e) =>
+                  setC({ tax_paid_from: e.target.value as "withdrawals" | "leftover" })
+                }
+              >
+                <option value="withdrawals">Withdrawals</option>
+                <option value="leftover">This year&apos;s spending leftover while working</option>
+              </select>
+              <HelpTip id="conversion.tax_paid_from" label="Pay the conversion tax from" />
             </label>
           </>
         )}

@@ -648,7 +648,7 @@ function SaleFields({
           help="sale.costs"
           onValue={(v) => onSet({ selling_cost_pct: v })}
         />
-        <Field label="Proceeds go to" help="sale.proceeds">
+        <Field label="Reinvest proceeds in" help="sale.proceeds">
           <select
             aria-label={`${name} proceeds account`}
             value={x.sale_proceeds_to ?? ""}
@@ -656,7 +656,7 @@ function SaleFields({
               onSet({ sale_proceeds_to: e.target.value === "" ? null : e.target.value })
             }
           >
-            <option value="">First taxable (else cash) account</option>
+            <option value="">Do not reinvest (spend the proceeds)</option>
             {sinks.map((a) => (
               <option key={a.account.id} value={a.account.id}>
                 {a.account.name || a.account.id}
@@ -664,6 +664,18 @@ function SaleFields({
             ))}
           </select>
         </Field>
+        {x.sale_proceeds_to && (
+          <PctField
+            label="Share reinvested (%)"
+            ariaLabel={`${name} share reinvested`}
+            value={x.sale_reinvest_pct}
+            fallback="1"
+            min={0}
+            max={100}
+            help="sale.reinvest_pct"
+            onValue={(v) => onSet({ sale_reinvest_pct: v })}
+          />
+        )}
         {home && (
           <Field label="Sold in (blank: never)" help="sale.sold_year">
             <input
@@ -688,7 +700,8 @@ function SaleFields({
         )}
       </div>
       <p className="help">
-        Takes effect with a &quot;sold in&quot; year.{" "}
+        Takes effect with a &quot;sold in&quot; year. The net proceeds are spent in that year unless
+        you choose an account to reinvest them in.{" "}
         <HelpTip id="properties.sale" label={`${name} sale`} />
       </p>
     </Collapsible>

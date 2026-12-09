@@ -52,8 +52,13 @@ test("the card is the first block of the Household tab and holds the plan-level 
 
 test("each switch has a one-line description and a ?", () => {
   const card = open();
-  expect(card.querySelectorAll(":scope > p.help")).toHaveLength(3);
-  for (const name of [NEVER, EARLY, "State of domicile"])
+  expect(card.querySelectorAll(":scope > p.help")).toHaveLength(4);
+  for (const name of [
+    NEVER,
+    EARLY,
+    "Reinvest surplus (years when nobody works)",
+    "State of domicile",
+  ])
     expect(showHelp(card, name).textContent?.length).toBeGreaterThan(20);
 });
 

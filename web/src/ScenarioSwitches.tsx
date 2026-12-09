@@ -16,6 +16,8 @@ export default function ScenarioSwitches({
   socialSecurityOnly?: boolean;
 }) {
   const profiles = scenario.locations ?? [];
+  // Only brokerage (taxable) and cash accounts can receive reinvested money.
+  const sinks = scenario.accounts.filter((a) => ["taxable", "cash"].includes(a.account.kind));
   return (
     <fieldset className="switches">
       <legend>{socialSecurityOnly ? "Social Security" : "Scenario switches"}</legend>
@@ -63,6 +65,39 @@ export default function ScenarioSwitches({
       )}
       {!socialSecurityOnly && (
         <>
+          <Check
+            label="Reinvest surplus (years when nobody works)"
+            help="reinvest_surplus"
+            checked={scenario.reinvest_surplus ?? false}
+            onChange={(on) =>
+              set({
+                reinvest_surplus: on,
+                reinvest_surplus_to: on
+                  ? (scenario.reinvest_surplus_to ?? sinks[0]?.account.id ?? null)
+                  : null,
+              })
+            }
+          />
+          <p className="muted help">
+            Off: cash left over after spending and tax is spent (shown as extra spending). On: it is
+            deposited in the account below. While someone works, only yearly contributions on an
+            account are invested.
+          </p>
+          {scenario.reinvest_surplus && (
+            <Field label="Reinvest surplus in" help="reinvest_surplus_to">
+              <select
+                value={scenario.reinvest_surplus_to ?? ""}
+                onChange={(e) => set({ reinvest_surplus_to: e.target.value || null })}
+              >
+                <option value="">Choose a brokerage or cash account</option>
+                {sinks.map((a) => (
+                  <option key={a.account.id} value={a.account.id}>
+                    {a.account.name || a.account.id}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="State of domicile" help="domicile_state">
             <select
               value={scenario.domicile_state_id ?? ""}
