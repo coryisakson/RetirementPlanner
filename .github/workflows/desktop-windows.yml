@@ -1,0 +1,116 @@
+name: desktop-windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version (tag desktop-vX.Y.Z, else desktop/version.txt)
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/desktop-v*') {
+            $v = $env:GITHUB_REF.Substring('refs/tags/desktop-v'.Length)
+          } else {
+            $v = (Get-Content desktop/version.txt -Raw).Trim()
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build web
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install app and desktop requirements
+        run: |
+          python -m pip install --upgrade pip
+          pip install .
+          pip install -r desktop/requirements-desktop.txt
+
+      - name: PyInstaller build
+        run: python desktop/build_windows.py
+
+      - name: Self-test the bundle
+        run: dist/RetirementPlanner/RetirementPlanner.exe --selftest
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $known = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (-not (Test-Path $known)) { choco install innosetup -y --no-progress }
+            $iscc = $known
+          } else { $iscc = $iscc.Source }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" desktop\windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
+
+      - name: Silent-install and self-test the installed app
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\installer\RetirementPlanner-Setup-*.exe).FullName
+          $dir = Join-Path $env:RUNNER_TEMP 'rp-installed'
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          & "$dir\RetirementPlanner.exe" --selftest
+          if ($LASTEXITCODE -ne 0) { throw "installed selftest failed" }
+
+      - name: SHA256
+        shell: pwsh
+        run: |
+          Set-Location dist\installer
+          Get-ChildItem RetirementPlanner-Setup-*.exe | ForEach-Object {
+            $h = (Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          } | Set-Content -Encoding ascii SHA256SUMS
+          Get-Content SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetirementPlanner-Windows-${{ steps.version.outputs.version }}
+          path: |
+            dist/installer/RetirementPlanner-Setup-*.exe
+            dist/installer/SHA256SUMS
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RetirementPlanner-Windows-${{ needs.build.outputs.version }}
+          path: release
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" release/* \
+            --repo "${{ github.repository }}" \
+            --title "Windows installer ${{ needs.build.outputs.version }}" \
+            --notes "Unsigned Windows installer. Verify with SHA256SUMS. SmartScreen: More info, then Run anyway."

@@ -74,3 +74,20 @@ def test_image_workflow_builds_amd64_and_arm64() -> None:
     assert set(build["with"]["platforms"].split(",")) == {"linux/amd64", "linux/arm64"}
     uses = [s["uses"].split("@")[0] for s in steps]
     assert uses.index("docker/setup-qemu-action") < uses.index("docker/setup-buildx-action")
+
+
+def test_desktop_workflow_parses_and_scopes_permissions() -> None:
+    path = ROOT / ".github" / "workflows" / "desktop-windows.yml"
+    wf = yaml.safe_load(path.read_text())
+    triggers = wf.get("on", wf.get(True))  # PyYAML reads the bare key `on` as True
+    assert "workflow_dispatch" in triggers and triggers["push"]["tags"] == ["desktop-v*"]
+    assert wf["permissions"] == {"contents": "read"}
+    assert wf["jobs"]["build"]["runs-on"] == "windows-latest"
+    assert wf["jobs"]["release"]["permissions"] == {"contents": "write"}
+    text = path.read_text()
+    assert text.count("--selftest") >= 2  # bundle and installed copy
+    assert "/VERYSILENT" in text and "SHA256" in text
+    steps = wf["jobs"]["build"]["steps"]
+    node = next(s for s in steps if str(s.get("uses", "")).startswith("actions/setup-node"))
+    major = node["with"]["node-version"]
+    assert f"node:{major}-" in (ROOT / "docker" / "Dockerfile").read_text()
