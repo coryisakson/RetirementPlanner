@@ -235,6 +235,15 @@ class RecommendationRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
+class AppSetting(Base):
+    """Small per-install switches (key to text value), e.g. `update_check`."""
+
+    __tablename__ = "app_setting"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+
+
 class ProjectionCacheRow(Base):
     """A serialized projection result keyed by (scenario, engine version, schema, rules) hash.
 

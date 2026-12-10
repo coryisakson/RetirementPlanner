@@ -1814,6 +1814,37 @@ html {
   margin: 0.25rem 0;
 }
 
+.update-chip {
+  font-size: 0.85rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid #0969da;
+  background: #ddf4ff;
+  color: #0550ae;
+}
+
+.update-notes,
+.update-command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f6f8fa;
+  padding: 0.5rem;
+  border-radius: 6px;
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.update-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.update-toggle {
+  display: inline-block;
+  margin-left: 1rem;
+}
+
 .drawer {
   position: fixed;
   top: var(--overview-h);

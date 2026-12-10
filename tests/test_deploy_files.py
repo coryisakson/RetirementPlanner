@@ -71,11 +71,11 @@ def test_compose_builds_from_repo_root() -> None:
     assert [v.split(":")[1] for v in svc["volumes"]] == ["/data"]
 
 
-def test_workflow_pushes_amd64_to_ghcr() -> None:
+def test_workflow_pushes_amd64_and_arm64_to_ghcr() -> None:
     wf = _load(ROOT / ".github" / "workflows" / "image.yml")
     assert wf["permissions"]["packages"] == "write"
     step = next(s for s in wf["jobs"]["build-push"]["steps"] if "build-push" in s.get("uses", ""))
-    assert step["with"]["platforms"] == "linux/amd64"
+    assert step["with"]["platforms"] == "linux/amd64,linux/arm64"
     assert step["with"]["file"] == "docker/Dockerfile"
     assert wf["env"]["IMAGE"] == "ghcr.io/coryisakson/retirementplanner"
 

@@ -24,6 +24,8 @@ from planner_api.recommendations import router as recommendations_router
 from planner_api.simulation import router as simulation_router
 from planner_api.strategies import router as strategies_router
 from planner_api.strategies import saved_router as saved_strategies_router
+from planner_api.updates import router as updates_router
+from planner_api.version import app_version, build_id, image_tag
 from planner_engine import engine_version
 
 # Same-origin only: the app must never load or call anything off-host.
@@ -74,6 +76,14 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     def health() -> dict[str, str]:
         return {"status": "ok", "engine_version": engine_version()}
 
+    @app.get("/api/version")
+    def version() -> dict[str, str]:
+        body = {"version": app_version(), "build": build_id()}
+        tag = image_tag()
+        if tag:
+            body["image_tag"] = tag
+        return body
+
     app.include_router(projection_router)
     app.include_router(plans_router)
     app.include_router(locations_router)
@@ -82,6 +92,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     app.include_router(optimizer_router)
     app.include_router(simulation_router)
     app.include_router(recommendations_router)
+    app.include_router(updates_router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str) -> None:

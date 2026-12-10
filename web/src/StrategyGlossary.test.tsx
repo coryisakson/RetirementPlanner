@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
-import { STRATEGY_GLOSSARY } from "./strategyGlossary";
+import { STRATEGY_GLOSSARY } from "./strategyGlossaryData";
 import { GLOSSARY_PICKERS } from "./StrategyGlossary";
 import { expandStrategyBar, fakeServer } from "./testServer";
 

@@ -6,7 +6,63 @@ and [CLAUDE.md](CLAUDE.md) for the engineering rules.
 
 *Results are estimates for planning, not tax advice. Check decisions with a tax professional.*
 
-## Install on Olares (primary)
+## Install
+
+Everything runs on your own computer; nothing is sent anywhere. Pick one route.
+
+### 1. Docker (Windows, Mac, Linux)
+
+1. Install **Docker Desktop** (download it from docker.com) and start it.
+2. Run the one-line script. It creates `~/RetirementPlanner` (Windows: `%USERPROFILE%\RetirementPlanner`),
+   pulls the image, starts the app and opens your browser. Scripts live in
+   [`install/docker/`](install/docker/); download the one for your system, then:
+   - Mac / Linux: `sh install.sh`
+   - Windows (PowerShell): `powershell -ExecutionPolicy Bypass -File .\install.ps1`
+3. Open <http://127.0.0.1:8080> if it did not open by itself. The app only listens on your own
+   computer, not on your network.
+
+Update: run `update.sh` / `update.ps1` from the same folder. It copies `planner.db` to
+`~/RetirementPlanner/backups/<date>/` (the last 3 are kept), pulls the new image, restarts and prints the
+new version. Stop with `docker compose stop` in the install folder; remove it as described in
+[`install/docker/UNINSTALL.md`](install/docker/UNINSTALL.md).
+
+### 2. Windows download (no Docker)
+
+Download `RetirementPlanner-Setup-<version>.exe` and `SHA256SUMS` from the repository's **Releases**
+page and run it. It installs for your user only, no administrator rights.
+
+- The installer is **not code-signed**, so Windows SmartScreen may say "Windows protected your PC".
+  Click **More info**, then **Run anyway**. You can compare the file's SHA256 with `SHA256SUMS`
+  (`Get-FileHash <file>` in PowerShell).
+- Your data is in `%LOCALAPPDATA%\RetirementPlanner\data` (`planner.db`, plus `launcher.log`).
+- Back up: close the app and copy `planner.db` somewhere safe. Restore: close the app and copy it back
+  into that folder.
+- Uninstall from Windows **Settings > Apps**. This leaves the data folder in place; delete it yourself
+  if you want your plans gone.
+- Status: CI builds the installer, installs it silently and runs a self-test (sample projection) on a
+  Windows runner. Opening the app window by hand has not been tested interactively; if the embedded
+  window (WebView2) is unavailable the app opens in your default browser instead.
+
+### 3. Mac
+
+Use the Docker route for now. The Docker image is also built for Apple silicon (linux/arm64);
+a native Mac app is not built yet.
+
+### 4. Updating and rollback
+
+Full details, the release steps and what is still manual are in [docs/UPGRADES.md](docs/UPGRADES.md).
+
+- **Docker:** run `update.sh` / `update.ps1` (it backs up `planner.db`, pulls, restarts, prints the old
+  and new version, and rolls back by itself if the new version does not start within 90 seconds).
+  `install.sh` / `install.ps1` can also set up a weekly automatic run. The default `stable` channel
+  only moves after a version has been checked; `--channel latest` follows every build.
+- **Windows:** when a newer release exists the app shows "Version X is available"; **Update now**
+  downloads it, checks its SHA256, backs up your plans and installs it. Switch the check off with the
+  footer checkbox or `RP_UPDATE_CHECK=0`. Without it, run the newer installer over the old one.
+- **Rollback:** see "Rollback" in [docs/UPGRADES.md](docs/UPGRADES.md); backups are kept in
+  `backups/` (Docker) and `data\backups\` (Windows), 3 newest.
+
+## Install on Olares
 
 The app ships as one image, `ghcr.io/coryisakson/retirementplanner` (linux/amd64), and an Olares
 chart in [`olares/retirementplanner/`](olares/retirementplanner/).

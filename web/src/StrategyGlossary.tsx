@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import { MODEL_LABELS, SPENDING_LABELS } from "./MonteCarloPanel";
 import { CONVERSION_OPTIONS, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
-import { STRATEGY_GLOSSARY, type PickerId } from "./strategyGlossary";
+import { STRATEGY_GLOSSARY, type PickerId } from "./strategyGlossaryData";
 
 /** The pickers of the Active strategy bar: heading, and every option as [value, label]. */
 export const GLOSSARY_PICKERS: { id: PickerId; heading: string; options: [string, string][] }[] = [

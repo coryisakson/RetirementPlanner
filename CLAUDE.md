@@ -6,6 +6,9 @@ inheritance) by their lifetime tax, cliff and estate impact. All data is entered
 
 ## Non-negotiables
 - **No network calls at runtime.** No telemetry, no CDN assets, no market-data APIs. Everything bundles into the image.
+  The one exception is `api/planner_api/updates.py`: a single tokenless request to the public GitHub
+  Releases endpoint for the latest version (on by default for the desktop app only, off for Docker and
+  Olares, switchable in the footer, disabled by `RP_UPDATE_CHECK=0`). It sends no plan data.
 - **Tax law is data, not code.** Brackets, limits, FPL tables, IRMAA tiers, RMD tables, SS bend points live in
   `rules/<year>.yaml`. Code reads them. Never hard-code a dollar threshold in Python.
 - **Every rule value carries a `source:` URL and `verified:` date** in the YAML. If you are not sure of a value,
