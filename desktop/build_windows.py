@@ -18,6 +18,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def version_txt() -> Path:
+    """Copy VERSION to build/version.txt, the name the app looks for inside the bundle."""
+    out = ROOT / "build" / "version.txt"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text((ROOT / "VERSION").read_text())
+    return out
+
+
 def pyinstaller_args() -> list[str]:
     sep = os.pathsep
     args = [
@@ -39,6 +47,8 @@ def pyinstaller_args() -> list[str]:
         f"{ROOT / 'rules'}{sep}rules",
         "--add-data",
         f"{ROOT / 'data' / 'historical'}{sep}data/historical",
+        "--add-data",
+        f"{version_txt()}{sep}.",
         "--paths",
         str(ROOT / "engine"),
         "--paths",

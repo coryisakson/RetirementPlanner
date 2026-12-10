@@ -14,7 +14,7 @@ FROM python:3.12-slim AS py
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
 WORKDIR /src
-COPY pyproject.toml ./
+COPY pyproject.toml VERSION ./
 COPY engine/ engine/
 COPY api/ api/
 RUN /opt/venv/bin/pip install .
@@ -27,18 +27,22 @@ ENV PATH=/opt/venv/bin:$PATH \
     DATA_DIR=/data \
     STATIC_DIR=/app/web/dist \
     RULES_DIR=/app/rules \
-    HISTORICAL_DIR=/app/data/historical
+    HISTORICAL_DIR=/app/data/historical \
+    RP_VERSION_FILE=/app/version.txt
 RUN groupadd --gid 1000 app \
     && useradd --uid 1000 --gid 1000 --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data /app \
     && chown 1000:1000 /data
 COPY --from=py /opt/venv /opt/venv
 COPY --from=web /src/web/dist /app/web/dist
+COPY VERSION /app/version.txt
 COPY rules/ /app/rules/
 COPY data/historical/ /app/data/historical/
 COPY docker/entrypoint.sh /app/entrypoint.sh
 RUN chmod 0755 /app/entrypoint.sh
 WORKDIR /app
+ARG RP_BUILD=dev
+ENV RP_BUILD=$RP_BUILD
 USER 1000:1000
 VOLUME ["/data"]
 EXPOSE 8080
