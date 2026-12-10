@@ -55,7 +55,7 @@ if (-not (Test-Path $envFile)) {
 }
 
 # Keep the update and uninstall scripts next to the compose file (scheduled updates run from here).
-foreach ($f in 'update.ps1', 'uninstall.ps1', 'UNINSTALL.md') {
+foreach ($f in 'update.ps1', 'update.cmd', 'uninstall.ps1', 'UNINSTALL.md') {
     $src = Join-Path $PSScriptRoot $f
     $dst = Join-Path $Dir $f
     if ((Test-Path $src) -and ($src -ne $dst)) { Copy-Item $src $dst -Force }

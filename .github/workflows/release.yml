@@ -116,6 +116,13 @@ jobs:
           name: RetirementPlanner-macOS-Intel-${{ needs.verify.outputs.version }}
           path: release
 
+      - uses: actions/checkout@v4
+
+      - name: Docker kit zip (install and update scripts)
+        run: |
+          cd install/docker
+          zip -r "$GITHUB_WORKSPACE/release/RetirementPlanner-Docker-Kit-$VERSION.zip" . -x '*.md~'
+
       - name: SHA256SUMS for every asset
         working-directory: release
         run: |
