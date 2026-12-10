@@ -1,6 +1,13 @@
 name: desktop-windows
 
+# The one definition of the Windows build. release.yml calls it (workflow_call) for v* tags; the
+# desktop-v* tag trigger and workflow_dispatch still work on their own.
 on:
+  workflow_call:
+    outputs:
+      version:
+        description: Version built (the VERSION file, or the desktop-v tag)
+        value: ${{ jobs.build.outputs.version }}
   workflow_dispatch:
   push:
     tags: ["desktop-v*"]
@@ -16,14 +23,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Version (tag desktop-vX.Y.Z, else desktop/version.txt)
+      - name: Version (tag desktop-vX.Y.Z, else the VERSION file)
         id: version
         shell: pwsh
         run: |
           if ($env:GITHUB_REF -like 'refs/tags/desktop-v*') {
             $v = $env:GITHUB_REF.Substring('refs/tags/desktop-v'.Length)
           } else {
-            $v = (Get-Content desktop/version.txt -Raw).Trim()
+            $v = (Get-Content VERSION -Raw).Trim()
           }
           "version=$v" >> $env:GITHUB_OUTPUT
 

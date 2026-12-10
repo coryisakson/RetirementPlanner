@@ -29,7 +29,7 @@ new version. Stop with `docker compose stop` in the install folder; remove it as
 ### 2. Windows download (no Docker)
 
 Download `RetirementPlanner-Setup-<version>.exe` and `SHA256SUMS` from the repository's **Releases**
-page (tags named `desktop-v…`) and run it. It installs for your user only, no administrator rights.
+page and run it. It installs for your user only, no administrator rights.
 
 - The installer is **not code-signed**, so Windows SmartScreen may say "Windows protected your PC".
   Click **More info**, then **Run anyway**. You can compare the file's SHA256 with `SHA256SUMS`
@@ -50,10 +50,17 @@ a native Mac app is not built yet.
 
 ### 4. Updating and rollback
 
-Docker: `update.sh` / `update.ps1` as above. To roll back, stop the app, restore `planner.db` from
-`backups/` into the volume, and set `RP_TAG` to an earlier image tag (git sha) before `docker compose up -d`.
-Windows: run the newer installer over the old one; roll back by installing the older release and
-restoring your `planner.db` copy. Automatic updates are only planned: see [docs/UPGRADES.md](docs/UPGRADES.md).
+Full details, the release steps and what is still manual are in [docs/UPGRADES.md](docs/UPGRADES.md).
+
+- **Docker:** run `update.sh` / `update.ps1` (it backs up `planner.db`, pulls, restarts, prints the old
+  and new version, and rolls back by itself if the new version does not start within 90 seconds).
+  `install.sh` / `install.ps1` can also set up a weekly automatic run. The default `stable` channel
+  only moves after a version has been checked; `--channel latest` follows every build.
+- **Windows:** when a newer release exists the app shows "Version X is available"; **Update now**
+  downloads it, checks its SHA256, backs up your plans and installs it. Switch the check off with the
+  footer checkbox or `RP_UPDATE_CHECK=0`. Without it, run the newer installer over the old one.
+- **Rollback:** see "Rollback" in [docs/UPGRADES.md](docs/UPGRADES.md); backups are kept in
+  `backups/` (Docker) and `data\backups\` (Windows), 3 newest.
 
 ## Install on Olares
 
