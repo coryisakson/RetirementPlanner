@@ -9,15 +9,35 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Write-Host "Docker is not installed. Install Docker Desktop (search for 'Docker Desktop' on docker.com), start it, then run this script again."
     exit 1
 }
-docker compose version *> $null
-if ($LASTEXITCODE -ne 0) {
+# Docker writes to stderr even when nothing is wrong, and PowerShell 5.1 turns that into a
+# terminating error under 'Stop'. Run the probes through cmd so only the exit code matters.
+function Test-Quiet([string]$Command) {
+    cmd /c "$Command >nul 2>&1"
+    return $LASTEXITCODE
+}
+
+if ((Test-Quiet 'docker compose version') -ne 0) {
     Write-Host "Docker is installed but 'docker compose' is missing. Update Docker Desktop to a current version and run this script again."
     exit 1
 }
-docker info *> $null
-if ($LASTEXITCODE -ne 0) {
-    Write-Host 'Docker is installed but not running. Start Docker Desktop, wait until it says it is running, then run this script again.'
-    exit 1
+if ((Test-Quiet 'docker info') -ne 0) {
+    $desktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+    if (Test-Path $desktop) {
+        Write-Host 'Docker Desktop is not running. Starting it now (this can take a minute or two)...'
+        Start-Process $desktop
+        $ready = $false
+        for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 4
+            if ((Test-Quiet 'docker info') -eq 0) { $ready = $true; break }
+        }
+        if (-not $ready) {
+            Write-Host 'Docker Desktop did not finish starting. Open it, wait until it says it is running, then run this script again.'
+            exit 1
+        }
+    } else {
+        Write-Host 'Docker is installed but not running. Start Docker Desktop, wait until it says it is running, then run this script again.'
+        exit 1
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
@@ -62,10 +82,12 @@ foreach ($f in 'update.ps1', 'update.cmd', 'uninstall.ps1', 'UNINSTALL.md') {
 }
 
 Set-Location $Dir
+$ErrorActionPreference = 'Continue'   # docker progress goes to stderr
 docker compose pull
 if ($LASTEXITCODE -ne 0) { Write-Host 'Could not download the app image. Check your internet connection and try again.'; exit 1 }
 docker compose up -d
 if ($LASTEXITCODE -ne 0) { Write-Host 'Could not start the app. Run: docker compose logs'; exit 1 }
+$ErrorActionPreference = 'Stop'
 
 Write-Host 'Waiting for the app to start...'
 $ok = $false

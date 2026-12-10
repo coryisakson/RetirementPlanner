@@ -82,7 +82,7 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Write-Log 'Docker is not installed; nothing was changed.'
     exit 1
 }
-docker info *> $null
+cmd /c "docker info >nul 2>&1"
 if ($LASTEXITCODE -ne 0) {
     Write-Log 'Docker is not running; nothing was changed.'
     exit 1
@@ -100,9 +100,9 @@ if ($Channel) {
 }
 
 $OldVersion = Get-AppVersion
-$cid = (docker compose ps -a -q planner 2>$null)
+$cid = (cmd /c "docker compose ps -a -q planner 2>nul")
 $PrevId = ''
-if ($cid) { $PrevId = (docker inspect --format '{{.Image}}' $cid 2>$null) }
+if ($cid) { $PrevId = (cmd /c "docker inspect --format {{.Image}} $cid 2>nul") }
 Write-Log "Update started: channel $NewTag, running version $OldVersion"
 
 Set-EnvValue 'RP_TAG' $NewTag
@@ -117,7 +117,7 @@ $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $Backup = Join-Path $Dir "backups\$Stamp"
 New-Item -ItemType Directory -Force -Path $Backup | Out-Null
 Invoke-Docker compose stop | Out-Null
-$cid = (docker compose ps -a -q planner 2>$null)
+$cid = (cmd /c "docker compose ps -a -q planner 2>nul")
 $copied = $false
 if ($cid) {
     $copied = ((Invoke-Docker cp "${cid}:/data/planner.db" (Join-Path $Backup 'planner.db')) -eq 0) -and
@@ -157,7 +157,7 @@ if ($PrevId -and ((Invoke-Docker tag $PrevId "${Image}:$PrevTag") -eq 0)) {
     Set-EnvValue 'RP_TAG' $OldTag
 }
 Invoke-Docker compose run --rm --no-deps --entrypoint sh planner -c 'rm -f /data/planner.db-wal /data/planner.db-shm' | Out-Null
-$cid = (docker compose ps -a -q planner 2>$null)
+$cid = (cmd /c "docker compose ps -a -q planner 2>nul")
 if (-not $cid -or ((Invoke-Docker cp (Join-Path $Backup 'planner.db') "${cid}:/data/planner.db") -ne 0)) {
     Write-Log "Could not restore the backup automatically. Your copy is in $Backup\planner.db"
     exit 1

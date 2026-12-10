@@ -1,0 +1,38 @@
+name: install-scripts
+on:
+  push:
+    branches: ['cc/**']
+    paths: ['install/docker/**', '.github/workflows/install-scripts.yml']
+  pull_request:
+    paths: ['install/docker/**']
+  workflow_dispatch:
+jobs:
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse every PowerShell script
+        shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem install/docker/*.ps1 | ForEach-Object {
+            $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errs) | Out-Null
+            if ($errs) { $errs | ForEach-Object { Write-Host "$($_.Extent.File): $($_.Message)" }; $bad = 1 } else { Write-Host "OK $($_.Name)" }
+          }
+          if ($bad) { exit 1 }
+      - name: Docker installed but not running prints a friendly message, no PowerShell error
+        shell: powershell
+        run: |
+          $shim = Join-Path $env:RUNNER_TEMP 'shim'
+          New-Item -ItemType Directory -Force -Path $shim | Out-Null
+          Set-Content -Path (Join-Path $shim 'docker.cmd') -Value "@echo off`r`nif ""%1 %2""==""compose version"" exit /b 0`r`necho error during connect: pipe not found 1>&2`r`nexit /b 1"
+          $env:PATH = "$shim;$env:PATH"
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP 'home'
+          New-Item -ItemType Directory -Force -Path $env:USERPROFILE | Out-Null
+          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File install/docker/install.ps1 2>&1 | Out-String
+          Write-Host $out
+          if ($out -match 'NativeCommandError|At line:|CategoryInfo') { throw 'PowerShell error leaked' }
+          if ($out -notmatch 'not running') { throw 'friendly message missing' }
+          if ($LASTEXITCODE -ne 1) { throw "expected exit 1, got $LASTEXITCODE" }
+          exit 0
