@@ -5,6 +5,7 @@ import ComparePage from "./ComparePage";
 import LocationsPage from "./LocationsPage";
 import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
+import UpdateBanner, { UpdateSettingsToggle } from "./UpdateBanner";
 import Wizard from "./Wizard";
 
 export const DISCLAIMER =
@@ -76,6 +77,7 @@ export default function App() {
       <header>
         <h1>Retirement &amp; Tax Planner</h1>
         <HealthStatus />
+        <UpdateBanner />
       </header>
       <main id="app-main" tabIndex={-1}>
         {wizard ? (
@@ -127,7 +129,10 @@ export default function App() {
           </>
         )}
       </main>
-      <footer>{DISCLAIMER}</footer>
+      <footer>
+        {DISCLAIMER}
+        <UpdateSettingsToggle />
+      </footer>
     </div>
   );
 }

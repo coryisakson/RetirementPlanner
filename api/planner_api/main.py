@@ -24,6 +24,7 @@ from planner_api.recommendations import router as recommendations_router
 from planner_api.simulation import router as simulation_router
 from planner_api.strategies import router as strategies_router
 from planner_api.strategies import saved_router as saved_strategies_router
+from planner_api.updates import router as updates_router
 from planner_api.version import app_version, build_id, image_tag
 from planner_engine import engine_version
 
@@ -91,6 +92,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     app.include_router(optimizer_router)
     app.include_router(simulation_router)
     app.include_router(recommendations_router)
+    app.include_router(updates_router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str) -> None:

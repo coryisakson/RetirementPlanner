@@ -61,6 +61,11 @@ def build_id() -> str:
     return os.environ.get("RP_BUILD") or DEV
 
 
+def environment() -> str:
+    """Where the app runs: "desktop" (the launcher sets it), "docker" (the image) or "other"."""
+    return os.environ.get("RP_ENVIRONMENT") or "other"
+
+
 def image_tag() -> str | None:
     """The Docker image tag this container was started from (compose passes it), if any."""
     return os.environ.get("RP_IMAGE_TAG") or None

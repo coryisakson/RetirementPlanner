@@ -9,6 +9,53 @@ export async function fetchHealth(): Promise<Health> {
   return (await res.json()) as Health;
 }
 
+export interface UpdateAvailable {
+  current: string;
+  latest: string | null;
+  newer: boolean;
+  notes_markdown: string | null;
+  asset_name: string | null;
+  asset_url: string | null;
+  sha256_url: string | null;
+  published_at: string | null;
+  release_url: string | null;
+  environment?: "desktop" | "docker" | "other";
+  image_tag?: string;
+}
+
+/** The check never fails at the HTTP level: a failure is `{error}`, an off switch `{disabled}`. */
+export type UpdateCheck =
+  UpdateAvailable | { error: string } | { disabled: true; current?: string };
+
+export interface UpdateSettings {
+  enabled: boolean;
+  default_enabled: boolean;
+  locked_by_env: boolean;
+  environment: string;
+}
+
+export async function fetchUpdateCheck(): Promise<UpdateCheck> {
+  const res = await fetch("/api/update/check");
+  if (!res.ok) throw new Error(`update check failed: ${res.status}`);
+  return (await res.json()) as UpdateCheck;
+}
+
+export async function fetchUpdateSettings(): Promise<UpdateSettings> {
+  const res = await fetch("/api/update/settings");
+  if (!res.ok) throw new Error(`update settings failed: ${res.status}`);
+  return (await res.json()) as UpdateSettings;
+}
+
+export async function saveUpdateSettings(enabled: boolean): Promise<UpdateSettings> {
+  const res = await fetch("/api/update/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) throw new Error(`saving update settings failed: ${res.status}`);
+  return (await res.json()) as UpdateSettings;
+}
+
 // Money and rates travel as decimal strings (exact); the UI converts them for display only.
 export type Dec = string;
 

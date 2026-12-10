@@ -28,7 +28,8 @@ ENV PATH=/opt/venv/bin:$PATH \
     STATIC_DIR=/app/web/dist \
     RULES_DIR=/app/rules \
     HISTORICAL_DIR=/app/data/historical \
-    RP_VERSION_FILE=/app/version.txt
+    RP_VERSION_FILE=/app/version.txt \
+    RP_ENVIRONMENT=docker
 RUN groupadd --gid 1000 app \
     && useradd --uid 1000 --gid 1000 --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data /app \
