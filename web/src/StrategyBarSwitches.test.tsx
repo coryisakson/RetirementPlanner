@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import ProjectionPage from "./ProjectionPage";
-import { STRATEGY_GLOSSARY } from "./strategyGlossary";
+import { STRATEGY_GLOSSARY } from "./strategyGlossaryData";
 import { strategyLabel } from "./StrategyBar";
 import { StrategyHarness } from "./StrategyHarness";
 import { MCCALL, SAMPLE } from "./testFixtures";
