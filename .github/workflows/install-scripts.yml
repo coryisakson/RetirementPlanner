@@ -35,3 +35,4 @@ jobs:
           if ($out -match 'NativeCommandError|At line:|CategoryInfo') { throw 'PowerShell error leaked' }
           if ($out -notmatch 'not running') { throw 'friendly message missing' }
           if ($LASTEXITCODE -ne 1) { throw "expected exit 1, got $LASTEXITCODE" }
+          exit 0
