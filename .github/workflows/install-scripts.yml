@@ -6,6 +6,8 @@ on:
   pull_request:
     paths: ['install/docker/**']
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   powershell:
     runs-on: windows-latest
