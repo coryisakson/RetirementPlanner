@@ -1,0 +1,76 @@
+"""Install kit sanity: Docker compose file and scripts, image workflow platforms."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+KIT = ROOT / "install" / "docker"
+SCRIPTS = ["install.sh", "install.ps1", "update.sh", "update.ps1"]
+
+
+def _compose() -> dict[str, Any]:
+    data: dict[str, Any] = yaml.safe_load((KIT / "compose.yaml").read_text())
+    return data
+
+
+def test_compose_uses_public_image_and_tag_variable() -> None:
+    svc = _compose()["services"]["planner"]
+    assert svc["image"] == "ghcr.io/coryisakson/retirementplanner:${RP_TAG:-latest}"
+    assert "build" not in svc
+
+
+def test_compose_binds_only_localhost() -> None:
+    ports = _compose()["services"]["planner"]["ports"]
+    assert ports == ["127.0.0.1:8080:8080"]
+
+
+def test_compose_has_volume_restart_and_healthcheck() -> None:
+    svc = _compose()["services"]["planner"]
+    assert "planner-data:/data" in svc["volumes"]
+    assert "planner-data" in _compose()["volumes"]
+    assert svc["restart"] == "unless-stopped"
+    assert "/api/health" in " ".join(svc["healthcheck"]["test"])
+
+
+@pytest.mark.parametrize("name", SCRIPTS)
+def test_scripts_exist_and_are_clean(name: str) -> None:
+    text = (KIT / name).read_text()
+    assert text.strip()
+    assert not re.search(r"(password|token|secret)\s*[=:]\s*\S", text, re.I)
+    assert "ghp_" not in text
+
+
+@pytest.mark.parametrize("name", [n for n in SCRIPTS if n.endswith(".sh")])
+def test_shell_scripts_have_shebang_and_strict_mode(name: str) -> None:
+    lines = (KIT / name).read_text().splitlines()
+    assert lines[0].startswith("#!")
+    assert "set -eu" in lines
+
+
+def test_install_scripts_embed_the_compose_file() -> None:
+    for name in ("install.sh", "install.ps1"):
+        text = (KIT / name).read_text()
+        assert "127.0.0.1:8080:8080" in text
+        assert "ghcr.io/coryisakson/retirementplanner" in text
+
+
+def test_embedded_compose_matches_the_kit_file() -> None:
+    """The scripts embed compose.yaml; keep the copies identical."""
+    compose = (KIT / "compose.yaml").read_text().strip()
+    for name in ("install.sh", "install.ps1"):
+        assert compose in (KIT / name).read_text().replace("\r\n", "\n"), name
+
+
+def test_image_workflow_builds_amd64_and_arm64() -> None:
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "image.yml").read_text())
+    steps = wf["jobs"]["build-push"]["steps"]
+    build = next(s for s in steps if s["uses"].startswith("docker/build-push-action"))
+    assert set(build["with"]["platforms"].split(",")) == {"linux/amd64", "linux/arm64"}
+    uses = [s["uses"].split("@")[0] for s in steps]
+    assert uses.index("docker/setup-qemu-action") < uses.index("docker/setup-buildx-action")

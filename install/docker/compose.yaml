@@ -1,0 +1,21 @@
+services:
+  planner:
+    image: ghcr.io/coryisakson/retirementplanner:${RP_TAG:-latest}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - planner-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  planner-data:
