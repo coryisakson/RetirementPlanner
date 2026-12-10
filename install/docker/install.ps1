@@ -24,7 +24,9 @@ New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $compose = @'
 services:
   planner:
-    image: ghcr.io/coryisakson/retirementplanner:${RP_TAG:-latest}
+    image: ghcr.io/coryisakson/retirementplanner:${RP_TAG:-stable}
+    environment:
+      RP_IMAGE_TAG: ${RP_TAG:-stable}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -45,6 +47,19 @@ volumes:
   planner-data:
 '@
 [System.IO.File]::WriteAllText((Join-Path $Dir 'compose.yaml'), $compose.Replace("`r`n", "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+# The channel the update script follows: stable (verified releases) or latest (every build).
+$envFile = Join-Path $Dir '.env'
+if (-not (Test-Path $envFile)) {
+    [System.IO.File]::WriteAllText($envFile, "RP_TAG=stable`n", (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# Keep the update and uninstall scripts next to the compose file (scheduled updates run from here).
+foreach ($f in 'update.ps1', 'uninstall.ps1', 'UNINSTALL.md') {
+    $src = Join-Path $PSScriptRoot $f
+    $dst = Join-Path $Dir $f
+    if ((Test-Path $src) -and ($src -ne $dst)) { Copy-Item $src $dst -Force }
+}
 
 Set-Location $Dir
 docker compose pull
@@ -71,8 +86,28 @@ if (-not $ok) {
 Write-Host "Retirement & Tax Planner is running at $Url"
 Start-Process $Url
 
+# Weekly automatic updates (opt-in). RP_AUTO_UPDATE=y|n answers without asking.
+$answer = $env:RP_AUTO_UPDATE
+if (-not $answer) { $answer = Read-Host 'Check for updates automatically each week? [y/N]' }
+if ($answer -match '^(y|yes)$') {
+    $updateScript = Join-Path $Dir 'update.ps1'
+    if (-not (Test-Path $updateScript)) {
+        Write-Host "update.ps1 was not next to install.ps1, so no weekly job was set up. Download update.ps1 into $Dir and run install.ps1 again."
+    } else {
+        $action = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$updateScript`""
+        schtasks /Create /TN 'RetirementPlannerUpdate' /SC WEEKLY /D MON /ST 10:00 /TR $action /F | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "Weekly update check registered (Mondays 10:00, Task Scheduler). Log: $Dir\update.log"
+        } else {
+            Write-Host 'Could not register the weekly job. Run update.ps1 yourself now and then.'
+        }
+    }
+} else {
+    Write-Host 'No automatic updates. Run update.ps1 whenever you want to update.'
+}
+
 Write-Host ''
 Write-Host "Stop:    cd $Dir; docker compose stop"
 Write-Host "Start:   cd $Dir; docker compose start"
-Write-Host 'Update:  run update.ps1 (it backs up your data first)'
+Write-Host 'Update:  run update.ps1 (it backs up your data first; -Channel latest follows every build)'
 Write-Host "Your data lives in the Docker volume 'planner-data'."

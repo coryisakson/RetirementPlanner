@@ -17,6 +17,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # latest and the sha tag are pushed on every build (the Olares pipeline uses them). The x.y.z
+      # tag from VERSION is added only when this push changed VERSION, so a version tag keeps
+      # pointing at the build that introduced it. `stable` is moved by promote-stable.yml.
+      - name: Version tag (only when VERSION changed in this push)
+        id: version
+        run: |
+          v="$(tr -d '[:space:]' < VERSION)"
+          before="${{ github.event.before }}"
+          if [ "${{ github.event_name }}" != "push" ]; then
+            v=""
+          elif [ -n "$before" ] && ! echo "$before" | grep -Eq '^0+$' && git cat-file -e "$before^{commit}" 2>/dev/null; then
+            if git diff --quiet "$before" "${{ github.sha }}" -- VERSION; then v=""; fi
+          fi
+          echo "tag=$v" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@v3
 
@@ -34,9 +51,12 @@ jobs:
           file: docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            RP_BUILD=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ steps.version.outputs.tag != '' && format('{0}:{1}', env.IMAGE, steps.version.outputs.tag) || '' }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

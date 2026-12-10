@@ -21,7 +21,10 @@ def _compose() -> dict[str, Any]:
 
 def test_compose_uses_public_image_and_tag_variable() -> None:
     svc = _compose()["services"]["planner"]
-    assert svc["image"] == "ghcr.io/coryisakson/retirementplanner:${RP_TAG:-latest}"
+    # The kit follows the verified `stable` channel by default (was `latest` before the stable tag
+    # existed); the app reports the tag it runs as RP_IMAGE_TAG.
+    assert svc["image"] == "ghcr.io/coryisakson/retirementplanner:${RP_TAG:-stable}"
+    assert svc["environment"]["RP_IMAGE_TAG"] == "${RP_TAG:-stable}"
     assert "build" not in svc
 
 
@@ -70,9 +73,9 @@ def test_embedded_compose_matches_the_kit_file() -> None:
 def test_image_workflow_builds_amd64_and_arm64() -> None:
     wf = yaml.safe_load((ROOT / ".github" / "workflows" / "image.yml").read_text())
     steps = wf["jobs"]["build-push"]["steps"]
-    build = next(s for s in steps if s["uses"].startswith("docker/build-push-action"))
+    build = next(s for s in steps if s.get("uses", "").startswith("docker/build-push-action"))
     assert set(build["with"]["platforms"].split(",")) == {"linux/amd64", "linux/arm64"}
-    uses = [s["uses"].split("@")[0] for s in steps]
+    uses = [s["uses"].split("@")[0] for s in steps if "uses" in s]
     assert uses.index("docker/setup-qemu-action") < uses.index("docker/setup-buildx-action")
 
 
