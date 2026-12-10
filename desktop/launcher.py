@@ -23,6 +23,7 @@ import urllib.request
 import webbrowser
 from collections.abc import Callable, Iterator, MutableMapping
 from pathlib import Path
+from typing import Any
 
 TITLE = "Retirement & Tax Planner"
 INSTANCE_FILE = "instance.json"
@@ -30,6 +31,9 @@ LOG_FILE = "launcher.log"
 HOST = "127.0.0.1"
 
 log = logging.getLogger("rp.launcher")
+
+# Set to leave the window / browser-fallback wait (used by the one-click updater).
+QUIT = threading.Event()
 
 
 def pick_free_port() -> int:
@@ -66,11 +70,12 @@ def configure_env(env: MutableMapping[str, str], data_dir: Path, bundle: Path) -
     env["STATIC_DIR"] = str(bundle / "web" / "dist")
     env["RULES_DIR"] = str(bundle / "rules")
     env["HISTORICAL_DIR"] = str(bundle / "data" / "historical")
+    env["RP_ENVIRONMENT"] = "desktop"
 
 
 @contextlib.contextmanager
 def _scoped_env(data_dir: Path) -> Iterator[None]:
-    keys = ("DATA_DIR", "STATIC_DIR", "RULES_DIR", "HISTORICAL_DIR")
+    keys = ("DATA_DIR", "STATIC_DIR", "RULES_DIR", "HISTORICAL_DIR", "RP_ENVIRONMENT")
     saved = {k: os.environ.get(k) for k in keys}
     try:
         configure_env(os.environ, data_dir, bundle_root())
@@ -145,6 +150,29 @@ def run_selftest() -> int:
         return 1
 
 
+def request_exit() -> None:
+    """Close the window (or release the browser-fallback wait) so `run` can shut down cleanly."""
+    QUIT.set()
+    try:
+        import webview
+
+        for window in list(webview.windows):
+            window.destroy()
+    except Exception as err:  # no pywebview, or no window open
+        log.info("no window to close (%s)", type(err).__name__)
+
+
+def register_updater(app: Any, data_dir: Path) -> None:
+    """Hand the API the one-click updater; it only acts when RP_ENVIRONMENT is "desktop"."""
+    from updater import Updater
+
+    from planner_api.version import app_version
+
+    app.state.updater = Updater(
+        data_dir=data_dir, current_version=app_version(), exit_app=request_exit
+    )
+
+
 def open_window(url: str, notify: Callable[[str], None], block: bool = True) -> str:
     """Show `url` in a pywebview window; fall back to the default browser. Returns the mode."""
     try:
@@ -158,8 +186,8 @@ def open_window(url: str, notify: Callable[[str], None], block: bool = True) -> 
     notify(f"{TITLE} is open in your web browser at {url}. Close this program to stop it.")
     webbrowser.open(url)
     if block:
-        while True:
-            time.sleep(3600)
+        while not QUIT.wait(3600):
+            pass
     return "browser"
 
 
@@ -212,6 +240,7 @@ def run(data_dir: Path) -> int:
     from planner_api.main import create_app
 
     app = create_app(static_dir=bundle_root() / "web" / "dist", db_path=data_dir / "planner.db")
+    register_updater(app, data_dir)
     server = uvicorn.Server(
         uvicorn.Config(app, host=HOST, port=port, log_config=None, access_log=False)
     )

@@ -56,6 +56,29 @@ export async function saveUpdateSettings(enabled: boolean): Promise<UpdateSettin
   return (await res.json()) as UpdateSettings;
 }
 
+export interface UpdateStatus {
+  stage: "idle" | "downloading" | "verifying" | "backing_up" | "launching" | "error";
+  bytes_done?: number;
+  bytes_total?: number;
+  error?: string | null;
+  supported?: boolean;
+}
+
+export async function applyUpdate(): Promise<UpdateStatus> {
+  const res = await fetch("/api/update/apply", { method: "POST" });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(body.detail ?? `update failed: ${res.status}`);
+  }
+  return (await res.json()) as UpdateStatus;
+}
+
+export async function fetchUpdateStatus(): Promise<UpdateStatus> {
+  const res = await fetch("/api/update/status");
+  if (!res.ok) throw new Error(`update status failed: ${res.status}`);
+  return (await res.json()) as UpdateStatus;
+}
+
 // Money and rates travel as decimal strings (exact); the UI converts them for display only.
 export type Dec = string;
 

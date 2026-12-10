@@ -38,4 +38,14 @@ Name: "{autodesktop}\Retirement & Tax Planner"; Filename: "{app}\RetirementPlann
 [Run]
 Filename: "{app}\RetirementPlanner.exe"; Description: "Launch Retirement & Tax Planner"; Flags: nowait postinstall skipifsilent
 
+; One-click update (/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /RELAUNCH=1): the app has already
+; exited, so Restart Manager has nothing to restart; start it again here.
+Filename: "{app}\RetirementPlanner.exe"; Flags: nowait; Check: RelaunchRequested
+
 ; Uninstall removes only {app}. Your plans live in %LOCALAPPDATA%\RetirementPlanner\data and are left alone.
+
+[Code]
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

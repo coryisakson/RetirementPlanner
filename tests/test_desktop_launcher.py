@@ -183,3 +183,30 @@ def test_build_args_bundle_web_rules_and_history() -> None:
     joined = " ".join(build_windows.pyinstaller_args())
     for needle in ("web/dist", "rules", "data/historical", "planner_api/migrations"):
         assert needle in joined
+
+
+def test_configure_env_marks_the_desktop_environment(tmp_path: Path) -> None:
+    env: dict[str, str] = {}
+    launcher.configure_env(env, data_dir=tmp_path / "d", bundle=tmp_path / "b")
+    assert env["RP_ENVIRONMENT"] == "desktop"
+
+
+def test_request_exit_releases_the_browser_fallback_wait() -> None:
+    launcher.QUIT.clear()
+    launcher.request_exit()
+    assert launcher.QUIT.is_set()
+    launcher.QUIT.clear()
+
+
+def test_updater_is_registered_on_the_app(tmp_path: Path) -> None:
+    from fastapi import FastAPI
+
+    app = FastAPI()
+    launcher.register_updater(app, tmp_path)
+    assert app.state.updater.data_dir == tmp_path
+
+
+def test_installer_relaunches_after_a_silent_update() -> None:
+    iss = (ROOT / "desktop" / "windows" / "installer.iss").read_text()
+    assert "RELAUNCH" in iss
+    assert "skipifsilent" in iss  # the normal "Launch" checkbox still skips silent installs

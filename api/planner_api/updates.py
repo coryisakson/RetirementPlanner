@@ -17,9 +17,9 @@ import time
 import urllib.request
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, StrictBool
 from sqlalchemy.orm import Session
 
@@ -172,6 +172,10 @@ def _judge(release: dict[str, Any], current: str) -> dict[str, Any]:
 # --- the check ------------------------------------------------------------------------------------
 
 
+def _platform() -> str:
+    return sys.platform
+
+
 def check_for_update(
     *,
     fetch: Fetch | None = None,
@@ -188,7 +192,7 @@ def check_for_update(
     if env.get("RP_UPDATE_CHECK") == "0":
         return {"disabled": True, "current": current}
     try:
-        return _check(fetch or http_get, cache_dir, current, platform or sys.platform, now, refresh)
+        return _check(fetch or http_get, cache_dir, current, platform or _platform(), now, refresh)
     except Exception as err:  # the update check must never break the app
         return {"error": f"{type(err).__name__}: {err}"}
 
@@ -288,13 +292,65 @@ def put_settings(body: UpdateSettings, db: Db) -> dict[str, Any]:
     return _settings_body(db)
 
 
-@router.get("/check")
-def get_check(db: Db, refresh: Annotated[int, Query()] = 0) -> dict[str, Any]:
+def _run_check(db: Session, refresh: bool) -> dict[str, Any]:
     if not update_check_enabled(os.environ, _stored(db)):
         return {"disabled": True, "current": app_version()}
-    result = check_for_update(refresh=bool(refresh))
+    result = check_for_update(refresh=refresh)
     result["environment"] = environment()
     tag = image_tag()
     if tag:
         result["image_tag"] = tag
     return result
+
+
+@router.get("/check")
+def get_check(db: Db, refresh: Annotated[int, Query()] = 0) -> dict[str, Any]:
+    return _run_check(db, bool(refresh))
+
+
+class UpdateBusy(RuntimeError):
+    """An update is already running."""
+
+
+class DesktopUpdater(Protocol):
+    """What the desktop launcher registers as `app.state.updater` (see desktop/updater.py)."""
+
+    def start(self, check: dict[str, Any]) -> None: ...
+
+    def status(self) -> dict[str, Any]: ...
+
+
+MANUAL_UPDATE = (
+    "One-click update is only available in the Windows desktop app. Update manually: download the "
+    "newer installer (Windows) or run the update script (Docker) as described on the release page."
+)
+
+
+def _desktop_updater(request: Request) -> DesktopUpdater | None:
+    if environment() != "desktop":
+        return None
+    updater: DesktopUpdater | None = getattr(request.app.state, "updater", None)
+    return updater
+
+
+@router.post("/apply", status_code=202)
+def post_apply(request: Request, db: Db) -> dict[str, Any]:
+    updater = _desktop_updater(request)
+    if updater is None:
+        raise HTTPException(status_code=409, detail=MANUAL_UPDATE)
+    check = _run_check(db, refresh=False)
+    if not check.get("newer"):
+        raise HTTPException(status_code=409, detail="There is no newer version to install.")
+    try:
+        updater.start(check)
+    except UpdateBusy as err:
+        raise HTTPException(status_code=409, detail=str(err)) from err
+    return {**updater.status(), "supported": True}
+
+
+@router.get("/status")
+def get_status(request: Request) -> dict[str, Any]:
+    updater = _desktop_updater(request)
+    if updater is None:
+        return {"stage": "idle", "supported": False}
+    return {**updater.status(), "supported": True}

@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { fetchUpdateCheck, fetchUpdateSettings, saveUpdateSettings } from "./api";
+import {
+  applyUpdate,
+  fetchUpdateCheck,
+  fetchUpdateSettings,
+  fetchUpdateStatus,
+  saveUpdateSettings,
+  type UpdateAvailable,
+} from "./api";
 import Drawer from "./Drawer";
 import {
   REMIND_KEY,
@@ -13,8 +20,67 @@ import {
   shouldShowBanner,
 } from "./updateLogic";
 
+const STOPPED = ["error", "launching"];
+
+/** Desktop only: confirm, start the update, then poll its progress until the app closes. */
+function UpdateNow({ update, pollMs }: { update: UpdateAvailable; pollMs: number }) {
+  const [phase, setPhase] = useState<"idle" | "confirm" | "running">("idle");
+  const start = useMutation({
+    mutationFn: applyUpdate,
+    onMutate: () => setPhase("running"),
+    onError: () => setPhase("idle"),
+  });
+  const status = useQuery({
+    queryKey: ["update-status"],
+    queryFn: fetchUpdateStatus,
+    enabled: phase === "running" && start.isSuccess,
+    refetchInterval: (q) => (STOPPED.includes(q.state.data?.stage ?? "") ? false : pollMs),
+    retry: false,
+  });
+  const st = status.data;
+  const failed = st?.stage === "error" ? (st.error ?? "The update failed.") : null;
+  const message = start.error ? start.error.message : failed;
+  const busy = phase === "running" && !failed;
+  const pct =
+    st?.bytes_total && st.bytes_total > 0
+      ? Math.round(((st.bytes_done ?? 0) / st.bytes_total) * 100)
+      : null;
+  if (busy) {
+    const text =
+      st?.stage === "launching"
+        ? "Closing to install the update. The app reopens by itself."
+        : st?.stage === "verifying" || st?.stage === "backing_up"
+          ? "Checking the download and backing up your plans…"
+          : `Downloading the update…${pct === null ? "" : ` ${pct}%`}`;
+    return <p role="status">{text}</p>;
+  }
+  return (
+    <div>
+      {message && <p role="alert">{message}</p>}
+      {phase === "confirm" ? (
+        <div role="alertdialog" aria-label={`Update to ${update.latest}?`}>
+          <p>
+            The app will close and reopen to install version {update.latest}. Your plans are backed
+            up first.
+          </p>
+          <button type="button" onClick={() => start.mutate()}>
+            Update and restart
+          </button>{" "}
+          <button type="button" className="secondary" onClick={() => setPhase("idle")}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setPhase("confirm")}>
+          Update now
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** A small header chip "Version X is available"; the release notes open in the side drawer. */
-export default function UpdateBanner() {
+export default function UpdateBanner({ pollMs = 1000 }: { pollMs?: number }) {
   const { data } = useQuery({
     queryKey: ["update-check"],
     queryFn: fetchUpdateCheck,
@@ -70,6 +136,9 @@ export default function UpdateBanner() {
                 <code>{dockerUpdateCommand(window.navigator.userAgent, data.image_tag)}</code>
               </pre>
             </div>
+          )}
+          {data.environment === "desktop" && data.asset_url && (
+            <UpdateNow update={data} pollMs={pollMs} />
           )}
           <div className="update-actions">
             <button type="button" className="secondary" onClick={remind}>

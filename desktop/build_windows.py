@@ -54,6 +54,8 @@ def pyinstaller_args() -> list[str]:
         "--paths",
         str(ROOT / "api"),
         "--hidden-import",
+        "updater",
+        "--hidden-import",
         "uvicorn.logging",
         "--hidden-import",
         "uvicorn.loops.auto",
