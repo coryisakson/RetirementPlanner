@@ -3,7 +3,7 @@
 Pure arithmetic on the plan's sale settings; the tax on the gain is the year's ordinary federal and
 local computation (`step_year`), which treats `taxable_gain` as long-term capital gain.
 
-Simplifications (also in the README):
+Simplifications (also in docs/KNOWN_GAPS.md):
 - Basis is entered in start-year dollars and is NOT indexed; None means the start `value`.
 - A loss is not deductible and is not carried over.
 - The IRC 121 exclusion applies to a home that is the primary residence ($250,000, $500,000 on a

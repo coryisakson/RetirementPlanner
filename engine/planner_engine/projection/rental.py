@@ -5,7 +5,7 @@ A property is rented while `rented` is set, `monthly_rent` is above 0 and it is 
 year has no rent, like no property tax). With rent 0 nothing here applies and the property behaves
 as before (no income, no property tax).
 
-Simplifications (also in the README):
+Simplifications (also in docs/KNOWN_GAPS.md):
 - Net rental income = rent x 12 x (1 - vacancy) - expenses - property tax - depreciation. Rent
   grows with `rent_growth` (default inflation), expenses with inflation. Property tax is deducted
   here, so it is left out of the Schedule A SALT total.

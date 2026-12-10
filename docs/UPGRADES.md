@@ -96,7 +96,7 @@ the Intel zip under Rosetta. A native Apple-silicon build waits for a usable run
    installer once on a test machine if the change touches the launcher or the installer.
 5. When the version has been checked, move the family channel: Actions, `promote-stable`, Run
    workflow, version `0.2.0`. Until then `stable` stays on the previous version.
-6. Olares is separate: bump the chart as described in the README and upload it.
+6. Olares is separate: bump the chart as described in docs/DEPLOYMENT.md and upload it.
 
 First release only: the install kit pulls `:stable`, which does not exist until step 5 has been run
 once, so promote `0.1.0` before sending the scripts to anyone. The GHCR package must be public.

@@ -1,4 +1,4 @@
-"""Acceptance scenario for the leftover rule (also documented in README.md, "Leftover income").
+"""Acceptance scenario for the leftover rule (also documented in docs/LEFTOVER_INCOME.md).
 
 One person working on wages, a 100k brokerage balance (e.g. inherited), planned spending 50k, no
 contributions. Synthetic data only.
