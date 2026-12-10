@@ -1,19 +1,124 @@
-# TASK: automated upgrades (tasks U1-U5), builds on the install kits (D1-D4 already on this branch's parent)
-Follow CLAUDE.md. One task per commit, red-first, `make check` green (exit code, never pipe). No push/deploy/restart/stash/pkill, no installs. No Docker, no Windows host. SYNTHETIC data only. Read /opt/data/.hermes/plans/2026-12-10_install-kits.md (section "Report: automating upgrades") and the install kit files from D1-D3 first.
+# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
 
-## U1 version source and endpoint
-One version source: add `app_version()` (reads the packaged version: `retirement_planner` package metadata / a generated `version.txt` bundled by PyInstaller and the Docker image; fall back to "dev"). `GET /api/version` -> `{version, build, image_tag?}` (public, no secrets). Make `scripts/bump-version.sh` or the release flow keep pyproject/package/olares versions consistent if it already bumps chart versions (read it, do not break the Olares deploy; chart version stays its own number: the app version string for desktop/docker is `x.y.z` from a new `VERSION` file at repo root, bumped by a new `scripts/bump-app-version.sh`; the Olares chart script untouched). Tests: endpoint, fallback, bundled file read. Commit: `feat(api): app version and /api/version`
+Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
+listed below, in order, one task per commit.
 
-## U2 update check (app side, shared by Windows launcher and the web UI)
-`api/planner_api/updates.py`: `check_for_update()` calls the GitHub Releases latest endpoint for the public repo (repo slug from one constant, `coryisakson/RetirementPlanner`; a request timeout of 5 s, User-Agent set, NO token), compares versions (semantic, ignores prereleases), returns `{current, latest, newer, notes_markdown, asset_name, asset_url, sha256_url, published_at}`; results cached 6 h in memory and in the data folder; failures return `{error}` and never raise or block startup; disabled by env `RP_UPDATE_CHECK=0` and by a Settings toggle stored in the database (default ON for desktop, OFF for Docker and Olares unless env says otherwise). Endpoint `GET /api/update/check` (cached; `?refresh=1` forces). UI: a small unobtrusive banner/header chip "Version X is available" with release notes in the existing Drawer and a link to the release page; "Remind me later" (24 h) and "Skip this version" stored locally. No in-UI install for Docker (shows the exact update command instead, chosen from `image_tag`/environment). Tests with a mocked HTTP layer (no network): newer, same, older, prerelease ignored, network error, malformed JSON, cache, disabled by env, banner states (vitest). Commit: `feat: update check endpoint and banner`
+**PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
+screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
+or versions. Do not touch the live app or database in any way.**
 
-## U3 Windows one-click update
-In `desktop/`: `updater.py`: given the check result, download the installer asset to a temp dir with progress, verify SHA256 against the release's `SHA256SUMS` (refuse on mismatch, delete the file), back up planner.db to `data/backups/planner-<version>-<date>.db` (keep last 3, use SQLite's backup API, not a file copy), then launch the installer detached with `/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS` and exit the app cleanly. API endpoints `POST /api/update/apply` (only works when running under the desktop launcher, detected by an env var the launcher sets, else 409 with the manual instructions) with progress polling `GET /api/update/status`; the banner shows "Update now" on desktop only, with a confirm dialog that says the app will close and reopen and plans are backed up. Pure functions (sha check, version compare, backup rotation, argument building) get unit tests; network and process launch are injected and mocked; no test touches a real installer. Commit: `feat(desktop): verified one-click update with backup`
+## Why (user request)
+Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
+fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
+optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
+a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
+NOT expected in this run — if you believe one is needed, STOP and report instead.
 
-## U4 Docker auto-upgrade
-Extend D1: `install.ps1/sh` ask "Check for updates automatically each week? [y/N]"; yes registers a weekly scheduled job running the update script (Windows `schtasks`, Linux/macOS a user crontab entry or launchd plist written to ~/Library/LaunchAgents) and `uninstall` removes it. The update script gains `--channel stable|latest` (default stable, from a `.env` next to compose.yaml, `RP_TAG`), keeps the 3 newest backups, refuses to proceed if the backup copy fails, prints old and new version from /api/version and rolls back to the previous image tag automatically if the new container is not healthy after 90 s (restore backup, `RP_TAG=<previous>`), logs to an update.log. Image tagging: change `.github/workflows/image.yml` to also push the `VERSION` file's semantic version tag (e.g. 0.1.0) when VERSION changed, and a `stable` tag that a new manual workflow `promote-stable.yml` (workflow_dispatch, input version) moves via `docker buildx imagetools create`; `latest` and sha tags keep working so the Olares pipeline is unchanged. Tests: parse scripts for required flags, workflow YAML parse, compose uses `${RP_TAG:-stable}`. Commit: `feat(install): scheduled Docker updates with backup, rollback and a stable channel`
+## Source of truth
+Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
+(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
+trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
+deviations below).
 
-## U5 release pipeline and docs
-`.github/workflows/release.yml` on tag `v*`: verify the tag equals VERSION, call/duplicate the Windows installer build (reuse via workflow_call from D3 so there is one definition), build the Mac Intel zip as an optional job with `continue-on-error: true` (unsigned, experimental, based on the spike: PyInstaller onedir on macos-15-intel with the same launcher and a zip artifact), produce SHA256SUMS for every asset, create the GitHub Release with generated notes and attach assets. `docs/UPGRADES.md` rewritten from "planned" to what exists (Docker auto-update, Windows one-click, channels, rollback, how to cut a release step by step, what is manual for Mac), README Update section points to it. Tests: YAML parse, the workflow references existing files. Commit: `ci: tagged release pipeline and upgrade docs`
+## Baseline
+Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
+vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
+existing test; do not change engine/API behaviour.
 
-Final report: what is proven by tests, what only a real Windows/Docker/Mac run can prove (list explicitly), and the exact steps to cut the first release.
+## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
+- `web/src/api.ts`:
+  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
+    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
+    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
+    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
+  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
+    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
+    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
+  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
+  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
+    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
+    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
+    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
+  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
+    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
+- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
+  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
+  `ScheduleSummary` renders limits incl. aca_cliff.
+- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
+  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
+- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
+  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
+- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
+- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
+  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
+- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
+  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
+- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
+  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
+  the preset's `law` into `scenario.law` (and leave other law flags untouched).
+  Getting this wrong silently loses the CSR modelling.
+
+## Tasks
+- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
+  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
+  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
+  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
+  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
+  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
+  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
+  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
+  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
+- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
+  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
+  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
+  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
+  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
+  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
+  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
+  in user-facing text — follow labels.ts conventions.
+- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
+  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
+  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
+  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
+  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
+  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
+  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
+  it as A vs B with the presets selectable — and say so in your report.
+- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
+  headroom overlay — conversion amounts vs remaining headroom in working years.
+
+## Deviations from the plan (explicit, approved by the task author)
+1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
+2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
+   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
+
+## Out of scope
+- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
+- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
+  genuinely missing, STOP and report).
+- Never `git stash`. Do NOT push. Do not merge.
+
+## Rules
+- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
+  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
+  report which tasks had a clean red run.
+- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
+  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
+  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
+  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
+- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
+- Finish with a short report: what changed per task, red/green evidence, anything left for
+  Run D (verification + ship), and any engine/API gap you found but did not fix.
+
+## Acceptance
+1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
+   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
+   scenario and the run payload carries cap 250 + buffer 5000.
+2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
+   headroom and over-cap notes; no raw ids in UI text.
+3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
+   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
+4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
+   ruff/mypy/tsc clean.
+5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
+   and TASK.md); no live data touched.
