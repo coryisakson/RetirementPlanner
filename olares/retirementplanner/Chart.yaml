@@ -2,5 +2,5 @@ apiVersion: v2
 name: retirementplanner
 description: Self-hosted retirement and tax planner (single user, no network calls at runtime)
 type: application
-version: 0.0.52
-appVersion: "0.0.52"
+version: 0.0.53
+appVersion: "0.0.53"
