@@ -23,7 +23,9 @@ from planner_engine.rules.models import FilingStatus, TaxRules
 from planner_engine.rules.requirements import Feature, check_runnable
 from planner_engine.tax.capital_gains import (
     CapitalGains,
+    CollectiblesTax,
     PreferentialTax,
+    collectibles_tax,
     ltcg_brackets,
     net_capital_gains,
     qdcg_worksheet,
@@ -79,6 +81,8 @@ class TaxResult(Frozen):
     taxable_income: Decimal  # line 15
 
     qdcg: PreferentialTax | None
+    # The 28% rate (collectibles) gain taxed on top of the rest; None when there is none.
+    collectibles: CollectiblesTax | None = None
     feie: FeieStacking | None
     ordinary_tax: Decimal  # line 16 tax less the 15%/20% preferential part (cents kept)
     preferential_tax: Decimal  # QDCG lines 18 + 21 when the worksheet is used (cents kept)
@@ -103,6 +107,8 @@ def _features(tax: TaxInput) -> list[Feature]:
         features.append(Feature.FEIE)
     if tax.early_distributions_subject_to_additional_tax > 0:
         features.append(Feature.EARLY_DISTRIBUTIONS)
+    if tax.collectible_gain > 0:
+        features.append(Feature.COLLECTIBLES)
     return features
 
 
@@ -159,8 +165,9 @@ def compute_federal_tax(
     distributions = w(tax.retirement_distributions) + w(tax.roth_conversions)
     benefits = w(tax.social_security_benefits)
     adjustments = w(tax.adjustments) + housing_deduction  # Schedule 1 line 26
+    collectible = w(tax.collectible_gain)  # Schedule D line 18 (28% rate gain), part of line 15
     gains = net_capital_gains(
-        w(tax.short_term_capital_gain), w(tax.long_term_capital_gain), status, rules
+        w(tax.short_term_capital_gain), w(tax.long_term_capital_gain) + collectible, status, rules
     )
     trace.append(
         TraceEntry(
@@ -286,7 +293,12 @@ def compute_federal_tax(
     taxable_income = positive(agi - deduction - senior.amount)
 
     # --- line 16 tax -----------------------------------------------------------------------------
-    has_preferential = qualified > 0 or gains.net_capital_gain > 0
+    # The collectibles gain is taxed after the 0/15/20% layers (IRC 1(h)(1)(F)): what it is of the
+    # net capital gain, inside taxable income, leaves the QDCG worksheet.
+    coll_gain = positive(min(collectible, gains.net_capital_gain, taxable_income))
+    coll: CollectiblesTax | None = None
+    other_gain = gains.net_capital_gain - coll_gain
+    has_preferential = qualified > 0 or other_gain > 0
     qdcg: PreferentialTax | None = None
     feie: FeieStacking | None = None
     form_2555_amounts = excluded + housing_deduction  # FEITW line 2a
@@ -296,7 +308,7 @@ def compute_federal_tax(
             form_2555_amounts=form_2555_amounts,
             disallowed=w(tax.feie_disallowed_itemized_deductions),
             qualified_dividends=qualified,
-            net_capital_gain=gains.net_capital_gain,
+            net_capital_gain=other_gain,  # a collectibles gain is taxed as ordinary here
             status=status,
             rules=rules,
         )
@@ -312,17 +324,49 @@ def compute_federal_tax(
         )
     elif has_preferential:
         qdcg = qdcg_worksheet(
-            taxable_income=taxable_income,
+            taxable_income=taxable_income - coll_gain,
             qualified_dividends=qualified,
-            net_capital_gain=gains.net_capital_gain,
+            net_capital_gain=other_gain,
             status=status,
             rules=rules,
         )
         line_16 = qdcg.tax
-        stack_top = taxable_income
+        stack_top = taxable_income - coll_gain
     else:
-        line_16 = regular_tax(taxable_income, status, rules)
-        stack_top = taxable_income
+        line_16 = regular_tax(taxable_income - coll_gain, status, rules)
+        stack_top = taxable_income - coll_gain
+    if coll_gain > 0 and form_2555_amounts <= 0:
+        base = qdcg.ordinary_amount if qdcg is not None and qdcg.used_worksheet else stack_top
+        coll = collectibles_tax(gain=coll_gain, ordinary_base=base, status=status, rules=rules)
+        line_16 += coll.tax
+        trace.append(
+            TraceEntry(
+                step="collectibles_gain",
+                description=(
+                    "Collectibles (28% rate) gain: taxed at the ordinary rates but never above "
+                    "28% (IRC 1(h)(1)(F), Schedule D line 18); the lower of 28% of the gain and "
+                    "the gain stacked on ordinary income at the ordinary rates, added to line 16"
+                ),
+                rules={"federal.collectibles_max_rate": show(coll.max_rate)},
+                lines={
+                    "collectible_gain_taxed": coll.gain,
+                    "ordinary_base": coll.ordinary_base,
+                    "tax_at_28": coll.tax_at_cap,
+                    "tax_at_ordinary_rates": coll.tax_at_ordinary,
+                    "collectibles_tax": coll.tax,
+                    "rate_applied": coll.rate_applied,
+                },
+            )
+        )
+    elif coll_gain > 0:
+        trace.append(
+            TraceEntry(
+                step="not_modelled",
+                description="Collectibles gain with the foreign earned income exclusion: the gain "
+                "is taxed at ordinary rates in the Form 2555 stacking, without the 28% cap; tax "
+                "may be overstated",
+            )
+        )
 
     brackets = ordinary_brackets(rules, status)
     preferential_tax = ZERO
@@ -445,6 +489,7 @@ def compute_federal_tax(
         senior_deduction=senior,
         taxable_income=taxable_income,
         qdcg=qdcg,
+        collectibles=coll,
         feie=feie,
         ordinary_tax=line_16 - preferential_tax,
         preferential_tax=preferential_tax,

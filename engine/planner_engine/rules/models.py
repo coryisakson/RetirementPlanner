@@ -315,6 +315,8 @@ class Federal(Strict):
     senior_deduction: SeniorDeduction
     ltcg_qd_brackets: Leaf[ByStatus[Brackets]]
     niit: Niit
+    # IRC 1(h)(1)(F): the most a collectibles (28% rate) gain is taxed at.
+    collectibles_max_rate: Leaf[Rate]
     ss_taxability: SsTaxability
     feie: Feie
     itemized: Itemized

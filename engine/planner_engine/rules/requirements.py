@@ -24,6 +24,7 @@ class Feature(StrEnum):
     FEDERAL_INCOME_TAX = "federal_income_tax"
     SENIOR_DEDUCTION = "senior_deduction"
     NIIT = "niit"
+    COLLECTIBLES = "collectibles"
     SS_TAXABILITY = "ss_taxability"
     FEIE = "feie"
     MEDICAID = "medicaid"
@@ -57,6 +58,7 @@ FEATURE_PATHS: Mapping[Feature, tuple[str, ...]] = {
     Feature.PROPERTY_SALE: ("federal.home_sale_exclusion",),
     Feature.RENTAL: ("federal.passive_loss", "federal.rental_recovery_years"),
     Feature.NIIT: ("federal.niit",),
+    Feature.COLLECTIBLES: ("federal.collectibles_max_rate",),
     Feature.SS_TAXABILITY: ("federal.ss_taxability",),
     # Location housing limits are checked for the location actually used (Form 2555 line 29b).
     Feature.FEIE: (
