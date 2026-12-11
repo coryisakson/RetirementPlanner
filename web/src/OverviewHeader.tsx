@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ProjectionResult } from "./api";
 import { money } from "./format";
+import { shortfallLabel } from "./shortfall";
 
 export type RunStatus = "calculating" | "updated" | "error";
 
@@ -62,7 +63,7 @@ export default function OverviewHeader({
   const funded = !result
     ? "-"
     : shortfall > 0
-      ? `Shortfall in ${shortfall} year${shortfall === 1 ? "" : "s"}`
+      ? shortfallLabel(s?.shortfall_years ?? [])
       : `Funded through ${result.end_year}`;
   const showCached = cached && status === "updated";
   const showRerun = !!onRerun && (status === "error" || stale);

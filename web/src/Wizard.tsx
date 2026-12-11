@@ -26,6 +26,7 @@ import {
   inputTabOf,
 } from "./ScenarioForm";
 import { blankDraft, clearDraft, loadDraft, loadStep, saveDraft } from "./wizardDraft";
+import { shortfallLabel } from "./shortfall";
 
 export const WIZARD_STEPS = [
   { id: "household", title: "About you" },
@@ -183,7 +184,7 @@ function ProjectionStrip({ result }: { result: ProjectionResult }) {
     <section className="wizard-strip" aria-label="Projection so far">
       <strong>Projection so far:</strong>{" "}
       {shortfall > 0
-        ? `Shortfall in ${shortfall} year${shortfall === 1 ? "" : "s"}`
+        ? shortfallLabel(s.shortfall_years)
         : `Funded through ${result.end_year}`}
       {" · "}Net to heirs {s.net_to_heirs == null ? "-" : money(Number(s.net_to_heirs))}
     </section>

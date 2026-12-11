@@ -123,10 +123,10 @@ test("funded plan: green banner with the plan name; no issues says so", () => {
 test("shortfall: red banner with the count and the first year, and it is an issue", () => {
   view(props({ result: RESULT }));
   const banner = screen.getByRole("status", { name: "Funded state" });
-  expect(banner).toHaveTextContent("Shortfall in 1 year, first in 2027");
+  expect(banner).toHaveTextContent("Shortfall from 2027 (1 year)");
   expect(banner).toHaveClass("bad");
   const issues = screen.getByRole("list", { name: "Top issues" });
-  expect(within(issues).getByText(/Shortfall in 2027/)).toBeInTheDocument();
+  expect(within(issues).getByText(/Shortfall from 2027/)).toBeInTheDocument();
 });
 
 test("top issues: at most three, validation first, each links to its tab", () => {
@@ -252,7 +252,7 @@ test("a plan opens on the Overview, and it reuses the one projection run", async
   expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
   await waitFor(() =>
     expect(screen.getByRole("status", { name: "Funded state" })).toHaveTextContent(
-      "Shortfall in 1",
+      "Shortfall from",
     ),
   );
   // The Overview is the first tab of the Results group.
