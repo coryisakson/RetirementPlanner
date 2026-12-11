@@ -7,6 +7,10 @@ exception that covers an early withdrawal (or none), and a trace entry.
 Tax source rules:
 - Taxable brokerage: average cost; basis share = amount x basis / balance, the rest is long-term
   gain (or loss). Cash principal and HSA medical draws are tax-free.
+- Alternative holdings: the amount is the cash a sale brings in, net of the holding's cost to sell
+  (so the value sold is amount / (1 - sale cost)); average cost, basis cut in proportion to the
+  value sold, gain = net proceeds - basis cut. A collectible's gain is its own treatment (ordinary
+  rates capped at 28%), crypto's is an ordinary long-term capital gain.
 - Traditional IRA and plan pre-tax: ordinary income.
 - Roth IRA (Pub. 590-B ch. 2): qualified after 59½ and the 5-year period from the first
   contribution year, so tax-free. Otherwise ordered: regular contributions, conversion layers
@@ -30,13 +34,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
 from typing import Any, Literal
 
 from planner_engine.accounts.ages import has_reached, year_reaching
 from planner_engine.accounts.models import (
     Account,
+    AlternativeAccount,
     CashAccount,
     ConversionLayer,
     EmployerPlan,
@@ -46,7 +51,14 @@ from planner_engine.accounts.models import (
     TaxableAccount,
     TraditionalIra,
 )
-from planner_engine.accounts.money import ZERO, Cents, SignedCents, cents, split_pro_rata
+from planner_engine.accounts.money import (
+    CENT,
+    ZERO,
+    Cents,
+    SignedCents,
+    cents,
+    split_pro_rata,
+)
 from planner_engine.rules.models import TaxRules
 from planner_engine.rules.requirements import Feature
 from planner_engine.tax.common import Frozen, TraceEntry, need, show
@@ -58,6 +70,7 @@ class TaxTreatment(StrEnum):
     NONQUALIFIED_ROTH = "nonqualified_roth"  # earnings of a nonqualified Roth distribution
     BASIS = "basis"  # tax-free return of contributions, conversions, after-tax or cost basis
     CAPITAL_GAIN = "capital_gain"  # brokerage gain (negative for a loss)
+    COLLECTIBLE_GAIN = "collectible_gain"  # collectibles (28% rate gain; negative for a loss)
     HSA_MEDICAL = "hsa_medical"  # HSA paying qualified medical expenses
 
 
@@ -84,12 +97,19 @@ class WithdrawalRecord(Frozen):
     pieces: tuple[SourcePiece, ...]
     qcd: bool = False
     ordinary_income: SignedCents  # lines 4b/5b
-    capital_gain: SignedCents  # Schedule D
+    capital_gain: SignedCents  # Schedule D, long-term (collectibles are separate)
     early_exposed: Cents  # Form 5329 line 1 share
     exception: str | None  # rule that removes the 10% additional tax, if any
     additional_tax_base: Cents  # Form 5329 line 3 share (exposed amount no exception covers)
     additional_tax: Cents  # rate x base for this withdrawal (the return rounds the total)
     trace: TraceEntry
+
+    @property
+    def collectible_gain(self) -> SignedCents:
+        """Schedule D 28% rate gain (collectibles) in this withdrawal; negative for a loss."""
+        return sum(
+            (p.taxable for p in self.pieces if p.treatment is TaxTreatment.COLLECTIBLE_GAIN), ZERO
+        )
 
 
 @dataclass(frozen=True)
@@ -164,7 +184,10 @@ def conversion_seasoned(layer: ConversionLayer, ctx: DrawContext) -> bool:
 
 
 def available(account: Account, sources: tuple[PlanSource, ...] | None = None) -> Cents:
-    """How much can be withdrawn (from the named plan sources, if given)."""
+    """How much can be withdrawn (from the named plan sources, if given). From an alternative
+    holding: the cash a sale of all of it brings in, net of the cost to sell."""
+    if isinstance(account, AlternativeAccount):
+        return _alt_net(account)
     if isinstance(account, EmployerPlan) and sources is not None and not account.forces_pro_rata:
         return sum((max(account.source_balance(s), ZERO) for s in sources), ZERO)
     return max(account.total, ZERO)
@@ -239,7 +262,17 @@ def _piece(
     )
 
 
-_TAXABLE = {TaxTreatment.ORDINARY, TaxTreatment.NONQUALIFIED_ROTH, TaxTreatment.CAPITAL_GAIN}
+_TAXABLE = {
+    TaxTreatment.ORDINARY,
+    TaxTreatment.NONQUALIFIED_ROTH,
+    TaxTreatment.CAPITAL_GAIN,
+    TaxTreatment.COLLECTIBLE_GAIN,
+}
+
+
+def _alt_net(a: AlternativeAccount) -> Decimal:
+    """Cash from selling all of `a`: the value less the cost to sell, rounded down to the cent."""
+    return (a.balance * (1 - a.sale_cost)).quantize(CENT, rounding=ROUND_DOWN)
 
 
 def _basis_and_earnings(
@@ -274,6 +307,38 @@ def _draw_taxable(a: TaxableAccount, amount: Decimal) -> tuple[TaxableAccount, l
     return a.model_copy(
         update={"balance": a.balance - amount, "cost_basis": a.cost_basis - basis_cut}
     ), [p for p in pieces if p.amount]
+
+
+def _draw_alternative(
+    a: AlternativeAccount, amount: Decimal
+) -> tuple[AlternativeAccount, list[SourcePiece], Decimal]:
+    """Returns the account after, the pieces and the value sold (before the cost to sell)."""
+    everything = amount >= _alt_net(a)
+    sold = a.balance if everything else min(cents(amount / (1 - a.sale_cost)), a.balance)
+    basis_cut = a.cost_basis if sold == a.balance else cents(a.cost_basis * sold / a.balance)
+    gain = amount - basis_cut
+    if a.tax_class == "collectible":
+        treatment = TaxTreatment.COLLECTIBLE_GAIN
+        why = "collectible: long-term gain at ordinary rates capped at 28% (IRC 1(h)(4))"
+    else:
+        treatment = TaxTreatment.CAPITAL_GAIN
+        why = "property: long-term capital gain at 0/15/20%"
+    why += f"; gain is the proceeds net of the {a.sale_cost:.1%} cost to sell less basis"
+    pieces = [
+        _piece(
+            "cost_basis",
+            basis_cut,
+            TaxTreatment.BASIS,
+            "average cost basis recovered",
+            exposed=False,
+        ),
+        _piece("gain", gain, treatment, why, exposed=False),
+    ]
+    return (
+        a.model_copy(update={"balance": a.balance - sold, "cost_basis": a.cost_basis - basis_cut}),
+        [p for p in pieces if p.amount],
+        sold,
+    )
 
 
 def _draw_roth_ira(
@@ -444,6 +509,7 @@ def withdraw(
         raise ValueError("QCDs are made from IRAs only")
     pieces: list[SourcePiece]
     updated: Account
+    sold = amount  # alternative holdings: the value sold; the cost to sell is `sold - amount`
     if isinstance(account, CashAccount):
         updated = account.model_copy(update={"balance": account.balance - amount})
         pieces = [_piece("balance", amount, TaxTreatment.BASIS, "cash principal", exposed=False)]
@@ -462,6 +528,8 @@ def withdraw(
         ]
     elif isinstance(account, TaxableAccount):
         updated, pieces = _draw_taxable(account, amount)
+    elif isinstance(account, AlternativeAccount):
+        updated, pieces, sold = _draw_alternative(account, amount)
     elif isinstance(account, TraditionalIra):
         updated = account.model_copy(update={"balance": account.balance - amount})
         if qcd:
@@ -501,7 +569,12 @@ def withdraw(
     rate: Decimal = _rule(ctx, "distributions.early.additional_tax_rate") if base else ZERO
     additional = cents(base * rate)
     ordinary = sum(
-        (p.taxable for p in pieces if p.treatment is not TaxTreatment.CAPITAL_GAIN), ZERO
+        (
+            p.taxable
+            for p in pieces
+            if p.treatment not in (TaxTreatment.CAPITAL_GAIN, TaxTreatment.COLLECTIBLE_GAIN)
+        ),
+        ZERO,
     )
     gain = sum((p.taxable for p in pieces if p.treatment is TaxTreatment.CAPITAL_GAIN), ZERO)
     lines = {f"{p.source}:{p.treatment.value}": p.amount for p in pieces}
@@ -514,6 +587,8 @@ def withdraw(
             "additional_tax": additional,
         }
     )
+    if isinstance(account, AlternativeAccount):
+        lines.update({"value_sold": sold, "sale_cost": sold - amount})
     description = f"{purpose} withdrawal from {account.kind} {account.id}: " + "; ".join(
         dict.fromkeys(p.rule for p in pieces)
     )
