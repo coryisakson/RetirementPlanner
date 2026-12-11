@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Literal, Protocol
 
-from planner_engine.accounts.models import Account
+from planner_engine.accounts.models import Account, AlternativeAccount
+from planner_engine.markets.alt_returns import alt_return
 
 AssetClass = Literal["stocks", "bonds", "cash", "real_estate"]
 ASSET_CLASSES: tuple[AssetClass, ...] = ("stocks", "bonds", "cash", "real_estate")
@@ -72,6 +73,8 @@ class YearlyPath:
     inflation: tuple[Decimal | None, ...] = ()
     fx_change: tuple[Decimal | None, ...] = ()
     origin_year: int | None = None  # historical replay: the dataset year the path starts at
+    # Monte Carlo only: key of the independent noise alternative holdings draw on this path.
+    alt_noise_key: str | None = None
 
     def __post_init__(self) -> None:
         n = len(self.rates)
@@ -169,6 +172,9 @@ class MixReturns:
     mixes: Mapping[str, Mapping[AssetClass, Decimal]]  # account id -> weights summing to 1
     overrides: dict[int, Mapping[AssetClass, Decimal]] = field(default_factory=dict)
     by_account: dict[int, Mapping[str, Mapping[AssetClass, Decimal]]] = field(default_factory=dict)
+    # Alternative holdings earn inflation + real return - holding cost (not an asset-class mix);
+    # on a Monte Carlo path they also get independent annual noise (`alt_returns`).
+    alt_inflation: Decimal = Decimal("0.025")
 
     def mix(self, year: int, account_id: str) -> Mapping[AssetClass, Decimal]:
         return (
@@ -178,6 +184,9 @@ class MixReturns:
         )
 
     def rate(self, year: int, account: Account) -> Decimal:
+        if isinstance(account, AlternativeAccount):
+            key = self.path.alt_noise_key if isinstance(self.path, YearlyPath) else None
+            return alt_return(account, self.alt_inflation, key, year, noisy=key is not None)
         by_class = self.path.returns(year)
         mix = self.mix(year, account.id)
         return sum((w * by_class[c] for c, w in mix.items()), Decimal(0))

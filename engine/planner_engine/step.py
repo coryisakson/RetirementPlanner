@@ -452,6 +452,7 @@ class YearResult(Frozen):
     conversions: Cents = ZERO  # converted to Roth IRAs this year
     conversion_ceiling: Ceiling | None = None
     harvested_gains: Cents = ZERO  # gains realized by the 0% harvest
+    alt_tax_attributable: Cents = ZERO  # federal tax the alternative holdings' sales cause
     pretax_room: Cents | None = None  # bracket fill: pre-tax room under the ceiling
     local: LocalYearResult | None = None  # local tax and costs (location profile in force)
     itemized: ItemizedResult | None = None
@@ -907,6 +908,7 @@ def step_year(
             + _sum([g.realized_gains for g in growth])
             + harvested
             + sale_gain,
+            collectible_gain=_sum([r.collectible_gain for r in records]),
             retirement_distributions=_sum([r.ordinary_income for r in records])
             + pension
             + _sum([c.taxable_income for c in contributions]),
@@ -1518,6 +1520,37 @@ def step_year(
         reinvested=reinvested,
         local_cost=attempt.local.net_cost if attempt.local is not None else ZERO,
     )
+    alt_recs = [r for r in work.records if r.account_kind == "alternative"]
+    alt_tax = ZERO
+    if alt_recs:
+        # The federal tax the sales cause: the year's tax less the same year without their gains.
+        coll = _sum([r.collectible_gain for r in alt_recs])
+        prop = _sum([r.capital_gain for r in alt_recs])
+        _, wo_tax, _ = taxes_of(
+            tax_input.model_copy(
+                update={
+                    "collectible_gain": tax_input.collectible_gain - coll,
+                    "long_term_capital_gain": tax_input.long_term_capital_gain - prop,
+                }
+            )
+        )
+        alt_tax = max(tax.total_tax - wo_tax.total_tax, ZERO)
+        trace.append(
+            TraceEntry(
+                step="alternative_sales",
+                description="Alternative holdings sold this year: proceeds are net of each "
+                "holding's cost to sell; the gain is those proceeds less average-cost basis, "
+                "taxed as a collectible (ordinary rates, 28% cap) or as property (0/15/20%); "
+                "tax attributable = the year's federal tax less the same year without them",
+                lines={
+                    "proceeds": _sum([r.amount for r in alt_recs]),
+                    "sale_cost": _sum([r.trace.lines.get("sale_cost", ZERO) for r in alt_recs]),
+                    "collectible_gain": coll,
+                    "property_gain": prop,
+                    "tax_attributable": alt_tax,
+                },
+            )
+        )
     return YearResult(
         year=year,
         policy=policy.name,
@@ -1542,6 +1575,7 @@ def step_year(
         conversions=attempt.converted,
         conversion_ceiling=conversion_ceiling,
         harvested_gains=attempt.harvested,
+        alt_tax_attributable=alt_tax,
         pretax_room=attempt.room,
         local=attempt.local,
         itemized=attempt.itemized,

@@ -74,6 +74,22 @@ METHOD = (
 )
 
 
+ALT_NOTE_NOISE = (
+    " Alternative holdings earn their assumption return (inflation + real return - holding cost) "
+    "with independent annual noise at the preset volatility (mean preserved), not history."
+)
+ALT_NOTE_NO_HISTORY = (
+    " Alternative holdings use assumptions, not history: each earns inflation + real return - "
+    "holding cost every year."
+)
+
+
+def _alt_note(scenario: Scenario, model: str) -> str:
+    if not any(p.account.kind == "alternative" for p in scenario.accounts):
+        return ""
+    return ALT_NOTE_NOISE if model == "lognormal" else ALT_NOTE_NO_HISTORY
+
+
 def with_strategy(scenario: Scenario, strategy: SpendingStrategy) -> Scenario:
     spending = scenario.spending.model_copy(update={"strategy": strategy})
     return scenario.model_copy(update={"spending": spending})
@@ -441,5 +457,5 @@ def simulate(
         comparison=comparison,
         paired=paired(main, comparison, results[0][1], results[1][1]) if comparison else None,
         stress=tuple(stress),
-        method=METHOD,
+        method=METHOD + _alt_note(scenario, market.model),
     )

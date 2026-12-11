@@ -12,6 +12,10 @@ paying a 72(t) series are never used by a policy.
   the other accounts but in its own "reserve" tier, which every policy draws last (after the
   penalized pre-tax and Roth money too) and only for what the other accounts cannot cover. The
   bracket-fill and cap-fill rooms and the 0% gain harvest never count it.
+- Alternative holdings (metals, crypto, art and collectibles) are the very last tier in every
+  policy, after the reserve: they are sold only when every other account is empty, because a sale
+  costs the holding's cost to sell and a collectible's gain is taxed up to 28%. They are in no
+  bracket-fill or cap-fill room.
 - The tax-aware policies first use only money that comes out without the 10% additional tax
   (`PolicyContext.penalty_free_amount`: 59½, rule of 55 for that plan, 457(b), Roth IRA
   contributions and seasoned conversions), and touch penalized money only when that runs out
@@ -36,6 +40,7 @@ from typing import Protocol
 
 from planner_engine.accounts.models import (
     Account,
+    AlternativeAccount,
     CashAccount,
     EmployerPlan,
     PlanSource,
@@ -93,6 +98,7 @@ class BaselineOrder:
             (a, None) for a in accounts if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)
         ]
         reserve: list[Slot] = [(a, None) for a in accounts if is_ss_reinvest(a)]
+        alternative: list[Slot] = [(a, None) for a in accounts if isinstance(a, AlternativeAccount)]
         pre: list[Slot] = []
         roth: list[Slot] = []
         for a in accounts:
@@ -115,6 +121,7 @@ class BaselineOrder:
             ("pre-tax", pre),
             ("Roth", roth),
             ("reserve", reserve),
+            ("alternative", alternative),
         ]
 
     def plan(
@@ -193,6 +200,10 @@ def _tiered(accounts: Sequence[Account], ctx: PolicyContext) -> dict[str, list[S
     return dict(BaselineOrder().tiers(usable))
 
 
+# Drawn after everything else, in this order.
+LAST_RESORT = ("reserve", "alternative")
+
+
 def _flat(tiers: dict[str, list[Slot]], order: Sequence[str]) -> list[tuple[str, Slot]]:
     return [(t, s) for t in order for s in tiers[t]]
 
@@ -207,7 +218,7 @@ class PreTaxFirst:
         d = _Draws(ctx, "pre-tax first")
         left = d.in_order(amount, _flat(tiers, ("pre-tax", "cash", "taxable", "Roth")), free=True)
         left = d.in_order(left, _flat(tiers, ("pre-tax", "Roth")), free=False)
-        d.in_order(left, _flat(tiers, ("reserve",)), free=True)
+        d.in_order(left, _flat(tiers, LAST_RESORT), free=True)
         return d.out
 
 
@@ -232,7 +243,7 @@ class Proportional:
                 left -= d.take(
                     slot, part, f"{tier} share" + ("" if free else " (early: penalized)")
                 )
-        d.in_order(left, _flat(_tiered(accounts, ctx), ("reserve",)), free=True)
+        d.in_order(left, _flat(_tiered(accounts, ctx), LAST_RESORT), free=True)
         return d.out
 
 
@@ -265,7 +276,7 @@ class BracketFill:
             room -= got
         left = d.in_order(left, _flat(tiers, ("cash", "taxable", "Roth", "pre-tax")), free=True)
         left = d.in_order(left, _flat(tiers, ("pre-tax", "Roth")), free=False)
-        d.in_order(left, _flat(tiers, ("reserve",)), free=True)
+        d.in_order(left, _flat(tiers, LAST_RESORT), free=True)
         return d.out
 
 
@@ -329,5 +340,5 @@ class MagiCapFill:
             left -= got
             room -= got
         left = d.in_order(left, _flat(tiers, ("Roth",)), free=True)
-        d.in_order(left, _flat(tiers, ("reserve",)), free=True)  # a shortfall would go unfunded
+        d.in_order(left, _flat(tiers, LAST_RESORT), free=True)  # a shortfall would go unfunded
         return d.out

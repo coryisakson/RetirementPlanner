@@ -30,6 +30,7 @@ from decimal import Decimal
 from planner_engine.accounts.ages import year_reaching
 from planner_engine.accounts.models import (
     Account,
+    AlternativeAccount,
     CashAccount,
     ConversionLayer,
     EmployerPlan,
@@ -105,7 +106,7 @@ def scale_account(a: Account, f: Decimal) -> Account:
         return a
     if isinstance(a, (CashAccount, TraditionalIra, Hsa)):
         return a.model_copy(update={"balance": cents(a.balance * f)})
-    if isinstance(a, TaxableAccount):
+    if isinstance(a, (TaxableAccount, AlternativeAccount)):
         return a.model_copy(
             update={"balance": cents(a.balance * f), "cost_basis": cents(a.cost_basis * f)}
         )
@@ -153,7 +154,8 @@ def _pieces(a: Account) -> list[_Piece]:
         return out
     if isinstance(a, RothIra):
         return [_Piece(a.id, a.owner, "roth", a.total, ZERO)]
-    if isinstance(a, TaxableAccount):
+    if isinstance(a, (TaxableAccount, AlternativeAccount)):
+        # Alternative holdings pass like brokerage: stepped-up basis, value as entered.
         return [_Piece(a.id, a.owner, "taxable", a.balance, ZERO, a.balance - a.cost_basis)]
     if isinstance(a, Hsa):
         return [_Piece(a.id, a.owner, "hsa", a.balance)]

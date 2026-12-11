@@ -102,7 +102,7 @@ def income_by_type(
                     gross["roth_conversions"] += p.amount
                     taxable["roth_conversions"] += p.taxable
                 continue
-            if p.treatment is TaxTreatment.CAPITAL_GAIN:
+            if p.treatment in (TaxTreatment.CAPITAL_GAIN, TaxTreatment.COLLECTIBLE_GAIN):
                 gross["capital_gains"] += p.amount
                 taxable["capital_gains"] += p.taxable
             elif p.treatment is TaxTreatment.ORDINARY:
@@ -111,7 +111,10 @@ def income_by_type(
             elif r.account_kind == "roth_ira" or p.source.startswith("roth"):
                 gross["roth_distributions"] += p.amount
                 taxable["roth_distributions"] += p.taxable
-    harvested = max(tax_input.long_term_capital_gain - taxable["capital_gains"], ZERO)
+    harvested = max(
+        tax_input.long_term_capital_gain + tax_input.collectible_gain - taxable["capital_gains"],
+        ZERO,
+    )
     gross["capital_gains"] += harvested  # 0% harvest: realized gain without a withdrawal
     taxable["capital_gains"] += harvested
     interest = sum((g.interest + g.dividends for g in growth), ZERO)
