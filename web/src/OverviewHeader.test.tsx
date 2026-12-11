@@ -60,7 +60,7 @@ test("shows Calculating... while the projection runs and Error when it failed", 
 test("shows the shortfall in years, and unsaved changes", () => {
   render(<OverviewHeader {...props({ result: RESULT, dirty: true })} />);
   const b = within(banner());
-  expect(b.getByLabelText("Funded state")).toHaveTextContent("Shortfall in 1 year");
+  expect(b.getByLabelText("Funded state")).toHaveTextContent("Shortfall from ");
   expect(b.getByText("Unsaved changes")).toBeInTheDocument();
 });
 

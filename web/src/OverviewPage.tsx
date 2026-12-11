@@ -6,6 +6,7 @@ import { sourceUrl, WHY } from "./help";
 import { leftoverLines } from "./leftoverNote";
 import ProjectionStatus from "./ProjectionStatus";
 import { whyTrace } from "./why";
+import { shortfallLabel } from "./shortfall";
 
 export interface OverviewPageProps {
   /** The editor's live projection result; null until one has run. */
@@ -222,7 +223,7 @@ export default function OverviewPage({
   const shortfall = s.shortfall_years;
   const funded =
     shortfall.length > 0
-      ? `Shortfall in ${plural(shortfall.length, "year")}, first in ${shortfall[0]}`
+      ? shortfallLabel(shortfall)
       : `Funded through ${result.end_year}`;
 
   // Social Security: first claim year per person, and the lifetime benefits received.
@@ -245,7 +246,7 @@ export default function OverviewPage({
   if (shortfall.length > 0)
     issues.push({
       key: "shortfall",
-      text: `Shortfall in ${years(shortfall)}: spending is not fully covered`,
+      text: `${shortfallLabel(shortfall)}: spending is not fully covered`,
       open: () => onOpenTab("projection"),
     });
   if (s.over_aca_cliff_years.length > 0)

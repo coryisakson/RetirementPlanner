@@ -1,4 +1,5 @@
 import type { ProjectionResult } from "./api";
+import { shortfallLabel } from "./shortfall";
 
 /** A problem the browser reports on a field in the inputs (out of range, bad date) or on a list
  * row (`data-row-invalid`). `el` is the live element so "Go to field" can focus it. */
@@ -142,7 +143,7 @@ export function projectionWarnings(result: ProjectionResult | null | undefined):
   if (s.shortfall_years.length > 0)
     list.push({
       key: "shortfall",
-      text: `Shortfall in ${years(s.shortfall_years)}: spending is not fully covered`,
+      text: `${shortfallLabel(s.shortfall_years)}: spending is not fully covered`,
       severity: "High",
       open: { kind: "output", id: "projection" },
     });
