@@ -57,6 +57,13 @@ class AltPreset(Frozen):
         }
 
 
+# How the UI names each class ("Taxed as: ..."); the rates themselves are in rules/2026.yaml.
+TAX_CLASS_LABELS: dict[str, str] = {
+    "collectible": "collectible (28% cap)",
+    "property": "property (normal capital-gains rates)",
+}
+
+
 def _c(holding: str, sale: str) -> AltCosts:
     return AltCosts(holding_cost=Decimal(holding), sale_cost=Decimal(sale))
 

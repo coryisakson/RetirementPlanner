@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -389,6 +389,13 @@ def _v22_to_v23(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v23_to_v24(data: ScenarioJson) -> ScenarioJson:
+    """Alternative holdings (metals, crypto, art and collectibles) are a new account kind. The
+    change is additive: no saved plan has one, so the JSON is returned untouched and every
+    existing plan projects exactly as before."""
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -413,6 +420,7 @@ MIGRATIONS: dict[int, Migration] = {
     20: _v20_to_v21,
     21: _v21_to_v22,
     22: _v22_to_v23,
+    23: _v23_to_v24,
 }
 
 

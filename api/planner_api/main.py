@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import sessionmaker
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from planner_api.alt_presets import router as alt_presets_router
 from planner_api.db.engine import database_path, make_engine
 from planner_api.db.migrate import upgrade
 from planner_api.locations import router as locations_router
@@ -87,6 +88,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     app.include_router(projection_router)
     app.include_router(plans_router)
     app.include_router(locations_router)
+    app.include_router(alt_presets_router)
     app.include_router(strategies_router)
     app.include_router(saved_strategies_router)
     app.include_router(optimizer_router)
