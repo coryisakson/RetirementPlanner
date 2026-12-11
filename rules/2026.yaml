@@ -229,6 +229,20 @@ federal:
       verified: 2026-11-29
       note: Non-indexing confirmed at https://www.irs.gov/newsroom/questions-and-answers-on-the-net-investment-income-tax
 
+  # IRC 1(h)(1)(F), (h)(4)-(5): long-term gain on a collectible (metal, art, antique, stamp, coin,
+  # wine, and shares of a trust that holds them) is taxed at ordinary rates but at most this rate.
+  # Statutory, not indexed. Crypto held directly is property, not a collectible (Notice 2014-21).
+  collectibles_max_rate:
+    value: 0.28
+    source: https://www.law.cornell.edu/uscode/text/26/1
+    verified: 2026-12-11
+    note: >-
+      1(h)(1)(F): "28 percent of the amount of taxable income in excess of the sum of the amounts on
+      which tax is determined under the preceding subparagraphs"; 1(h)(5)(A): collectibles gain is
+      gain from the sale of a collectible "as defined in section 408(m) without regard to paragraph
+      (3) thereof". The SPDR Gold Trust prospectus states gain on trust shares is collectibles gain,
+      "taxed at a maximum rate of 28%", and a lower ordinary rate applies if one is in a lower bracket.
+
   ss_taxability: # Publication 915 (2026), statutory amounts (IRC 86), not indexed
     base_amount:
       value: {single: 25000, hoh: 25000, qss: 25000, mfj: 32000, mfs_lived_apart: 25000, mfs_lived_with_spouse: 0}

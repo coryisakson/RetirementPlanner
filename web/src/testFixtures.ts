@@ -1,4 +1,5 @@
 import type {
+  AltPresets,
   CliffYear,
   EarlyClaimComparison,
   LeverAnalysis,
@@ -565,4 +566,42 @@ export const EARLY_CLAIM: EarlyClaimComparison = {
   breakeven_age: 66,
   overtaken_age: 80,
   note: "Total portfolio, age 75: $1,100,000 claiming at 62 and reinvesting (of which $400,000 reinvested Social Security) vs $1,000,000 spending directly. The reinvested benefit sits in its own account, drawn only after every other account.",
+};
+
+/** What GET /api/alt-presets returns (the engine's table), trimmed to what the tests use. */
+export const ALT_PRESETS: AltPresets = {
+  presets: {
+    gold: {
+      label: "Gold",
+      tax_class: "collectible",
+      real_return: "0.010",
+      volatility: "0.16",
+      costs: {
+        physical: { holding_cost: "0.006", sale_cost: "0.03" },
+        etf: { holding_cost: "0.004", sale_cost: "0.002" },
+      },
+      note: "Physical metal is a collectible for tax.",
+    },
+    crypto: {
+      label: "Crypto (held directly)",
+      tax_class: "property",
+      real_return: "0.020",
+      volatility: "0.65",
+      costs: { any: { holding_cost: "0.003", sale_cost: "0.01" } },
+      note: "Very volatile. Not based on history.",
+    },
+    art_collectibles: {
+      label: "Art and collectibles",
+      tax_class: "collectible",
+      real_return: "0.005",
+      volatility: "0.20",
+      costs: { any: { holding_cost: "0.010", sale_cost: "0.15" } },
+      note: "Can take months to sell.",
+    },
+  },
+  tax_classes: {
+    collectible: "collectible (28% cap)",
+    property: "property (normal capital-gains rates)",
+  },
+  disclaimer: "Values are your own estimate and every default is an assumption, not a forecast.",
 };

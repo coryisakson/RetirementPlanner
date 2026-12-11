@@ -150,6 +150,7 @@ class LognormalModel:
             rates=tuple(rates),
             inflation=tuple(infl),
             fx_change=tuple(fx),
+            alt_noise_key=f"{seed}:{index}",
         )
 
 

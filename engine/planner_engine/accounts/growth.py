@@ -18,6 +18,7 @@ from decimal import Decimal
 
 from planner_engine.accounts.models import (
     Account,
+    AlternativeAccount,
     CashAccount,
     EmployerPlan,
     Hsa,
@@ -60,6 +61,10 @@ def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
                 "cost_basis": account.cost_basis + dividends + realized,
             }
         )
+    elif isinstance(account, AlternativeAccount):
+        # No dividends, interest or realized gains: all of the return is unrealized appreciation.
+        g = max(cents(account.balance * rate), -account.balance)
+        updated = account.model_copy(update={"balance": account.balance + g})
     elif isinstance(account, (TraditionalIra, Hsa)):
         g = max(cents(account.balance * rate), -account.balance)
         updated = account.model_copy(update={"balance": account.balance + g})
@@ -82,6 +87,19 @@ def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
     # Built without re-validation: this runs for every account on every solver trial, and every
     # field is already a `Decimal` computed above (the cent amounts through `cents`, never negative
     # where `Cents` requires it), so validation could only copy the values.
+    lines = {
+        "rate": rate,
+        "start": account.total,
+        "growth": growth,
+        "end": updated.total,
+        "interest": interest,
+        "dividends": dividends,
+        "qualified_dividends": qualified,
+        "realized_gains": realized,
+    }
+    if isinstance(account, AlternativeAccount):
+        # Already inside `rate` (inflation + real return - holding cost); shown for the math.
+        lines["holding_cost"] = cents(account.balance * account.holding_cost)
     record = GrowthRecord.model_construct(
         account_id=account.id,
         rate=rate,
@@ -93,16 +111,7 @@ def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
         trace=TraceEntry.model_construct(
             step=f"growth_{account.id}",
             description=f"{account.kind} {account.id}: balance after the year's flows x return",
-            lines={
-                "rate": rate,
-                "start": account.total,
-                "growth": growth,
-                "end": updated.total,
-                "interest": interest,
-                "dividends": dividends,
-                "qualified_dividends": qualified,
-                "realized_gains": realized,
-            },
+            lines=lines,
         ),
     )
     return updated, record

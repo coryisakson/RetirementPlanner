@@ -50,6 +50,10 @@ class TaxInput(Frozen):
     qualified_dividends: Amount = Decimal(0)  # line 3a
     short_term_capital_gain: SignedAmount = Decimal(0)  # Schedule D line 7 (net)
     long_term_capital_gain: SignedAmount = Decimal(0)  # Schedule D line 15 (net, incl. CG dists)
+    # Schedule D 28% rate gain: long-term gain on collectibles (metals, art, antiques, a metals
+    # trust), net (a loss nets against other long-term gain). Taxed at the ordinary rates but at
+    # most the 28% in `federal.collectibles_max_rate`; net investment income too.
+    collectible_gain: SignedAmount = Decimal(0)
     # Taxable pensions, annuities, IRA and 401(k) distributions (lines 4b and 5b), excluding
     # Roth conversions, which are given separately (also line 4b / 5b).
     retirement_distributions: Amount = Decimal(0)

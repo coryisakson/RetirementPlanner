@@ -17,6 +17,7 @@ import { money } from "./format";
 import { capitalize } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
+import AlternativeFields from "./AlternativeFields";
 import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
@@ -34,6 +35,7 @@ const KIND_LABELS: Record<string, string> = {
   roth_ira: "Roth IRA",
   employer_plan: "401(k)/403(b)/457(b)",
   hsa: "HSA",
+  alternative: "Alternative holding",
 };
 
 // Balance fields shown for each account kind: [field, label].
@@ -41,6 +43,10 @@ const BALANCE_FIELDS: Record<string, [string, string, string][]> = {
   cash: [["balance", "Balance", "account.balance"]],
   taxable: [
     ["balance", "Balance", "account.balance"],
+    ["cost_basis", "Cost basis", "account.cost_basis"],
+  ],
+  alternative: [
+    ["balance", "Current value (your estimate)", "account.balance"],
     ["cost_basis", "Cost basis", "account.cost_basis"],
   ],
   traditional_ira: [["balance", "Balance", "account.balance"]],
@@ -265,28 +271,30 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
             qualified_dividend_share: "1",
             realized_gain_yield: "0",
           }
-        : kind === "employer_plan"
-          ? {
-              ...base,
-              plan_type: "401k",
-              employer: "",
-              pre_tax: "0",
-              roth_contributions: "0",
-              roth_earnings: "0",
-              roth_percentage: "0",
-              separation_year: null,
-              after_tax_basis: "0",
-              after_tax_earnings: "0",
-              features: {
-                allows_after_tax: false,
-                allows_in_plan_roth_conversion: false,
-                allows_roth_employer_contributions: false,
-              },
-            }
-          : { ...base, balance: "0" };
+        : kind === "alternative"
+          ? { ...base, preset: "gold", form: "physical", balance: "0", cost_basis: "0" }
+          : kind === "employer_plan"
+            ? {
+                ...base,
+                plan_type: "401k",
+                employer: "",
+                pre_tax: "0",
+                roth_contributions: "0",
+                roth_earnings: "0",
+                roth_percentage: "0",
+                separation_year: null,
+                after_tax_basis: "0",
+                after_tax_earnings: "0",
+                features: {
+                  allows_after_tax: false,
+                  allows_in_plan_roth_conversion: false,
+                  allows_roth_employer_contributions: false,
+                },
+              }
+            : { ...base, balance: "0" };
   const plan: AccountPlan = {
     account,
-    asset_mix: kind === "cash" ? null : { ...DEFAULT_MIX },
+    asset_mix: kind === "cash" || kind === "alternative" ? null : { ...DEFAULT_MIX },
   };
   // Blank separation year: still working there, so the plan's separation is the retirement year.
   if (kind === "employer_plan") plan.current_employer = true;
@@ -590,6 +598,7 @@ function AccountFields({
           ))}
         </select>
       </Field>
+      {a.kind === "alternative" && <AlternativeFields account={a} setAccount={setAccount} />}
       {a.kind === "employer_plan" && (
         <EmployerPlanFields plan={plan} setAccount={setAccount} onChange={onChange} />
       )}
@@ -641,7 +650,7 @@ function AccountFields({
           />
         </>
       )}
-      {a.kind !== "cash" && (
+      {a.kind !== "cash" && a.kind !== "alternative" && (
         <MoneyInput
           label={
             a.kind === "employer_plan"
@@ -1297,9 +1306,15 @@ export function AccountsFields({
         ]}
         warn={accountWarning}
         reorder
-        types={["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"].map(
-          (k) => [k, KIND_LABELS[k]],
-        )}
+        types={[
+          "cash",
+          "taxable",
+          "traditional_ira",
+          "roth_ira",
+          "employer_plan",
+          "hsa",
+          "alternative",
+        ].map((k) => [k, KIND_LABELS[k]])}
         empty="No accounts yet. Add each cash, brokerage, IRA, 401(k) and HSA balance you hold."
         newItem={(kind) => newAccount(kind ?? "cash", scenario)}
         duplicate={(p) => duplicateAccount(p, scenario)}

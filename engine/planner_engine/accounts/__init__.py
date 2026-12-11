@@ -1,6 +1,7 @@
 """Account types, sub-balances by tax source, contributions, growth, withdrawals mapped to their
 tax source, RMDs, early-access exceptions and 72(t) SEPP. Pure; money is `Decimal` cents."""
 
+from planner_engine.accounts.alternatives import ALT_PRESETS
 from planner_engine.accounts.contributions import (
     ContributionInput,
     ContributionRecord,
@@ -10,6 +11,7 @@ from planner_engine.accounts.contributions import (
 from planner_engine.accounts.growth import GrowthRecord, grow
 from planner_engine.accounts.models import (
     Account,
+    AlternativeAccount,
     CashAccount,
     ConversionLayer,
     EmployerPlan,
@@ -45,7 +47,9 @@ from planner_engine.accounts.withdrawals import (
 )
 
 __all__ = [
+    "ALT_PRESETS",
     "Account",
+    "AlternativeAccount",
     "CashAccount",
     "ContributionInput",
     "ContributionRecord",

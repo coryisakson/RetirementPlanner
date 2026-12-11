@@ -14,7 +14,15 @@ import type {
 } from "./api";
 import { SIMULATION_DEFAULTS, simulationJob } from "./testSimulation";
 import { PRESETS, REC_DIFF, recommendationRun } from "./testRecommend";
-import { EARLY_CLAIM, LEVERS, LOCATIONS, RESULT, SAMPLE, TIMELINES } from "./testFixtures";
+import {
+  ALT_PRESETS,
+  EARLY_CLAIM,
+  LEVERS,
+  LOCATIONS,
+  RESULT,
+  SAMPLE,
+  TIMELINES,
+} from "./testFixtures";
 
 /** Synthetic ACA metrics for the two sides of the fake strategy comparison. */
 export const ACA_A: AcaMetrics = {
@@ -404,6 +412,7 @@ export function fakeServer(): FakeServer {
       return json(version(job.plan_id, job.applied_version!), 201);
     }
     if (path === "/api/simulation/defaults") return json(SIMULATION_DEFAULTS);
+    if (path === "/api/alt-presets") return json(ALT_PRESETS);
     if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)\/simulate$/.exec(path))) {
       server.simulationRequests.push(body);
       const job = simulationJob(Number(m[1]), Number(m[2]), RESULT);

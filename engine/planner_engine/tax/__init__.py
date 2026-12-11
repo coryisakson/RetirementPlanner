@@ -5,7 +5,9 @@ Pure functions over a `TaxInput` and a parsed `TaxRules` year; no I/O. Money is 
 
 from planner_engine.tax.capital_gains import (
     CapitalGains,
+    CollectiblesTax,
     PreferentialTax,
+    collectibles_tax,
     net_capital_gains,
     qdcg_worksheet,
 )
@@ -34,6 +36,7 @@ from planner_engine.tax.social_security import SsTaxabilityResult, taxable_socia
 __all__ = [
     "DEFAULT_NEAR_MARGIN",
     "CapitalGains",
+    "CollectiblesTax",
     "FeieStacking",
     "Form2555Input",
     "Form2555Result",
@@ -50,6 +53,7 @@ __all__ = [
     "TraceEntry",
     "bracket_rate",
     "bracket_tax",
+    "collectibles_tax",
     "compute_federal_tax",
     "feie_stacked_tax",
     "form_2555",

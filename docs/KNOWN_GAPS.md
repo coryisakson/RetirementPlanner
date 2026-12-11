@@ -99,3 +99,11 @@ trace, blocked by a null, or listed here.
   success rate on 100 paths has a sampling error of a few points, which is why close calls are
   flagged.
 - **Deploy:** the Docker image build is checked by CI, not in every development session.
+- **Alternative holdings (schema 24):** see [Alternative holdings](ALTERNATIVE_HOLDINGS.md). Not
+  modelled: staking and mining income; wash-sale rules for crypto (not applied today, and the law
+  may change); the personal-use loss rules; short-term holding periods (every sale is long-term);
+  metals inside IRAs; crypto ETFs and funds (spot Bitcoin and the like); valuation uncertainty (the
+  value is your own estimate and a sale may bring in less); history for these assets (the bundled
+  data has none, so every run uses assumptions); and the fat-tail crash risk, which a single
+  volatility number understates. With the foreign earned income exclusion a collectibles gain loses
+  its 28% cap.

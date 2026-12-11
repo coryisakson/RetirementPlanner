@@ -37,6 +37,7 @@ export const HELP_SOURCES: Record<string, string> = {
   medicaid:
     "www.govinfo.gov/content/pkg/CFR-2024-title42-vol4/xml/CFR-2024-title42-vol4-sec435-119.xml",
   niit: "www.irs.gov/individuals/net-investment-income-tax",
+  collectibles: "www.law.cornell.edu/uscode/text/26/1",
   salt: "www.law.cornell.edu/uscode/text/26/164",
   home_sale: "www.law.cornell.edu/uscode/text/26/121",
   rental: "www.irs.gov/publications/p527",
@@ -302,6 +303,35 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "account.balance": {
     short: "Balance in dollars at December 31 before the start year.",
+  },
+  "alt.preset": {
+    short:
+      "What kind of holding this is. It sets the tax class and fills in the defaults below, which you can change. The defaults are assumptions, not forecasts.",
+  },
+  "alt.form": {
+    short:
+      "Physical metal you hold, or shares of a metals fund of the gold/silver trust type. Both are taxed as collectibles; a fund costs less to hold and to sell.",
+  },
+  "alt.real_return": {
+    short:
+      "Growth above inflation, in % a year. An assumption you can change: the plan adds it to the inflation assumption. Not a forecast.",
+  },
+  "alt.holding_cost": {
+    short:
+      "Insurance, storage or fund fees, in % of the value a year. It lowers the return every year; it is not paid as a separate cash expense.",
+  },
+  "alt.sale_cost": {
+    short:
+      "Dealer spread, auction fees or trading cost, in % of the value. A sale brings in the value less this, and your taxable gain is that smaller amount less what you paid.",
+  },
+  "alt.tax_class": {
+    short:
+      "Collectible: long-term gain is taxed at your ordinary rate but never above 28%. Property: the normal 0/15/20% capital-gain rates. Both can owe the 3.8% investment income tax.",
+    sourceKey: "collectibles",
+  },
+  "alt.volatility": {
+    short:
+      "How much the yearly value swings (standard deviation, in %). Used only in Monte Carlo runs; other runs use the assumption return. A single number understates crash risk.",
   },
   "account.cost_basis": {
     short: "What you paid in, in dollars. Selling is taxed only on the gain above this.",

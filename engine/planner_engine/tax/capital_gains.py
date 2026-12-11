@@ -105,3 +105,57 @@ def qdcg_worksheet(
         preferential_tax=ln["18"] + ln["21"] if ln["23"] <= ln["24"] else ZERO,
         tax=ln["25"],
     )
+
+
+class CollectiblesTax(Frozen):
+    """The 28% rate gain layer (Schedule D line 18, Schedule D Tax Worksheet line 43).
+
+    `tax` is the tax on the collectibles gain alone: the smaller of `max_rate` x the gain and the
+    ordinary-rate tax on that slice stacked on top of the household's ordinary income. Whole
+    amounts keep cents; the caller rounds line 16."""
+
+    gain: Decimal  # the 28% rate gain inside taxable income
+    max_rate: Decimal
+    ordinary_base: Decimal  # ordinary income the slice is stacked on
+    tax_at_cap: Decimal
+    tax_at_ordinary: Decimal
+    tax: Decimal
+    method: str  # "capped" (28% was lower) or "ordinary"
+
+    @property
+    def rate_applied(self) -> Decimal:
+        return (self.tax / self.gain).quantize(Decimal("0.0001")) if self.gain else ZERO
+
+
+def collectibles_tax(
+    *,
+    gain: Decimal,
+    ordinary_base: Decimal,
+    status: FilingStatus,
+    rules: TaxRules,
+) -> CollectiblesTax:
+    """Tax on `gain` of collectibles gain on top of `ordinary_base` of ordinary taxable income.
+
+    IRC 1(h)(1)(F) caps the rate at 28% and the tax never exceeds the tax with the gain taxed as
+    ordinary income, so the smaller of 28% of the gain and the ordinary-rate tax on the slice
+    (the tax table / formula on base + gain less on base)."""
+    rate = need(
+        rules.federal.collectibles_max_rate,
+        "federal.collectibles_max_rate",
+        rules.tax_year,
+        "collectibles",
+    )
+    at_cap = gain * rate
+    at_ordinary = regular_tax(ordinary_base + gain, status, rules) - regular_tax(
+        ordinary_base, status, rules
+    )
+    capped = at_cap < at_ordinary
+    return CollectiblesTax(
+        gain=gain,
+        max_rate=rate,
+        ordinary_base=ordinary_base,
+        tax_at_cap=at_cap,
+        tax_at_ordinary=at_ordinary,
+        tax=at_cap if capped else at_ordinary,
+        method="capped" if capped else "ordinary",
+    )

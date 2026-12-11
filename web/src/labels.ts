@@ -11,6 +11,7 @@ export const KIND_LABELS: Record<string, string> = {
   roth_ira: "Roth IRA",
   employer_plan: "401(k) / 403(b) / 457(b)",
   hsa: "HSA",
+  alternative: "Alternative holdings",
 };
 
 /** Engine TaxTreatment (accounts/withdrawals.py). */
@@ -20,6 +21,7 @@ export const TREATMENT_LABELS: Record<string, string> = {
   nonqualified_roth: "Nonqualified Roth",
   basis: "Basis (tax-free)",
   capital_gain: "Capital gains",
+  collectible_gain: "Collectibles gain (28% cap)",
   hsa_medical: "HSA medical (tax-free)",
 };
 

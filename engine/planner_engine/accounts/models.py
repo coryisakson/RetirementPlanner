@@ -12,6 +12,8 @@ Sub-balances by tax source (CLAUDE.md, BRIEF 3.2a):
   and nontaxable parts) and earnings
 - 401(k)/403(b)/457(b): pre-tax, designated Roth (contributions + earnings, own 5-year clock) and
   after-tax (basis + earnings)
+- alternative holdings (metals, crypto, art and collectibles): market value and cost basis (average
+  cost), a tax class and the preset's assumptions
 - HSA and cash: one balance
 """
 
@@ -19,7 +21,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -243,8 +245,61 @@ class Hsa(_Account):
         return self.balance
 
 
+class AlternativeAccount(_Account):
+    """Alternative holdings: precious metals (physical or a metals ETF), crypto held directly, art
+    and collectibles. A taxable account that pays no dividends or interest.
+
+    `preset` picks the defaults (`alternatives.ALT_PRESETS`); any field left out is filled from it
+    and any field given is kept. The value grows each year at inflation + `real_return` -
+    `holding_cost` (assumptions, not forecasts); `volatility` is the annual standard deviation used
+    only where a run draws random returns. A sale brings in the value less `sale_cost`; the gain is
+    those net proceeds less the average-cost basis, taxed by `tax_class` (`collectible`: ordinary
+    rates capped at 28%; `property`: the normal 0/15/20% rates). Basis above value is a loss."""
+
+    kind: Literal["alternative"] = "alternative"
+    preset: Literal["gold", "silver", "other_metals", "crypto", "art_collectibles", "other"]
+    form: Literal["physical", "etf"] | None = None  # metals only
+    balance: Cents = ZERO
+    cost_basis: Cents = ZERO
+    real_return: Annotated[Decimal, Field(ge=-0.5, le=0.5, allow_inf_nan=False)]
+    holding_cost: Share
+    sale_cost: Share
+    tax_class: Literal["collectible", "property"]
+    volatility: Share
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill_from_preset(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        from planner_engine.accounts.alternatives import ALT_PRESETS, default_form
+
+        spec = ALT_PRESETS.get(data.get("preset", ""))
+        if spec is None:  # the field validator reports the unknown preset
+            return data
+        out = dict(data)
+        if out.get("form") is None:
+            out["form"] = default_form(out["preset"])
+        elif out["form"] not in spec.forms:
+            raise ValueError(f"{data.get('id')}: {spec.label} has no {out['form']!r} form")
+        for k, v in spec.defaults(out["form"]).items():
+            if out.get(k) is None:
+                out[k] = v
+        return out
+
+    @property
+    def total(self) -> Cents:
+        return self.balance
+
+
 Account = Annotated[
-    CashAccount | TaxableAccount | TraditionalIra | RothIra | EmployerPlan | Hsa,
+    CashAccount
+    | TaxableAccount
+    | AlternativeAccount
+    | TraditionalIra
+    | RothIra
+    | EmployerPlan
+    | Hsa,
     Field(discriminator="kind"),
 ]
 

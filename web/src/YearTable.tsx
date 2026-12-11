@@ -411,6 +411,29 @@ export function Detail({
             </dl>
           </details>
         </section>
+        {row.alternatives && (
+          <section>
+            <details>
+              <summary>
+                <h4>Alternative holdings</h4>
+              </summary>
+              <dl className="lines">
+                <dt>Value at year end</dt>
+                <dd>{m(row.alternatives.balance_end)}</dd>
+                <dt>Sold (cash received, after cost to sell)</dt>
+                <dd>{m(row.alternatives.sale_proceeds)}</dd>
+                <dt>Cost to sell</dt>
+                <dd>{m(row.alternatives.sale_cost)}</dd>
+                <dt>Gain: collectibles (28% cap)</dt>
+                <dd>{m(row.alternatives.gain_collectible)}</dd>
+                <dt>Gain: property (0/15/20%)</dt>
+                <dd>{m(row.alternatives.gain_property)}</dd>
+                <dt>Federal tax caused by the sales</dt>
+                <dd>{m(row.alternatives.tax_attributable)}</dd>
+              </dl>
+            </details>
+          </section>
+        )}
         <ContributionDetail row={row} m={m} />
         <CliffDetail row={row} m={m} />
         <LocationDetail row={row} m={m} />
@@ -424,6 +447,16 @@ export function Detail({
       <Trace entries={row.cliffs.trace} rulesLabel="Cliff rule values used" />
     </div>
   );
+}
+
+const ALT_COLUMN = "Alternative holdings";
+
+/** Tooltip of the alternative-holdings cell: the year's sales, their cost and tax. */
+function altTitle(row: YearRow, m: (v: string) => string): string {
+  const a = row.alternatives;
+  if (!a || Number(a.sale_proceeds) === 0) return "No alternative holdings sold this year";
+  const gain = String(Number(a.gain_collectible) + Number(a.gain_property));
+  return `Sold for ${m(a.sale_proceeds)} after ${m(a.sale_cost)} cost to sell; gain ${m(gain)}; federal tax from the sales ${m(a.tax_attributable)}`;
 }
 
 const COLUMNS = [
@@ -510,6 +543,10 @@ export default function YearTable({
       else next.add(year);
       return next;
     });
+  const hasAlt = rows.some((r) => r.alternatives);
+  const columns = hasAlt
+    ? COLUMNS.flatMap((c) => (c === "End balance" ? [ALT_COLUMN, c] : [c]))
+    : COLUMNS;
   return (
     <div className="table-wrap">
       <table className="years">
@@ -518,7 +555,7 @@ export default function YearTable({
         </caption>
         <thead>
           <tr>
-            {COLUMNS.map((c) => (
+            {columns.map((c) => (
               <th key={c} scope="col" title={COLUMN_TIPS[c]}>
                 {c}
               </th>
@@ -602,6 +639,9 @@ export default function YearTable({
                   <td>{m(row.leftover_spent ?? "0")}</td>
                   <td>{m(row.surplus_spent ?? "0")}</td>
                   <td title={reinvestedTitle(row, m)}>{m(row.reinvested ?? "0")}</td>
+                  {hasAlt && (
+                    <td title={altTitle(row, m)}>{m(row.alternatives?.balance_end ?? "0")}</td>
+                  )}
                   <td>{m(row.end_total)}</td>
                   <td>
                     {row.shortfall_flag && (
@@ -647,7 +687,7 @@ export default function YearTable({
                 </tr>
                 {isOpen && (
                   <tr id={`detail-${row.year}`}>
-                    <td colSpan={COLUMNS.length}>
+                    <td colSpan={columns.length}>
                       <Detail row={row} real={real} policy={policy} labels={labels} />
                     </td>
                   </tr>

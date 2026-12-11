@@ -205,8 +205,11 @@ def _allocation_mix(base: Scenario) -> DecisionSpec:
         "points less by the retirement date; glide 80% -> 50%"
     )
     mixes = {p.account.id: p.mix for p in base.accounts}
+    # Alternative holdings are outside the stock/bond allocation: never an allocation lever.
     invested = [
-        p.account for p in base.accounts if p.account.kind != "cash" and p.account.total > 0
+        p.account
+        for p in base.accounts
+        if p.account.kind not in ("cash", "alternative") and p.account.total > 0
     ]
     if not invested:
         return DecisionSpec(
@@ -273,7 +276,11 @@ def _placement(base: Scenario) -> DecisionSpec:
     key = "allocation.placement"
     title = "Asset location (which asset class sits in which account type)"
     grid = "each account's own mix; the same split everywhere; tax-efficient placement"
-    kinds = {_tax_type(p.account.kind) for p in base.accounts if p.account.kind != "cash"}
+    kinds = {
+        _tax_type(p.account.kind)
+        for p in base.accounts
+        if p.account.kind not in ("cash", "alternative")
+    }
     if len(kinds) < 2:
         return DecisionSpec(
             key,

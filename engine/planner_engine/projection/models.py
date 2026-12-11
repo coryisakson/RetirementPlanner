@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 from planner_engine.accounts.models import (
     Account,
@@ -113,7 +113,15 @@ class AccountPlan(Frozen):
 
     @model_validator(mode="after")
     def _mix(self) -> Self:
-        if self.asset_mix is not None:
+        if self.account.kind == "alternative":
+            if self.asset_mix is not None:
+                raise ValueError(
+                    f"{self.account.id}: an alternative holding earns its own assumption return, "
+                    "not an asset mix"
+                )
+            if self.contributions is not None:
+                raise ValueError(f"{self.account.id}: alternative holdings take no contributions")
+        elif self.asset_mix is not None:
             if sum(self.asset_mix.values(), Decimal(0)) != 1:
                 raise ValueError(f"{self.account.id}: asset mix must sum to 1")
         elif self.account.kind != "cash":
@@ -817,6 +825,21 @@ class IncomeWaterfall(Frozen):
     nearest: str | None  # key of the closest threshold not yet crossed
 
 
+class AlternativeYear(Frozen):
+    """Alternative holdings (metals, crypto, art and collectibles) in a year: only on plans that
+    have any. Sales bring in `sale_proceeds` net of `sale_cost` (the cost to sell); the gain is
+    those proceeds less basis, by tax class; `tax_attributable` is the federal tax with the gains
+    less the tax without them (collectibles capped at 28%, crypto at the 0/15/20% rates, NIIT)."""
+
+    balance_start: SignedCents
+    balance_end: SignedCents
+    sale_proceeds: Cents = Decimal(0)
+    sale_cost: Cents = Decimal(0)
+    gain_collectible: SignedCents = Decimal(0)
+    gain_property: SignedCents = Decimal(0)
+    tax_attributable: Cents = Decimal(0)
+
+
 class YearRow(Frozen):
     year: int
     ages: dict[str, int]  # age on the birthday in the year
@@ -897,7 +920,16 @@ class YearRow(Frozen):
     spending_rule: str = ""
     # Form 2555 per person who claims the exclusion this year (None: nobody claims).
     feie: FeieYear | None = None
+    # Alternative holdings; None (and left out of the serialized row) on plans without any.
+    alternatives: AlternativeYear | None = None
     trace: list[TraceEntry]
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_alternatives(self, handler: SerializerFunctionWrapHandler) -> Any:
+        out = handler(self)
+        if isinstance(out, dict) and out.get("alternatives") is None:
+            out.pop("alternatives", None)
+        return out
 
 
 class ProjectionSummary(Frozen):

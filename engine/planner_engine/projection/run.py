@@ -54,6 +54,7 @@ from planner_engine.accounts.models import (
     SS_REINVEST_ID,
     SS_REINVEST_NAME,
     Account,
+    AlternativeAccount,
     CashAccount,
     EmployerPlan,
     InheritedFrom,
@@ -98,6 +99,7 @@ from planner_engine.projection.feie import election_notes, feie_person_year
 from planner_engine.projection.models import (
     AccountInfo,
     AccountPlan,
+    AlternativeYear,
     IncomeLines,
     PersonPlan,
     ProjectionResult,
@@ -635,6 +637,7 @@ def _row(
         ),
         *tax.trace,
     ]
+    alt_year = _alternative_year(res, start)
     cf = res.cash_flow
     assert res.cliffs is not None
     loc = res.local
@@ -655,7 +658,7 @@ def _row(
             interest=ti.taxable_interest,
             ordinary_dividends=ti.ordinary_dividends,
             qualified_dividends=ti.qualified_dividends,
-            capital_gains=ti.long_term_capital_gain,
+            capital_gains=ti.long_term_capital_gain + ti.collectible_gain,
             taxable_distributions=sum((w.ordinary_income for w in res.withdrawals), ZERO),
             rental_income=ti.rental_income,
             depreciation_recapture=ti.unrecaptured_section_1250_gain,
@@ -725,7 +728,24 @@ def _row(
         base_spending=base_spending,
         spending_rule=spending_rule,
         feie=res.feie,
+        alternatives=alt_year,
         trace=trace,
+    )
+
+
+def _alternative_year(res: YearResult, start: list[Account]) -> AlternativeYear | None:
+    alts = [a for a in res.accounts if a.kind == "alternative"]
+    if not alts:
+        return None
+    sales = [w for w in res.withdrawals if w.account_kind == "alternative"]
+    return AlternativeYear(
+        balance_start=sum((a.total for a in start if a.kind == "alternative"), ZERO),
+        balance_end=sum((a.total for a in alts), ZERO),
+        sale_proceeds=sum((w.amount for w in sales), ZERO),
+        sale_cost=sum((w.trace.lines.get("sale_cost", ZERO) for w in sales), ZERO),
+        gain_collectible=sum((w.collectible_gain for w in sales), ZERO),
+        gain_property=sum((w.capital_gain for w in sales), ZERO),
+        tax_attributable=res.alt_tax_attributable,
     )
 
 
@@ -734,7 +754,7 @@ def _to_survivor(
 ) -> Account:
     """An account (or part) passing to the surviving spouse at the end of `death_year`."""
     update: dict[str, object] = {"owner": survivor}
-    if isinstance(a, TaxableAccount):
+    if isinstance(a, (TaxableAccount, AlternativeAccount)):
         update["cost_basis"] = a.balance  # IRC 1014(a)(1): basis = value at death
     if isinstance(a, EmployerPlan):
         # The survivor never worked for that employer: no still-working exception and no rule of
@@ -1207,7 +1227,8 @@ def project_fixed(
     """`project` for a fixed (not searched) strategy."""
     a = scenario.assumptions
     path: ReturnPath = returns or FixedReturnPath(a.returns)
-    mixes = {p.account.id: p.mix for p in scenario.accounts}
+    # Alternative holdings have no asset mix: they earn their own assumption return (MixReturns).
+    mixes = {p.account.id: p.mix for p in scenario.accounts if p.account.kind != "alternative"}
     accounts = add_conversion_targets(scenario, _initial_accounts(scenario), mixes)
     if scenario.ss_claim_early_reinvest:
         # The benefit is invested only here: a taxable account of the projection (not of the saved
@@ -1215,7 +1236,7 @@ def project_fixed(
         ss_account, ss_mix = _reinvest_account(scenario)
         accounts.append(ss_account)
         mixes[SS_REINVEST_ID] = ss_mix
-    account_returns = MixReturns(path, mixes)
+    account_returns = MixReturns(path, mixes, alt_inflation=a.inflation)
     if isinstance(path, YearlyPath) and path.end_year < scenario.horizon_end:
         raise ValueError(
             f"{path.label}: returns end in {path.end_year}, before the plan's last year "
