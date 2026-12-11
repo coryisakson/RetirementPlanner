@@ -96,6 +96,8 @@ export function buckets(a: AccountPlan["account"]): [string, number][] {
       return [["Pre-tax", n("balance")]];
     case "hsa":
       return [["HSA", n("balance")]];
+    case "alternative":
+      return [["Alternative holdings", n("balance")]];
     case "roth_ira":
       return [["Roth", n("contributions") + n("earnings")]];
     case "employer_plan":

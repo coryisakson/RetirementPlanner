@@ -140,6 +140,38 @@ export interface AccountPlan {
   current_employer?: boolean;
 }
 
+/** One preset of an alternative holding (GET /api/alt-presets: the engine's table). */
+export interface AltPreset {
+  label: string;
+  tax_class: "collectible" | "property";
+  real_return: Dec;
+  volatility: Dec;
+  /** Costs by form ("physical", "etf") for metals, or the single key "any". */
+  costs: Record<string, { holding_cost: Dec; sale_cost: Dec }>;
+  note: string;
+}
+
+export interface AltPresets {
+  presets: Record<string, AltPreset>;
+  tax_classes: Record<string, string>;
+  disclaimer: string;
+}
+
+export async function fetchAltPresets(): Promise<AltPresets> {
+  return parse<AltPresets>(await fetch("/api/alt-presets"));
+}
+
+/** Alternative holdings in one projected year (only on plans that have any). */
+export interface AlternativeYear {
+  balance_start: Dec;
+  balance_end: Dec;
+  sale_proceeds: Dec;
+  sale_cost: Dec;
+  gain_collectible: Dec;
+  gain_property: Dec;
+  tax_attributable: Dec;
+}
+
 export type CoverageKind = "employer" | "aca" | "medicare" | "other";
 
 export interface CoveragePeriod {
@@ -855,6 +887,7 @@ export interface YearRow {
   start_balances: Record<string, Dec>;
   end_balances: Record<string, Dec>;
   end_total: Dec;
+  alternatives?: AlternativeYear | null;
   cliffs: CliffYear;
   thresholds: ThresholdLine[];
   conversions: Dec;
