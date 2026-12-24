@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
@@ -67,6 +67,7 @@ class DraftOut(BaseModel):
     scenario: dict[str, Any]
     base_version: int | None
     updated_at: datetime
+    rev: int = 0
 
 
 class CopiedFrom(BaseModel):
@@ -91,6 +92,8 @@ class PlanSummary(BaseModel):
 
 
 class PlanDetail(PlanSummary):
+    # The draft revision to send as `If-Match` with the next `PUT /draft` (0: never written).
+    draft_rev: int = 0
     versions: list[VersionInfo]
     draft: DraftOut | None
 
@@ -264,9 +267,13 @@ def _detail(p: Plan) -> PlanDetail:
             scenario=json.loads(p.draft_json),
             base_version=p.draft_base_version,
             updated_at=p.draft_updated_at,
+            rev=p.draft_rev,
         )
     return PlanDetail(
-        **_summary_fields(p), versions=[_version_info(v) for v in p.versions], draft=draft
+        **_summary_fields(p),
+        draft_rev=p.draft_rev,
+        versions=[_version_info(v) for v in p.versions],
+        draft=draft,
     )
 
 
@@ -314,6 +321,8 @@ def add_version(
     )
     db.add(v)
     plan.updated_at = now
+    if plan.draft_json is not None:
+        plan.draft_rev += 1  # an open editor holding the old draft must not write over it
     plan.draft_json = None
     plan.draft_base_version = None
     plan.draft_updated_at = None
@@ -545,13 +554,52 @@ def delete_plan(plan_id: int, db: Db) -> Response:
     return Response(status_code=204)
 
 
+def _if_match(value: str | None) -> int | None:
+    """The `If-Match` header as a draft revision (`3` or `"3"`); None when absent."""
+    if value is None:
+        return None
+    try:
+        return int(value.strip().removeprefix("W/").strip('"'))
+    except ValueError:
+        raise HTTPException(
+            status_code=400, detail="If-Match must be a draft revision number"
+        ) from None
+
+
+def stale_draft(plan: Plan) -> HTTPException:
+    """409 for a draft write made against an older revision: carries the plan as it is now, so
+    the browser can reload the draft and reapply its unsaved fields without another request."""
+    return HTTPException(
+        status_code=409,
+        detail={
+            "message": f"draft is at revision {plan.draft_rev}; reload it before saving",
+            "draft_rev": plan.draft_rev,
+            "plan": _detail(plan).model_dump(mode="json"),
+        },
+    )
+
+
+def set_draft(plan: Plan, scenario: dict[str, Any], base_version: int | None) -> None:
+    """Replace the draft and bump its revision. Call inside a write transaction."""
+    plan.draft_json = _dump(scenario)
+    plan.draft_base_version = base_version
+    plan.draft_updated_at = utcnow()
+    plan.draft_rev += 1
+
+
 @router.put("/{plan_id}/draft", response_model=PlanDetail)
-def save_draft(plan_id: int, body: DraftIn, db: Db) -> PlanDetail:
+def save_draft(
+    plan_id: int,
+    body: DraftIn,
+    db: Db,
+    if_match: Annotated[str | None, Header()] = None,
+) -> PlanDetail:
+    expected = _if_match(if_match)
     with db.begin():
         plan = _plan(db, plan_id)
-        plan.draft_json = _dump(body.scenario)
-        plan.draft_base_version = body.base_version
-        plan.draft_updated_at = utcnow()
+        if expected is not None and expected != plan.draft_rev:
+            raise stale_draft(plan)
+        set_draft(plan, body.scenario, body.base_version)
         out = _detail(plan)
     return out
 
@@ -563,6 +611,7 @@ def discard_draft(plan_id: int, db: Db) -> PlanDetail:
         plan.draft_json = None
         plan.draft_base_version = None
         plan.draft_updated_at = None
+        plan.draft_rev += 1
         out = _detail(plan)
     return out
 

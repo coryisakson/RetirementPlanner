@@ -1198,6 +1198,8 @@ export interface Draft {
   scenario: Scenario;
   base_version: number | null;
   updated_at: string;
+  /** Draft revision; send it back as `If-Match` with the next save. */
+  rev?: number;
 }
 
 export interface PlanSummary {
@@ -1221,6 +1223,8 @@ export interface CopiedFrom {
 }
 
 export interface PlanDetail extends PlanSummary {
+  /** Revision of the draft (bumped by every draft write, including chat edits and undo). */
+  draft_rev?: number;
   versions: VersionInfo[];
   draft: Draft | null;
 }
@@ -1328,13 +1332,35 @@ export async function diffVersions(id: number, a: number, b: number): Promise<Ve
   return parse<VersionDiff>(await fetch(`/api/plans/${id}/diff?a=${a}&b=${b}&results=true`));
 }
 
+/** The draft moved on (a chat edit, undo or another tab) since this editor last read it. */
+export class DraftConflict extends ApiError {
+  constructor(public plan: PlanDetail) {
+    super("The draft changed on the server", 409);
+  }
+}
+
 export async function saveDraft(
   id: number,
   scenario: Scenario,
   baseVersion: number | null,
+  rev?: number,
 ): Promise<PlanDetail> {
   const body = { scenario, base_version: baseVersion };
-  return parse<PlanDetail>(await fetch(`/api/plans/${id}/draft`, send("PUT", body)));
+  const init = send("PUT", body);
+  if (rev !== undefined) init.headers = { ...init.headers, "If-Match": String(rev) };
+  const res = await fetch(`/api/plans/${id}/draft`, init);
+  if (res.status === 409) {
+    const detail = (
+      (await res
+        .clone()
+        .json()
+        .catch(() => null)) as { detail?: unknown } | null
+    )?.detail;
+    if (detail && typeof detail === "object" && "plan" in detail) {
+      throw new DraftConflict((detail as { plan: PlanDetail }).plan);
+    }
+  }
+  return parse<PlanDetail>(res);
 }
 
 export async function discardDraft(id: number): Promise<PlanDetail> {

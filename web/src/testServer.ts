@@ -343,11 +343,25 @@ export function fakeServer(): FakeServer {
       const p = plans.get(Number(m[1]))!;
       if (method === "PUT") {
         const b = body as { scenario: Scenario; base_version: number };
-        p.detail.draft = { scenario: b.scenario, base_version: b.base_version, updated_at: now() };
+        const ifMatch = new Headers(init?.headers).get("If-Match");
+        if (ifMatch !== null && Number(ifMatch) !== (p.detail.draft_rev ?? 0)) {
+          return json(
+            { detail: { message: "stale", draft_rev: p.detail.draft_rev ?? 0, plan: p.detail } },
+            409,
+          );
+        }
+        p.detail.draft_rev = (p.detail.draft_rev ?? 0) + 1;
+        p.detail.draft = {
+          scenario: b.scenario,
+          base_version: b.base_version,
+          updated_at: now(),
+          rev: p.detail.draft_rev,
+        };
         p.detail.has_draft = true;
       } else {
         p.detail.draft = null;
         p.detail.has_draft = false;
+        p.detail.draft_rev = (p.detail.draft_rev ?? 0) + 1;
       }
       return json(p.detail);
     }
