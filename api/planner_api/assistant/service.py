@@ -375,32 +375,60 @@ class Assistant:
         return out
 
     def set_parameter(self, plan_id: int | None, path: str, value: Any) -> dict[str, Any]:
+        return self.edit(
+            plan_id,
+            "set_parameter",
+            {"path": path, "value": value},
+            lambda s: self._set(s, path, value),
+        )
+
+    def _set(self, s: dict[str, Any], path: str, value: Any) -> Outcome:
         param = F.ALLOWED.get(path)
         if param is None:
-            raise Invalid(
+            raise F.BadValue(
                 f"{path!r} cannot be set from chat. Settable: " + ", ".join(sorted(F.ALLOWED))
             )
+        parent: Any = s
+        keys = path.split(".")
+        for k in keys[:-1]:
+            parent = parent.get(k) if isinstance(parent, dict) else None
+            if parent is None:
+                raise F.BadValue(f"There is nothing to set at {path!r}: {k!r} is not in the plan.")
+        before = parent.get(keys[-1])
+        new = F.parse_value(param, value, before)
+        parent[keys[-1]] = new
+        label = F.label_for(path, s)
+        a = F.show(param.kind, new, param.unit)
+        return Outcome(
+            [Change(path, label, F.show(param.kind, before, param.unit), a)],
+            f"set {label} to {a}",
+        )
 
-        def mutate(s: dict[str, Any]) -> Outcome:
-            parent: Any = s
-            keys = path.split(".")
-            for k in keys[:-1]:
-                parent = parent.get(k) if isinstance(parent, dict) else None
-                if parent is None:
-                    raise F.BadValue(
-                        f"There is nothing to set at {path!r}: {k!r} is not in the plan."
-                    )
-            before = parent.get(keys[-1])
-            new = F.parse_value(param, value, before)
-            parent[keys[-1]] = new
-            label = F.label_for(path, s)
-            a = F.show(param.kind, new, param.unit)
-            return Outcome(
-                [Change(path, label, F.show(param.kind, before, param.unit), a)],
-                f"set {label} to {a}",
-            )
+    def apply_op(self, s: dict[str, Any], op: dict[str, Any]) -> Outcome:
+        """Apply one edit operation to the scenario dict `s` (a copy): the same operations the
+        write tools take, as `{"op": "set_parameter" | "add_account" | "update_account", ...}`."""
+        name = op.get("op")
+        args = {k: v for k, v in op.items() if k != "op"}
+        try:
+            if name == "set_parameter":
+                return self._set(s, args["path"], args.get("value"))
+            if name == "add_account":
+                return self._add_account(s, args)
+            if name == "update_account":
+                return self._update_account(s, args.pop("account_id"), args)
+        except KeyError as err:
+            raise F.BadValue(f"{name} needs {err.args[0]!r}") from None
+        raise F.BadValue(
+            f"unknown operation {name!r}; use set_parameter, add_account or update_account"
+        )
 
-        return self.edit(plan_id, "set_parameter", {"path": path, "value": value}, mutate)
+    def apply_ops(self, s: dict[str, Any], ops: list[dict[str, Any]]) -> Outcome:
+        outcomes = [self.apply_op(s, op) for op in ops]
+        return Outcome(
+            [c for o in outcomes for c in o.changes],
+            "; ".join(o.summary for o in outcomes),
+            sorted({n for o in outcomes for n in o.notes}),
+        )
 
     def add_account(self, plan_id: int | None, **spec: Any) -> dict[str, Any]:
         def mutate(s: dict[str, Any]) -> Outcome:
@@ -536,6 +564,8 @@ class Assistant:
             "contribution_per_year",
             "employer_contribution_per_year",
             "after_tax_contribution_per_year",
+            "extra_contribution",
+            "fixed_return",
         }
         if unknown:
             raise F.BadValue("cannot update: " + ", ".join(sorted(unknown)))
@@ -607,6 +637,26 @@ class Assistant:
             notes.append(
                 "A contribution amount without a period is read as per year, in today's dollars."
             )
+        if "extra_contribution" in f:
+            self._add_extra(s, item, f["extra_contribution"], changes, notes)
+        if "fixed_return" in f:
+            if kind == "alternative":
+                raise F.BadValue("an alternative holding earns its own assumption return")
+            before = item.get("return_override")
+            if f["fixed_return"] is None:
+                item["return_override"] = None
+                after = "the asset mix"
+            else:
+                item["return_override"] = format(F.parse_rate(f["fixed_return"]), "f")
+                after = F.show("rate", item["return_override"]) + " a year"
+            changes.append(
+                Change(
+                    f"accounts[{account_id}].return_override",
+                    f"{name}: return",
+                    "the asset mix" if before is None else F.show("rate", before) + " a year",
+                    after,
+                )
+            )
         summary = (
             "updated "
             + name
@@ -614,6 +664,71 @@ class Assistant:
             + "; ".join(f"{c.label.split(': ', 1)[-1]} {c.before} to {c.after}" for c in changes)
         )
         return Outcome(changes, summary, sorted(set(notes)))
+
+    def _add_extra(
+        self,
+        s: dict[str, Any],
+        item: dict[str, Any],
+        spec: Any,
+        changes: list[Change],
+        notes: list[str],
+    ) -> None:
+        """`extra_contribution`: {per_year, start_year?, end_year? | years?, type?}: a dated
+        amount on top of the usual contributions (both end years included)."""
+        if not isinstance(spec, dict) or spec.get("per_year") is None:
+            raise F.BadValue(
+                "extra_contribution is like {per_year: 100, start_year: 2027, years: 2}"
+            )
+        acct = item["account"]
+        per_year = F.parse_money(spec["per_year"])
+        if per_year <= 0:
+            raise F.BadValue("extra_contribution per_year must be more than 0")
+        start = F.parse_int(spec.get("start_year", s["start_year"]))
+        if spec.get("end_year") is not None:
+            end = F.parse_int(spec["end_year"])
+        else:
+            end = start + F.parse_int(spec.get("years", 1)) - 1
+        is_plan = acct["kind"] == "employer_plan"
+        kind = spec.get("type") or (
+            "after_tax" if is_plan and acct.get("features", {}).get("allows_after_tax") else None
+        )
+        kind = kind or ("employee_deferral" if is_plan else "amount")
+        allowed = ("after_tax", "employee_deferral", "employer") if is_plan else ("amount",)
+        if kind not in allowed:
+            raise F.BadValue(f"type for this account is one of: {', '.join(allowed)}")
+        contributions = item.get("contributions") or {}
+        item["contributions"] = contributions
+        contributions.setdefault("extra", []).append(
+            {"start_year": start, "end_year": end, kind: str(per_year), "indexed": False}
+        )
+        name = acct.get("name") or acct["id"]
+        label = kind.replace("_", "-") if kind != "amount" else "deposit"
+        years = f"{start}" if start == end else f"{start} to {end}"
+        changes.append(
+            Change(
+                f"accounts[{acct['id']}].contributions.extra",
+                f"{name}: extra {label}",
+                "none",
+                f"{F.show('money', per_year, 'per year')}, {years}",
+            )
+        )
+        notes.append(
+            "The extra amount is per year, not indexed, in addition to the usual contributions;"
+            " the plan's rules and yearly limits still apply."
+        )
+
+    def what_if(
+        self,
+        plan_id: int | None = None,
+        changes: Any = None,
+        variants: Any = None,
+        keep: Any = None,
+    ) -> dict[str, Any]:
+        """Run the plan and variants of it side by side without writing the draft; `keep` applies
+        one variant as an ordinary, undoable edit. See `assistant.whatif`."""
+        from planner_api.assistant.whatif import run_what_if
+
+        return run_what_if(self, plan_id, changes, variants, keep)
 
     def undo(self, plan_id: int | None = None) -> dict[str, Any]:
         pid = self.resolve_plan(plan_id)

@@ -379,7 +379,10 @@ def _result_json(db: Session, v: PlanVersion) -> str:
 
 
 def _headline(result_json: str) -> Headline:
-    r = ProjectionResult.model_validate_json(result_json)
+    return headline_of(ProjectionResult.model_validate_json(result_json))
+
+
+def headline_of(r: ProjectionResult) -> Headline:
     s = r.summary
     return Headline(
         lifetime_federal_tax=str(s.lifetime_federal_tax),
