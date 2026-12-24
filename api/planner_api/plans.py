@@ -18,7 +18,13 @@ from sqlalchemy.orm import Session, object_session
 
 from planner_api.db.models import DraftChange, Plan, PlanVersion, ResultCache, utcnow
 from planner_api.diff import FieldChange, diff_json
-from planner_api.drafts import NothingToUndo, list_changes, undo_draft, write_draft
+from planner_api.drafts import (
+    NothingToUndo,
+    change_event,
+    list_changes,
+    undo_draft,
+    write_draft,
+)
 from planner_api.projection import (
     cached_projection,
     cached_response,
@@ -227,10 +233,6 @@ def change_out(c: DraftChange) -> ChangeOut:
         ops=json.loads(c.ops_json),
         created_at=c.created_at,
     )
-
-
-def publish_change(plan_id: int, change: DraftChange) -> None:
-    """Task 3 hooks the event stream in here."""
 
 
 # --- helpers --------------------------------------------------------------------------------------
@@ -612,6 +614,7 @@ def save_draft(
     plan_id: int,
     body: DraftIn,
     db: Db,
+    request: Request,
     if_match: Annotated[str | None, Header()] = None,
 ) -> PlanDetail:
     expected = _if_match(if_match)
@@ -620,9 +623,10 @@ def save_draft(
         if expected is not None and expected != plan.draft_rev:
             raise stale_draft(plan)
         change = write_draft(db, plan, body.scenario, source="ui", base_version=body.base_version)
+        event = None if change is None else change_event(plan, change)
         out = _detail(plan)
-    if change is not None:
-        publish_change(plan_id, change)
+    if event is not None:
+        request.app.state.events.publish("draft.changed", event)
     return out
 
 
@@ -636,7 +640,7 @@ def list_draft_changes(
 
 
 @router.post("/{plan_id}/undo", response_model=UndoOut)
-def undo_last_change(plan_id: int, db: Db) -> UndoOut:
+def undo_last_change(plan_id: int, db: Db, request: Request) -> UndoOut:
     """Undo the newest draft change (a chat edit, an autosave or an earlier undo)."""
     with db.begin():
         plan = _plan(db, plan_id)
@@ -644,13 +648,14 @@ def undo_last_change(plan_id: int, db: Db) -> UndoOut:
             change = undo_draft(db, plan, "ui")
         except NothingToUndo:
             raise HTTPException(status_code=409, detail="nothing to undo") from None
+        event = change_event(plan, change)
         out = UndoOut(change=change_out(change), plan=_detail(plan))
-    publish_change(plan_id, change)
+    request.app.state.events.publish("draft.changed", event)
     return out
 
 
 @router.delete("/{plan_id}/draft", response_model=PlanDetail)
-def discard_draft(plan_id: int, db: Db) -> PlanDetail:
+def discard_draft(plan_id: int, db: Db, request: Request) -> PlanDetail:
     with db.begin():
         plan = _plan(db, plan_id)
         plan.draft_json = None
@@ -658,6 +663,17 @@ def discard_draft(plan_id: int, db: Db) -> PlanDetail:
         plan.draft_updated_at = None
         plan.draft_rev += 1
         out = _detail(plan)
+    request.app.state.events.publish(
+        "draft.changed",
+        {
+            "plan_id": plan_id,
+            "rev": out.draft_rev,
+            "source": "ui",
+            "summary": "Draft discarded",
+            "paths": [],
+            "deltas": None,
+        },
+    )
     return out
 
 

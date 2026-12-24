@@ -39,6 +39,7 @@ import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { keepMine, mergeDraft, type DraftConflict as FieldConflict } from "./draftMerge";
 import { money, when } from "./format";
+import { markChanged, snapshotFields } from "./highlightChanged";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
 import PlanSummary from "./PlanSummary";
@@ -306,6 +307,18 @@ function Editor({
     else if (!hasIn && !hasOut) setInputsShown(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor opens
   }, []);
+  // A link followed while the plan is open (the chat asking to show a tab) switches the group too.
+  useEffect(() => {
+    const onHash = () => {
+      const h = window.location.hash;
+      const hasIn = /[?&]in=/.test(h);
+      const hasOut = /[?&]out=/.test(h);
+      if (hasIn !== hasOut) setInputsShown(hasIn);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setInputsShown is stable enough
+  }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview", false);
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
@@ -355,12 +368,21 @@ function Editor({
     latestScenario.current = scenario;
   });
   const [conflicts, setConflicts] = useState<FieldConflict[]>([]);
+  // Field values from just before a server draft was taken in, to highlight what it changed.
+  const inputsRef = useRef<HTMLDivElement>(null);
+  const beforeAdopt = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (beforeAdopt.current && inputsRef.current)
+      markChanged(inputsRef.current, beforeAdopt.current);
+    beforeAdopt.current = null;
+  }, [scenario]);
   // Take the server's newer draft, keep my unsaved fields that it did not touch, and list the
   // fields both of us changed (the server's value stays until I pick mine).
   const adoptServerDraft = (p: PlanDetail) => {
     const rev = p.draft_rev ?? 0;
     if (rev <= draftRev.current) return;
     draftRev.current = rev;
+    if (inputsRef.current) beforeAdopt.current = snapshotFields(inputsRef.current);
     const theirs = p.draft && p.draft.base_version === version.number ? p.draft.scenario : null;
     const next = theirs ?? version.scenario;
     const { merged, conflicts: found } = mergeDraft(
@@ -789,7 +811,7 @@ function Editor({
             activeGroup={inputsShown ? "inputs" : "results"}
           />
         </div>
-        <div className="shell-main" id="main-content" tabIndex={-1}>
+        <div className="shell-main" id="main-content" tabIndex={-1} ref={inputsRef}>
           <div className="toolbar">
             <div className="toolbar-row">
               <h2 className="page-title">{plan.name}</h2>

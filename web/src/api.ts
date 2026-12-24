@@ -1363,6 +1363,16 @@ export async function saveDraft(
   return parse<PlanDetail>(res);
 }
 
+export interface UndoResult {
+  change: { rev: number; source: "ui" | "chat"; summary: string };
+  plan: PlanDetail;
+}
+
+/** Undo the newest draft change (a chat edit, an autosave or an earlier undo). */
+export async function undoPlan(id: number): Promise<UndoResult> {
+  return parse<UndoResult>(await fetch(`/api/plans/${id}/undo`, send("POST")));
+}
+
 export async function discardDraft(id: number): Promise<PlanDetail> {
   return parse<PlanDetail>(await fetch(`/api/plans/${id}/draft`, send("DELETE")));
 }

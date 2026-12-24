@@ -16,6 +16,8 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from planner_api.alt_presets import router as alt_presets_router
 from planner_api.db.engine import database_path, make_engine
 from planner_api.db.migrate import upgrade
+from planner_api.events import EventBus
+from planner_api.events import router as events_router
 from planner_api.locations import router as locations_router
 from planner_api.optimizer import router as optimizer_router
 from planner_api.plans import router as plans_router
@@ -71,6 +73,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     app.state.engine = make_engine(db_path)
     app.state.sessions = sessionmaker(app.state.engine, expire_on_commit=False)
     app.state.projection_cache = ProjectionCache(app.state.sessions)
+    app.state.events = EventBus()
     app.add_middleware(SecurityHeaders)
 
     @app.get("/api/health")
@@ -95,6 +98,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     app.include_router(simulation_router)
     app.include_router(recommendations_router)
     app.include_router(updates_router)
+    app.include_router(events_router)
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str) -> None:

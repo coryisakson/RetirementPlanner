@@ -1,7 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fetchHealth } from "./api";
+import ChatNotice from "./ChatNotice";
 import ComparePage from "./ComparePage";
+import { startEventStream } from "./events";
 import LocationsPage from "./LocationsPage";
 import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
@@ -55,6 +57,9 @@ function useHashIs(page: string): boolean {
 
 export default function App() {
   const [planId, go] = useHashPlan();
+  const client = useQueryClient();
+  // Chat edits and navigation requests reach the open page through the server's event stream.
+  useEffect(() => startEventStream(client), [client]);
   const locations = useHashIs("#/locations");
   const compare = useHashIs("#/compare");
   const wizard = useHashIs("#/new");
@@ -129,6 +134,7 @@ export default function App() {
           </>
         )}
       </main>
+      <ChatNotice />
       <footer>
         {DISCLAIMER}
         <UpdateSettingsToggle />

@@ -158,3 +158,22 @@ def undo_draft(db: Session, plan: Plan, source: Source) -> DraftChange:
         f"Undid: {last.summary}",
         current,
     )
+
+
+def change_event(
+    plan: Plan, change: DraftChange, deltas: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The `draft.changed` payload for a change just made: plan, revision, who, a summary, the
+    paths that differ from before and (for chat edits) the headline deltas. Build it inside the
+    write transaction, publish it after the commit."""
+    before: dict[str, Any] = json.loads(change.scenario_before_json)
+    after, _ = effective_scenario(plan)
+    paths = [c.path for c in diff_json(before, after)][:100]
+    return {
+        "plan_id": plan.id,
+        "rev": change.rev,
+        "source": change.source,
+        "summary": change.summary,
+        "paths": paths,
+        "deltas": deltas,
+    }

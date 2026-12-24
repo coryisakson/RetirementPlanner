@@ -1,0 +1,50 @@
+/* Chat edits shown in the open browser: changed fields and the "From chat" notice. */
+
+.chat-changed {
+  animation: chat-changed-fade 6s ease-out;
+  outline: 2px solid #0969da;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@keyframes chat-changed-fade {
+  from {
+    background: rgba(9, 105, 218, 0.18);
+  }
+
+  to {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-changed {
+    animation: none;
+  }
+}
+
+.chat-notice {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  max-width: 28rem;
+  z-index: 50;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border: 1px solid #0969da;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.chat-notice p {
+  margin: 0 0 0.35rem;
+}
+
+.chat-notice .deltas {
+  font-size: 0.9em;
+}
+
+.chat-notice .actions {
+  display: flex;
+  gap: 0.5rem;
+}
