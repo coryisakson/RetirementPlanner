@@ -14,7 +14,8 @@ from sqlalchemy.orm import sessionmaker
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from planner_api.alt_presets import router as alt_presets_router
-from planner_api.assistant import Assistant
+from planner_api.assistant import Assistant, mcp_server
+from planner_api.assistant.secrets import read_token
 from planner_api.db.engine import database_path, make_engine
 from planner_api.db.migrate import upgrade
 from planner_api.events import EventBus
@@ -61,7 +62,8 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         upgrade(app.state.engine)
-        yield
+        async with app.state.mcp.session_manager.run():
+            yield
         app.state.engine.dispose()
 
     app = FastAPI(
@@ -103,6 +105,8 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     app.include_router(recommendations_router)
     app.include_router(updates_router)
     app.include_router(events_router)
+    # The MCP endpoint (bearer token, localhost hosts) must come before the page fallback below.
+    app.state.mcp = mcp_server.mount(app, app.state.assistant, lambda: read_token(db_path.parent))
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(path: str) -> None:
