@@ -102,7 +102,19 @@ export interface PersonPlan {
   death_year?: number | null;
 }
 
+/** A dated addition to an account's usual contributions (both years included; set by chat). */
+export interface ExtraContribution {
+  start_year: number;
+  end_year: number;
+  employee_deferral?: Dec;
+  employer?: Dec;
+  after_tax?: Dec;
+  amount?: Dec;
+  indexed?: boolean;
+}
+
 export interface ContributionPlan {
+  extra?: ExtraContribution[];
   employee_deferral?: Dec;
   employer?: Dec;
   after_tax?: Dec;
@@ -138,6 +150,8 @@ export interface AccountPlan {
   asset_mix?: Record<string, Dec> | null;
   contributions?: ContributionPlan | null;
   current_employer?: boolean;
+  /** A fixed yearly return for this account in place of its asset mix (set by chat). */
+  return_override?: Dec | null;
 }
 
 /** One preset of an alternative holding (GET /api/alt-presets: the engine's table). */

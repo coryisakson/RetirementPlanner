@@ -80,11 +80,38 @@ class PersonPlan(Frozen):
     death_year: int | None = None
 
 
+class ExtraContribution(Frozen):
+    """A contribution on top of the account's usual ones for a run of years: `start_year` to
+    `end_year`, both included (for example 100 more a year of after-tax money for 2027 to 2028).
+
+    The amounts are what is added each year, in the same fields as the usual contribution. Unlike
+    the usual amounts they are not indexed unless `indexed` is set (then they are start-year
+    dollars, like the usual ones). The account's `while_working` rule applies to them too (cut pro
+    rata in the retirement year, none after it), and the same yearly limits apply to the total.
+    """
+
+    start_year: int
+    end_year: int
+    employee_deferral: Cents = Decimal(0)
+    employer: Cents = Decimal(0)
+    after_tax: Cents = Decimal(0)
+    amount: Cents = Decimal(0)
+    indexed: bool = False
+
+    @model_validator(mode="after")
+    def _years(self) -> Self:
+        if self.end_year < self.start_year:
+            raise ValueError("extra contribution: end_year is before start_year")
+        if not (self.employee_deferral or self.employer or self.after_tax or self.amount):
+            raise ValueError("extra contribution: give an amount")
+        return self
+
+
 class ContributionPlan(Frozen):
     """Yearly contributions to one account in start-year dollars (limits from the rules apply).
 
     With `while_working` they stop when the owner retires and are cut pro rata in the retirement
-    year. Amounts are indexed by inflation when `indexed`.
+    year. Amounts are indexed by inflation when `indexed`. `extra` adds dated amounts on top.
     """
 
     employee_deferral: Cents = Decimal(0)
@@ -100,6 +127,7 @@ class ContributionPlan(Frozen):
     # None: the HSA pays all medical expenses, as before. The rest is paid from income, so the HSA
     # stays invested. Cut pro rata in the retirement year; no cap after retirement.
     hsa_medical_while_working: Cents | None = None
+    extra: tuple[ExtraContribution, ...] = ()
 
 
 class AccountPlan(Frozen):
@@ -110,6 +138,10 @@ class AccountPlan(Frozen):
     # Employer plan of the owner's current job: the separation year is set to the retirement year
     # (rule of 55, still-working RMD exception).
     current_employer: bool = False
+    # A fixed nominal return a year for this account in every year and on every return path,
+    # instead of the asset mix times the market's returns (the mix is still kept, for the
+    # allocation and for removing the override). Alternative holdings have their own assumption.
+    return_override: Annotated[Decimal, Field(ge=-0.5, le=0.5, allow_inf_nan=False)] | None = None
 
     @model_validator(mode="after")
     def _mix(self) -> Self:
@@ -126,6 +158,10 @@ class AccountPlan(Frozen):
                 raise ValueError(f"{self.account.id}: asset mix must sum to 1")
         elif self.account.kind != "cash":
             raise ValueError(f"{self.account.id}: asset_mix is required")
+        if self.return_override is not None and self.account.kind == "alternative":
+            raise ValueError(
+                f"{self.account.id}: an alternative holding earns its own assumption return"
+            )
         if self.current_employer and not isinstance(self.account, EmployerPlan):
             raise ValueError(f"{self.account.id}: current_employer applies to employer plans")
         return self

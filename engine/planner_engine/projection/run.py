@@ -230,7 +230,7 @@ def _contribution(
     infl: InflationIndex,
 ) -> ContributionInput | None:
     c = plan.contributions
-    if c is None or (c.end_year is not None and year > c.end_year):
+    if c is None:
         return None
     # No deferrals or match into the plan of an employer the owner has left (each plan has its
     # own separation year; an old employer's plan stops while the current one continues).
@@ -243,14 +243,31 @@ def _contribution(
     scale = infl(year - scenario.start_year) if c.indexed else 1
     if c.while_working:
         scale *= fraction
-    if not scale:
+    if c.end_year is not None and year > c.end_year:
+        scale = 0
+    extras = [e for e in c.extra if e.start_year <= year <= e.end_year]
+    if not scale and not extras:
         return None
+    employee, employer, after_tax, amount = (
+        c.employee_deferral * scale,
+        c.employer * scale,
+        c.after_tax * scale,
+        c.amount * scale,
+    )
+    for e in extras:
+        es = infl(year - scenario.start_year) if e.indexed else 1
+        if c.while_working:
+            es *= fraction
+        employee += e.employee_deferral * es
+        employer += e.employer * es
+        after_tax += e.after_tax * es
+        amount += e.amount * es
     out = ContributionInput(
         account_id=plan.account.id,
-        employee_deferral=cents(c.employee_deferral * scale),
-        employer=cents(c.employer * scale),
-        after_tax=cents(c.after_tax * scale),
-        amount=cents(c.amount * scale),
+        employee_deferral=cents(employee),
+        employer=cents(employer),
+        after_tax=cents(after_tax),
+        amount=cents(amount),
         hsa_coverage=c.hsa_coverage,
         # Explicit Medicare periods only; the age-65 default is not treated as enrollment here.
         medicare_enrolled=any(
@@ -1236,7 +1253,16 @@ def project_fixed(
         ss_account, ss_mix = _reinvest_account(scenario)
         accounts.append(ss_account)
         mixes[SS_REINVEST_ID] = ss_mix
-    account_returns = MixReturns(path, mixes, alt_inflation=a.inflation)
+    account_returns = MixReturns(
+        path,
+        mixes,
+        alt_inflation=a.inflation,
+        fixed={
+            p.account.id: p.return_override
+            for p in scenario.accounts
+            if p.return_override is not None
+        },
+    )
     if isinstance(path, YearlyPath) and path.end_year < scenario.horizon_end:
         raise ValueError(
             f"{path.label}: returns end in {path.end_year}, before the plan's last year "
