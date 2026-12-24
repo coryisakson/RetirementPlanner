@@ -14,6 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from planner_api.alt_presets import router as alt_presets_router
+from planner_api.assistant import Assistant
 from planner_api.db.engine import database_path, make_engine
 from planner_api.db.migrate import upgrade
 from planner_api.events import EventBus
@@ -74,6 +75,9 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     app.state.sessions = sessionmaker(app.state.engine, expire_on_commit=False)
     app.state.projection_cache = ProjectionCache(app.state.sessions)
     app.state.events = EventBus()
+    app.state.assistant = Assistant(
+        app.state.sessions, app.state.projection_cache, app.state.events
+    )
     app.add_middleware(SecurityHeaders)
 
     @app.get("/api/health")

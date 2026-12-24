@@ -402,6 +402,11 @@ def _headline(result_json: str) -> Headline:
     )
 
 
+def headline_from_json(result_json: str) -> Headline:
+    """The headline numbers of a serialized projection result."""
+    return _headline(result_json)
+
+
 def _error_text(err: HTTPException) -> str:
     d = err.detail
     if isinstance(d, dict) and "message" in d:
