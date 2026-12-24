@@ -33,7 +33,8 @@ RP_MCP_TOKEN=<a long random string>
 ```
 
 or let the planner write one into `secrets.json` next to `planner.db` (file mode 600; the file is
-never part of a plan export, a version or a backup you download from the app):
+never part of a plan export, a version or the database backups the app makes, which hold
+`planner.db` only):
 
 ```
 docker compose exec planner python -m planner_api.assistant.secrets
@@ -161,7 +162,18 @@ voice notes) happens in Hermes, not in the planner: the planner has no messaging
 to your own chat with it, because a message from anyone else could steer it into editing your plan;
 `undo` is always there as the way back.
 
-## 4. If something does not work
+## 4. Autosave a version after a chat edit
+
+Off by default. When on, a chat edit that was applied (a write tool, or `what_if` with `keep`) also
+saves a version of the plan, with a note like "Auto-saved after chat edit: added a Roth IRA,
+$40,000", so each change has a saved point to open or compare. Turn it on in the page footer ("Save
+a version after each chat edit"), or with `PUT /api/settings/chat-autosave` and
+`{"enabled": true}`. `what_if` alone never saves anything. After an autosave the draft is gone (the
+new version is the plan), so `undo` no longer applies to that edit: open the earlier version from
+the history instead. The notice in the browser says "Saved as version N" in place of its Undo button,
+and the plan page moves on to the new version if it was on the newest one.
+
+## 5. If something does not work
 
 | You see | Meaning |
 | --- | --- |

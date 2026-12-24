@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fetchHealth } from "./api";
-import ChatNotice from "./ChatNotice";
+import ChatNotice, { ChatAutosaveToggle } from "./ChatNotice";
 import ComparePage from "./ComparePage";
 import { startEventStream } from "./events";
 import LocationsPage from "./LocationsPage";
@@ -138,6 +138,7 @@ export default function App() {
       <footer>
         {DISCLAIMER}
         <UpdateSettingsToggle />
+        <ChatAutosaveToggle />
       </footer>
     </div>
   );

@@ -19,6 +19,8 @@ export interface DraftChanged {
   summary: string;
   paths: string[];
   deltas: HeadlineDeltas | null;
+  /** Set when the chat autosave setting also saved this edit as a version. */
+  saved_version?: number;
 }
 
 // One notice at a time, outside React so the event stream can set it from anywhere.

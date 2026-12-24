@@ -1233,6 +1233,15 @@ export default function ProjectionPage({
   const [lastRun, setLastRun] = useState<LastRun | null>(null);
   const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => getPlan(planId) });
   const number = opened ?? plan.data?.latest_version ?? null;
+  // A version saved behind this page's back (chat autosave) moves a page that was on the newest
+  // version on to the new one; a page on an older version the person opened stays there.
+  const newest = plan.data?.latest_version ?? null;
+  const lastNewest = useRef(newest);
+  useEffect(() => {
+    const was = lastNewest.current;
+    lastNewest.current = newest;
+    if (was !== null && newest !== null && newest > was && opened === was) setOpened(null);
+  }, [newest, opened]);
   const version = useQuery({
     queryKey: ["version", planId, number],
     queryFn: () => getVersion(planId, number!),

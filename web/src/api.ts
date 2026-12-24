@@ -56,6 +56,23 @@ export async function saveUpdateSettings(enabled: boolean): Promise<UpdateSettin
   return (await res.json()) as UpdateSettings;
 }
 
+/** Chat autosave: when on, an applied chat edit also saves a version (off by default). */
+export async function fetchChatAutosave(): Promise<{ enabled: boolean }> {
+  const res = await fetch("/api/settings/chat-autosave");
+  if (!res.ok) throw new Error(`chat autosave setting failed: ${res.status}`);
+  return (await res.json()) as { enabled: boolean };
+}
+
+export async function saveChatAutosave(enabled: boolean): Promise<{ enabled: boolean }> {
+  const res = await fetch("/api/settings/chat-autosave", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) throw new Error(`saving the chat autosave setting failed: ${res.status}`);
+  return (await res.json()) as { enabled: boolean };
+}
+
 export interface UpdateStatus {
   stage: "idle" | "downloading" | "verifying" | "backing_up" | "launching" | "error";
   bytes_done?: number;

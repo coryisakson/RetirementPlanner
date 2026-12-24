@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { undoPlan } from "./api";
+import { fetchChatAutosave, saveChatAutosave, undoPlan } from "./api";
 import { setChatNotice, useChatNotice, type DeltaKey, type DeltaValue } from "./chatNotice";
 import { money } from "./format";
 import { INPUT_TAB_IDS, inputTabOf } from "./ScenarioForm";
@@ -54,9 +54,20 @@ export default function ChatNotice() {
         <p className="deltas muted">{deltas.map(([k, v]) => shown(k, v)).join(" · ")}</p>
       )}
       <div className="actions">
-        <button type="button" onClick={() => undo.mutate(notice.plan_id)} disabled={undo.isPending}>
-          Undo
-        </button>
+        {notice.saved_version === undefined ? (
+          <button
+            type="button"
+            onClick={() => undo.mutate(notice.plan_id)}
+            disabled={undo.isPending}
+          >
+            Undo
+          </button>
+        ) : (
+          <span className="muted">
+            Saved as version {notice.saved_version}; open the earlier version in the history to go
+            back.
+          </span>
+        )}
         {tab && (
           <button type="button" className="secondary" onClick={show}>
             Show
@@ -72,5 +83,34 @@ export default function ChatNotice() {
         </p>
       )}
     </div>
+  );
+}
+
+/** Footer switch: also save a version after each applied chat edit (off by default). */
+export function ChatAutosaveToggle() {
+  const client = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["chat-autosave"],
+    queryFn: fetchChatAutosave,
+    retry: false,
+  });
+  const save = useMutation({
+    mutationFn: saveChatAutosave,
+    onSuccess: (next) => client.setQueryData(["chat-autosave"], next),
+  });
+  if (!data) return null;
+  return (
+    <span className="update-toggle">
+      {" · "}
+      <label>
+        <input
+          type="checkbox"
+          checked={data.enabled}
+          disabled={save.isPending}
+          onChange={(e) => save.mutate(e.target.checked)}
+        />{" "}
+        Save a version after each chat edit
+      </label>
+    </span>
   );
 }

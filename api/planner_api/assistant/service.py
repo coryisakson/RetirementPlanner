@@ -27,17 +27,19 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from planner_api.assistant import fields as F
+from planner_api.assistant.settings import autosave_enabled
 from planner_api.db.models import Plan
 from planner_api.diff import diff_json
 from planner_api.drafts import (
     NothingToUndo,
     change_event,
+    dump,
     effective_scenario,
     undo_draft,
     write_draft,
 )
 from planner_api.events import EventBus
-from planner_api.plans import Headline, headline_from_json
+from planner_api.plans import Headline, add_version, headline_from_json
 from planner_api.projection import cached_projection
 from planner_api.projection_cache import ProjectionCache
 from planner_engine.projection import Scenario
@@ -316,7 +318,10 @@ class Assistant:
         ops: list[dict[str, Any]],
         summary: str,
         deltas: dict[str, Any] | None,
-    ) -> int:
+    ) -> tuple[int, int | None]:
+        """Store the edit as a draft revision. Returns the draft revision and, when the autosave
+        setting is on, the number of the version saved with it."""
+        saved: int | None = None
         with self.sessions() as db, db.begin():
             plan = db.get(Plan, snap.plan_id)
             assert plan is not None
@@ -324,10 +329,19 @@ class Assistant:
                 raise Conflict("The plan changed while this edit was being prepared; try again.")
             change = write_draft(db, plan, new, source="chat", ops=ops, summary=summary)
             event = None if change is None else change_event(plan, change, deltas)
+            if change is not None and autosave_enabled(db):
+                # The edit is confirmed (the client ran the tool), so keep a version of it too.
+                # That clears the draft, so undo no longer applies: the version is the record.
+                version = add_version(
+                    db, plan, dump(new), note=f"Auto-saved after chat edit: {summary}"
+                )
+                saved = version.number
+                if event is not None:
+                    event["saved_version"] = saved
             rev = plan.draft_rev
         if event is not None:
             self.bus.publish("draft.changed", event)
-        return rev
+        return rev, saved
 
     def edit(
         self,
@@ -360,7 +374,7 @@ class Assistant:
             raise Invalid(f"The engine cannot run the plan with that edit: {error}")
         deltas = deltas_between(before, after)
         ops = [{"op": op, "args": args, "changes": [c.out() for c in outcome.changes]}]
-        rev = self._commit(snap, new, ops=ops, summary=outcome.summary, deltas=deltas)
+        rev, saved = self._commit(snap, new, ops=ops, summary=outcome.summary, deltas=deltas)
         out: dict[str, Any] = {
             "plan_id": snap.plan_id,
             "summary": outcome.summary,
@@ -368,8 +382,14 @@ class Assistant:
             "rev": rev,
             "deltas": deltas,
         }
+        if saved is not None:
+            out["saved_version"] = saved
+            out.setdefault("notes", []).append(
+                f"Autosave is on: this edit was also saved as version {saved}, so there is no"
+                " draft left to undo; open the earlier version from the history to go back."
+            )
         if outcome.notes:
-            out["notes"] = outcome.notes
+            out["notes"] = [*outcome.notes, *out.get("notes", [])]
         if error:
             out["projection_error"] = error
         return out
