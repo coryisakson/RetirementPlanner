@@ -86,6 +86,24 @@ class Plan(Base):
     )
 
 
+class DraftChange(Base):
+    """One write to a plan's draft: who made it (`ui` autosave or `chat`), the edit, a one-line
+    summary and the full scenario as it was before, so undo is a restore of that snapshot. `rev` is
+    the draft revision the write produced. Undo logs itself as a change, so it can be undone."""
+
+    __tablename__ = "draft_change"
+    __table_args__ = (UniqueConstraint("plan_id", "rev"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plan.id", ondelete="CASCADE"), index=True)
+    rev: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(10))  # "ui" or "chat"
+    ops_json: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(Text)
+    scenario_before_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class PlanVersion(Base):
     """An immutable snapshot of a plan's scenario inputs. Only `label` and `note` can change."""
 

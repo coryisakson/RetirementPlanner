@@ -16,8 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
-from planner_api.db.models import Plan, PlanVersion, ResultCache, utcnow
+from planner_api.db.models import DraftChange, Plan, PlanVersion, ResultCache, utcnow
 from planner_api.diff import FieldChange, diff_json
+from planner_api.drafts import NothingToUndo, list_changes, undo_draft, write_draft
 from planner_api.projection import (
     cached_projection,
     cached_response,
@@ -144,6 +145,19 @@ class DraftIn(BaseModel):
     base_version: int | None = None
 
 
+class ChangeOut(BaseModel):
+    rev: int
+    source: Literal["ui", "chat"]
+    summary: str
+    ops: list[dict[str, Any]]
+    created_at: datetime
+
+
+class UndoOut(BaseModel):
+    change: ChangeOut
+    plan: PlanDetail
+
+
 class Headline(BaseModel):
     lifetime_federal_tax: str
     lifetime_additional_tax: str
@@ -203,6 +217,20 @@ class ExportFile(BaseModel):
     engine_version: str | None = None
     plan: ExportPlan
     versions: list[ExportVersion] = Field(min_length=1)
+
+
+def change_out(c: DraftChange) -> ChangeOut:
+    return ChangeOut(
+        rev=c.rev,
+        source=c.source,  # type: ignore[arg-type]
+        summary=c.summary,
+        ops=json.loads(c.ops_json),
+        created_at=c.created_at,
+    )
+
+
+def publish_change(plan_id: int, change: DraftChange) -> None:
+    """Task 3 hooks the event stream in here."""
 
 
 # --- helpers --------------------------------------------------------------------------------------
@@ -321,7 +349,7 @@ def add_version(
     )
     db.add(v)
     plan.updated_at = now
-    if plan.draft_json is not None:
+    if plan.draft_json is not None or plan.draft_rev > 0:
         plan.draft_rev += 1  # an open editor holding the old draft must not write over it
     plan.draft_json = None
     plan.draft_base_version = None
@@ -579,14 +607,6 @@ def stale_draft(plan: Plan) -> HTTPException:
     )
 
 
-def set_draft(plan: Plan, scenario: dict[str, Any], base_version: int | None) -> None:
-    """Replace the draft and bump its revision. Call inside a write transaction."""
-    plan.draft_json = _dump(scenario)
-    plan.draft_base_version = base_version
-    plan.draft_updated_at = utcnow()
-    plan.draft_rev += 1
-
-
 @router.put("/{plan_id}/draft", response_model=PlanDetail)
 def save_draft(
     plan_id: int,
@@ -599,8 +619,33 @@ def save_draft(
         plan = _plan(db, plan_id)
         if expected is not None and expected != plan.draft_rev:
             raise stale_draft(plan)
-        set_draft(plan, body.scenario, body.base_version)
+        change = write_draft(db, plan, body.scenario, source="ui", base_version=body.base_version)
         out = _detail(plan)
+    if change is not None:
+        publish_change(plan_id, change)
+    return out
+
+
+@router.get("/{plan_id}/changes", response_model=list[ChangeOut])
+def list_draft_changes(
+    plan_id: int, db: Db, limit: Annotated[int, Query(ge=1, le=200)] = 50
+) -> list[ChangeOut]:
+    """The draft's change log, newest first (the snapshot kept for undo is not sent)."""
+    _plan(db, plan_id)
+    return [change_out(c) for c in list_changes(db, plan_id, limit)]
+
+
+@router.post("/{plan_id}/undo", response_model=UndoOut)
+def undo_last_change(plan_id: int, db: Db) -> UndoOut:
+    """Undo the newest draft change (a chat edit, an autosave or an earlier undo)."""
+    with db.begin():
+        plan = _plan(db, plan_id)
+        try:
+            change = undo_draft(db, plan, "ui")
+        except NothingToUndo:
+            raise HTTPException(status_code=409, detail="nothing to undo") from None
+        out = UndoOut(change=change_out(change), plan=_detail(plan))
+    publish_change(plan_id, change)
     return out
 
 

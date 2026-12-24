@@ -4,6 +4,7 @@ answers 409 with the current plan, and the boundary (rev - 1, rev, rev + 1) is e
 from __future__ import annotations
 
 import copy
+import itertools
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -27,8 +28,13 @@ def _plan(client: TestClient) -> int:
     return int(r.json()["id"])
 
 
-def _put(client: TestClient, pid: int, rev: int | None, year: int = 2030) -> httpx.Response:
+_writes = itertools.count()
+
+
+def _put(client: TestClient, pid: int, rev: int | None, year: int | None = None) -> httpx.Response:
+    """A draft write that differs from the last one (an identical write is not a new revision)."""
     s = copy.deepcopy(sample_scenario())
+    year = 2030 + next(_writes) if year is None else year
     s["spending"]["one_off"] = [{"year": year, "amount": "1.00", "label": ""}]
     headers = {} if rev is None else {"If-Match": str(rev)}
     return client.put(
