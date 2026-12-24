@@ -222,9 +222,7 @@ export default function OverviewPage({
   const dollars = (v: string | null | undefined) => money(Number(v));
   const shortfall = s.shortfall_years;
   const funded =
-    shortfall.length > 0
-      ? shortfallLabel(shortfall)
-      : `Funded through ${result.end_year}`;
+    shortfall.length > 0 ? shortfallLabel(shortfall) : `Funded through ${result.end_year}`;
 
   // Social Security: first claim year per person, and the lifetime benefits received.
   const ssStarts = Object.entries(s.social_security_start).filter(

@@ -56,6 +56,23 @@ export async function saveUpdateSettings(enabled: boolean): Promise<UpdateSettin
   return (await res.json()) as UpdateSettings;
 }
 
+/** Chat autosave: when on, an applied chat edit also saves a version (off by default). */
+export async function fetchChatAutosave(): Promise<{ enabled: boolean }> {
+  const res = await fetch("/api/settings/chat-autosave");
+  if (!res.ok) throw new Error(`chat autosave setting failed: ${res.status}`);
+  return (await res.json()) as { enabled: boolean };
+}
+
+export async function saveChatAutosave(enabled: boolean): Promise<{ enabled: boolean }> {
+  const res = await fetch("/api/settings/chat-autosave", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) throw new Error(`saving the chat autosave setting failed: ${res.status}`);
+  return (await res.json()) as { enabled: boolean };
+}
+
 export interface UpdateStatus {
   stage: "idle" | "downloading" | "verifying" | "backing_up" | "launching" | "error";
   bytes_done?: number;
@@ -102,7 +119,19 @@ export interface PersonPlan {
   death_year?: number | null;
 }
 
+/** A dated addition to an account's usual contributions (both years included; set by chat). */
+export interface ExtraContribution {
+  start_year: number;
+  end_year: number;
+  employee_deferral?: Dec;
+  employer?: Dec;
+  after_tax?: Dec;
+  amount?: Dec;
+  indexed?: boolean;
+}
+
 export interface ContributionPlan {
+  extra?: ExtraContribution[];
   employee_deferral?: Dec;
   employer?: Dec;
   after_tax?: Dec;
@@ -138,6 +167,8 @@ export interface AccountPlan {
   asset_mix?: Record<string, Dec> | null;
   contributions?: ContributionPlan | null;
   current_employer?: boolean;
+  /** A fixed yearly return for this account in place of its asset mix (set by chat). */
+  return_override?: Dec | null;
 }
 
 /** One preset of an alternative holding (GET /api/alt-presets: the engine's table). */
@@ -1198,6 +1229,8 @@ export interface Draft {
   scenario: Scenario;
   base_version: number | null;
   updated_at: string;
+  /** Draft revision; send it back as `If-Match` with the next save. */
+  rev?: number;
 }
 
 export interface PlanSummary {
@@ -1221,6 +1254,8 @@ export interface CopiedFrom {
 }
 
 export interface PlanDetail extends PlanSummary {
+  /** Revision of the draft (bumped by every draft write, including chat edits and undo). */
+  draft_rev?: number;
   versions: VersionInfo[];
   draft: Draft | null;
 }
@@ -1328,13 +1363,45 @@ export async function diffVersions(id: number, a: number, b: number): Promise<Ve
   return parse<VersionDiff>(await fetch(`/api/plans/${id}/diff?a=${a}&b=${b}&results=true`));
 }
 
+/** The draft moved on (a chat edit, undo or another tab) since this editor last read it. */
+export class DraftConflict extends ApiError {
+  constructor(public plan: PlanDetail) {
+    super("The draft changed on the server", 409);
+  }
+}
+
 export async function saveDraft(
   id: number,
   scenario: Scenario,
   baseVersion: number | null,
+  rev?: number,
 ): Promise<PlanDetail> {
   const body = { scenario, base_version: baseVersion };
-  return parse<PlanDetail>(await fetch(`/api/plans/${id}/draft`, send("PUT", body)));
+  const init = send("PUT", body);
+  if (rev !== undefined) init.headers = { ...init.headers, "If-Match": String(rev) };
+  const res = await fetch(`/api/plans/${id}/draft`, init);
+  if (res.status === 409) {
+    const detail = (
+      (await res
+        .clone()
+        .json()
+        .catch(() => null)) as { detail?: unknown } | null
+    )?.detail;
+    if (detail && typeof detail === "object" && "plan" in detail) {
+      throw new DraftConflict((detail as { plan: PlanDetail }).plan);
+    }
+  }
+  return parse<PlanDetail>(res);
+}
+
+export interface UndoResult {
+  change: { rev: number; source: "ui" | "chat"; summary: string };
+  plan: PlanDetail;
+}
+
+/** Undo the newest draft change (a chat edit, an autosave or an earlier undo). */
+export async function undoPlan(id: number): Promise<UndoResult> {
+  return parse<UndoResult>(await fetch(`/api/plans/${id}/undo`, send("POST")));
 }
 
 export async function discardDraft(id: number): Promise<PlanDetail> {

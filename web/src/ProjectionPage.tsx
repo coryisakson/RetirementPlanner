@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
+  DraftConflict,
   discardDraft,
   fetchCumulativeSocialSecurity,
   getPlan,
@@ -36,7 +37,9 @@ import {
 import { CapStrategyCompare } from "./ComparePage";
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
+import { keepMine, mergeDraft, type DraftConflict as FieldConflict } from "./draftMerge";
 import { money, when } from "./format";
+import { markChanged, snapshotFields } from "./highlightChanged";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
 import PlanSummary from "./PlanSummary";
@@ -304,6 +307,18 @@ function Editor({
     else if (!hasIn && !hasOut) setInputsShown(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor opens
   }, []);
+  // A link followed while the plan is open (the chat asking to show a tab) switches the group too.
+  useEffect(() => {
+    const onHash = () => {
+      const h = window.location.hash;
+      const hasIn = /[?&]in=/.test(h);
+      const hasOut = /[?&]out=/.test(h);
+      if (hasIn !== hasOut) setInputsShown(hasIn);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setInputsShown is stable enough
+  }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview", false);
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
@@ -344,14 +359,65 @@ function Editor({
   const setBusyFor = (id: string) => (running: boolean) =>
     setBusy((b) => (b[id] === running ? b : { ...b, [id]: running }));
 
+  // The draft revision this editor has seen, and the scenario the server held at that revision
+  // (the base of the three-way merge when a chat edit or another tab moved the draft on).
+  const draftRev = useRef(plan.draft_rev ?? 0);
+  const serverScenario = useRef<Scenario>(initial);
+  const latestScenario = useRef<Scenario>(initial);
+  useEffect(() => {
+    latestScenario.current = scenario;
+  });
+  const [conflicts, setConflicts] = useState<FieldConflict[]>([]);
+  // Field values from just before a server draft was taken in, to highlight what it changed.
+  const inputsRef = useRef<HTMLDivElement>(null);
+  const beforeAdopt = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (beforeAdopt.current && inputsRef.current)
+      markChanged(inputsRef.current, beforeAdopt.current);
+    beforeAdopt.current = null;
+  }, [scenario]);
+  // Take the server's newer draft, keep my unsaved fields that it did not touch, and list the
+  // fields both of us changed (the server's value stays until I pick mine).
+  const adoptServerDraft = (p: PlanDetail) => {
+    const rev = p.draft_rev ?? 0;
+    if (rev <= draftRev.current) return;
+    draftRev.current = rev;
+    if (inputsRef.current) beforeAdopt.current = snapshotFields(inputsRef.current);
+    const theirs = p.draft && p.draft.base_version === version.number ? p.draft.scenario : null;
+    const next = theirs ?? version.scenario;
+    const { merged, conflicts: found } = mergeDraft(
+      serverScenario.current,
+      latestScenario.current,
+      next,
+    );
+    serverScenario.current = next;
+    setDraftSavedAt(theirs ? (p.draft?.updated_at ?? null) : null);
+    setConflicts((c) => [...c.filter((x) => !found.some((f) => f.path === x.path)), ...found]);
+    setScenario(merged as Scenario);
+  };
+
   // Autosave the work in progress to the server (not the browser), so it survives a closed tab.
   const draft = useMutation({
-    mutationFn: (s: Scenario) => saveDraft(plan.id, s, version.number),
-    onSuccess: (p) => {
+    mutationFn: (s: Scenario) => saveDraft(plan.id, s, version.number, draftRev.current),
+    onSuccess: (p, s) => {
+      draftRev.current = p.draft_rev ?? draftRev.current;
+      serverScenario.current = s;
       setDraftSavedAt(p.draft?.updated_at ?? null);
       client.setQueryData(["plan", plan.id], p);
     },
+    onError: (err) => {
+      if (!(err instanceof DraftConflict)) return;
+      client.setQueryData(["plan", plan.id], err.plan);
+      adoptServerDraft(err.plan);
+      draft.reset();
+    },
   });
+  // A draft change pushed from the server (a chat edit, undo) reaches the cached plan; take it.
+  useEffect(() => {
+    const p = client.getQueryData<PlanDetail>(["plan", plan.id]) ?? plan;
+    adoptServerDraft(p);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer revision matters
+  }, [plan.draft_rev]);
   const firstRender = useRef(true);
   useEffect(() => {
     if (firstRender.current) {
@@ -376,6 +442,7 @@ function Editor({
   const discard = useMutation({
     mutationFn: () => discardDraft(plan.id),
     onSuccess: (p) => {
+      draftRev.current = p.draft_rev ?? draftRev.current;
       client.setQueryData(["plan", plan.id], p);
       onDiscarded();
     },
@@ -744,7 +811,7 @@ function Editor({
             activeGroup={inputsShown ? "inputs" : "results"}
           />
         </div>
-        <div className="shell-main" id="main-content" tabIndex={-1}>
+        <div className="shell-main" id="main-content" tabIndex={-1} ref={inputsRef}>
           <div className="toolbar">
             <div className="toolbar-row">
               <h2 className="page-title">{plan.name}</h2>
@@ -833,6 +900,39 @@ function Editor({
               </p>
             )}
           </div>
+          {conflicts.length > 0 && (
+            <div className="notice" role="alert">
+              <p>
+                A chat edit changed {conflicts.length === 1 ? "a field" : "fields"} you were also
+                editing. The chat&rsquo;s value is shown; choose which to keep.
+              </p>
+              <ul>
+                {conflicts.map((c) => (
+                  <li key={c.path}>
+                    <strong>{pathLabel(c.path)}</strong>: yours {String(JSON.stringify(c.mine))},
+                    chat {String(JSON.stringify(c.theirs))}{" "}
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => {
+                        setScenario((s) => keepMine(s, c));
+                        setConflicts((all) => all.filter((x) => x.path !== c.path));
+                      }}
+                    >
+                      Keep mine
+                    </button>{" "}
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setConflicts((all) => all.filter((x) => x.path !== c.path))}
+                    >
+                      Keep chat&rsquo;s
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {reopenedDraft && dirty && (
             <p className="notice">
               Reopened your unsaved edits from {when(reopenedDraft)} (based on version{" "}
@@ -1133,6 +1233,15 @@ export default function ProjectionPage({
   const [lastRun, setLastRun] = useState<LastRun | null>(null);
   const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => getPlan(planId) });
   const number = opened ?? plan.data?.latest_version ?? null;
+  // A version saved behind this page's back (chat autosave) moves a page that was on the newest
+  // version on to the new one; a page on an older version the person opened stays there.
+  const newest = plan.data?.latest_version ?? null;
+  const lastNewest = useRef(newest);
+  useEffect(() => {
+    const was = lastNewest.current;
+    lastNewest.current = newest;
+    if (was !== null && newest !== null && newest > was && opened === was) setOpened(null);
+  }, [newest, opened]);
   const version = useQuery({
     queryKey: ["version", planId, number],
     queryFn: () => getVersion(planId, number!),

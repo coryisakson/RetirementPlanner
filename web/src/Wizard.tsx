@@ -183,9 +183,7 @@ function ProjectionStrip({ result }: { result: ProjectionResult }) {
   return (
     <section className="wizard-strip" aria-label="Projection so far">
       <strong>Projection so far:</strong>{" "}
-      {shortfall > 0
-        ? shortfallLabel(s.shortfall_years)
-        : `Funded through ${result.end_year}`}
+      {shortfall > 0 ? shortfallLabel(s.shortfall_years) : `Funded through ${result.end_year}`}
       {" · "}Net to heirs {s.net_to_heirs == null ? "-" : money(Number(s.net_to_heirs))}
     </section>
   );

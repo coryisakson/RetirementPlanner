@@ -11,13 +11,20 @@ from collections.abc import Iterator
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
-from planner_api.db.models import Plan, PlanVersion, ResultCache, utcnow
+from planner_api.db.models import DraftChange, Plan, PlanVersion, ResultCache, utcnow
 from planner_api.diff import FieldChange, diff_json
+from planner_api.drafts import (
+    NothingToUndo,
+    change_event,
+    list_changes,
+    undo_draft,
+    write_draft,
+)
 from planner_api.projection import (
     cached_projection,
     cached_response,
@@ -67,6 +74,7 @@ class DraftOut(BaseModel):
     scenario: dict[str, Any]
     base_version: int | None
     updated_at: datetime
+    rev: int = 0
 
 
 class CopiedFrom(BaseModel):
@@ -91,6 +99,8 @@ class PlanSummary(BaseModel):
 
 
 class PlanDetail(PlanSummary):
+    # The draft revision to send as `If-Match` with the next `PUT /draft` (0: never written).
+    draft_rev: int = 0
     versions: list[VersionInfo]
     draft: DraftOut | None
 
@@ -139,6 +149,19 @@ class DraftIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scenario: dict[str, Any]
     base_version: int | None = None
+
+
+class ChangeOut(BaseModel):
+    rev: int
+    source: Literal["ui", "chat"]
+    summary: str
+    ops: list[dict[str, Any]]
+    created_at: datetime
+
+
+class UndoOut(BaseModel):
+    change: ChangeOut
+    plan: PlanDetail
 
 
 class Headline(BaseModel):
@@ -200,6 +223,16 @@ class ExportFile(BaseModel):
     engine_version: str | None = None
     plan: ExportPlan
     versions: list[ExportVersion] = Field(min_length=1)
+
+
+def change_out(c: DraftChange) -> ChangeOut:
+    return ChangeOut(
+        rev=c.rev,
+        source=c.source,  # type: ignore[arg-type]
+        summary=c.summary,
+        ops=json.loads(c.ops_json),
+        created_at=c.created_at,
+    )
 
 
 # --- helpers --------------------------------------------------------------------------------------
@@ -264,9 +297,13 @@ def _detail(p: Plan) -> PlanDetail:
             scenario=json.loads(p.draft_json),
             base_version=p.draft_base_version,
             updated_at=p.draft_updated_at,
+            rev=p.draft_rev,
         )
     return PlanDetail(
-        **_summary_fields(p), versions=[_version_info(v) for v in p.versions], draft=draft
+        **_summary_fields(p),
+        draft_rev=p.draft_rev,
+        versions=[_version_info(v) for v in p.versions],
+        draft=draft,
     )
 
 
@@ -314,6 +351,8 @@ def add_version(
     )
     db.add(v)
     plan.updated_at = now
+    if plan.draft_json is not None or plan.draft_rev > 0:
+        plan.draft_rev += 1  # an open editor holding the old draft must not write over it
     plan.draft_json = None
     plan.draft_base_version = None
     plan.draft_updated_at = None
@@ -340,7 +379,10 @@ def _result_json(db: Session, v: PlanVersion) -> str:
 
 
 def _headline(result_json: str) -> Headline:
-    r = ProjectionResult.model_validate_json(result_json)
+    return headline_of(ProjectionResult.model_validate_json(result_json))
+
+
+def headline_of(r: ProjectionResult) -> Headline:
     s = r.summary
     return Headline(
         lifetime_federal_tax=str(s.lifetime_federal_tax),
@@ -361,6 +403,11 @@ def _headline(result_json: str) -> Headline:
         net_to_heirs=str(s.net_to_heirs) if s.net_to_heirs is not None else None,
         tax_on_heirs=str(s.tax_on_heirs) if s.tax_on_heirs is not None else None,
     )
+
+
+def headline_from_json(result_json: str) -> Headline:
+    """The headline numbers of a serialized projection result."""
+    return _headline(result_json)
 
 
 def _error_text(err: HTTPException) -> str:
@@ -545,25 +592,96 @@ def delete_plan(plan_id: int, db: Db) -> Response:
     return Response(status_code=204)
 
 
+def _if_match(value: str | None) -> int | None:
+    """The `If-Match` header as a draft revision (`3` or `"3"`); None when absent."""
+    if value is None:
+        return None
+    try:
+        return int(value.strip().removeprefix("W/").strip('"'))
+    except ValueError:
+        raise HTTPException(
+            status_code=400, detail="If-Match must be a draft revision number"
+        ) from None
+
+
+def stale_draft(plan: Plan) -> HTTPException:
+    """409 for a draft write made against an older revision: carries the plan as it is now, so
+    the browser can reload the draft and reapply its unsaved fields without another request."""
+    return HTTPException(
+        status_code=409,
+        detail={
+            "message": f"draft is at revision {plan.draft_rev}; reload it before saving",
+            "draft_rev": plan.draft_rev,
+            "plan": _detail(plan).model_dump(mode="json"),
+        },
+    )
+
+
 @router.put("/{plan_id}/draft", response_model=PlanDetail)
-def save_draft(plan_id: int, body: DraftIn, db: Db) -> PlanDetail:
+def save_draft(
+    plan_id: int,
+    body: DraftIn,
+    db: Db,
+    request: Request,
+    if_match: Annotated[str | None, Header()] = None,
+) -> PlanDetail:
+    expected = _if_match(if_match)
     with db.begin():
         plan = _plan(db, plan_id)
-        plan.draft_json = _dump(body.scenario)
-        plan.draft_base_version = body.base_version
-        plan.draft_updated_at = utcnow()
+        if expected is not None and expected != plan.draft_rev:
+            raise stale_draft(plan)
+        change = write_draft(db, plan, body.scenario, source="ui", base_version=body.base_version)
+        event = None if change is None else change_event(plan, change)
         out = _detail(plan)
+    if event is not None:
+        request.app.state.events.publish("draft.changed", event)
+    return out
+
+
+@router.get("/{plan_id}/changes", response_model=list[ChangeOut])
+def list_draft_changes(
+    plan_id: int, db: Db, limit: Annotated[int, Query(ge=1, le=200)] = 50
+) -> list[ChangeOut]:
+    """The draft's change log, newest first (the snapshot kept for undo is not sent)."""
+    _plan(db, plan_id)
+    return [change_out(c) for c in list_changes(db, plan_id, limit)]
+
+
+@router.post("/{plan_id}/undo", response_model=UndoOut)
+def undo_last_change(plan_id: int, db: Db, request: Request) -> UndoOut:
+    """Undo the newest draft change (a chat edit, an autosave or an earlier undo)."""
+    with db.begin():
+        plan = _plan(db, plan_id)
+        try:
+            change = undo_draft(db, plan, "ui")
+        except NothingToUndo:
+            raise HTTPException(status_code=409, detail="nothing to undo") from None
+        event = change_event(plan, change)
+        out = UndoOut(change=change_out(change), plan=_detail(plan))
+    request.app.state.events.publish("draft.changed", event)
     return out
 
 
 @router.delete("/{plan_id}/draft", response_model=PlanDetail)
-def discard_draft(plan_id: int, db: Db) -> PlanDetail:
+def discard_draft(plan_id: int, db: Db, request: Request) -> PlanDetail:
     with db.begin():
         plan = _plan(db, plan_id)
         plan.draft_json = None
         plan.draft_base_version = None
         plan.draft_updated_at = None
+        plan.draft_rev += 1
         out = _detail(plan)
+    request.app.state.events.publish(
+        "draft.changed",
+        {
+            "plan_id": plan_id,
+            "rev": out.draft_rev,
+            "source": "ui",
+            "summary": "Draft discarded",
+            "paths": [],
+            "deltas": None,
+        },
+    )
     return out
 
 

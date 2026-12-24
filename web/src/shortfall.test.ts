@@ -7,9 +7,7 @@ test("names the first shortfall year and the count", () => {
 });
 
 test("says so when later years are funded again", () => {
-  expect(shortfallLabel([2030, 2031, 2040])).toBe(
-    "Shortfall from 2030 (3 years, not every year)",
-  );
+  expect(shortfallLabel([2030, 2031, 2040])).toBe("Shortfall from 2030 (3 years, not every year)");
 });
 
 test("a long unbroken run is one phrase", () => {

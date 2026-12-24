@@ -71,6 +71,9 @@ class Plan(Base):
     draft_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     draft_base_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     draft_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # Counts every draft write (UI autosave, chat edit, undo); never reset, so a stale `If-Match`
+    # can never match a later draft. 0 = the draft was never written.
+    draft_rev: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Lineage of a duplicated plan: JSON `{"plan_id": int, "version": int}`, set once at creation.
     # Deliberately not a foreign key: the source plan can be deleted and the copy keeps the record.
     copied_from_json: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -81,6 +84,24 @@ class Plan(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+
+
+class DraftChange(Base):
+    """One write to a plan's draft: who made it (`ui` autosave or `chat`), the edit, a one-line
+    summary and the full scenario as it was before, so undo is a restore of that snapshot. `rev` is
+    the draft revision the write produced. Undo logs itself as a change, so it can be undone."""
+
+    __tablename__ = "draft_change"
+    __table_args__ = (UniqueConstraint("plan_id", "rev"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plan.id", ondelete="CASCADE"), index=True)
+    rev: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(10))  # "ui" or "chat"
+    ops_json: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(Text)
+    scenario_before_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class PlanVersion(Base):

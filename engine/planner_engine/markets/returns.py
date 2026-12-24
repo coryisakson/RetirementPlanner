@@ -175,6 +175,8 @@ class MixReturns:
     # Alternative holdings earn inflation + real return - holding cost (not an asset-class mix);
     # on a Monte Carlo path they also get independent annual noise (`alt_returns`).
     alt_inflation: Decimal = Decimal("0.025")
+    # Account id -> a fixed return a year that replaces the mix (an account's `return_override`).
+    fixed: Mapping[str, Decimal] = field(default_factory=dict)
 
     def mix(self, year: int, account_id: str) -> Mapping[AssetClass, Decimal]:
         return (
@@ -184,6 +186,8 @@ class MixReturns:
         )
 
     def rate(self, year: int, account: Account) -> Decimal:
+        if account.id in self.fixed:
+            return self.fixed[account.id]
         if isinstance(account, AlternativeAccount):
             key = self.path.alt_noise_key if isinstance(self.path, YearlyPath) else None
             return alt_return(account, self.alt_inflation, key, year, noisy=key is not None)
