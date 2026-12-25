@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
-import { setChatNotice, type DraftChanged } from "./chatNotice";
+import { setChatNotice, type DraftChanged } from "./chatNoticeStore";
 import { navigateHash, onDraftChanged, startEventStream } from "./events";
 import { CHANGED_CLASS, markChanged, snapshotFields } from "./highlightChanged";
 import { SAMPLE } from "./testFixtures";

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { fetchChatAutosave, saveChatAutosave, undoPlan } from "./api";
-import { setChatNotice, useChatNotice, type DeltaKey, type DeltaValue } from "./chatNotice";
+import { setChatNotice, useChatNotice, type DeltaKey, type DeltaValue } from "./chatNoticeStore";
 import { money } from "./format";
 import { INPUT_TAB_IDS, inputTabOf } from "./ScenarioForm";
 
