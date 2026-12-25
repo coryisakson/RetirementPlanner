@@ -54,3 +54,10 @@ envs:
   applyOnChange: true
   regex: '^\$argon2(id|i|d)\$.+'
   description: argon2 hash of the login password (generate with argon2-cffi or the `argon2` CLI)
+- envName: RP_MCP_TOKEN
+  required: false
+  type: password
+  editable: true
+  applyOnChange: true
+  regex: '^(.{16,})?$'
+  description: bearer token for the /mcp chat endpoint (16+ characters); leave empty to keep MCP off
