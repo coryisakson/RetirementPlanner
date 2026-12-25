@@ -39,15 +39,22 @@ Everything runs on your own computer. Pick one route.
 ### 1. Docker (Windows, Mac, Linux)
 
 1. Install **Docker Desktop** (download it from docker.com) and start it.
-2. Run the one-line script. It creates `~/RetirementPlanner` (Windows: `%USERPROFILE%\RetirementPlanner`),
-   pulls the image, starts the app and opens your browser. Download
-   `RetirementPlanner-Docker-Kit-<version>.zip` from the latest [release](https://github.com/coryisakson/RetirementPlanner/releases/latest),
-   unzip it, then:
+2. Download `RetirementPlanner-Docker-Kit-<version>.zip` from the latest
+   [release](https://github.com/coryisakson/RetirementPlanner/releases/latest) and unzip it.
+   Then run the installer — it creates `~/RetirementPlanner` (Windows:
+   `%USERPROFILE%\RetirementPlanner`), pulls the image, starts the app and opens your browser:
    - Windows: double-click `install.cmd` (it runs `install.ps1` for you; if SmartScreen warns, choose
      More info, then Run anyway). Or in PowerShell: `powershell -ExecutionPolicy Bypass -File .\install.ps1`
    - Mac / Linux: `sh install.sh`
 3. Open <http://127.0.0.1:8080> if it did not open by itself. The app only listens on your own
    computer, not on your network.
+
+**Just want to try it? One line, no download** — Windows, Mac or Linux, with Docker Desktop running:
+
+    docker run -d --name retirement-planner -p 127.0.0.1:8080:8080 -v planner-data:/data --restart unless-stopped ghcr.io/coryisakson/retirementplanner:stable
+
+That runs the verified `stable` release and keeps plans in the `planner-data` volume, but it skips
+the kit's weekly-update setup and backup-before-update — for those, use the kit above.
 
 Update: double-click `update.cmd` (Windows) or run `sh update.sh` from the same folder. It copies `planner.db` to
 `~/RetirementPlanner/backups/<date>/` (the last 3 are kept), pulls the new image, restarts and prints the
