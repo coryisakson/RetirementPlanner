@@ -5,6 +5,20 @@ What every page, tab and panel does, in the order you meet them. For installing,
 Everything is typed in by hand and saved on the server. Results are planning estimates, not
 personalised financial or tax advice.
 
+## First 5 minutes
+
+1. **Create a plan.** On the Plans page choose *New plan (guided)* (recommended, about 5 minutes)
+   or *New plan from sample* (instant). If you have a JSON export, use *Import plan*.
+2. **Run the projection.** Press *Run projection* on the plan page. The year-by-year table,
+   charts and cliff warnings fill in.
+3. **Read the headline.** The overview header shows net to heirs, ending balance, lifetime tax and
+   whether the plan is funded. A shortfall headline says *when* the shortfall starts.
+4. **Make it yours.** Replace the sample values: household and birth dates, accounts, spending.
+   Everything is editable; *Save version* keeps an immutable snapshot you can compare and restore.
+5. **Next steps.** Each of these is covered further down: *Compare scenarios* (see **Pages**
+   below), the *Monte Carlo* tab, the *Roth conversions and optimizer* tab, and
+   **Recommendations**.
+
 **Pages.**
 - **Plans** (home): create, open, rename, archive, import and export plans. A new plan starts from
   the sample household (an MFJ couple in McCall, Idaho).

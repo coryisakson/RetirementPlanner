@@ -109,6 +109,8 @@ Full details, the release steps and what is still manual are in [docs/UPGRADES.m
 4. Try strategies in the **Active strategy** bar, test them with **Monte Carlo**, and run
    **Recommendations**. Save a version whenever you like; versions are immutable and can be compared.
 
+New to the app? Read the [First 5 minutes](docs/USER_GUIDE.md#first-5-minutes) guide.
+
 The [user guide](docs/USER_GUIDE.md) walks through every page.
 
 ## How the model treats your money
