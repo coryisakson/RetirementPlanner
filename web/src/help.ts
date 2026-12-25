@@ -59,6 +59,10 @@ export const SPENDING_FLOOR_NOTE =
 
 /** Field help by id (the scenario field path where natural). Filled in per tab. */
 export const HELP: Record<string, HelpEntry> = {
+  "claude.connect": {
+    short:
+      "Lets Claude Desktop read and change this plan. Plan figures go to whichever model Claude Desktop uses. Nothing else leaves your computer.",
+  },
   // Monte Carlo: spending strategy
   "mc.strategy": {
     short:

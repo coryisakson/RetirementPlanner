@@ -1845,6 +1845,11 @@ html {
   margin-left: 1rem;
 }
 
+.claude-connect {
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
 .drawer {
   position: fixed;
   top: var(--overview-h);
