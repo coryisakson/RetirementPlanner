@@ -15,6 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 
 from planner_api.alt_presets import router as alt_presets_router
 from planner_api.assistant import Assistant, mcp_server
+from planner_api.assistant.claude_desktop import router as claude_desktop_router
 from planner_api.assistant.secrets import read_token
 from planner_api.assistant.settings import router as assistant_settings_router
 from planner_api.db.engine import database_path, make_engine
@@ -75,6 +76,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     )
     # create_engine does not open the file; the first connection does (startup migration).
     app.state.engine = make_engine(db_path)
+    app.state.data_dir = db_path.parent
     app.state.sessions = sessionmaker(app.state.engine, expire_on_commit=False)
     app.state.projection_cache = ProjectionCache(app.state.sessions)
     app.state.events = EventBus()
@@ -107,6 +109,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     app.include_router(updates_router)
     app.include_router(events_router)
     app.include_router(assistant_settings_router)
+    app.include_router(claude_desktop_router)
     # The MCP endpoint (bearer token, localhost hosts) must come before the page fallback below.
     app.state.mcp = mcp_server.mount(app, app.state.assistant, lambda: read_token(db_path.parent))
 
