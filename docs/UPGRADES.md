@@ -70,6 +70,10 @@ command; there is no install button for Docker. `RP_UPDATE_CHECK=0` switches the
 - **Rollback:** install the older release's installer over it, close the app, and copy the
   `data\backups\planner-<old version>-<date>.db` you want over `planner.db` (the data folder is
   `%LOCALAPPDATA%\RetirementPlanner\data`).
+- **Claude Desktop stays connected:** the installer always uses the same folder and
+  `RetirementPlanner.exe` name, and `secrets.json` lives in the data folder, so an update keeps the
+  connection made with the footer's "Connect to Claude Desktop" button. No reconnect is needed
+  unless you moved the program.
 - Fallback if anything fails: download `RetirementPlanner-Setup-x.y.z.exe` from the release page and
   run it. SmartScreen may warn once because the installer is not code-signed.
 

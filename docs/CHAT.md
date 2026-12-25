@@ -5,7 +5,26 @@ already use (Claude Desktop, Open WebUI, Hermes) can read your plan, change it, 
 questions. This is phase 1 of [CHAT_DESIGN.md](CHAT_DESIGN.md); the built-in chat panel, voice and
 the Focus view come later.
 
-What it does and does not do:
+## Claude Desktop in three steps (Windows and Mac desktop app)
+
+1. **Install Retirement Planner** and open it.
+2. **Click "Connect to Claude Desktop"** in the footer at the bottom of the page. There is nothing to
+   copy or type: the planner writes the connection into Claude Desktop's settings for you (it keeps
+   a backup of the old file next to it, and it refuses to touch a settings file it cannot read).
+3. **Restart Claude Desktop.** Close it completely (right-click its tray icon, Quit) and open it
+   again. Then ask: *Add a Roth IRA with $40,000 to my plan.*
+
+Keep Retirement Planner open while you chat; if it is closed, Claude answers "Open Retirement
+Planner first, then try again." The footer button turns into **Disconnect**, which removes only the
+planner's entry. The planner's program path stays the same when you update it, so you do not
+reconnect after an update (if you move or reinstall it somewhere else, click Connect again).
+
+The plan figures go to whichever model your chat app uses. With a cloud model that means the
+provider sees them; with a local model they stay on your machine.
+
+Docker, Olares and other chat apps use the manual steps below.
+
+## What it does and does not do
 
 - **Edits go to the draft.** A chat edit changes the plan's draft (the same draft the browser
   autosaves), never a saved version. The open browser updates within a moment, highlights the
