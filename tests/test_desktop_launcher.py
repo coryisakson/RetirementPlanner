@@ -185,6 +185,14 @@ def test_build_args_bundle_web_rules_and_history() -> None:
         assert needle in joined
 
 
+def test_build_args_collect_what_the_mcp_shim_imports() -> None:
+    import build_windows
+
+    args = build_windows.pyinstaller_args()
+    for pkg in ("mcp", "httpx2", "anyio"):
+        assert args[args.index(pkg) - 1] == "--collect-all"
+
+
 def test_configure_env_marks_the_desktop_environment(tmp_path: Path) -> None:
     env: dict[str, str] = {}
     launcher.configure_env(env, data_dir=tmp_path / "d", bundle=tmp_path / "b")
@@ -210,3 +218,10 @@ def test_installer_relaunches_after_a_silent_update() -> None:
     iss = (ROOT / "desktop" / "windows" / "installer.iss").read_text()
     assert "RELAUNCH" in iss
     assert "skipifsilent" in iss  # the normal "Launch" checkbox still skips silent installs
+
+
+def test_ci_proves_the_connect_flow_on_the_installed_exe() -> None:
+    text = (ROOT / ".github" / "workflows" / "desktop-windows.yml").read_text()
+    assert text.index("--selftest") < text.index("check_connect.py")  # existing steps kept
+    for needle in ("--no-window", "/api/assistant/claude-desktop", "--expect-command", "--tools 7"):
+        assert needle in text

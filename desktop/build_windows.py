@@ -66,6 +66,9 @@ def pyinstaller_args() -> list[str]:
     ]
     for pkg in ("planner_api", "planner_engine"):
         args += ["--collect-submodules", pkg, "--collect-data", pkg]
+    # `RetirementPlanner.exe --mcp-shim` (Claude Desktop's stdio bridge) imports these lazily.
+    for pkg in ("mcp", "httpx2", "anyio"):
+        args += ["--collect-all", pkg]
     # Alembic loads migration scripts from disk (not from the frozen archive) at runtime.
     args += [
         "--add-data",

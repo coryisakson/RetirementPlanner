@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { PlanDetail } from "./api";
-import { setChatNotice, type DraftChanged } from "./chatNotice";
+import { setChatNotice, type DraftChanged } from "./chatNoticeStore";
 
 /** `ui.navigate`: the chat asked the open browser to show a tab. */
 export interface NavigateEvent {

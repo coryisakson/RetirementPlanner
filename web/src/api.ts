@@ -73,6 +73,29 @@ export async function saveChatAutosave(enabled: boolean): Promise<{ enabled: boo
   return (await res.json()) as { enabled: boolean };
 }
 
+export interface ClaudeDesktopStatus {
+  supported: boolean;
+  config_path: string | null;
+  connected: boolean;
+  claude_found: boolean;
+}
+
+/** One-click Claude Desktop connect (desktop app only; `supported` is false elsewhere). */
+export async function fetchClaudeDesktop(): Promise<ClaudeDesktopStatus> {
+  const res = await fetch("/api/assistant/claude-desktop");
+  if (!res.ok) throw new Error(`Claude Desktop status failed: ${res.status}`);
+  return (await res.json()) as ClaudeDesktopStatus;
+}
+
+export async function changeClaudeDesktop(method: "POST" | "DELETE"): Promise<ClaudeDesktopStatus> {
+  const res = await fetch("/api/assistant/claude-desktop", { method });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(body.detail ?? `Claude Desktop request failed: ${res.status}`);
+  }
+  return (await res.json()) as ClaudeDesktopStatus;
+}
+
 export interface UpdateStatus {
   stage: "idle" | "downloading" | "verifying" | "backing_up" | "launching" | "error";
   bytes_done?: number;
