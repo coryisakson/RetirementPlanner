@@ -943,13 +943,7 @@ function Editor({
           )}
 
           {/* Every plan is created with version 1, so "no saved versions" means none beyond it. */}
-          <StartHere
-            planId={plan.id}
-            hasVersions={plan.versions.length > 1}
-            onRun={() => fire()}
-            onOpenTab={setTab}
-            running={run.isPending}
-          />
+          <StartHere planId={plan.id} hasVersions={plan.versions.length > 1} onOpenTab={setTab} />
 
           <StrategyBar
             scenario={scenario}

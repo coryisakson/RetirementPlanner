@@ -10,20 +10,18 @@ function wasDismissed(planId: number): boolean {
   }
 }
 
-/** Orientation card for a plan's first minute: run, read the headline, make it yours. Shown only
- * while the plan has no saved versions of its own and the user has not dismissed it. */
+/** Orientation card for a plan's first minute: results, headline, make it yours. Shown only
+ * while the plan has no saved versions of its own and the user has not dismissed it. The
+ * projection runs automatically on open (and re-runs on input edits), so the card describes
+ * that instead of offering a redundant Run button. */
 export default function StartHere({
   planId,
   hasVersions,
-  onRun,
   onOpenTab,
-  running = false,
 }: {
   planId: number;
   hasVersions: boolean;
-  onRun: () => void;
   onOpenTab: (tab: string) => void;
-  running?: boolean;
 }) {
   const [dismissed, setDismissed] = useState(() => wasDismissed(planId));
   if (hasVersions || dismissed) return null;
@@ -52,10 +50,9 @@ export default function StartHere({
       </div>
       <ol>
         <li>
-          <button type="button" onClick={onRun} disabled={running}>
-            Run your first projection
-          </button>{" "}
-          The year-by-year table, charts and cliff warnings fill in below.
+          <strong>Results fill in automatically.</strong> The projection runs as soon as the plan
+          opens and re-runs when you edit an input — the year-by-year table, charts and cliff
+          warnings are below.
         </li>
         <li>
           <button type="button" className="link" onClick={() => onOpenTab("overview")}>

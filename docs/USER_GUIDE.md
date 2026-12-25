@@ -9,8 +9,8 @@ personalised financial or tax advice.
 
 1. **Create a plan.** On the Plans page choose *New plan (guided)* (recommended, about 5 minutes)
    or *New plan from sample* (instant). If you have a JSON export, use *Import plan*.
-2. **Run the projection.** Press *Run projection* on the plan page. The year-by-year table,
-   charts and cliff warnings fill in.
+2. **See your results.** The projection runs automatically when the plan opens — the year-by-year
+   table, charts and cliff warnings fill in. Edit an input and it re-runs.
 3. **Read the headline.** The overview header shows net to heirs, ending balance, lifetime tax and
    whether the plan is funded. A shortfall headline says *when* the shortfall starts.
 4. **Make it yours.** Replace the sample values and add your household: names and birth dates,
