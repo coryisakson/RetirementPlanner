@@ -62,7 +62,7 @@ spec:
               name: {{ .Release.Name }}-app
               key: RP_MCP_TOKEN
         - name: RP_MCP_ALLOWED_HOSTS
-          value: "retirementplanner-svc:*,retirementplanner-svc.{{ .Release.Namespace }}:*,retirementplanner-svc.{{ .Release.Namespace }}.svc.cluster.local:*"
+          value: "retirementplanner-svc:*,retirementplanner-svc.{{ .Release.Namespace }}:*,retirementplanner-svc.{{ .Release.Namespace }}.svc.cluster.local:*,df6c43851.cisakson.olares.com"
         readinessProbe:
           httpGet:
             path: /api/health
