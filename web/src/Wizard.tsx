@@ -345,6 +345,11 @@ export default function Wizard({
   return (
     <div className="wizard">
       <h2 className="page-title">New plan</h2>
+      <p className="muted">
+        About 5 minutes. We&apos;ve filled in a sample household so every field is valid — replace
+        the numbers with yours as you go, and edit anything later. Nothing is saved until you
+        finish.
+      </p>
       <p>
         <progress
           max={WIZARD_STEPS.length}
