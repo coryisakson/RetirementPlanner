@@ -84,6 +84,53 @@ jobs:
           & "$dir\RetirementPlanner.exe" --selftest
           if ($LASTEXITCODE -ne 0) { throw "installed selftest failed" }
 
+      # The real proof of one-click connect: the INSTALLED exe, headless, with a throw-away APPDATA
+      # and data folder (never the runner user's own). The Connect endpoint writes Claude Desktop's
+      # config; then the command in that config is run the way Claude Desktop runs it and must
+      # answer MCP initialize and tools/list with the 7 tools.
+      - name: Connect to Claude Desktop (installed exe, headless)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'rp-installed'
+          $exe = Join-Path $dir 'RetirementPlanner.exe'
+          $work = Join-Path $env:RUNNER_TEMP 'rp-connect'
+          Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+          $data = Join-Path $work 'data'
+          $env:APPDATA = Join-Path $work 'appdata'
+          $env:RP_DATA_DIR = $data
+          $env:RP_UPDATE_CHECK = '0'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $app = Start-Process -FilePath $exe -ArgumentList '--no-window' -PassThru
+          try {
+            $portFile = Join-Path $data 'desktop-port.json'
+            $deadline = (Get-Date).AddSeconds(90)
+            while (-not (Test-Path $portFile)) {
+              if ($app.HasExited) { throw "the app exited early with code $($app.ExitCode)" }
+              if ((Get-Date) -gt $deadline) { throw "no desktop-port.json after 90 s" }
+              Start-Sleep -Milliseconds 500
+            }
+            $port = (Get-Content $portFile -Raw | ConvertFrom-Json).port
+            $base = "http://127.0.0.1:$port"
+            $status = Invoke-RestMethod -Uri "$base/api/assistant/claude-desktop" -TimeoutSec 30
+            if (-not $status.supported) { throw "connect is not supported in the installed app" }
+            $done = Invoke-RestMethod -Method Post -Uri "$base/api/assistant/claude-desktop" -TimeoutSec 30
+            if (-not $done.connected) { throw "POST did not report connected" }
+            $config = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
+            if (-not (Test-Path $config)) { throw "no config written at $config" }
+            Get-Content $config
+            python -I desktop\windows\check_connect.py $config --expect-command $exe --tools 7 --timeout 60
+            if ($LASTEXITCODE -ne 0) { throw "the configured command did not serve the 7 tools" }
+            # The token is not in Claude's config.
+            $token = (Get-Content (Join-Path $data 'secrets.json') -Raw | ConvertFrom-Json).mcp_token
+            if ((Get-Content $config -Raw).Contains($token)) { throw "token leaked into the config" }
+            # Disconnect removes only our entry.
+            $gone = Invoke-RestMethod -Method Delete -Uri "$base/api/assistant/claude-desktop" -TimeoutSec 30
+            if ($gone.connected) { throw "DELETE did not disconnect" }
+          } finally {
+            if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+          }
+
       - name: SHA256
         shell: pwsh
         run: |

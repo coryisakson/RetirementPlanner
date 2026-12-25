@@ -218,3 +218,10 @@ def test_installer_relaunches_after_a_silent_update() -> None:
     iss = (ROOT / "desktop" / "windows" / "installer.iss").read_text()
     assert "RELAUNCH" in iss
     assert "skipifsilent" in iss  # the normal "Launch" checkbox still skips silent installs
+
+
+def test_ci_proves_the_connect_flow_on_the_installed_exe() -> None:
+    text = (ROOT / ".github" / "workflows" / "desktop-windows.yml").read_text()
+    assert text.index("--selftest") < text.index("check_connect.py")  # existing steps kept
+    for needle in ("--no-window", "/api/assistant/claude-desktop", "--expect-command", "--tools 7"):
+        assert needle in text

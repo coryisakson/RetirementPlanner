@@ -300,3 +300,49 @@ def test_a_token_made_while_the_server_runs_is_accepted_at_once(tmp_path: Path, 
     finally:
         server.should_exit = True
         thread.join(20)
+
+
+# --- the CI check script, run here against a live app --------------------------------------------
+
+
+def _check(config: Path) -> Any:
+    import subprocess
+
+    script = Path(__file__).resolve().parents[1] / "desktop" / "windows" / "check_connect.py"
+    return subprocess.run(
+        [sys.executable, "-I", str(script), str(config), "--timeout", "30"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def test_check_connect_script_proves_the_written_config_works(tmp_path: Path, env: Path) -> None:
+    from planner_api.assistant import desktop_port
+
+    data = tmp_path / "data"
+    app = create_app(static_dir=tmp_path, db_path=data / "planner.db")
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.time() + 20
+    while not server.started and time.time() < deadline:
+        time.sleep(0.02)
+    assert server.started
+    port = server.servers[0].sockets[0].getsockname()[1]
+    try:
+        assert (
+            httpx.post(f"http://127.0.0.1:{port}/api/assistant/claude-desktop").status_code == 200
+        )
+        desktop_port.write(data, port)
+        done = _check(env)
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert "tools:" in done.stdout and "OK" in done.stdout
+        desktop_port.remove(data)  # the app "closes": the shim now answers with the plain error
+        closed = _check(env)
+        assert closed.returncode != 0
+        assert "Open Retirement Planner first" in closed.stdout + closed.stderr
+    finally:
+        server.should_exit = True
+        thread.join(20)
