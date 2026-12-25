@@ -65,6 +65,7 @@ import {
   strategyLabel,
   type Pin,
 } from "./StrategyBar";
+import StartHere from "./StartHere";
 import StrategyPanel from "./StrategyPanel";
 import InheritancePanel from "./InheritancePanel";
 import {
@@ -940,6 +941,15 @@ function Editor({
               ).
             </p>
           )}
+
+          {/* Every plan is created with version 1, so "no saved versions" means none beyond it. */}
+          <StartHere
+            planId={plan.id}
+            hasVersions={plan.versions.length > 1}
+            onRun={() => fire()}
+            onOpenTab={setTab}
+            running={run.isPending}
+          />
 
           <StrategyBar
             scenario={scenario}
