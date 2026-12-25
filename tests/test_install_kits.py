@@ -94,3 +94,18 @@ def test_desktop_workflow_parses_and_scopes_permissions() -> None:
     node = next(s for s in steps if str(s.get("uses", "")).startswith("actions/setup-node"))
     major = node["with"]["node-version"]
     assert f"node:{major}-" in (ROOT / "docker" / "Dockerfile").read_text()
+
+
+def test_readme_docker_section_is_honest_and_matches_the_kit() -> None:
+    """The README must not promise a 'one-line script' that does not exist, and its docker-run
+    one-liner must track the kit's image, channel and bindings so the two never drift apart."""
+    text = (ROOT / "README.md").read_text()
+    assert "one-line script" not in text
+    line = next((ln for ln in text.splitlines() if ln.strip().startswith("docker run ")), None)
+    assert line is not None, "README must carry the docker-run one-liner"
+    svc = _compose()["services"]["planner"]
+    image = svc["image"].replace("${RP_TAG:-stable}", "stable")
+    assert image in line
+    assert "-p 127.0.0.1:8080:8080" in line
+    assert "-v planner-data:/data" in line
+    assert "--restart unless-stopped" in line
