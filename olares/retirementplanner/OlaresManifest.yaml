@@ -20,6 +20,15 @@ entrances:
   icon: https://raw.githubusercontent.com/coryisakson/RetirementPlanner/main/olares/retirementplanner-icon.png
   authLevel: private
   invisible: false
+- name: retirementplannermcp
+  host: retirementplanner-svc
+  port: 8080
+  title: Retirement Planner MCP
+  icon: https://raw.githubusercontent.com/coryisakson/RetirementPlanner/main/olares/retirementplanner-icon.png
+  # Reachable only from inside the cluster (Open WebUI, Hermes), so they can call /mcp with the bearer
+  # token without the Olares login. The browser entrance above stays private.
+  authLevel: internal
+  invisible: true
 
 spec:
   versionName: '0.0.57'
