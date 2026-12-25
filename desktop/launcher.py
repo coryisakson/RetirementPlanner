@@ -5,6 +5,8 @@ Docker image runs; this file only wires the environment, a local server, and a w
 
     RetirementPlanner.exe             start (or re-open the running instance)
     RetirementPlanner.exe --selftest  run the sample projection in-process, print "OK ...", exit 0
+    RetirementPlanner.exe --no-window start without a window or browser (headless; CI uses this)
+    RetirementPlanner.exe --mcp-shim  stdio bridge for Claude Desktop; stdout carries only MCP
 """
 
 from __future__ import annotations
@@ -226,15 +228,18 @@ def _wait_healthy(url: str, timeout: float = 60.0) -> bool:
     return False
 
 
-def run(data_dir: Path) -> int:
+def run(data_dir: Path, window: bool = True) -> int:
     port = pick_free_port()
     existing = acquire_instance(data_dir, port)
     if existing:
         log.info("already running at %s", existing)
-        webbrowser.open(existing)
+        if window:
+            webbrowser.open(existing)
         return 0
 
     import uvicorn
+
+    from planner_api.assistant import desktop_port
 
     configure_env(os.environ, data_dir, bundle_root())
     from planner_api.main import create_app
@@ -253,11 +258,25 @@ def run(data_dir: Path) -> int:
             _notify(f"{TITLE} could not start. See {data_dir / LOG_FILE}.")
             return 1
         log.info("serving %s (data in %s)", url, data_dir)
-        open_window(url, _notify)
+        desktop_port.write(data_dir, port)
+        if window:
+            open_window(url, _notify)
+        else:
+            while not QUIT.wait(3600):
+                pass
     finally:
+        desktop_port.remove(data_dir)
         server.should_exit = True
         thread.join(timeout=10)
         release_instance(data_dir)
+    return 0
+
+
+def run_mcp_shim(data_dir: Path, args: list[str]) -> int:
+    """Claude Desktop's command: the stdio shim, which finds the running app and token itself."""
+    from planner_api.assistant import stdio_shim
+
+    stdio_shim.main(["--desktop", "--data-dir", str(data_dir), *args])
     return 0
 
 
@@ -275,8 +294,10 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     _hide_console()
+    if "--mcp-shim" in args:
+        return run_mcp_shim(data_dir, [a for a in args if a != "--mcp-shim"])
     try:
-        return run(data_dir)
+        return run(data_dir, window="--no-window" not in args)
     except Exception:
         log.exception("launcher crashed")
         _notify(f"{TITLE} hit an error. Details are in {data_dir / LOG_FILE}.")

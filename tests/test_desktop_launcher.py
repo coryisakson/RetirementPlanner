@@ -185,6 +185,14 @@ def test_build_args_bundle_web_rules_and_history() -> None:
         assert needle in joined
 
 
+def test_build_args_collect_what_the_mcp_shim_imports() -> None:
+    import build_windows
+
+    args = build_windows.pyinstaller_args()
+    for pkg in ("mcp", "httpx2", "anyio"):
+        assert args[args.index(pkg) - 1] == "--collect-all"
+
+
 def test_configure_env_marks_the_desktop_environment(tmp_path: Path) -> None:
     env: dict[str, str] = {}
     launcher.configure_env(env, data_dir=tmp_path / "d", bundle=tmp_path / "b")
