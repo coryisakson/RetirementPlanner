@@ -13,15 +13,17 @@ personalised financial or tax advice.
    charts and cliff warnings fill in.
 3. **Read the headline.** The overview header shows net to heirs, ending balance, lifetime tax and
    whether the plan is funded. A shortfall headline says *when* the shortfall starts.
-4. **Make it yours.** Replace the sample values: household and birth dates, accounts, spending.
-   Everything is editable; *Save version* keeps an immutable snapshot you can compare and restore.
+4. **Make it yours.** Replace the sample values and add your household: names and birth dates,
+   accounts, spending. Everything is editable; *Save version* keeps an immutable snapshot you can
+   compare and restore.
 5. **Next steps.** Each of these is covered further down: *Compare scenarios* (see **Pages**
    below), the *Monte Carlo* tab, the *Roth conversions and optimizer* tab, and
    **Recommendations**.
 
 **Pages.**
-- **Plans** (home): create, open, rename, archive, import and export plans. A new plan starts from
-  the sample household (an MFJ couple in McCall, Idaho).
+- **Plans** (home): create, open, rename, archive, import and export plans. *New plan from
+  sample* starts from the sample household (an MFJ couple in McCall, Idaho); the guided wizard
+  opens a single filer with the sample's assumptions, which you replace as you go.
 - **Location profiles**: the library of places (seeded: McCall, Sulmona, Stuttgart). Edit or add a
   profile from scratch: local tax by income type, special regime, treaty credits, asset taxes,
   health cost, living costs, inheritance tax, FX. Unverified values are flagged on each profile.
