@@ -381,11 +381,16 @@ export default function Wizard({
       </p>
       <ol className="wizard-steps" aria-label="Steps">
         {WIZARD_STEPS.map((s, i) => (
-          <li key={s.id} aria-current={i === step ? "step" : undefined}>
+          <li
+            key={s.id}
+            className={i < step ? "visited" : undefined}
+            aria-current={i === step ? "step" : undefined}
+          >
             <button type="button" className="link" onClick={() => setStep(i)}>
               {s.title}
             </button>
             {i === step && <span className="visually-hidden"> (current step)</span>}
+            {i < step && <span className="visually-hidden"> (completed)</span>}
           </li>
         ))}
       </ol>
