@@ -21,6 +21,8 @@
   --border-strong: #afb8c1;
   --bg-subtle: #f6f8fa;
   --color-danger: #a40e26;
+  --color-error: #b42318;
+  --color-invalid: #b3261e;
   /* One blue: buttons, links, focus rings and selected states all use the action colour. */
   --color-action: #0b5cd5;
   --color-link: #0b5cd5;
@@ -981,12 +983,12 @@ button.save.dirty .dot {
 
 /* A field the browser rejects (range, step) says why, next to the field. */
 .field.has-problem input {
-  border-color: #b3261e;
-  outline-color: #b3261e;
+  border-color: var(--color-invalid);
+  outline-color: var(--color-invalid);
 }
 
 .field-error {
-  color: #b3261e;
+  color: var(--color-invalid);
   font-size: 0.8rem;
 }
 
@@ -1706,7 +1708,7 @@ html {
 }
 
 .ov-banner.bad {
-  color: #b42318;
+  color: var(--color-error);
 }
 
 .ov-banner-side {
@@ -1855,7 +1857,7 @@ html {
 }
 
 .kpi-delta.bad {
-  color: #b42318;
+  color: var(--color-error);
 }
 
 .ov-lower {
@@ -2204,7 +2206,7 @@ html {
 }
 
 .issue-severity.high {
-  color: #b42318;
+  color: var(--color-error);
 }
 
 .issue-severity.medium {

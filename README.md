@@ -141,6 +141,7 @@ The [user guide](docs/USER_GUIDE.md) walks through every page.
 | [Known gaps](docs/KNOWN_GAPS.md) | What is not modelled and what to re-check |
 | [Performance](docs/PERFORMANCE.md) | Benchmarks and caching |
 | [Settings placement](docs/SETTINGS_PLACEMENT.md) | Which setting lives where, and why |
+| [Design notes](docs/DESIGN_NOTES.md) | Type scale, colour tokens, buttons, breakpoints |
 | [Development](docs/DEVELOPMENT.md) | Build, test and repository layout |
 | [BRIEF.md](BRIEF.md), [CLAUDE.md](CLAUDE.md) | The full product brief and the engineering rules |
 
