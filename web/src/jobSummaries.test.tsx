@@ -118,9 +118,7 @@ function wrap(ui: React.ReactNode) {
 function optimizer(real = false) {
   vi.spyOn(api, "startOptimizer").mockResolvedValue(optimizerJob(1, 1, {}));
   vi.spyOn(api, "getOptimizerJob").mockResolvedValue(optimizerJob(1, 1, {}));
-  return (
-    <OptimizerPanel scenario={SAMPLE} saved={saved} real={real} onApplied={() => {}} />
-  );
+  return <OptimizerPanel scenario={SAMPLE} saved={saved} real={real} onApplied={() => {}} />;
 }
 
 test("optimizer result leads with the trade and keeps the search trace behind a details", async () => {
