@@ -62,9 +62,15 @@ test("collapsed with a one-line summary when the plan is populated", () => {
   expect(screen.getByRole("region", { name: "Budget and Market" })).toBeVisible();
 });
 
-test("expanded for an empty plan, collapsed for a populated one", () => {
+test("collapsed by default, even for an empty plan, and the choice is remembered", () => {
   expect(isPopulated(SAMPLE)).toBe(true);
   expect(isPopulated(EMPTY)).toBe(false);
+  const { unmount } = render(<Harness initial={EMPTY} />);
+  const toggle = screen.getByRole("button", { name: /Budget and Market/ });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  expect(window.localStorage.getItem("rp.budgetMarketOpen.1")).toBe("1");
+  unmount();
   render(<Harness initial={EMPTY} />);
   expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
     "aria-expanded",

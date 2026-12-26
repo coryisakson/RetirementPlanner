@@ -32,9 +32,20 @@ const STATUS_LABEL: Record<RunStatus, string> = {
   error: "Error",
 };
 
-function Metric({ name, label, children }: { name: string; label: string; children: ReactNode }) {
+function Metric({
+  name,
+  label,
+  className = "",
+  children,
+}: {
+  name: string;
+  label: string;
+  /** Extra class: `ov-secondary` marks the metric that hides first on narrow screens. */
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="ov-metric" aria-label={name} title={name} role="group">
+    <div className={`ov-metric ${className}`.trim()} aria-label={name} title={name} role="group">
       <span className="ov-label" aria-hidden="true">
         {label}
       </span>
@@ -65,6 +76,16 @@ export default function OverviewHeader({
     : shortfall > 0
       ? shortfallLabel(s?.shortfall_years ?? [])
       : `Funded through ${result.end_year}`;
+  // "Funded" means the projection has no shortfall year at all, through its last year.
+  const fundedNote = !result
+    ? "No projection has run yet."
+    : shortfall > 0
+      ? `Spending is not covered in ${shortfall} projected year${shortfall === 1 ? "" : "s"}, from ${Math.min(...(s?.shortfall_years ?? []))}.`
+      : `No projected year through ${result.end_year} has a spending shortfall.`;
+  const netToHeirs = dollars(real ? s?.net_to_heirs_real : s?.net_to_heirs);
+  const endingBalance = dollars(real ? s?.ending_balance_real : s?.ending_balance);
+  // Ending balance is shown only when it adds a figure the Net to heirs metric does not already give.
+  const showEnding = !!result && endingBalance !== netToHeirs;
   const showCached = cached && status === "updated";
   const showRerun = !!onRerun && (status === "error" || stale);
   return (
@@ -75,11 +96,13 @@ export default function OverviewHeader({
           name={`Net to heirs, ${units}`}
           label={`Net to heirs (${real ? "real" : "nominal"})`}
         >
-          {dollars(real ? s?.net_to_heirs_real : s?.net_to_heirs)}
+          {netToHeirs}
         </Metric>
-        <Metric name={`Ending balance, ${units}`} label="Ending balance">
-          {dollars(real ? s?.ending_balance_real : s?.ending_balance)}
-        </Metric>
+        {showEnding && (
+          <Metric name={`Ending balance, ${units}`} label="Ending balance" className="ov-secondary">
+            {endingBalance}
+          </Metric>
+        )}
         <Metric name={`Lifetime federal tax, ${units}`} label="Lifetime federal tax">
           {dollars(s?.lifetime_federal_tax)}
         </Metric>
@@ -88,9 +111,13 @@ export default function OverviewHeader({
         className={`ov-funded${shortfall > 0 ? " bad" : ""}`}
         role="group"
         aria-label="Funded state"
-        title="Funded state: whether spending is covered through the end of the plan"
+        aria-describedby="ov-funded-note"
+        title={fundedNote}
       >
         <span className="ov-value">{funded}</span>
+        <span id="ov-funded-note" className="visually-hidden">
+          {fundedNote}
+        </span>
       </div>
       <div className="ov-end">
         <button
@@ -99,10 +126,10 @@ export default function OverviewHeader({
           onClick={onOpenIssues}
           aria-label={
             issues > 0
-              ? `${issues} issue${issues === 1 ? "" : "s"}, open the first`
+              ? `${issues} issue${issues === 1 ? "" : "s"} to review, open the first`
               : "No issues, open recommendations"
           }
-          title="Warnings and validation issues"
+          title="Warnings and validation issues to review"
         >
           {issues > 0 ? `${issues} issue${issues === 1 ? "" : "s"}` : "No issues"}
         </button>

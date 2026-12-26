@@ -284,6 +284,8 @@ export default function Wizard({
   const sample = useQuery({ queryKey: ["sample"], queryFn: fetchSample });
   // The draft is the stored one, else the blank one built from the sample; edits replace it.
   const [edited, setDraft] = useState<Scenario | null>(loadDraft);
+  // A draft found in the browser when the page opened: say so, and offer a fresh start.
+  const [restored, setRestored] = useState(() => edited !== null);
   const blank = useMemo(() => (sample.data ? blankDraft(sample.data) : null), [sample.data]);
   const draft = edited ?? blank;
   const [step, setStep] = useState(() => Math.min(loadStep(), LAST));
@@ -292,8 +294,9 @@ export default function Wizard({
   const finished = useRef(false); // created or cancelled: the draft must not be written again
 
   useEffect(() => {
-    if (draft && !finished.current) saveDraft(draft, step);
-  }, [draft, step]);
+    // An untouched blank draft is not stored, so reopening it later is not "an unfinished plan".
+    if (draft && !finished.current && (edited !== null || step > 0)) saveDraft(draft, step);
+  }, [draft, edited, step]);
   useEffect(() => {
     if (moved.current) heading.current?.focus();
     moved.current = true;
@@ -324,6 +327,14 @@ export default function Wizard({
     },
   });
 
+  const startOver = () => {
+    clearDraft();
+    setDraft(null);
+    setStep(0);
+    setSettled(null);
+    setRestored(false);
+  };
+
   const cancel = () => {
     finished.current = true;
     clearDraft();
@@ -346,10 +357,18 @@ export default function Wizard({
     <div className="wizard">
       <h2 className="page-title">New plan</h2>
       <p className="muted">
-        About 5 minutes. The form opens pre-filled with sample values so every field is valid —
-        replace them with yours as you go, and edit anything later. Nothing is saved until you
-        finish.
+        About 5 minutes. Your answers stay in this browser until you finish; then the plan is saved
+        on your server. Returns, inflation and your personal details start from sample values to
+        replace; accounts and spouse start empty.
       </p>
+      {restored && (
+        <p className="notice" role="status">
+          Continuing your unfinished plan.{" "}
+          <button type="button" className="link" onClick={startOver}>
+            Start over
+          </button>
+        </p>
+      )}
       <p>
         <progress
           max={WIZARD_STEPS.length}
