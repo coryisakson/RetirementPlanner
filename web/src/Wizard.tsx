@@ -358,8 +358,8 @@ export default function Wizard({
       <h2 className="page-title">New plan</h2>
       <p className="muted">
         About 5 minutes. Your answers stay in this browser until you finish; then the plan is saved
-        on your server. Returns, inflation and your personal details start from sample values to
-        replace; accounts and spouse start empty.
+        on your server. Returns, inflation, spending and your personal details start from sample
+        values to replace; accounts and spouse start empty.
       </p>
       {restored && (
         <p className="notice" role="status">

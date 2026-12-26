@@ -10,7 +10,7 @@ personalised financial or tax advice.
 1. **Create a plan.** On the Plans page choose *New plan (guided)* (recommended, about 5 minutes)
    or *New plan from sample* (instant). If you have a JSON export, use *Import plan*. In the
    guided wizard your answers stay in this browser until you finish, then the plan is saved on your
-   server; returns, inflation and your personal details start from sample values to replace, and
+   server; returns, inflation, spending and your personal details start from sample values to replace, and
    accounts and spouse start empty.
 2. **See your results.** The projection runs automatically when the plan opens — the year-by-year
    table, charts and cliff warnings fill in. Edit an input and it re-runs.

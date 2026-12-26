@@ -174,7 +174,7 @@ test("sets expectations: time estimate, what stays in the browser, what starts f
     ),
   ).toBeInTheDocument();
   expect(
-    screen.getByText(/returns, inflation and your personal details start from sample/i),
+    screen.getByText(/returns, inflation, spending and your personal details start from sample/i),
   ).toBeInTheDocument();
   expect(screen.getByText(/accounts and spouse start empty/i)).toBeInTheDocument();
   expect(screen.queryByText(/nothing is saved until you finish/i)).toBeNull();
