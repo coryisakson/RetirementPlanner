@@ -944,7 +944,7 @@ function Editor({
 
           {/* Every plan is created with version 1, so "no saved versions" means none beyond it.
           Overview only, and not once the user has unsaved edits. */}
-          {!inputsShown && tab === "overview" && !dirty && (
+          {!inputsShown && tab === "overview" && (
             <StartHere planId={plan.id} hasVersions={plan.versions.length > 1} onOpenTab={setTab} />
           )}
 
