@@ -206,6 +206,7 @@ export function PersonIncomeFields({
             <NumberInput
               min={0}
               max={11}
+              label="Claim age months"
               value={locked ? 0 : ss.claim_age_months}
               disabled={ssOff || locked}
               onValue={(n) => set({ social_security: { ...ss, claim_age_months: n } })}

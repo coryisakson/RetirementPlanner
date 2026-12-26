@@ -47,13 +47,21 @@ export function Field({
   const check = (e: SyntheticEvent) => {
     const el = e.target as HTMLInputElement;
     if (typeof el.validity?.valid !== "boolean") return;
+    // A number box reports its own problem on blur. While typing, only "too big" is shown at once:
+    // more typing cannot bring the number back into range.
+    if (el.dataset.numberInput !== undefined) {
+      setProblem(
+        e.type === "input" && el.validity.rangeOverflow ? `Must be at most ${el.max}.` : "",
+      );
+      return;
+    }
     setProblem(el.validity.valid ? "" : el.validationMessage || "This value is not allowed.");
   };
   return (
     <WithHelp help={help} label={label}>
       <label
         className={`${inline ? "field inline" : "field"}${shownProblem ? " has-problem" : ""}`}
-        onInputCapture={check}
+        onInput={check}
         onInvalidCapture={check}
         onBlurCapture={check}
       >
