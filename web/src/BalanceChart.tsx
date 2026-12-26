@@ -11,6 +11,7 @@ import {
 import type { AccountInfo, AccountPlan, YearRow } from "./api";
 import { money } from "./format";
 import { KIND_LABELS } from "./labels";
+import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
 import { display } from "./YearTable";
 
 // Reference categorical palette (dataviz skill), assigned in fixed order by account position so
@@ -213,6 +214,8 @@ export default function BalanceChart({
   height?: number;
 }) {
   const [grouping, setGrouping] = useState<Grouping>("account");
+  // A phone has no room beside the plot for names; the legend above carries them.
+  const phone = useMediaQuery(PHONE_QUERY);
   // Series come from the run's own rows (the form may have changed since).
   const ids = rows.length ? Object.keys(rows[0].end_balances) : [];
   const series = seriesFor(ids, grouping, info, accounts, owners);
@@ -280,14 +283,14 @@ export default function BalanceChart({
         ))}
       </ul>
       <ResponsiveContainer width="100%" height={height}>
-        <AreaChart data={data} margin={{ top: 8, right: 200, bottom: 0, left: 8 }}>
+        <AreaChart data={data} margin={{ top: 8, right: phone ? 8 : 200, bottom: 0, left: phone ? 0 : 8 }}>
           <CartesianGrid stroke="#e6e6e3" vertical={false} />
           <XAxis dataKey="year" tick={{ fill: "#52514e", fontSize: 12 }} stroke="#c3c2b7" />
           <YAxis
             tickFormatter={(v: number) => compact.format(v)}
             tick={{ fill: "#52514e", fontSize: 12 }}
             stroke="#c3c2b7"
-            width={72}
+            width={phone ? 48 : 72}
           />
           <Tooltip
             allowEscapeViewBox={{ x: false, y: false }}
@@ -312,7 +315,7 @@ export default function BalanceChart({
               fill={s.color}
               fillOpacity={0.9}
               isAnimationActive={false}
-              label={directLabel(s.key, s.label, s.color)}
+              label={phone ? undefined : directLabel(s.key, s.label, s.color)}
             />
           ))}
         </AreaChart>

@@ -2609,3 +2609,11 @@ html {
     font-size: 0.75rem;
   }
 }
+
+/* One account per line, so long names wrap under each other instead of mixing. */
+@media (max-width: 640px) {
+  .legend[aria-label="Chart legend"] {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+}
