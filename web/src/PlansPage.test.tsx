@@ -174,3 +174,32 @@ test("the More menu closes after an action and on Escape", async () => {
   expect(menu).not.toHaveAttribute("open");
   expect(screen.getByLabelText("New name for Baseline")).toBeInTheDocument();
 });
+
+test("the More menu closes on an outside click, and Duplicate name form still opens inside it", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
+  renderPage();
+  await screen.findByRole("table", { name: "Plans" });
+  const menu = openMenu("Baseline").querySelector("details")!;
+  const list = menu.querySelector<HTMLElement>(".row-menu-items")!;
+  // Positioned from the button rect (fixed), never left hidden once open.
+  expect(list.style.visibility).toBe("");
+  expect(list.style.top).not.toBe("");
+
+  fireEvent.click(within(menu).getByRole("button", { name: "Duplicate Baseline" }));
+  expect(screen.getByLabelText("Name for the new plan")).toHaveValue("Copy of Baseline");
+  expect(menu).toHaveAttribute("open");
+
+  fireEvent.mouseDown(document.body);
+  expect(menu).not.toHaveAttribute("open");
+});
+
+test("the More button toggles the menu", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
+  renderPage();
+  await screen.findByRole("table", { name: "Plans" });
+  const menu = openMenu("Baseline").querySelector("details")!;
+  fireEvent.click(within(menu).getByText("More"));
+  expect(menu).not.toHaveAttribute("open");
+});

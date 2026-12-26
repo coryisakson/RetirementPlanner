@@ -114,17 +114,22 @@ export function ChatAutosaveToggle() {
   if (known && !claude.data?.connected && !data.enabled) return null;
   return (
     <span className="update-toggle">
-      {" · "}
       <label>
         <input
           type="checkbox"
           checked={data.enabled}
           disabled={save.isPending}
+          aria-describedby={known ? undefined : "chat-autosave-note"}
           onChange={(e) => save.mutate(e.target.checked)}
         />{" "}
         Save a version after each chat edit
       </label>
-      {!known && <span className="muted"> ({CHAT_AUTOSAVE_NOTE})</span>}
+      {!known && (
+        <span id="chat-autosave-note" className="muted">
+          {" "}
+          ({CHAT_AUTOSAVE_NOTE})
+        </span>
+      )}
     </span>
   );
 }

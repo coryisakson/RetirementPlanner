@@ -14,7 +14,7 @@ test("shows three next steps for a plan without saved versions", () => {
 test("calls onOpenTab from the second step", () => {
   const onOpenTab = vi.fn();
   render(<StartHere planId={1} hasVersions={false} onOpenTab={onOpenTab} />);
-  fireEvent.click(screen.getByRole("button", { name: /read the headline numbers/i }));
+  fireEvent.click(screen.getByRole("button", { name: /^overview$/i }));
   expect(onOpenTab).toHaveBeenCalledWith("overview");
 });
 

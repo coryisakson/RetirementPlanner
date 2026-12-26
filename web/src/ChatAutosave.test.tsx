@@ -121,6 +121,14 @@ test("where Claude status is unavailable the switch stays with a one-line explan
   expect(screen.getByText(/only matters when an AI assistant/i)).toBeInTheDocument();
 });
 
+test("the footer toggles carry no separator dot that could wrap alone, and the note describes the switch", async () => {
+  mockClaude({ supported: false, connected: false, claude_found: false });
+  renderApp();
+  const box = await screen.findByRole("checkbox", TOGGLE);
+  expect(document.querySelector("footer")!.textContent).not.toContain("·");
+  expect(box).toHaveAccessibleDescription(/only matters when an AI assistant/i);
+});
+
 test("a notice for an autosaved edit names the version instead of offering Undo", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");
