@@ -1721,6 +1721,14 @@ html {
   gap: 1rem;
 }
 
+.ov-summary {
+  margin: 0 0 var(--space-3);
+}
+
+.ov-summary p {
+  margin: 0 0 var(--space-1);
+}
+
 .ov-banner-row {
   display: flex;
   flex-wrap: wrap;

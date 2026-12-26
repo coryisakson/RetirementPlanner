@@ -5,6 +5,7 @@ import BalanceChart from "./BalanceChart";
 import { money } from "./format";
 import { sourceUrl, WHY } from "./help";
 import { leftoverLines } from "./leftoverNote";
+import { overviewSummary } from "./overviewSummary";
 import ProjectionStatus from "./ProjectionStatus";
 import { whyTrace } from "./why";
 import { shortfallLabel } from "./shortfall";
@@ -237,6 +238,7 @@ export default function OverviewPage({
   const showEnding = balances.some((b) => b.key === "ending");
   const unitNote = real ? "real (start-year) $" : "nominal $";
   const dollars = (v: string | null | undefined) => money(Number(v));
+  const summary = overviewSummary(result, real, issueCount);
   const shortfall = s.shortfall_years;
   const funded =
     shortfall.length > 0 ? shortfallLabel(shortfall) : `Funded through ${result.end_year}`;
@@ -308,6 +310,17 @@ export default function OverviewPage({
 
   return (
     <section className="overview-page" aria-label="Overview">
+      <div className="ov-summary" aria-label="Plain-language summary">
+        <p>
+          {summary.coverage} {summary.money}
+          {summary.issues ? ` ${summary.issues}` : ""}
+        </p>
+        <p className="small">
+          <button type="button" className="link" onClick={() => onOpenTab("levers")}>
+            See which inputs move these figures in Levers
+          </button>
+        </p>
+      </div>
       <div className="ov-banner-row">
         <div
           className={`ov-banner ${shortfall.length > 0 ? "bad" : "good"}`}
