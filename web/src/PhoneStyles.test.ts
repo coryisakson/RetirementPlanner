@@ -61,3 +61,20 @@ test("inputs, selects and textareas are 16px on phones so iOS does not zoom", ()
   expect(phoneRule(".field select")).toMatch(/font-size: 16px/);
   expect(phoneRule("textarea")).toMatch(/font-size: 16px/);
 });
+
+/** The declarations of the first base (outside @media) rule whose selector list is `selector`. */
+function baseRule(selector: string): string {
+  const re = /(^|\n)([^{}@\n][^{}]*)\{([^{}]*)\}/g;
+  for (let m = re.exec(css); m; m = re.exec(css)) {
+    if (m[2]!.trim() === selector) return m[3]!;
+  }
+  return "";
+}
+
+test("help-tip button is a 24px circle and keeps its min-height reset", () => {
+  const decl = baseRule(".helptip-btn");
+  expect(rem(decl, "width")).toBeGreaterThanOrEqual(1.5);
+  expect(rem(decl, "height")).toBeGreaterThanOrEqual(1.5);
+  expect(decl).toMatch(/min-height: 0;/);
+  expect(decl).toMatch(/border-radius: 50%/);
+});
