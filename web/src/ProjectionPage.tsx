@@ -21,6 +21,7 @@ import {
   type Scenario,
   type VersionDetail,
 } from "./api";
+import { distinctBalances } from "./balanceFigures";
 import BalanceChart, { accountLabel } from "./BalanceChart";
 import CliffChart from "./CliffChart";
 import { Icon } from "./icons";
@@ -167,88 +168,140 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
   const ss = Object.entries(s.social_security_start)
     .map(([who, y]) => `${who} ${y ?? "—"}`)
     .join(", ");
+  const list = (years: number[]) => (years.length === 0 ? "None" : years.join(", "));
+  const balances = distinctBalances([
+    {
+      key: "net_to_heirs",
+      label: "Net to heirs (after all tax)",
+      short: "net to heirs",
+      value: real ? s.net_to_heirs_real : s.net_to_heirs,
+    },
+    {
+      key: "after_tax_ending",
+      label: "After-tax ending balance",
+      short: "after-tax ending balance",
+      value: s.after_tax_ending_balance,
+    },
+    {
+      key: "ending",
+      label: `Ending balance (${result.end_year})`,
+      short: "ending balance",
+      value: real ? s.ending_balance_real : s.ending_balance,
+    },
+  ]);
+  // The first balance is the hero; any other distinct balance is a detail tile.
+  const [heroBalance, ...otherBalances] = balances;
+  const group = (title: string, tiles: ReactNode) => (
+    <section className="tile-group" aria-label={title}>
+      <h4 className="kpi-subhead">{title}</h4>
+      <dl className="tiles tiles-detail">{tiles}</dl>
+    </section>
+  );
   return (
-    <dl className="tiles" aria-label="Projection summary">
-      <div>
-        <dt>Strategy</dt>
-        <dd className="small">{s.strategy}</dd>
+    <div role="group" aria-label="Projection summary">
+      <dl className="tiles tiles-hero">
+        {heroBalance && (
+          <div>
+            <dt>{heroBalance.label}</dt>
+            <dd>{heroBalance.text}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Lifetime federal tax</dt>
+          <dd>{money(Number(s.lifetime_federal_tax))}</dd>
+        </div>
+        <div>
+          <dt>Shortfall years</dt>
+          <dd>
+            {s.shortfall_years.length === 0
+              ? "None"
+              : `${s.shortfall_years.length} (from ${s.shortfall_years[0]})`}
+          </dd>
+        </div>
+      </dl>
+      <div className="tile-groups">
+        {group(
+          "Strategy",
+          <>
+            <div>
+              <dt>Strategy</dt>
+              <dd className="small">{s.strategy}</dd>
+            </div>
+            <div>
+              <dt>Strategy score (tax + IRMAA − ACA credit)</dt>
+              <dd>{money(Number(s.score))}</dd>
+            </div>
+            <div>
+              <dt>Roth conversions</dt>
+              <dd>{money(Number(s.lifetime_conversions))}</dd>
+            </div>
+          </>,
+        )}
+        {otherBalances.length > 0 &&
+          group(
+            "Balances",
+            otherBalances.map((b) => (
+              <div key={b.key}>
+                <dt>{b.label}</dt>
+                <dd>{b.text}</dd>
+              </div>
+            )),
+          )}
+        {group(
+          "Tax",
+          <>
+            <div>
+              <dt>Lifetime tax + cliff cost</dt>
+              <dd>{money(Number(s.lifetime_tax_and_cliff_cost))}</dd>
+            </div>
+            <div>
+              <dt>Tax on heirs</dt>
+              <dd>{s.tax_on_heirs == null ? "—" : money(Number(s.tax_on_heirs))}</dd>
+            </div>
+          </>,
+        )}
+        {group(
+          "Cliffs",
+          <>
+            <div>
+              <dt>Lifetime cliff costs</dt>
+              <dd>
+                {money(Number(s.lifetime_cliff_costs))}
+                <span className="tile-sub">
+                  lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, IRMAA{" "}
+                  {money(Number(s.lifetime_irmaa_surcharge))}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt>ACA credits</dt>
+              <dd>{money(Number(s.lifetime_aca_credit))}</dd>
+            </div>
+            <div>
+              <dt>Years over the ACA cliff</dt>
+              <dd>{list(s.over_aca_cliff_years)}</dd>
+            </div>
+            <div>
+              <dt>Medicaid-eligible years</dt>
+              <dd>{list(s.medicaid_years)}</dd>
+            </div>
+          </>,
+        )}
+        {group(
+          "Timing",
+          <>
+            <div>
+              <dt>First RMD year</dt>
+              <dd>{s.first_rmd_year ?? "None"}</dd>
+            </div>
+            <div>
+              <dt>Social Security starts</dt>
+              <dd>{ss || "—"}</dd>
+            </div>
+          </>,
+        )}
       </div>
-      <div>
-        <dt>Lifetime federal tax</dt>
-        <dd>{money(Number(s.lifetime_federal_tax))}</dd>
-      </div>
-      <div>
-        <dt>Lifetime tax + cliff cost</dt>
-        <dd>{money(Number(s.lifetime_tax_and_cliff_cost))}</dd>
-      </div>
-      <div>
-        <dt>Strategy score (tax + IRMAA − ACA credit)</dt>
-        <dd>{money(Number(s.score))}</dd>
-      </div>
-      <div>
-        <dt>Roth conversions</dt>
-        <dd>{money(Number(s.lifetime_conversions))}</dd>
-      </div>
-      <div>
-        <dt>After-tax ending balance</dt>
-        <dd>{money(Number(s.after_tax_ending_balance))}</dd>
-      </div>
-      <div>
-        <dt>Ending balance ({result.end_year})</dt>
-        <dd>{money(Number(real ? s.ending_balance_real : s.ending_balance))}</dd>
-      </div>
-      <div>
-        <dt>Shortfall years</dt>
-        <dd>
-          {s.shortfall_years.length === 0
-            ? "None"
-            : `${s.shortfall_years.length} (from ${s.shortfall_years[0]})`}
-        </dd>
-      </div>
-      <div>
-        <dt>Lifetime cliff costs</dt>
-        <dd>
-          {money(Number(s.lifetime_cliff_costs))}
-          <span className="muted">
-            {" "}
-            (lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, IRMAA{" "}
-            {money(Number(s.lifetime_irmaa_surcharge))})
-          </span>
-        </dd>
-      </div>
-      <div>
-        <dt>ACA credits</dt>
-        <dd>{money(Number(s.lifetime_aca_credit))}</dd>
-      </div>
-      <div>
-        <dt>Years over the ACA cliff</dt>
-        <dd>{s.over_aca_cliff_years.length === 0 ? "None" : s.over_aca_cliff_years.join(", ")}</dd>
-      </div>
-      <div>
-        <dt>Medicaid-eligible years</dt>
-        <dd>{s.medicaid_years.length === 0 ? "None" : s.medicaid_years.join(", ")}</dd>
-      </div>
-      <div>
-        <dt>First RMD year</dt>
-        <dd>{s.first_rmd_year ?? "None"}</dd>
-      </div>
-      <div>
-        <dt>Social Security starts</dt>
-        <dd>{ss || "—"}</dd>
-      </div>
-      <div>
-        <dt>Net to heirs (after all tax)</dt>
-        <dd>
-          {s.net_to_heirs == null
-            ? "—"
-            : money(Number(real ? s.net_to_heirs_real : s.net_to_heirs))}
-        </dd>
-      </div>
-      <div>
-        <dt>Tax on heirs</dt>
-        <dd>{s.tax_on_heirs == null ? "—" : money(Number(s.tax_on_heirs))}</dd>
-      </div>
-    </dl>
+    </div>
   );
 }
 
