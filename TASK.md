@@ -5,7 +5,8 @@ User bug: deleting the value in a number field (e.g. retirement age) writes 0, a
 Fix ALL numeric inputs (~78 `type="number"` sites, plus FormFields wrappers and any decimal/money inputs with the same behaviour, including the wizard) through ONE shared NumberInput component:
 - Keeps the raw typed text while focused; the box can be empty while editing; never injects 0 or a fallback (also not `|| 1`, `|| 400`) mid-typing.
 - Commits parsed numbers to the model as the user types; partial input ("", "-", "1.") commits nothing misleading.
-- On blur with empty: nullable fields commit null (blank); required fields restore the previous value. Never silently turn blank into 0.
+- On blur with empty: nullable fields commit null (blank). A REQUIRED field left blank is an ERROR (user requirement): the box stays empty, shows an inline error "<label> is required" (field-error style, aria-invalid, aria-describedby), and is NOT restored to the previous value. While any such error exists: Save / Save as new plan / wizard Next and Finish / job Run buttons are blocked with a message naming the field, it counts in the header issues and can be jumped to, and collapsed panels containing it open (reuse the existing validation mechanism). Results shown must be marked as not reflecting the blank field. Switching tabs must not silently discard the error. Never turn blank into 0.
+- Out-of-range or unparsable text is likewise an inline error, not silently replaced (keep existing clamping only where it is already deliberate and visible).
 - Blur normalises leading zeros ("007" -> "7"). A deliberately typed 0 stays 0.
 - External value changes (undo, load, preset) update the box.
 - Preserve min/max/step, existing clamping (apply on blur, not mid-typing, so typing "65" with min 50 works), validation messages, ids, labels, aria, and the existing value types (number vs decimal string).
