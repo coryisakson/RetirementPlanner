@@ -80,8 +80,8 @@ export default function App() {
           Skip to content
         </button>
       )}
-      <header>
-        <h1>Retirement &amp; Tax Planner</h1>
+      <header className={onPlanPage ? "app-header compact" : "app-header"}>
+        <h1 className="app-wordmark">Retirement &amp; Tax Planner</h1>
         <HealthStatus />
         <UpdateBanner />
       </header>
