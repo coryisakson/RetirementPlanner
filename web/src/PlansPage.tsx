@@ -30,6 +30,8 @@ function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => 
     setPos(null);
   };
 
+  // Deliberately every render: the Duplicate form widens the open list; setPos bails when unchanged.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const button = menu.current?.querySelector("summary");
     const list = items.current;
