@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { LocationProfile, ProjectionResult, Scenario, YearRow } from "./api";
+import type { LocationEntry, LocationProfile, ProjectionResult, Scenario, YearRow } from "./api";
 import BudgetMarketBar from "./BudgetMarketBar";
 import BudgetTotals, { budgetColumns, budgetTotalSummary } from "./BudgetTotals";
 import HealthCostsFields, { HealthPremiumsNotice } from "./HealthCosts";
@@ -12,17 +12,24 @@ import { fakeServer } from "./testServer";
 
 let latest: Scenario | null = null;
 
-function Harness({ initial }: { initial: Scenario }) {
+function Harness({ initial, library = [] }: { initial: Scenario; library?: LocationEntry[] }) {
+  const [client] = useState(() => {
+    const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    c.setQueryData(["locations"], library);
+    return c;
+  });
   const [scenario, setScenario] = useState(initial);
   return (
-    <HealthCostsFields
-      scenario={scenario}
-      set={(patch) => {
-        const next = { ...scenario, ...patch };
-        latest = next;
-        setScenario(next);
-      }}
-    />
+    <QueryClientProvider client={client}>
+      <HealthCostsFields
+        scenario={scenario}
+        set={(patch) => {
+          const next = { ...scenario, ...patch };
+          latest = next;
+          setScenario(next);
+        }}
+      />
+    </QueryClientProvider>
   );
 }
 
@@ -263,4 +270,12 @@ test("the Budget panel shows the total and links to Health costs", () => {
   expect(screen.getByTestId("spending-note")).toHaveTextContent(/does NOT include health premiums/);
   fireEvent.click(screen.getAllByRole("button", { name: /Health costs/ })[0]);
   expect(onOpen).toHaveBeenCalled();
+});
+
+test("a plan's older copy of a location takes its estimates from the library", () => {
+  const library: LocationEntry[] = [
+    { profile: ESTIMATE_PLACE, builtin: true, unverified: [], assumptions: [], updated_at: null },
+  ];
+  render(<Harness initial={{ ...SAMPLE, spouse: null, location: MCCALL }} library={library} />);
+  expect(screen.getAllByRole("button", { name: /Use estimate for/ })).toHaveLength(1);
 });
