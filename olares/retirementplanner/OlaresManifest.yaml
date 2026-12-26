@@ -8,7 +8,7 @@ metadata:
   title: Retirement Planner
   description: Year-by-year retirement and tax projections. Results are estimates; check with a tax professional.
   icon: https://raw.githubusercontent.com/coryisakson/RetirementPlanner/main/olares/retirementplanner-icon.png
-  version: 0.0.64
+  version: 0.0.65
   categories:
   - Utilities
 
@@ -31,7 +31,7 @@ entrances:
   invisible: true
 
 spec:
-  versionName: '0.0.64'
+  versionName: '0.0.65'
   runAsUser: true
   supportArch:
   - amd64
