@@ -33,6 +33,15 @@ export const DEFAULT_REQUEST: OptimizerRequest = {
   max_passes: 3,
 };
 
+/** Which saved version a job's results belong to, against the version the user is on now. */
+export function JobVersionNote({ jobVersion, current }: { jobVersion: number; current: number }) {
+  return (
+    <p className={jobVersion === current ? "small muted" : "small"} data-testid="job-version">
+      These results are for version {jobVersion}; you are on version {current}.
+    </p>
+  );
+}
+
 const num = (v: string) => (v === "" ? null : Number(v));
 
 function ConstraintForm({
@@ -316,10 +325,12 @@ function ScheduleTable({ r, real }: { r: OptimizerResult; real: boolean }) {
 function Result({
   job,
   real,
+  currentVersion,
   onApplied,
 }: {
   job: OptimizerJob;
   real: boolean;
+  currentVersion: number;
   onApplied: (n: number) => void;
 }) {
   const r = job.result!;
@@ -327,6 +338,18 @@ function Result({
     mutationFn: () => applyOptimizerJob(job.id),
     onSuccess: (v) => onApplied(v.number),
   });
+  const stale = job.version !== currentVersion;
+  const onApply = () => {
+    if (
+      stale &&
+      !window.confirm(
+        `This result was computed on version ${job.version}, but you have since saved version ${currentVersion}. ` +
+          `Applying saves a new version built from version ${job.version}, so the newer saved changes will not be in it. Apply anyway?`,
+      )
+    )
+      return;
+    apply.mutate();
+  };
   const newBreaches = r.breaches.filter((b) => !b.unavoidable);
   return (
     <section aria-label="Optimizer result">
@@ -394,11 +417,18 @@ function Result({
         <p className="small">{r.algorithm}</p>
         <p className="small">{r.search_space}</p>
       </details>
+      {stale && !job.applied_version && (
+        <p role="note" className="error">
+          Version {currentVersion} has newer saved changes than the version these results were
+          computed on ({job.version}). Applying builds the new version from version {job.version}{" "}
+          and drops those newer saved changes.
+        </p>
+      )}
       <div className="actions">
         {job.applied_version ? (
           <span className="muted">Applied as version {job.applied_version}.</span>
         ) : (
-          <button type="button" onClick={() => apply.mutate()} disabled={apply.isPending}>
+          <button type="button" onClick={onApply} disabled={apply.isPending}>
             {apply.isPending ? "Saving…" : "Apply to plan (saves a new version)"}
           </button>
         )}
@@ -438,6 +468,10 @@ export default function OptimizerPanel({
     queryKey: ["optimizer-job", jobId],
     queryFn: () => getOptimizerJob(jobId!),
     enabled: jobId !== null,
+    // A finished job never changes: no refetch on focus/reconnect (a failed one would show an
+    // alert beside the finished results).
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     refetchInterval: (q) =>
       q.state.data && (q.state.data.status === "done" || q.state.data.status === "failed")
         ? false
@@ -487,6 +521,7 @@ export default function OptimizerPanel({
             ? "The optimizer finished."
             : ""}
       </p>
+      {j && saved && <JobVersionNote jobVersion={j.version} current={saved.version} />}
       {(start.error ?? job.error) && (
         <p role="alert" className="error">
           {(start.error ?? job.error)?.message}
@@ -497,7 +532,14 @@ export default function OptimizerPanel({
           Optimizer failed: {j.error}
         </p>
       )}
-      {j?.status === "done" && j.result && <Result job={j} real={real} onApplied={onApplied} />}
+      {j?.status === "done" && j.result && (
+        <Result
+          job={j}
+          real={real}
+          currentVersion={saved?.version ?? j.version}
+          onApplied={onApplied}
+        />
+      )}
     </section>
   );
 }
