@@ -2106,6 +2106,10 @@ html {
   margin-left: 0.25rem;
 }
 
+.row-actions .row-menu-items button {
+  margin-left: 0;
+}
+
 .row-warning {
   display: inline-block;
   margin-left: 0.4rem;
