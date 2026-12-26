@@ -146,6 +146,9 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
     <div className="plans">
       {!confirmedEmpty && (
         <div className="actions">
+          <a className="button" href="#/new">
+            New plan (guided)
+          </a>
           <form
             className="inline"
             aria-label="New plan"
@@ -161,13 +164,10 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
               maxLength={200}
               onChange={(e) => setNewName(e.target.value)}
             />
-            <button type="submit" disabled={create.isPending}>
+            <button type="submit" className="secondary" disabled={create.isPending}>
               New plan from sample
             </button>
           </form>
-          <a className="button" href="#/new">
-            New plan (guided)
-          </a>
           <label className="button secondary">
             Import plan (JSON)
             <input

@@ -15,6 +15,13 @@ test("explains the app and offers both creation paths", () => {
   expect(onSample).toHaveBeenCalledOnce();
 });
 
+test("guided is primary; sample is secondary", () => {
+  render(<EmptyState onGuided={vi.fn()} onSample={vi.fn()} onImport={vi.fn()} />);
+  const guided = screen.getByRole("button", { name: /create your first plan/i });
+  expect(guided).not.toHaveClass("secondary");
+  expect(screen.getByRole("button", { name: /open a sample plan/i })).toHaveClass("secondary");
+});
+
 test("lists what you'll need with a why for each item", () => {
   render(<EmptyState onGuided={vi.fn()} onSample={vi.fn()} onImport={vi.fn()} />);
   const details = screen.getByText(/what you'll need/i).closest("details");

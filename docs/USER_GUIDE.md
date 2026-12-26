@@ -7,8 +7,9 @@ personalised financial or tax advice.
 
 ## First 5 minutes
 
-1. **Create a plan.** On the Plans page choose *New plan (guided)* (recommended, about 5 minutes)
-   or *New plan from sample* (instant). If you have a JSON export, use *Import plan*. In the
+1. **Create a plan.** On the Plans page choose *New plan (guided)* (the main button; about 5 minutes)
+   or the secondary *New plan from sample* (instant). If you have a JSON export, use the secondary
+   *Import plan*. In the
    guided wizard your answers stay in this browser until you finish, then the plan is saved on your
    server; returns, inflation, spending and your personal details start from sample values to replace, and
    accounts and spouse start empty.

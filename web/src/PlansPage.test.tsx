@@ -107,6 +107,16 @@ test("export links download from the server; import creates a new plan", async (
   expect(server.plans.get(1)!.detail.name).toBe("Mine"); // never overwritten
 });
 
+test("guided is the primary action; sample and import are secondary", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
+  renderPage();
+  await screen.findByRole("table", { name: "Plans" });
+  expect(screen.getByRole("link", { name: "New plan (guided)" })).not.toHaveClass("secondary");
+  expect(screen.getByRole("button", { name: "New plan from sample" })).toHaveClass("secondary");
+  expect(screen.getByText("Import plan (JSON)").closest("label")).toHaveClass("secondary");
+});
+
 test("a bad import file shows the reason", async () => {
   fakeServer();
   renderPage();
