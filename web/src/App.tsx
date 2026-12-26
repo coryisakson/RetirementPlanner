@@ -14,15 +14,16 @@ import Wizard from "./Wizard";
 export const DISCLAIMER =
   "Results are estimates for planning, not tax advice. Check decisions with a tax professional.";
 
-function HealthStatus() {
+/** The server line is developer noise while healthy, so it lives in the footer; the header shows
+ * it only when the server is unreachable or reports a status other than ok. */
+function useHealthLine(): { text: string; ok: boolean } {
   const { data, error, isPending } = useQuery({ queryKey: ["health"], queryFn: fetchHealth });
-  if (isPending) return <p data-testid="health">Checking server…</p>;
-  if (error) return <p data-testid="health">Server unreachable: {error.message}</p>;
-  return (
-    <p data-testid="health">
-      Server: {data.status} (engine {data.engine_version})
-    </p>
-  );
+  if (isPending) return { text: "Checking server…", ok: true };
+  if (error) return { text: `Server unreachable: ${error.message}`, ok: false };
+  return {
+    text: `Server: ${data.status} (engine ${data.engine_version})`,
+    ok: data.status === "ok",
+  };
 }
 
 /** `#/plans/3` opens plan 3 (`?in=…&out=…` after it selects the tabs); anything else is the plans
@@ -64,6 +65,7 @@ export default function App() {
   const locations = useHashIs("#/locations");
   const compare = useHashIs("#/compare");
   const wizard = useHashIs("#/new");
+  const health = useHealthLine();
   // A plan page has its own skip link (and main landmark target) inside ProjectionPage.
   const onPlanPage = !wizard && !compare && !locations && planId !== null;
   return (
@@ -82,7 +84,11 @@ export default function App() {
       )}
       <header className={onPlanPage ? "app-header compact" : "app-header"}>
         <h1 className="app-wordmark">Retirement &amp; Tax Planner</h1>
-        <HealthStatus />
+        {!health.ok && (
+          <p data-testid="health-alert" role="alert" className="health-alert">
+            {health.text}
+          </p>
+        )}
         <UpdateBanner />
       </header>
       <main id="app-main" tabIndex={-1}>
@@ -138,6 +144,11 @@ export default function App() {
       <ChatNotice />
       <footer>
         {DISCLAIMER}
+        {health.ok && (
+          <span data-testid="health" className="health-line">
+            {health.text}
+          </span>
+        )}
         <UpdateSettingsToggle />
         <ChatAutosaveToggle />
         <ClaudeConnect />

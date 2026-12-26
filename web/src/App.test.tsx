@@ -24,7 +24,10 @@ test("shows health status, the disclaimer footer and the plans list", async () =
   server.addPlan("Baseline");
   renderApp();
   expect(screen.getByText(DISCLAIMER)).toBeInTheDocument();
-  expect(await screen.findByText("Server: ok (engine 0.0.1)")).toBeInTheDocument();
+  const line = await screen.findByText("Server: ok (engine 0.0.1)");
+  // A healthy server line lives in the footer, not the header.
+  expect(line.closest("footer")).not.toBeNull();
+  expect(screen.queryByTestId("health-alert")).toBeNull();
   expect(fetch).toHaveBeenCalledWith("/api/health");
   expect(await screen.findByRole("table", { name: "Plans" })).toBeInTheDocument();
 });
@@ -120,4 +123,22 @@ test("reports an unreachable server", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("", { status: 503 }));
   renderApp();
   expect(await screen.findByText(/Server unreachable/)).toBeInTheDocument();
+});
+
+test("a server that is not ok is flagged in the header, where it is actionable", async () => {
+  const server = fakeServer();
+  const handler = server.fetchMock.getMockImplementation()!;
+  server.fetchMock.mockImplementation(async (input, init) =>
+    new URL(String(input), "http://test").pathname === "/api/health"
+      ? new Response(JSON.stringify({ status: "degraded", engine_version: "0.0.1" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      : handler(input, init),
+  );
+  renderApp();
+  const alert = await screen.findByTestId("health-alert");
+  expect(alert).toHaveTextContent("Server: degraded (engine 0.0.1)");
+  expect(alert.closest("header")).not.toBeNull();
+  expect(screen.queryByTestId("health")).toBeNull();
 });

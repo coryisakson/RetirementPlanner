@@ -78,6 +78,16 @@ header p {
   font-size: 0.85rem;
 }
 
+.health-alert {
+  margin: 0;
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.health-line {
+  margin-left: 0.75rem;
+}
+
 /* While a plan is open the app name is a one-line wordmark; the plan title and header metrics
    outrank it. */
 .app-header.compact {
