@@ -313,6 +313,9 @@ interface LastRun {
   result: ProjectionResult;
 }
 
+/** The server answered 404: the plan (or version) does not exist. */
+const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
+
 function Editor({
   plan,
   version,
@@ -1298,7 +1301,10 @@ export default function ProjectionPage({
   const [epoch, setEpoch] = useState(0);
   const [pins, setPins] = usePins(planId);
   const [lastRun, setLastRun] = useState<LastRun | null>(null);
-  const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => getPlan(planId) });
+  const plan = useQuery({
+    queryKey: ["plan", planId],
+    queryFn: () => getPlan(planId),
+  });
   const number = opened ?? plan.data?.latest_version ?? null;
   // A version saved behind this page's back (chat autosave) moves a page that was on the newest
   // version on to the new one; a page on an older version the person opened stays there.
@@ -1323,11 +1329,17 @@ export default function ProjectionPage({
     },
   });
 
-  if (plan.isPending) return <p>Loading the plan…</p>;
+  if (plan.isPending) return <p role="status">Loading the plan…</p>;
+  if (isNotFound(plan.error))
+    return (
+      <p role="alert">
+        This plan was not found. It may have been deleted. <a href="#/">All plans</a>
+      </p>
+    );
   if (plan.error) return <p role="alert">Could not load the plan: {plan.error.message}</p>;
   const p = plan.data;
   if (number === null) return <p role="alert">This plan has no saved versions.</p>;
-  if (version.isPending) return <p>Loading version {number}…</p>;
+  if (version.isPending) return <p role="status">Loading version {number}…</p>;
   if (version.error) return <p role="alert">Could not load version: {version.error.message}</p>;
 
   // The server-side draft belongs to the version it was based on.
