@@ -5,5 +5,5 @@ workloads:
 image:
   repository: ghcr.io/coryisakson/retirementplanner
   # `latest` follows main; pin to a git-sha tag for a reproducible install.
-  tag: adc6ccbcfd11a0347e45083815aa2be692cd9748
+  tag: 15ec181e5e9a991d3d2f5d5cbb566e28cfa173c6
   pullPolicy: Always
