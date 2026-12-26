@@ -251,7 +251,9 @@ export default function InheritancePanel({
         <table className="year-table" aria-label="Inheritance waterfall">
           <thead>
             <tr>
-              <th></th>
+              <th>
+                <span className="visually-hidden">Line item</span>
+              </th>
               <th>All heirs</th>
               {ids.map((id) => (
                 <th key={id}>{label[id]}</th>
