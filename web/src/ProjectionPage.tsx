@@ -993,7 +993,7 @@ function Editor({
           </section>
 
           <section className="results" aria-label="Strategy and results" hidden={inputsShown}>
-            <h2>Strategy and results</h2>
+            <h2>{OUTPUT_TABS.find((t) => t.id === tab)?.label}</h2>
 
             {out(
               "overview",

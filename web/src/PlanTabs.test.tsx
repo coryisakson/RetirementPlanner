@@ -346,6 +346,10 @@ test("the sidebar shows one group's panel at a time, remembered across reloads",
   openTab("Projection");
   expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
   expect(screen.getByRole("region", { name: "Strategy and results" })).toBeVisible();
+  // The first heading names the active tab instead of a generic "Strategy and results".
+  const results = screen.getByRole("region", { name: "Strategy and results" });
+  expect(within(results).getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Projection");
+  expect(screen.queryByRole("heading", { name: "Strategy and results" })).toBeNull();
   expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("tab", { name: "Household" })).toHaveAttribute("aria-selected", "false");
   // The inputs stay mounted while hidden (their invalid fields are still counted).
