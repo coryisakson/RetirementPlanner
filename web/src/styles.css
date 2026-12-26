@@ -733,6 +733,31 @@ button.danger {
   gap: 0.4rem;
 }
 
+/* "More" menu: the items flow inline under the summary (not a popover), so the table's
+   overflow wrapper can never clip them. */
+.row-menu {
+  display: inline-block;
+}
+
+.row-menu summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.row-menu-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
 .history tr[aria-current="true"] {
   background: var(--bg-subtle);
 }

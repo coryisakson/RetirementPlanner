@@ -25,7 +25,9 @@ personalised financial or tax advice.
    **Recommendations**.
 
 **Pages.**
-- **Plans** (home): create, open, rename, archive, import and export plans. *New plan from
+- **Plans** (home): create, open, rename, archive, import and export plans. Each row shows *Open*
+  and a *More* menu holding Rename, Archive, Duplicate, Export and Delete (Delete still asks
+  first); the menu closes after you pick an action, or press Esc. *New plan from
   sample* starts from the sample household (an MFJ couple in McCall, Idaho); the guided wizard
   opens a single filer with the sample's assumptions, which you replace as you go.
 - **Location profiles**: the library of places (seeded: McCall, Sulmona, Stuttgart). Edit or add a

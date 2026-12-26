@@ -19,6 +19,8 @@ function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => 
   const client = useQueryClient();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(plan.name);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const closeMenu = () => menu.current?.removeAttribute("open");
   const refresh = () => client.invalidateQueries({ queryKey: ["plans"] });
   const update = useMutation({
     mutationFn: (changes: { name?: string; archived?: boolean }) => updatePlan(plan.id, changes),
@@ -67,34 +69,75 @@ function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => 
       <td>{plan.latest_version ?? "—"}</td>
       <td>{when(plan.updated_at)}</td>
       <td className="row-actions">
-        <button type="button" className="secondary" onClick={() => setRenaming(true)}>
-          Rename
+        <button type="button" onClick={() => onOpen(plan.id)} aria-label={`Open ${plan.name}`}>
+          Open
         </button>
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => update.mutate({ archived: !plan.archived })}
-        >
-          {plan.archived ? "Unarchive" : "Archive"}
-        </button>
-        {plan.latest_version !== null && (
-          <CopyToNewPlan
-            label="Duplicate"
-            ariaLabel={`Duplicate ${plan.name}`}
-            defaultName={`Copy of ${plan.name}`}
-            getScenario={async () =>
-              (await getVersion(plan.id, plan.latest_version as number)).scenario
-            }
-            copiedFrom={{ plan_id: plan.id, version: plan.latest_version }}
-            onCreated={onOpen}
-          />
-        )}
-        <a className="button secondary" href={planExportUrl(plan.id)} download>
-          Export
-        </a>
-        <button type="button" className="danger" onClick={confirmDelete}>
-          Delete
-        </button>
+        <details className="row-menu" ref={menu}>
+          <summary aria-label={`More actions for ${plan.name}`}>More</summary>
+          <div
+            className="row-menu-items"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                closeMenu();
+                menu.current?.querySelector("summary")?.focus();
+              }
+            }}
+          >
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                closeMenu();
+                setRenaming(true);
+              }}
+            >
+              Rename
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                closeMenu();
+                update.mutate({ archived: !plan.archived });
+              }}
+            >
+              {plan.archived ? "Unarchive" : "Archive"}
+            </button>
+            {plan.latest_version !== null && (
+              <CopyToNewPlan
+                label="Duplicate"
+                ariaLabel={`Duplicate ${plan.name}`}
+                defaultName={`Copy of ${plan.name}`}
+                getScenario={async () =>
+                  (await getVersion(plan.id, plan.latest_version as number)).scenario
+                }
+                copiedFrom={{ plan_id: plan.id, version: plan.latest_version }}
+                onCreated={(id) => {
+                  closeMenu();
+                  onOpen(id);
+                }}
+              />
+            )}
+            <a
+              className="button secondary"
+              href={planExportUrl(plan.id)}
+              download
+              onClick={closeMenu}
+            >
+              Export
+            </a>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => {
+                closeMenu();
+                confirmDelete();
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        </details>
         {(update.error ?? remove.error) && (
           <span role="alert" className="error">
             {(update.error ?? remove.error)?.message}

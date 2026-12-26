@@ -22,6 +22,12 @@ const rowFor = (name: string) =>
     .getByRole("button", { name })
     .closest("tr")!;
 
+const openMenu = (name: string) => {
+  const row = rowFor(name);
+  fireEvent.click(within(row).getByText("More"));
+  return row;
+};
+
 test("lists plans and opens one", async () => {
   const server = fakeServer();
   server.addPlan("Baseline");
@@ -58,26 +64,26 @@ test("rename, archive and delete with confirmation", async () => {
   renderPage();
   await screen.findByRole("table", { name: "Plans" });
 
-  fireEvent.click(within(rowFor("Old name")).getByRole("button", { name: "Rename" }));
+  fireEvent.click(within(openMenu("Old name")).getByRole("button", { name: "Rename" }));
   const input = screen.getByLabelText("New name for Old name");
   fireEvent.change(input, { target: { value: "New name" } });
   fireEvent.click(screen.getByRole("button", { name: "Save name" }));
   expect(await screen.findByRole("button", { name: "New name" })).toBeInTheDocument();
   expect(server.plans.get(1)!.detail.name).toBe("New name");
 
-  fireEvent.click(within(rowFor("New name")).getByRole("button", { name: "Archive" }));
+  fireEvent.click(within(openMenu("New name")).getByRole("button", { name: "Archive" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "New name" })).toBeNull());
   fireEvent.click(screen.getByLabelText("Show archived"));
   expect(await screen.findByRole("button", { name: "New name" })).toBeInTheDocument();
   expect(rowFor("New name")).toHaveTextContent("archived");
 
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
-  fireEvent.click(within(rowFor("Keep")).getByRole("button", { name: "Delete" }));
+  fireEvent.click(within(openMenu("Keep")).getByRole("button", { name: "Delete" }));
   expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Delete "Keep"'));
   expect(server.plans.has(2)).toBe(true);
 
   confirm.mockReturnValueOnce(true);
-  fireEvent.click(within(rowFor("Keep")).getByRole("button", { name: "Delete" }));
+  fireEvent.click(within(openMenu("Keep")).getByRole("button", { name: "Delete" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Keep" })).toBeNull());
   expect(server.plans.has(2)).toBe(false);
 });
@@ -87,7 +93,7 @@ test("export links download from the server; import creates a new plan", async (
   server.addPlan("Mine");
   const onOpen = renderPage();
   await screen.findByRole("table", { name: "Plans" });
-  expect(within(rowFor("Mine")).getByRole("link", { name: "Export" })).toHaveAttribute(
+  expect(within(openMenu("Mine")).getByRole("link", { name: "Export" })).toHaveAttribute(
     "href",
     "/api/plans/1/export",
   );
@@ -132,4 +138,39 @@ test("a bad import file shows the reason", async () => {
   await waitFor(() =>
     expect(screen.getByRole("alert")).toHaveTextContent("format: not a plan export"),
   );
+});
+
+test("each row keeps Open visible and groups the other actions under a More menu", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
+  const onOpen = renderPage();
+  await screen.findByRole("table", { name: "Plans" });
+  const row = rowFor("Baseline");
+  const menu = row.querySelector("details")!;
+  expect(within(row).getByText("More").tagName).toBe("SUMMARY");
+  expect(menu).not.toHaveAttribute("open");
+  for (const name of ["Rename", "Archive", "Duplicate Baseline", "Delete"]) {
+    expect(menu).toContainElement(within(row).getByRole("button", { name }));
+  }
+  expect(menu).toContainElement(within(row).getByRole("link", { name: "Export" }));
+  const open = within(row).getByRole("button", { name: "Open Baseline" });
+  expect(menu).not.toContainElement(open);
+  fireEvent.click(open);
+  expect(onOpen).toHaveBeenCalledWith(1);
+});
+
+test("the More menu closes after an action and on Escape", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
+  renderPage();
+  await screen.findByRole("table", { name: "Plans" });
+  const menu = openMenu("Baseline").querySelector("details")!;
+  expect(menu).toHaveAttribute("open");
+  fireEvent.keyDown(within(menu).getByRole("button", { name: "Rename" }), { key: "Escape" });
+  expect(menu).not.toHaveAttribute("open");
+
+  fireEvent.click(within(menu).getByText("More"));
+  fireEvent.click(within(menu).getByRole("button", { name: "Rename" }));
+  expect(menu).not.toHaveAttribute("open");
+  expect(screen.getByLabelText("New name for Baseline")).toBeInTheDocument();
 });
