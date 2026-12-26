@@ -58,6 +58,8 @@ Other tokens: spacing `--space-1` to `--space-5` (0.25, 0.5, 0.75, 1, 1.5rem), `
 - Focus uses one shared `:focus-visible` rule for buttons, inputs, selects, links, summaries and tabindex targets.
 - Print hides every button except `.summary-link`.
 
+Icon buttons that set their own size must reset `min-height`, or the shared control height stretches them.
+
 ## Breakpoints
 
 Width queries are `max-width`, written after the base rules they override:
