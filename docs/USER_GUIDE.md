@@ -55,12 +55,12 @@ personalised financial or tax advice.
     credit for German tax; blank if non-residency is established), estate and
     heirs, strategy settings. *Save version* stores an immutable snapshot; unsaved edits are a
     server-side draft. *Version history* reopens, compares (field-level diff) and restores versions.
-  - *Health costs* (Health tab): for each person and phase (while working, retired before 65, 65
-    and over) the form says what the planner calculates (ACA premium less the credit, Medicare
-    Part B, IRMAA, all charged to your accounts with the tax) and what you enter (employer share,
-    other premiums, Medigap or Part D plan, out-of-pocket). A blank box counts as 0 and is shown as
-    "not entered". "Use estimate for <place>" fills blank boxes from a place's sourced estimate when
-    it has one. Yearly spending does not include any of this. Rules and simplifications are in
+  - *Health costs* (Health tab): *Out-of-pocket medical* is entered one way at a time, as one
+    household amount or by person and phase (the grid). Then *Other premiums* (employer share,
+    retiree or COBRA, Medigap or Part D) for premiums the planner does not calculate; it already
+    charges the ACA premium less the credit, Medicare Part B and IRMAA with the tax. A blank box
+    counts as 0. "Fill blank cells from a location estimate" fills blanks from a place's sourced
+    estimate when it has one. Yearly spending does not include any of this. Rules and simplifications are in
     [HEALTH_COSTS.md](HEALTH_COSTS.md). Plans saved before this showed a one-time notice: remove
     premiums you had put in yearly spending.
   - *HSA medical spending while working*: an optional per-HSA cap on what the HSA pays toward medical expenses while its owner works, so the rest stays invested. Rules and simplifications are in [HSA_MEDICAL_WHILE_WORKING.md](HSA_MEDICAL_WHILE_WORKING.md).

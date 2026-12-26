@@ -93,6 +93,22 @@ test("Spending: annual amount, inflation switch and one-off items", async () => 
   expect(stored().spending.indexed).toBe(!SAMPLE.spending.indexed);
 });
 
+test("Spending: household out-of-pocket by default, premiums folded away until wanted", async () => {
+  await openStep("Spending");
+  expect(screen.getByRole("radio", { name: "One amount for the household" })).toBeChecked();
+  fireEvent.change(screen.getByLabelText("Household out-of-pocket medical per year (today's $)"), {
+    target: { value: "4000" },
+  });
+  await waitFor(() => expect(stored().spending.medical_annual).toBe("4000"));
+  // No by-person grid until the user chooses it.
+  expect(screen.queryByLabelText(/out-of-pocket per year/)).toBeNull();
+  const fold = screen
+    .getByText("Premiums the planner does not calculate (optional)")
+    .closest("details");
+  expect(fold).not.toBeNull();
+  expect(fold!.open).toBe(false);
+});
+
 test("Assumptions: defaults come from the sample and can be changed; typical values are hinted", async () => {
   await openStep("Assumptions");
   expect(screen.getByLabelText("Inflation (%)")).toHaveValue(2.5);

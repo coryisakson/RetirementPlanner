@@ -121,6 +121,7 @@ export function MoneyInput({
   disabled = false,
   nullable = false,
   help,
+  placeholder,
 }: {
   label: string;
   value: unknown;
@@ -129,6 +130,7 @@ export function MoneyInput({
   /** Blank is allowed and passed on as "" (default: a blank box is an error). */
   nullable?: boolean;
   help?: string;
+  placeholder?: string;
 }) {
   return (
     <Field label={label} help={help}>
@@ -138,6 +140,7 @@ export function MoneyInput({
         inputMode="decimal"
         disabled={disabled}
         nullable={nullable}
+        placeholder={placeholder}
         value={value == null ? "" : String(value)}
         onValue={(_, text) => onChange(text)}
       />

@@ -60,59 +60,258 @@ const ESTIMATE_PLACE: LocationProfile = {
   },
 };
 
-test("the area is laid out by phase and says what is calculated and what you enter", () => {
-  render(<Harness initial={SAMPLE} />);
-  expect(screen.getByText("Health costs")).toBeInTheDocument();
-  expect(screen.getByTestId("health-costs-note")).toHaveTextContent(HEALTH_COSTS_NOT_IN_SPENDING);
-  for (const title of ["While working", "Retired before 65", "65 and over"]) {
-    expect(screen.getAllByText(title).length).toBeGreaterThan(0);
-  }
-  expect(screen.getAllByText(/The planner calculates:/).length).toBe(6); // two people x 3 phases
-  expect(screen.getAllByText(/You enter:/).length).toBe(6);
+// --- out-of-pocket medical: one way in at a time -----------------------------------------------------
+
+const LONG: Scenario = { ...SAMPLE, end_year: 2060 }; // taxpayer: all three phases; spouse: two
+const HOUSEHOLD_LABEL = "Household out-of-pocket medical per year (today's $)";
+const withMedical = (s: Scenario, medical: string): Scenario => ({
+  ...s,
+  spending: { ...s.spending, medical_annual: medical },
+});
+const withCosts = (s: Scenario, costs: NonNullable<Scenario["health"]>["costs"]): Scenario => ({
+  ...s,
+  health: { coverage: [], prior_magi: {}, near_cliff_margin: "5000", ...s.health, costs },
+});
+const cells = () => screen.queryAllByLabelText(/out-of-pocket per year \(today's \$\)/);
+
+test("a household-only plan opens in household mode: one field, no grid", () => {
+  render(<Harness initial={withMedical(LONG, "10000")} />);
+  expect(screen.getByRole("radiogroup", { name: /out-of-pocket medical/i })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "One amount for the household" })).toBeChecked();
+  expect(screen.getByLabelText(HOUSEHOLD_LABEL)).toHaveValue(10000);
+  expect(cells()).toHaveLength(0);
+  expect(latest).toBeNull(); // opening writes nothing
+  // The old either/or paragraphs are gone; the one premium note stays.
+  expect(screen.queryAllByText(/The planner calculates:/)).toHaveLength(0);
+  expect(screen.queryAllByText(/You enter:/)).toHaveLength(0);
+  expect(screen.getAllByText(/The planner already calculates ACA premiums/)).toHaveLength(1);
 });
 
-test("blank entries read 'not entered' and a typed premium persists per person and phase", () => {
-  render(<Harness initial={SAMPLE} />);
-  expect(screen.getByTestId("not-entered-taxpayer-before_65")).toHaveTextContent(
-    "Premium: not entered (counts as 0)",
+test("a by-person plan opens in by-person mode: the grid and never the household field", () => {
+  const s = withCosts(LONG, [{ person: "taxpayer", working: { out_of_pocket_annual: "1500" } }]);
+  render(<Harness initial={s} />);
+  expect(screen.getByRole("radio", { name: "By person and phase" })).toBeChecked();
+  expect(screen.queryByLabelText(HOUSEHOLD_LABEL)).toBeNull();
+  expect(
+    screen.getByLabelText("Taxpayer, while working: out-of-pocket per year (today's $)"),
+  ).toHaveValue(1500);
+  expect(
+    screen.getByLabelText("Spouse, retired before 65: out-of-pocket per year (today's $)"),
+  ).toHaveValue(null);
+  // A blank cell shows 0 as a placeholder, not prose.
+  expect(
+    screen.getByLabelText("Spouse, retired before 65: out-of-pocket per year (today's $)"),
+  ).toHaveAttribute("placeholder", "0");
+  expect(screen.getByTestId("oop-total")).toHaveTextContent("Household total today: $1,500.");
+  expect(latest).toBeNull();
+});
+
+test("phases a person never reaches are folded under 'Show other phases', not removed", () => {
+  render(
+    <Harness
+      initial={withCosts(SAMPLE, [{ person: "taxpayer", working: { out_of_pocket_annual: "1" } }])}
+    />,
   );
-  const group = screen.getByRole("group", { name: "Taxpayer, Retired before 65" });
-  const premium = within(group).getByLabelText(
-    "Taxpayer: yearly premium, retired before 65 (today's $)",
+  // SAMPLE ends in 2027: the taxpayer is only ever working, the spouse only retired before 65.
+  expect(cells()).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Show other phases" }));
+  expect(cells()).toHaveLength(6);
+});
+
+test("with one person there is no person heading and one column group", () => {
+  const solo = withCosts({ ...LONG, spouse: null }, [
+    { person: "taxpayer", working: { out_of_pocket_annual: "900" } },
+  ]);
+  render(<Harness initial={solo} />);
+  expect(screen.queryByRole("heading", { name: "Taxpayer", level: 4 })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Spouse", level: 4 })).toBeNull();
+  expect(cells().length).toBe(3);
+  expect(screen.getByLabelText("While working: out-of-pocket per year (today's $)")).toHaveValue(
+    900,
   );
-  fireEvent.change(premium, { target: { value: "3000" } });
+});
+
+test("household -> by person writes nothing until Apply; Apply keeps the household value", () => {
+  render(<Harness initial={withMedical(LONG, "10000")} />);
+  fireEvent.click(screen.getByRole("radio", { name: "By person and phase" }));
+  expect(latest).toBeNull();
+  expect(screen.queryByLabelText(HOUSEHOLD_LABEL)).toBeNull(); // never both at once
+  expect(screen.getByText(/Proposed from your household figure of \$10,000/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/After one of you dies, only the survivor's amount counts/),
+  ).toBeInTheDocument();
+  // 10,000 / 2 people, in every phase each person reaches, as ordinary editable values.
+  const alexWorking = screen.getByLabelText(
+    "Taxpayer, while working: out-of-pocket per year (today's $)",
+  );
+  expect(alexWorking).toHaveValue(5000);
+  fireEvent.change(alexWorking, { target: { value: "6000" } });
+  expect(latest).toBeNull(); // edits stay in the proposal
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  expect(latest!.spending.medical_annual).toBe("10000");
+  const costs = latest!.health!.costs!;
+  expect(costs.find((c) => c.person === "taxpayer")).toEqual({
+    person: "taxpayer",
+    working: { out_of_pocket_annual: "6000" },
+    before_65: { out_of_pocket_annual: "5000" },
+    age_65_plus: { out_of_pocket_annual: "5000" },
+  });
+  expect(costs.find((c) => c.person === "spouse")).toEqual({
+    person: "spouse",
+    before_65: { out_of_pocket_annual: "5000" },
+    age_65_plus: { out_of_pocket_annual: "5000" },
+  });
+});
+
+test("Cancel on the proposal leaves the plan untouched and returns to household mode", () => {
+  render(<Harness initial={withMedical(LONG, "10000")} />);
+  fireEvent.click(screen.getByRole("radio", { name: "By person and phase" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(latest).toBeNull();
+  expect(screen.getByLabelText(HOUSEHOLD_LABEL)).toHaveValue(10000);
+  expect(cells()).toHaveLength(0);
+});
+
+const BY_PERSON = withCosts(withMedical(LONG, "0"), [
+  {
+    person: "taxpayer",
+    working: { premium_annual: "2000", out_of_pocket_annual: "1500" },
+    before_65: { out_of_pocket_annual: "4000" },
+  },
+  { person: "spouse", before_65: { out_of_pocket_annual: "700" } },
+]);
+
+test("by person -> household asks first, names the dollars, then clears only out-of-pocket", () => {
+  render(<Harness initial={BY_PERSON} />);
+  fireEvent.click(screen.getByRole("radio", { name: "One amount for the household" }));
+  expect(latest).toBeNull();
+  const dialog = screen.getByRole("alertdialog");
+  // Today: taxpayer working 1,500 + spouse retired before 65 700 = 2,200; household figure was 0.
+  expect(dialog).toHaveTextContent(
+    "Per-person amounts ($2,200 a year today) will be removed and the household amount of $2,200 used for every year.",
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(latest).toBeNull();
+  expect(cells().length).toBeGreaterThan(0);
+
+  fireEvent.click(screen.getByRole("radio", { name: "One amount for the household" }));
+  fireEvent.click(screen.getByRole("button", { name: "Switch" }));
+  expect(latest!.spending.medical_annual).toBe("2200");
+  const taxpayer = latest!.health!.costs!.find((c) => c.person === "taxpayer")!;
+  expect(taxpayer.working).toEqual({ premium_annual: "2000", out_of_pocket_annual: null });
+  expect(
+    latest!.health!.costs!.every((c) =>
+      [c.working, c.before_65, c.age_65_plus].every((p) => !p || p.out_of_pocket_annual == null),
+    ),
+  ).toBe(true);
+  expect(screen.getByLabelText(HOUSEHOLD_LABEL)).toHaveValue(2200);
+});
+
+test("the switch keeps an existing household figure rather than the per-person sum", () => {
+  render(<Harness initial={withMedical(BY_PERSON, "9000")} />);
+  fireEvent.click(screen.getByRole("radio", { name: "One amount for the household" }));
+  expect(screen.getByRole("alertdialog")).toHaveTextContent(
+    "Per-person amounts ($2,200 a year today) will be removed and the household amount of $9,000 used for every year.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Switch" }));
+  expect(latest!.spending.medical_annual).toBe("9000");
+});
+
+test("a plan with both opens by person with a notice, and nothing changes until a click", () => {
+  render(<Harness initial={withMedical(BY_PERSON, "9000")} />);
+  expect(screen.getByRole("radio", { name: "By person and phase" })).toBeChecked();
+  expect(
+    screen.getByText(
+      "Your household figure of $9,000 is not used because you entered amounts by person.",
+    ),
+  ).toBeInTheDocument();
+  expect(latest).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Use it instead" }));
+  expect(latest).toBeNull(); // a confirmation first
+  expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove it" }));
+  expect(latest!.spending.medical_annual).toBe("0");
+  expect(latest!.health!.costs).toEqual(BY_PERSON.health!.costs); // the entries are untouched
+  expect(screen.queryByText(/is not used because/)).toBeNull();
+});
+
+test("the premiums grid uses the new labels, hints and an ACA pointer; premiums stay per person", () => {
+  const withAca: Scenario = {
+    ...LONG,
+    health: {
+      coverage: [
+        {
+          person: "taxpayer",
+          kind: "aca",
+          start_year: 2031,
+          end_year: 2033,
+          slcsp_annual: "11000",
+        },
+      ],
+      prior_magi: {},
+      near_cliff_margin: "5000",
+    },
+  };
+  render(<Harness initial={withAca} />);
+  expect(screen.getByRole("heading", { name: "Other premiums" })).toBeInTheDocument();
+  const label = "Taxpayer: Other premium: retiree, COBRA or dental (not ACA)";
+  fireEvent.change(screen.getByLabelText(label), { target: { value: "3000" } });
   expect(latest!.health!.costs).toEqual([
     { person: "taxpayer", before_65: { premium_annual: "3000" } },
   ]);
-  expect(screen.getByTestId("not-entered-taxpayer-before_65")).not.toHaveTextContent("Premium");
-  // Clearing it goes back to "not entered" (null), not 0.
-  fireEvent.change(premium, { target: { value: "" } });
+  expect(screen.getAllByLabelText(/Employee share of employer premium/)).toHaveLength(2);
+  expect(screen.getAllByLabelText(/Medigap and Part D premium/)).toHaveLength(2);
+  expect(screen.getAllByText("Part B and IRMAA are calculated for you.")).toHaveLength(2);
+  expect(screen.getByText(/ACA marketplace 2031-2033 is set under/).textContent).toContain(
+    "(benchmark $11,000)",
+  );
+  // Clearing goes back to "not entered" (null), not 0.
+  fireEvent.change(screen.getByLabelText(label), { target: { value: "" } });
   expect(latest!.health!.costs![0].before_65!.premium_annual).toBeNull();
 });
 
-test("no estimate button without an estimate; with one it fills blanks only, on click", () => {
-  const base: Scenario = { ...SAMPLE, spouse: null };
-  render(<Harness initial={base} />);
-  expect(screen.queryByRole("button", { name: /Use estimate for/ })).toBeNull();
-  cleanup();
+const ESTIMATED: Scenario = withCosts({ ...LONG, spouse: null, location: ESTIMATE_PLACE }, [
+  { person: "taxpayer", before_65: { out_of_pocket_annual: "250" } },
+]);
 
-  const typed: Scenario = {
-    ...base,
-    location: ESTIMATE_PLACE,
-    health: {
-      coverage: [],
-      prior_magi: {},
-      near_cliff_margin: "5000",
-      costs: [{ person: "taxpayer", before_65: { premium_annual: "2500" } }],
-    },
-  };
-  render(<Harness initial={typed} />);
-  // Never applied silently.
+test("one estimate control per section fills blank cells only and keeps source and date", () => {
+  render(<Harness initial={ESTIMATED} />);
+  expect(screen.getAllByRole("button", { name: "Fill" })).toHaveLength(2); // out-of-pocket, premiums
+  expect(latest).toBeNull(); // never applied silently
+  const oop = screen.getByRole("region", { name: "Out-of-pocket medical" });
+  fireEvent.click(within(oop).getByRole("button", { name: "Fill" }));
+  // The typed 250 stays; there is no estimate for the other phases, so nothing else fills.
   expect(latest).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Use estimate for McCall, Idaho" }));
+  expect(within(oop).getByRole("status")).toHaveTextContent("Nothing to fill");
+  // Blank in the premiums grid: filled from the estimate.
+  const prem = screen.getByRole("region", { name: "Other premiums" });
+  fireEvent.click(within(prem).getByRole("button", { name: "Fill" }));
   expect(latest!.health!.costs![0].before_65).toEqual({
-    premium_annual: "2500", // typed value kept
-    out_of_pocket_annual: "1500", // blank filled
+    out_of_pocket_annual: "250",
+    premium_annual: "4000",
+  });
+  const status = within(prem).getByRole("status");
+  expect(status).toHaveTextContent(
+    "Filled 1 blank from McCall, Idaho (official-source-estimate, as of 2026-12-01).",
+  );
+  expect(within(status).getByRole("link", { name: "Source" })).toHaveAttribute(
+    "href",
+    "official-source-estimate",
+  );
+});
+
+test("an estimate fills only blank out-of-pocket cells, never a typed one", () => {
+  const blankOop = withCosts({ ...LONG, spouse: null, location: ESTIMATE_PLACE }, [
+    { person: "taxpayer", working: { out_of_pocket_annual: "10" } },
+  ]);
+  render(<Harness initial={blankOop} />);
+  const oop = screen.getByRole("region", { name: "Out-of-pocket medical" });
+  fireEvent.click(within(oop).getByRole("button", { name: "Fill" }));
+  expect(latest!.health!.costs![0]).toEqual({
+    person: "taxpayer",
+    working: { out_of_pocket_annual: "10" },
+    before_65: { out_of_pocket_annual: "1500" },
   });
 });
 
@@ -124,10 +323,33 @@ test("an estimate in another currency needs the plan's rate", () => {
       estimates: [{ ...ESTIMATE_PLACE.health!.estimates![0], currency: "EUR", premium: "1000" }],
     },
   };
-  render(<Harness initial={{ ...SAMPLE, spouse: null, location: eur }} />);
-  fireEvent.click(screen.getByRole("button", { name: /Use estimate for/ }));
-  expect(screen.getByText(/Enter a EUR to USD rate/)).toBeInTheDocument();
+  render(<Harness initial={{ ...ESTIMATED, location: eur }} />);
+  const prem = screen.getByRole("region", { name: "Other premiums" });
+  fireEvent.click(within(prem).getByRole("button", { name: "Fill" }));
+  expect(within(prem).getByRole("status")).toHaveTextContent("Enter a EUR to USD rate");
   expect(latest).toBeNull();
+});
+
+test("no estimate control without an estimate", () => {
+  render(<Harness initial={LONG} />);
+  expect(screen.queryByRole("button", { name: "Fill" })).toBeNull();
+});
+
+test("a plan's older copy of a location takes its estimates from the library", () => {
+  const library: LocationEntry[] = [
+    { profile: ESTIMATE_PLACE, builtin: true, unverified: [], assumptions: [], updated_at: null },
+  ];
+  render(<Harness initial={{ ...LONG, spouse: null, location: MCCALL }} library={library} />);
+  expect(screen.getAllByRole("button", { name: "Fill" })).toHaveLength(1); // premiums section only
+});
+
+test("the Health tab shows the household figure only in household mode, never with the grid", () => {
+  for (const s of [withMedical(LONG, "10000"), BY_PERSON]) {
+    render(<Harness initial={s} />);
+    const field = screen.queryAllByLabelText(HOUSEHOLD_LABEL).length;
+    expect(field + (cells().length > 0 ? 1 : 0)).toBe(1);
+    cleanup();
+  }
 });
 
 test("the premiums notice shows for older plans and is dismissed for good", () => {
@@ -270,12 +492,4 @@ test("the Budget panel shows the total and links to Health costs", () => {
   expect(screen.getByTestId("spending-note")).toHaveTextContent(/does NOT include health premiums/);
   fireEvent.click(screen.getAllByRole("button", { name: /Health costs/ })[0]);
   expect(onOpen).toHaveBeenCalled();
-});
-
-test("a plan's older copy of a location takes its estimates from the library", () => {
-  const library: LocationEntry[] = [
-    { profile: ESTIMATE_PLACE, builtin: true, unverified: [], assumptions: [], updated_at: null },
-  ];
-  render(<Harness initial={{ ...SAMPLE, spouse: null, location: MCCALL }} library={library} />);
-  expect(screen.getAllByRole("button", { name: /Use estimate for/ })).toHaveLength(1);
 });

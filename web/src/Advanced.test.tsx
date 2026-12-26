@@ -43,8 +43,12 @@ test("the health fold is collapsed by default and holds the rarely edited fields
   // The law scenario moved to the Active strategy bar.
   expect(screen.queryByLabelText("ACA 400% FPL subsidy cliff (law scenario)")).toBeNull();
   // The everyday fields stay outside it.
-  expect(within(health).queryByLabelText("Yearly medical expenses (today's $)")).toBeNull();
-  expect(screen.getByLabelText("Yearly medical expenses (today's $)")).toBeInTheDocument();
+  expect(
+    within(health).queryByLabelText("Household out-of-pocket medical per year (today's $)"),
+  ).toBeNull();
+  expect(
+    screen.getByLabelText("Household out-of-pocket medical per year (today's $)"),
+  ).toBeInTheDocument();
 });
 
 test("opening a fold is remembered", async () => {

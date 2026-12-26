@@ -12,6 +12,7 @@ import {
 import Explainer from "./Explainer";
 import { Check } from "./FormFields";
 import HealthCostsFields, { HEALTH_COSTS_ID } from "./HealthCosts";
+import { healthWithoutSpouse } from "./medical";
 import { money } from "./format";
 import { TYPICAL_VALUES } from "./help";
 import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
@@ -88,6 +89,7 @@ function StepBody({
                       filing_status: "single",
                       spouse: null,
                       accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
+                      ...healthWithoutSpouse(scenario),
                     },
               )
             }
@@ -137,7 +139,7 @@ function StepBody({
               document.getElementById(HEALTH_COSTS_ID)?.scrollIntoView?.({ block: "start" })
             }
           />
-          <HealthCostsFields scenario={scenario} set={set} />
+          <HealthCostsFields scenario={scenario} set={set} collapsePremiums />
         </>
       );
     case "assumptions":

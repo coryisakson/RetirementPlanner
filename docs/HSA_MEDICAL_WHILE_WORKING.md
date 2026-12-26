@@ -4,7 +4,9 @@ Cap on how much of the household's medical expenses an HSA pays during the owner
 
 an HSA's contribution plan has an optional *Yearly
 medical spend from this HSA while working* (`hsa_medical_while_working`, today's dollars, at
-most the household's yearly medical expenses from the Health tab, summed over all HSAs).
+most the household's yearly out-of-pocket medical from the Health tab, summed over all HSAs: the
+while-working amounts when entered by person, else the household amount, the same either/or the
+projection uses).
 Empty keeps the default: every HSA pays the household's medical expenses first, tax-free.
 With a value (0 allowed) the HSA pays at most that much of each year's medical expenses while
 its owner works; the rest is paid from income and regular funding, so the balance stays

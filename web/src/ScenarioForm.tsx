@@ -15,7 +15,8 @@ import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
 import NumberInput from "./NumberInput";
 import Advanced from "./Advanced";
 import Explainer from "./Explainer";
-import HealthCostsFields from "./HealthCosts";
+import HealthCostsFields, { HEALTH_COVERAGE_ID, OOP_MEDICAL_ID } from "./HealthCosts";
+import { healthWithoutSpouse, workingMedical } from "./medical";
 import { money } from "./format";
 import { capitalize } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
@@ -775,7 +776,7 @@ function CoverageFields({
             onChange={(v) => set({ slcsp_annual: v })}
           />
           <MoneyInput
-            label="Plan premium, yearly (blank: benchmark)"
+            label="Your plan's premium, yearly (blank: use benchmark)"
             help="coverage.premium"
             nullable
             value={period.premium_annual ?? ""}
@@ -919,11 +920,10 @@ function HealthFields({
 }) {
   const health = { ...EMPTY_HEALTH, ...scenario.health };
   const setHealth = (patch: Partial<HealthPlan>) => onChange({ health: { ...health, ...patch } });
-  const priorYears = [scenario.start_year - 2, scenario.start_year - 1];
   const loc = scenario.location;
   const expansion = loc?.medicaid_expansion.value;
   return (
-    <fieldset>
+    <fieldset id={HEALTH_COVERAGE_ID}>
       <legend>Health coverage and cliffs</legend>
       <Explainer id="health" />
       {health.coverage.map((c, i) => (
@@ -956,47 +956,6 @@ function HealthFields({
       >
         Add coverage
       </button>
-      <MoneyInput
-        label="Yearly medical expenses (today's $)"
-        help="health.medical"
-        value={scenario.spending.medical_annual ?? "0"}
-        onChange={(v) => onChange({ spending: { ...scenario.spending, medical_annual: v } })}
-      />
-      <p className="muted small">
-        Household out-of-pocket figure. It applies in years where nobody has an out-of-pocket entry
-        under Health costs below; once anyone does, those entries are used instead, never both.
-      </p>
-      <Advanced id="health" title="Advanced: poverty-level size and IRMAA history">
-        <div className="row">
-          <Field
-            label="Household size for FPL (blank: the people in the plan)"
-            help="health.household_size"
-          >
-            <NumberInput
-              nullable
-              min={1}
-              max={20}
-              value={health.household_size}
-              onValue={(n) => setHealth({ household_size: n })}
-            />
-          </Field>
-          {priorYears.map((y) => (
-            <MoneyInput
-              key={y}
-              label={`IRMAA MAGI for ${y} (sets ${y + 2} premiums)`}
-              help="health.irmaa_magi"
-              nullable
-              value={health.prior_magi[String(y)] ?? ""}
-              onChange={(v) => {
-                const next = { ...health.prior_magi };
-                if (Number(v) > 0) next[String(y)] = v;
-                else delete next[String(y)];
-                setHealth({ prior_magi: next });
-              }}
-            />
-          ))}
-        </div>
-      </Advanced>
       <p className="muted">
         Location:{" "}
         {loc ? `${loc.name || loc.id}${loc.us_resident ? "" : " (not US-resident)"}` : "none"}.
@@ -1011,6 +970,52 @@ function HealthFields({
         .
       </p>
     </fieldset>
+  );
+}
+
+/** The rarely edited health inputs; shown last on the Health tab, below the costs. */
+function HealthAdvanced({
+  scenario,
+  onChange,
+}: {
+  scenario: Scenario;
+  onChange: (patch: Partial<Scenario>) => void;
+}) {
+  const health = { ...EMPTY_HEALTH, ...scenario.health };
+  const setHealth = (patch: Partial<HealthPlan>) => onChange({ health: { ...health, ...patch } });
+  const priorYears = [scenario.start_year - 2, scenario.start_year - 1];
+  return (
+    <Advanced id="health" title="Advanced: poverty-level size and IRMAA history">
+      <div className="row">
+        <Field
+          label="Household size for FPL (blank: the people in the plan)"
+          help="health.household_size"
+        >
+          <NumberInput
+            nullable
+            min={1}
+            max={20}
+            value={health.household_size}
+            onValue={(n) => setHealth({ household_size: n })}
+          />
+        </Field>
+        {priorYears.map((y) => (
+          <MoneyInput
+            key={y}
+            label={`IRMAA MAGI for ${y} (sets ${y + 2} premiums)`}
+            help="health.irmaa_magi"
+            nullable
+            value={health.prior_magi[String(y)] ?? ""}
+            onChange={(v) => {
+              const next = { ...health.prior_magi };
+              if (Number(v) > 0) next[String(y)] = v;
+              else delete next[String(y)];
+              setHealth({ prior_magi: next });
+            }}
+          />
+        ))}
+      </div>
+    </Advanced>
   );
 }
 
@@ -1141,6 +1146,7 @@ export function HouseholdFields({
                 filing_status: status,
                 spouse: null,
                 accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
+                ...healthWithoutSpouse(scenario),
               });
           }}
         >
@@ -1317,7 +1323,7 @@ export function AccountsFields({
             onRemove={remove}
             result={result}
             hsaMedical={{
-              medical: Number(scenario.spending.medical_annual ?? 0),
+              medical: workingMedical(scenario),
               others: scenario.accounts
                 .filter((p) => p.account.id !== plan.account.id)
                 .reduce((n, p) => n + Number(p.contributions?.hsa_medical_while_working ?? 0), 0),
@@ -1450,6 +1456,7 @@ export default function ScenarioForm({
           <>
             <HealthFields scenario={scenario} owners={owners} onChange={set} />
             <HealthCostsFields scenario={scenario} set={set} />
+            <HealthAdvanced scenario={scenario} onChange={set} />
           </>,
         )}
 
@@ -1463,7 +1470,11 @@ export default function ScenarioForm({
             scenario={scenario}
             set={set}
             result={result}
-            onOpenMedical={() => setTab("health")}
+            onOpenMedical={() => {
+              setTab("health");
+              // The tab panel is mounted already; scroll after it is shown.
+              setTimeout(() => document.getElementById(OOP_MEDICAL_ID)?.scrollIntoView?.(), 0);
+            }}
           />,
         )}
 

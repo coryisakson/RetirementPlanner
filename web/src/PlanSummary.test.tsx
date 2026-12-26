@@ -134,6 +134,33 @@ test("key values from every section appear: balances, bucket totals, claim age, 
   expect(screen.getByRole("row", { name: /Alex/ })).toHaveTextContent("child");
 });
 
+test("household mode says the household figure; by-person mode names each person and phase", () => {
+  const { unmount } = render(<PlanSummary {...props()} />);
+  expect(
+    screen.getByText(/Out-of-pocket medical: \$6,000 a year \(household\)\./),
+  ).toBeInTheDocument();
+  unmount();
+
+  const byPerson: Scenario = {
+    ...FULL,
+    health: {
+      ...FULL.health!,
+      costs: [
+        { person: "taxpayer", working: { out_of_pocket_annual: "1500" } },
+        { person: "spouse", before_65: { out_of_pocket_annual: "700" } },
+      ],
+    },
+  };
+  render(<PlanSummary {...props({ scenario: byPerson })} />);
+  const text = screen.getByText(/Out-of-pocket medical today:/).textContent;
+  expect(text).toContain(
+    "Out-of-pocket medical today: $2,200 a year (Pat $1,500 while working, Sam $700 retired before 65), by person and phase on the Health tab.",
+  );
+  // Never the household $6,000 when by-person amounts are in force.
+  expect(text).not.toContain("$6,000");
+  expect(screen.queryByText(/\(household\)/)).toBeNull();
+});
+
 test("numeric columns are right-aligned and carry their units in the header", () => {
   render(<PlanSummary {...props()} />);
   const accounts = screen.getByRole("table", { name: "Accounts" });
