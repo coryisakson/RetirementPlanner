@@ -125,7 +125,7 @@ legend {
   font-size: 0.95rem;
   padding: 0.3rem 0.4rem;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--control-radius);
   min-width: 0;
 }
 
@@ -554,7 +554,7 @@ button.danger {
   font: inherit;
   padding: 0.35rem 0.45rem;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--control-radius);
 }
 
 .toolbar-actions input[aria-label="Version note"] {
@@ -768,7 +768,7 @@ td.winner {
   font: inherit;
   padding: 0.35rem 0.4rem;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--control-radius);
 }
 
 .toolbar [role="status"] {
@@ -1169,7 +1169,7 @@ ul.profiles {
   font-size: 0.9rem;
   padding: 0.2rem 0.35rem;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--control-radius);
   width: 8rem;
 }
 
@@ -1483,7 +1483,7 @@ html {
   background: transparent;
   color: inherit;
   border: 1px solid rgb(255 255 255 / 35%);
-  border-radius: 4px;
+  border-radius: var(--control-radius);
   padding: 0.2rem 0.6rem;
   cursor: pointer;
 }
@@ -1525,7 +1525,7 @@ html {
   background: transparent;
   color: inherit;
   border: 1px solid rgb(255 255 255 / 55%);
-  border-radius: 4px;
+  border-radius: var(--control-radius);
   padding: 0.1rem 0.5rem;
   font-size: 0.8rem;
   cursor: pointer;
