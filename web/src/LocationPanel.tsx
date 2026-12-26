@@ -131,7 +131,7 @@ export function LocationsSection({
       <p className="help">
         Where you live each year. With no timeline every year uses the plan&apos;s US location.
       </p>
-      <h4>Profiles in this plan</h4>
+      <h3>Profiles in this plan</h3>
       <ul className="profiles">
         {profiles.map((p) => (
           <li key={p.id}>
@@ -221,7 +221,7 @@ export function LocationsSection({
         </button>
       </div>
 
-      <h4>Timeline</h4>
+      <h3>Timeline</h3>
       <RepeatingList<LocationSegment>
         label="Location timeline"
         noun="segment"

@@ -10,6 +10,7 @@ import type {
   Scenario,
 } from "./api";
 import EstateFields from "./EstateFields";
+import PhoneFold from "./PhoneFold";
 import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
 import Advanced from "./Advanced";
 import Explainer from "./Explainer";
@@ -1197,12 +1198,14 @@ export function SpendingFields({ scenario, set }: { scenario: Scenario; set: Set
     <fieldset className="spending">
       <legend>Spending</legend>
       <Explainer id="spending" />
-      <p className="spending-note" data-testid="spending-note">
-        {SPENDING_NOTE}
-      </p>
-      <p className="spending-note" data-testid="spending-floor-note">
-        {SPENDING_FLOOR_NOTE}
-      </p>
+      <PhoneFold summary="Before you enter spending: what the plan already counts">
+        <p className="spending-note" data-testid="spending-note">
+          {SPENDING_NOTE}
+        </p>
+        <p className="spending-note" data-testid="spending-floor-note">
+          {SPENDING_FLOOR_NOTE}
+        </p>
+      </PhoneFold>
       <MoneyInput
         label="Annual spending (today's $)"
         help="spending.annual"

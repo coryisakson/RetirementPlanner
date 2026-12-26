@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useScrollRegions } from "./scrollRegions";
 import { fetchHealth } from "./api";
 import ChatNotice, { ChatAutosaveToggle } from "./ChatNotice";
 import ClaudeConnect from "./ClaudeConnect";
@@ -60,6 +61,7 @@ function useHashIs(page: string): boolean {
 export default function App() {
   const [planId, go] = useHashPlan();
   const client = useQueryClient();
+  useScrollRegions();
   // Chat edits and navigation requests reach the open page through the server's event stream.
   useEffect(() => startEventStream(client), [client]);
   const locations = useHashIs("#/locations");

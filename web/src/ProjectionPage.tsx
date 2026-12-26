@@ -78,6 +78,7 @@ import {
   WaterfallView,
 } from "./StrategyViews";
 import { Badge, TabPanel, useStoredFlag, useTabState } from "./Tabs";
+import PhoneFold from "./PhoneFold";
 import BudgetMarketBar from "./BudgetMarketBar";
 import VersionHistory from "./VersionHistory";
 import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
@@ -311,6 +312,16 @@ interface LastRun {
   scenario: Scenario;
   result: ProjectionResult;
 }
+
+/** Output tabs that run a background job, with the name the header's running cue uses. */
+const JOB_TABS: [string, string][] = [
+  ["roth", "Optimizer"],
+  ["montecarlo", "Monte Carlo"],
+  ["recommendations", "Recommendations"],
+];
+
+/** The server answered 404: the plan (or version) does not exist. */
+const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 function Editor({
   plan,
@@ -834,6 +845,7 @@ function Editor({
         onOpenIssues={openIssues}
         onRerun={() => fire()}
         stale={!!result && !ranCurrent}
+        jobs={JOB_TABS.filter(([id]) => busy[id]).map(([, name]) => name)}
         menu={
           <button
             type="button"
@@ -877,12 +889,6 @@ function Editor({
                   save.mutate();
                 }}
               >
-                <input
-                  aria-label="Version note"
-                  placeholder="Note for this version (optional)"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
                 <button
                   type="submit"
                   className={dirty ? "save dirty" : "save"}
@@ -914,18 +920,29 @@ function Editor({
                     Discard changes
                   </button>
                 )}
-                <CopyToNewPlan
-                  label="Save as new plan"
-                  ariaLabel="Copy these inputs: Save as new plan"
-                  defaultName={`Copy of ${plan.name}`}
-                  getScenario={() => scenario}
-                  copiedFrom={{ plan_id: plan.id, version: version.number }}
-                  note={note}
-                  onCreated={onOpenPlan}
-                />
-                <a className="button secondary" href={planExportUrl(plan.id)} download>
-                  Export plan
-                </a>
+                {/* One disclosure on phones; open and without a summary on wider screens. */}
+                <PhoneFold className="toolbar-more" summary="More: note, copy, export">
+                  <div className="toolbar-more-body">
+                    <input
+                      aria-label="Version note"
+                      placeholder="Note for this version (optional)"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                    />
+                    <CopyToNewPlan
+                      label="Save as new plan"
+                      ariaLabel="Copy these inputs: Save as new plan"
+                      defaultName={`Copy of ${plan.name}`}
+                      getScenario={() => scenario}
+                      copiedFrom={{ plan_id: plan.id, version: version.number }}
+                      note={note}
+                      onCreated={onOpenPlan}
+                    />
+                    <a className="button secondary" href={planExportUrl(plan.id)} download>
+                      Export plan
+                    </a>
+                  </div>
+                </PhoneFold>
               </form>
             </div>
             {plan.copied_from && (
@@ -1292,7 +1309,10 @@ export default function ProjectionPage({
   const [epoch, setEpoch] = useState(0);
   const [pins, setPins] = usePins(planId);
   const [lastRun, setLastRun] = useState<LastRun | null>(null);
-  const plan = useQuery({ queryKey: ["plan", planId], queryFn: () => getPlan(planId) });
+  const plan = useQuery({
+    queryKey: ["plan", planId],
+    queryFn: () => getPlan(planId),
+  });
   const number = opened ?? plan.data?.latest_version ?? null;
   // A version saved behind this page's back (chat autosave) moves a page that was on the newest
   // version on to the new one; a page on an older version the person opened stays there.
@@ -1317,11 +1337,17 @@ export default function ProjectionPage({
     },
   });
 
-  if (plan.isPending) return <p>Loading the plan…</p>;
+  if (plan.isPending) return <p role="status">Loading the plan…</p>;
+  if (isNotFound(plan.error))
+    return (
+      <p role="alert">
+        This plan was not found. It may have been deleted. <a href="#/">All plans</a>
+      </p>
+    );
   if (plan.error) return <p role="alert">Could not load the plan: {plan.error.message}</p>;
   const p = plan.data;
   if (number === null) return <p role="alert">This plan has no saved versions.</p>;
-  if (version.isPending) return <p>Loading version {number}…</p>;
+  if (version.isPending) return <p role="status">Loading version {number}…</p>;
   if (version.error) return <p role="alert">Could not load version: {version.error.message}</p>;
 
   // The server-side draft belongs to the version it was based on.

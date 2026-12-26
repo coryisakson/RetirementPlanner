@@ -225,7 +225,7 @@ export default function EstateFields({
         </>
       )}
 
-      <h4>Beneficiary of each account</h4>
+      <h3>Beneficiary of each account</h3>
       {scenario.accounts.map((a) => (
         <Field
           key={a.account.id}

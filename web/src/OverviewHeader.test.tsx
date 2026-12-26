@@ -212,3 +212,12 @@ test("label and chip type sizes, and the narrow-width hide order", () => {
   expect(css).toMatch(/max-width: 980px\) \{[^}]*\.ov-metrics > \.ov-secondary \{\s*display: none/);
   expect(css).not.toMatch(/\.ov-metric:nth-child\(3\)/);
 });
+
+test("a running background job is named in the header, outside the Menu drawer", () => {
+  const { rerender } = render(<OverviewHeader {...props()} />);
+  expect(screen.queryByTestId("ov-job")).toBeNull();
+  rerender(<OverviewHeader {...props({ jobs: ["Monte Carlo", "Optimizer"] })} />);
+  expect(within(banner()).getByTestId("ov-job")).toHaveTextContent(
+    "Monte Carlo, Optimizer running",
+  );
+});

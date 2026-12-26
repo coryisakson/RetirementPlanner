@@ -97,6 +97,31 @@ by the header's *Menu* button. The selected tabs stay in the URL hash (`?in=...&
 collapsed states and the shown group are remembered in the browser. *Skip to content* is the first
 tab stop.
 
+**Phones (640 px and narrower).** Only the header stays pinned; the plan title row, the strategy
+bar and the Budget and Market bar scroll away with the page, so the tab heading sits near the top.
+The app name in the plan page is visually hidden (it stays the page's top heading for screen
+readers); *All plans* stays in the link row. The version note, *Save as new plan* and *Export plan*
+fold into one *More: note, copy, export* disclosure beside the Save button (which still shows
+Saved or Save). Wide tables scroll sideways inside their frame with a shadow on the edge that has
+more to see, and a table that scrolls can be reached with the keyboard (it is announced as a
+region named after its table). In the new-plan wizard the introduction shows on step 1 only, the
+stepper is one "Step 3 of 6: Income and Social Security" line that opens into the step list, and the
+Spending note sits behind a short summary. A running Monte Carlo, optimizer or recommendations job
+shows as "... running" in the header, so it is visible with *Menu* closed.
+
+**Results of long runs.** The *Roth conversion optimizer* result starts with one sentence for the
+trade, for example "lowers lifetime federal tax by $35,000 (nominal dollars), and raises net to
+heirs by $40,000 (real dollars)" (the direction is in the words; tax is nominal, net to heirs
+follows the real-dollars switch); the search trace (constraints, engine runs, runner-up) is under
+*Search trace*, while a failed constraint check stays visible. The *Monte Carlo* result starts with
+"X% of N simulated paths never ran short; the median path ends with $Y (start-year dollars)". A
+path counts as never running short when its projection has no year with unmet spending. The
+fixed-return projection on the Overview is a different calculation (one steady return), and the
+Monte Carlo figures are results under assumptions, not forecasts. When a run you started finishes,
+the result heading takes focus and scrolls into view, unless you have left that tab or moved focus
+elsewhere. A plan that no longer exists shows "This plan was not found. It may have been deleted."
+with a link to *All plans*, without retrying.
+
 **Repeating lists and the side drawer.** Accounts, other properties, one-time spending items, heirs
 and the location timeline show as compact tables, one summary row per item (numbers right-aligned,
 units in the headers, a totals row where it helps, a "!" on a row that has a problem). *Edit* opens
@@ -108,7 +133,12 @@ appends a new item and opens it; *Duplicate* copies a row; *Delete* removes it w
 year. The Issues fly-out still lists a problem in an item whose drawer is closed (the row's "!" counts
 once); an open item lists its own fields.
 
-**Overview and Plan summary.** A plan opens on *Overview* (first RESULTS item): a one-sentence
+**Overview and Plan summary.** A plan opens on *Overview* (first RESULTS item): under the heading, a
+short plain-language summary (two or three sentences: funded through the end year or the first
+shortfall year, the net to heirs and lifetime federal tax figures as the header shows them, and
+the number of open input issues when there are any) with a link to *Levers*. It is built only from
+the projection already on screen and describes it; it runs nothing, and lifetime federal tax is
+always in nominal dollars even when real dollars are on. Then a one-sentence
 funded/shortfall banner, a larger "hero" row (net to heirs and lifetime federal tax), smaller
 cards grouped under *Balance*, *Cliffs* and *Timing* subheads (ending balance, ACA/IRMAA cliff
 costs, Social Security, first RMD year; each with a *Details* link), one balance chart, up to three

@@ -5,18 +5,20 @@ import css from "./styles.css?raw";
 // max-width: 640px block that comes after the base rules they override.
 const PHONE = "@media (max-width: 640px) {";
 
-/** The declarations of the first rule in a phone block whose selector list contains `selector`. */
+/** The declarations of every rule in a phone block whose selector list contains `selector`,
+ * joined in file order. */
 function phoneRule(selector: string): string {
+  const found: string[] = [];
   let from = 0;
   for (;;) {
     const at = css.indexOf(PHONE, from);
-    if (at < 0) return "";
+    if (at < 0) return found.join("\n");
     const end = css.indexOf("\n}\n", at);
     const block = css.slice(at, end);
     const re = /([^{}]+)\{([^{}]*)\}/g;
     for (let m = re.exec(block); m; m = re.exec(block)) {
-      const sels = m[1]!.split(",").map((s) => s.trim());
-      if (sels.includes(selector)) return m[2]!;
+      const sels = m[1]!.split(",").map((x) => x.trim());
+      if (sels.includes(selector)) found.push(m[2]!);
     }
     from = at + PHONE.length;
   }
@@ -28,6 +30,7 @@ const rem = (decl: string, prop: string) =>
 test.each([
   ".kpi-details",
   ".wizard-steps button.link",
+  ".go-to-step",
   ".collapsible-head button.link",
   "td > button.link",
   "nav a",
@@ -60,4 +63,50 @@ test("inputs, selects and textareas are 16px on phones so iOS does not zoom", ()
   expect(decl).toMatch(/font-size: 16px/);
   expect(phoneRule(".field select")).toMatch(/font-size: 16px/);
   expect(phoneRule("textarea")).toMatch(/font-size: 16px/);
+});
+
+/** The declarations of the first base (outside @media) rule whose selector list is `selector`. */
+function baseRule(selector: string): string {
+  const re = /(^|\n)([^{}@\s][^{}]*)\{([^{}]*)\}/g;
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (let m = re.exec(bare); m; m = re.exec(bare)) {
+    if (m[2]!.trim() === selector) return m[3]!;
+  }
+  return "";
+}
+
+test("help-tip button is a 24px circle and keeps its min-height reset", () => {
+  const decl = baseRule(".helptip-btn");
+  expect(rem(decl, "width")).toBeGreaterThanOrEqual(1.5);
+  expect(rem(decl, "height")).toBeGreaterThanOrEqual(1.5);
+  expect(decl).toMatch(/min-height: 0;/);
+  expect(decl).toMatch(/border-radius: 50%/);
+});
+
+test("phone: only the header is pinned, the toolbar scrolls away", () => {
+  expect(baseRule(".toolbar")).toMatch(/position: sticky/);
+  expect(phoneRule(".toolbar")).toMatch(/position: static/);
+});
+
+test("phone: the in-plan wordmark is visually hidden (still the page h1)", () => {
+  const decl = phoneRule(".app-header.compact .app-wordmark");
+  expect(decl).toMatch(/clip-path: inset\(50%\)/);
+  expect(decl).not.toMatch(/display: none/);
+  expect(phoneRule(".app-header:not(.compact) .app-wordmark")).toMatch(/font-size: 1.05rem/);
+});
+
+test("phone: selects, inputs and the profile JSON box fit the column", () => {
+  for (const sel of [".inline select", ".comparison select", "textarea"]) {
+    expect(phoneRule(sel), sel).toMatch(/max-width: 100%/);
+  }
+});
+
+test("phone: wide tables get an edge-shadow scroll cue and a wrapping first column", () => {
+  expect(phoneRule(".table-wrap")).toMatch(/linear-gradient/);
+  expect(phoneRule(".table-wrap td:first-child")).toMatch(/white-space: normal/);
+});
+
+test("the shared phone fold is hidden on wider screens and shown on phones", () => {
+  expect(baseRule(".phone-fold > summary")).toMatch(/display: none/);
+  expect(phoneRule(".phone-fold > summary")).toMatch(/min-height: 2rem/);
 });
