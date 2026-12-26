@@ -24,6 +24,9 @@ export interface OverviewHeaderProps {
   stale?: boolean;
   /** The "Menu" button that opens the navigation drawer on narrow screens. */
   menu?: ReactNode;
+  /** Names of background jobs in progress (Monte Carlo, optimizer...): a cue that stays visible
+   * when the navigation drawer, which holds the per-tab "running" badges, is closed. */
+  jobs?: string[];
 }
 
 const STATUS_LABEL: Record<RunStatus, string> = {
@@ -66,6 +69,7 @@ export default function OverviewHeader({
   onRerun,
   stale = false,
   menu,
+  jobs = [],
 }: OverviewHeaderProps) {
   const s = result?.summary;
   const units = real ? "real (start-year) dollars" : "nominal dollars";
@@ -141,6 +145,11 @@ export default function OverviewHeader({
           {STATUS_LABEL[status]}
           {showCached ? <span className="ov-cached"> · cached</span> : null}
         </span>
+        {jobs.length > 0 && (
+          <span className="ov-chip calculating ov-job" data-testid="ov-job">
+            <span className="spinner" aria-hidden="true" /> {jobs.join(", ")} running
+          </span>
+        )}
         {showRerun && (
           <button
             type="button"

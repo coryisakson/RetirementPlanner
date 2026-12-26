@@ -1686,6 +1686,15 @@ html {
   background: #7a5b00;
 }
 
+/* A background job (Monte Carlo, optimizer) is running: visible with the drawer closed. */
+.ov-chip.ov-job {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .ov-chip.error {
   background: #8a1f11;
 }
@@ -2589,5 +2598,13 @@ html {
   .wizard-nav {
     flex-direction: row;
     align-items: center;
+  }
+}
+
+/* --- phone: the job cue shares the header's last row with Menu and the issue count ------- */
+@media (max-width: 640px) {
+  .ov-chip.ov-job {
+    max-width: 9rem;
+    font-size: 0.75rem;
   }
 }

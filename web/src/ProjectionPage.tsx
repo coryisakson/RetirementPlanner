@@ -313,6 +313,13 @@ interface LastRun {
   result: ProjectionResult;
 }
 
+/** Output tabs that run a background job, with the name the header's running cue uses. */
+const JOB_TABS: [string, string][] = [
+  ["roth", "Optimizer"],
+  ["montecarlo", "Monte Carlo"],
+  ["recommendations", "Recommendations"],
+];
+
 /** The server answered 404: the plan (or version) does not exist. */
 const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
 
@@ -838,6 +845,7 @@ function Editor({
         onOpenIssues={openIssues}
         onRerun={() => fire()}
         stale={!!result && !ranCurrent}
+        jobs={JOB_TABS.filter(([id]) => busy[id]).map(([, name]) => name)}
         menu={
           <button
             type="button"
