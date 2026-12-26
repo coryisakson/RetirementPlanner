@@ -942,8 +942,11 @@ function Editor({
             </p>
           )}
 
-          {/* Every plan is created with version 1, so "no saved versions" means none beyond it. */}
-          <StartHere planId={plan.id} hasVersions={plan.versions.length > 1} onOpenTab={setTab} />
+          {/* Every plan is created with version 1, so "no saved versions" means none beyond it.
+          Overview only, and not once the user has unsaved edits. */}
+          {!inputsShown && tab === "overview" && !dirty && (
+            <StartHere planId={plan.id} hasVersions={plan.versions.length > 1} onOpenTab={setTab} />
+          )}
 
           <StrategyBar
             scenario={scenario}

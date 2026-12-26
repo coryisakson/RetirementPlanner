@@ -64,14 +64,14 @@ test("collapsed with a summary for a populated plan; every former Spending and A
   );
 });
 
-test("an empty plan starts with the panel expanded", async () => {
+test("an empty plan starts with the panel collapsed to its summary row", async () => {
   fakeServer().addPlan("Empty plan", {
     ...SAMPLE,
     spending: { annual: "0", indexed: true, one_off: [] },
   });
   openPage();
   await screen.findByRole("region", { name: "Strategy bar" });
-  expect(toggle()).toHaveAttribute("aria-expanded", "true");
+  expect(toggle()).toHaveAttribute("aria-expanded", "false");
 });
 
 test("an edit reruns the projection live and Reset to saved restores the saved version", async () => {

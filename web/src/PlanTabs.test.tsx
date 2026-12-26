@@ -615,6 +615,23 @@ test("the active strategy is collapsed to its one-line summary, and the choice i
   );
 });
 
+test("Start here shows on the Overview tab only, and not once the user has edits", async () => {
+  setup();
+  window.localStorage.setItem("rp.navInputs", "0");
+  window.history.replaceState(null, "", "/#/plans/1?out=overview");
+  await openPage({ hidden: true });
+  expect(screen.getByRole("heading", { name: "Start here" })).toBeInTheDocument();
+  openTab("Projection");
+  expect(screen.queryByRole("heading", { name: "Start here" })).toBeNull();
+  openTab("Overview");
+  expect(screen.getByRole("heading", { name: "Start here" })).toBeInTheDocument();
+  // An edit makes the draft dirty: the card steps aside.
+  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)", { selector: "input" }), {
+    target: { value: "91000" },
+  });
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Start here" })).toBeNull());
+});
+
 test("the strategy bar changes the strategy and the headline follows it", async () => {
   const server = setup();
   await openPage();

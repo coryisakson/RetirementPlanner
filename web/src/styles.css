@@ -561,7 +561,6 @@ button.danger {
 }
 
 .start-here {
-  max-width: 60ch;
   margin: var(--space-4) 0;
   padding: var(--space-3) var(--space-4);
   border: 1px solid #afb8c1;

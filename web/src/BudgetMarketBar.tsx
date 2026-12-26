@@ -93,7 +93,7 @@ export default function BudgetMarketBar({
 }) {
   const [open, setOpen] = useStoredFlag(
     `budgetMarketOpen.${planId}`,
-    !isPopulated(scenario),
+    false,
     `whatIfOpen.${planId}`,
   );
   const root = useRef<HTMLElement>(null);
