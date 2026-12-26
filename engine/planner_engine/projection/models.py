@@ -577,10 +577,14 @@ class Scenario(Frozen):
             if plan.account.kind != "hsa":
                 raise ValueError(f"{path}: only an HSA account can pay medical expenses")
             total += cap
-        medical = self.spending.medical_annual + sum(
-            (c.working.out_of_pocket_annual or Decimal(0) for c in self.health.costs),
-            Decimal(0),
-        )
+        # The engine charges the per-person entries when anyone has one, else the household figure
+        # (never both), so the cap is measured against the same one. Only people in the plan count.
+        working = [
+            c.working.out_of_pocket_annual
+            for c in self.health.costs
+            if c.person in self.people and c.working.out_of_pocket_annual is not None
+        ]
+        medical = sum(working, Decimal(0)) if working else self.spending.medical_annual
         if total > medical:
             raise ValueError(
                 "spending.medical_annual / accounts[].contributions.hsa_medical_while_working: "
