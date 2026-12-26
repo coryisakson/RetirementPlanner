@@ -943,7 +943,8 @@ function Editor({
           )}
 
           {/* Every plan is created with version 1, so "no saved versions" means none beyond it.
-          Overview only, and not once the user has unsaved edits. */}
+          Overview only; it stays mounted through edits so the page does not jump (audit N1), and
+          hides on navigation or dismissal. */}
           {!inputsShown && tab === "overview" && (
             <StartHere planId={plan.id} hasVersions={plan.versions.length > 1} onOpenTab={setTab} />
           )}
