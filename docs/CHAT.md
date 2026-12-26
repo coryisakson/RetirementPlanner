@@ -186,7 +186,9 @@ to your own chat with it, because a message from anyone else could steer it into
 Off by default. When on, a chat edit that was applied (a write tool, or `what_if` with `keep`) also
 saves a version of the plan, with a note like "Auto-saved after chat edit: added a Roth IRA,
 $40,000", so each change has a saved point to open or compare. Turn it on in the page footer ("Save
-a version after each chat edit"), or with `PUT /api/settings/chat-autosave` and
+a version after each chat edit"; in the desktop app it is hidden until Claude Desktop is
+connected, and on Docker or Olares, where the app cannot tell, it stays with a note saying it only
+matters for chat edits), or with `PUT /api/settings/chat-autosave` and
 `{"enabled": true}`. `what_if` alone never saves anything. After an autosave the draft is gone (the
 new version is the plan), so `undo` no longer applies to that edit: open the earlier version from
 the history instead. The notice in the browser says "Saved as version N" in place of its Undo button,

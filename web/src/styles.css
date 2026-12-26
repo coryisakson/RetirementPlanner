@@ -615,6 +615,12 @@ label.button {
   cursor: pointer;
 }
 
+a.button.primary {
+  border-color: var(--color-action);
+  background: var(--color-action);
+  color: #fff;
+}
+
 button.danger {
   background: #fff;
   color: var(--color-danger);
@@ -731,6 +737,39 @@ button.danger {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+.plans .row-actions {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+/* "More" menu: the items flow inline under the summary (not a popover), so the table's
+   overflow wrapper can never clip them. */
+.row-menu {
+  display: inline-block;
+}
+
+.row-menu summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+  background: #fff;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.row-menu-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  flex-direction: column;
+  align-items: stretch;
+  max-width: 6.5rem;
+  margin-top: 0.4rem;
 }
 
 .history tr[aria-current="true"] {
@@ -2184,5 +2223,13 @@ html {
 @media (max-width: 899px) {
   .budget-market-cols {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 800px) {
+  .plans th,
+  .plans td {
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
   }
 }

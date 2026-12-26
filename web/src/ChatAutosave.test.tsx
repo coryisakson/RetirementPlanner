@@ -76,6 +76,51 @@ test("the chat autosave switch is off by default and saves the choice", async ()
   expect(enabled).toBe(true);
 });
 
+function mockClaude(status: object | null, enabled = false) {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  const original = server.fetchMock.getMockImplementation()!;
+  server.fetchMock.mockImplementation(async (input, init) => {
+    const json = (body: unknown, code = 200) =>
+      new Response(JSON.stringify(body), { status: code });
+    if (String(input) === "/api/settings/chat-autosave") return json({ enabled });
+    if (String(input) === "/api/assistant/claude-desktop") {
+      return status ? json(status) : json({ detail: "x" }, 500);
+    }
+    return original(input, init);
+  });
+}
+
+const TOGGLE = { name: "Save a version after each chat edit" };
+
+test("the chat autosave switch is shown without a note when Claude Desktop is connected", async () => {
+  mockClaude({ supported: true, connected: true, claude_found: true });
+  renderApp();
+  await screen.findByRole("checkbox", TOGGLE);
+  await screen.findByRole("region", { name: "Claude Desktop" });
+  expect(screen.queryByText(/only matters when an AI assistant/i)).toBeNull();
+});
+
+test("the chat autosave switch is hidden when Claude Desktop is known not to be connected", async () => {
+  mockClaude({ supported: true, connected: false, claude_found: true });
+  renderApp();
+  await screen.findByRole("region", { name: "Claude Desktop" });
+  expect(screen.queryByRole("checkbox", TOGGLE)).toBeNull();
+});
+
+test("an enabled chat autosave switch stays visible even when Claude is not connected", async () => {
+  mockClaude({ supported: true, connected: false, claude_found: true }, true);
+  renderApp();
+  expect(await screen.findByRole("checkbox", TOGGLE)).toBeChecked();
+});
+
+test("where Claude status is unavailable the switch stays with a one-line explanation", async () => {
+  mockClaude({ supported: false, connected: false, claude_found: false });
+  renderApp();
+  await screen.findByRole("checkbox", TOGGLE);
+  expect(screen.getByText(/only matters when an AI assistant/i)).toBeInTheDocument();
+});
+
 test("a notice for an autosaved edit names the version instead of offering Undo", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");
