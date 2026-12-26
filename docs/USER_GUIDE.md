@@ -92,7 +92,7 @@ has -10%/+10% spending, -1/+1 point
 returns and -0.5/+0.5 point inflation buttons, a *Reset to saved* button (shown only when changed)
 and a "Net to heirs +$X vs saved" line. It starts collapsed to a one-line summary when the plan has
 spending and assumptions, and expanded for an empty plan. Group
-headings fold, the sidebar folds to an icon-width rail, and below 900 px it becomes a drawer opened
+headings fold, the sidebar folds to an icon-width rail (hover or keyboard-focus an icon to see its name; Esc hides it), and below 900 px it becomes a drawer opened
 by the header's *Menu* button. The selected tabs stay in the URL hash (`?in=...&out=...`), and the
 collapsed states and the shown group are remembered in the browser. *Skip to content* is the first
 tab stop.

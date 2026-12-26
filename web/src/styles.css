@@ -1491,6 +1491,22 @@ table.years tr.clickable {
   border-radius: 50%;
 }
 
+/* Rail label flyout: fixed, positioned from the item's rect in Sidebar.tsx, so the nav's
+   overflow-y scroll container does not clip it. */
+.side-flyout {
+  position: fixed;
+  z-index: 95;
+  transform: translateY(-50%);
+  margin-left: 0.4rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--fg);
+  color: var(--bg-subtle);
+  border-radius: var(--radius);
+  font-size: var(--font-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .side-rule {
   margin: 0.25rem 0;
   border: 0;
@@ -2002,7 +2018,8 @@ html {
     padding: 0.5rem 1rem 1rem;
   }
 
-  .side-rail-toggle {
+  .side-rail-toggle,
+  .side-flyout {
     display: none;
   }
 
