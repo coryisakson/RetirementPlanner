@@ -358,8 +358,8 @@ export default function Wizard({
       <h2 className="page-title">New plan</h2>
       <p className="muted">
         About 5 minutes. Your answers stay in this browser until you finish; then the plan is saved
-        on your server. Returns, inflation and your personal details start from sample values to
-        replace; accounts and spouse start empty.
+        on your server. Returns, inflation, spending and your personal details start from sample
+        values to replace; accounts and spouse start empty.
       </p>
       {restored && (
         <p className="notice" role="status">
@@ -381,11 +381,16 @@ export default function Wizard({
       </p>
       <ol className="wizard-steps" aria-label="Steps">
         {WIZARD_STEPS.map((s, i) => (
-          <li key={s.id} aria-current={i === step ? "step" : undefined}>
+          <li
+            key={s.id}
+            className={i < step ? "visited" : undefined}
+            aria-current={i === step ? "step" : undefined}
+          >
             <button type="button" className="link" onClick={() => setStep(i)}>
               {s.title}
             </button>
             {i === step && <span className="visually-hidden"> (current step)</span>}
+            {i < step && <span className="visually-hidden"> (completed)</span>}
           </li>
         ))}
       </ol>

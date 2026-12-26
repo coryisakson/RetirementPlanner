@@ -615,7 +615,7 @@ test("the active strategy is collapsed to its one-line summary, and the choice i
   );
 });
 
-test("Start here shows on the Overview tab only, and not once the user has edits", async () => {
+test("Start here shows on the Overview tab only and stays mounted through the first edit", async () => {
   setup();
   window.localStorage.setItem("rp.navInputs", "0");
   window.history.replaceState(null, "", "/#/plans/1?out=overview");
@@ -625,11 +625,18 @@ test("Start here shows on the Overview tab only, and not once the user has edits
   expect(screen.queryByRole("heading", { name: "Start here" })).toBeNull();
   openTab("Overview");
   expect(screen.getByRole("heading", { name: "Start here" })).toBeInTheDocument();
-  // An edit makes the draft dirty: the card steps aside.
+  // An edit makes the draft dirty: the card stays put (no content jump under the cursor).
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)", { selector: "input" }), {
     target: { value: "91000" },
   });
-  await waitFor(() => expect(screen.queryByRole("heading", { name: "Start here" })).toBeNull());
+  await waitFor(() => expect(document.querySelector("button.save.dirty")).not.toBeNull());
+  expect(screen.getByRole("heading", { name: "Start here" })).toBeInTheDocument();
+  // Navigating away still hides it (F13), and so does dismissing it.
+  openTab("Projection");
+  expect(screen.queryByRole("heading", { name: "Start here" })).toBeNull();
+  openTab("Overview");
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss start here" }));
+  expect(screen.queryByRole("heading", { name: "Start here" })).toBeNull();
 });
 
 test("the strategy bar changes the strategy and the headline follows it", async () => {

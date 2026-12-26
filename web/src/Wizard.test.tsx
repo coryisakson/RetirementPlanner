@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Wizard from "./Wizard";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer } from "./testServer";
+import css from "./styles.css?raw";
 import { DRAFT_KEY, blankDraft } from "./wizardDraft";
 
 beforeEach(() => window.sessionStorage.clear());
@@ -79,6 +80,47 @@ test("the step list marks the current step and focus follows to the heading", as
   expect(screen.getByRole("heading", { name: "Accounts" })).toHaveFocus();
 });
 
+test("completed steps are marked visited and the step list is an unstyled, spaced list", async () => {
+  fakeServer();
+  renderWizard();
+  await screen.findByRole("heading", { name: "About you" });
+  const items = () => within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
+  expect(items().some((li) => li.classList.contains("visited"))).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(items().map((li) => li.classList.contains("visited"))).toEqual([
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+  ]);
+  expect(items()[0]).toHaveTextContent("(completed)");
+  expect(items()[2]).not.toHaveTextContent("(completed)");
+  // Each step label is its own button, so labels cannot run together.
+  expect(items()[0].querySelectorAll("button")).toHaveLength(1);
+
+  const rule = (sel: string) =>
+    new RegExp(`(?:^|\\n)${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  expect(rule(".wizard-steps")).toMatch(/list-style: none/);
+  expect(rule(".wizard-steps")).toMatch(/gap: [^;]*1\.5rem/);
+  expect(rule(".wizard-steps li.visited::before")).toMatch(/content:/);
+});
+
+test("disabled buttons use explicit colours, not opacity, and controls share one height", () => {
+  const block = /button:disabled,[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  expect(block).toMatch(/background: var\(--bg-muted\)/);
+  expect(block).toMatch(/color: var\(--fg-muted\)/);
+  expect(block).toMatch(/opacity: 1/);
+  expect(css).toMatch(/--color-action:/);
+  expect(css).toMatch(/--color-link:/);
+  expect(css).toMatch(/--shadow-1:/);
+  const shared = /(?:^|\n)button,\s*select,\s*input[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  expect(shared).toMatch(/min-height: var\(--control-h\)/);
+  expect(shared).toMatch(/border-radius: var\(--control-radius\)/);
+});
+
 test("the draft and step survive a remount", async () => {
   fakeServer();
   const first = renderWizard();
@@ -132,7 +174,7 @@ test("sets expectations: time estimate, what stays in the browser, what starts f
     ),
   ).toBeInTheDocument();
   expect(
-    screen.getByText(/returns, inflation and your personal details start from sample/i),
+    screen.getByText(/returns, inflation, spending and your personal details start from sample/i),
   ).toBeInTheDocument();
   expect(screen.getByText(/accounts and spouse start empty/i)).toBeInTheDocument();
   expect(screen.queryByText(/nothing is saved until you finish/i)).toBeNull();
