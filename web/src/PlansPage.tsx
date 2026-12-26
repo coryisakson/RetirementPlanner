@@ -81,8 +81,8 @@ function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => 
   };
 
   return (
-    <tr>
-      <th scope="row">
+    <tr role="row">
+      <th scope="row" role="rowheader">
         {renaming ? (
           <form
             className="inline"
@@ -110,9 +110,13 @@ function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => 
         {plan.archived && <span className="badge">archived</span>}
         {plan.has_draft && <span className="badge">unsaved draft</span>}
       </th>
-      <td>{plan.latest_version ?? "—"}</td>
-      <td>{when(plan.updated_at)}</td>
-      <td className="row-actions">
+      <td role="cell" data-label="Latest version">
+        {plan.latest_version ?? "—"}
+      </td>
+      <td role="cell" data-label="Updated">
+        {when(plan.updated_at)}
+      </td>
+      <td role="cell" data-label="Actions" className="row-actions">
         <button type="button" onClick={() => onOpen(plan.id)} aria-label={`Open ${plan.name}`}>
           Open
         </button>
@@ -325,16 +329,24 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
       )}
       {plans.data && plans.data.length > 0 && (
         <div className="table-wrap">
-          <table aria-label="Plans">
-            <thead>
-              <tr>
-                <th scope="col">Plan</th>
-                <th scope="col">Latest version</th>
-                <th scope="col">Updated</th>
-                <th scope="col">Actions</th>
+          <table className="plans-table" role="table" aria-label="Plans">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  Plan
+                </th>
+                <th scope="col" role="columnheader">
+                  Latest version
+                </th>
+                <th scope="col" role="columnheader">
+                  Updated
+                </th>
+                <th scope="col" role="columnheader">
+                  Actions
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {plans.data.map((p) => (
                 <PlanRow key={p.id} plan={p} onOpen={onOpen} />
               ))}

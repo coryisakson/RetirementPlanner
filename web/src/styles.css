@@ -2276,6 +2276,57 @@ html {
   }
 }
 
+/* --- phone: each plan row is a stacked card --------------------------------------------
+   Table parts become blocks, so PlansPage sets their ARIA roles explicitly (display: block
+   would otherwise drop the table semantics) and each cell carries a data-label that is shown
+   as its caption. The header row stays for assistive tech but is visually hidden. */
+@media (max-width: 640px) {
+  .plans-table,
+  .plans-table tbody,
+  .plans-table tr,
+  .plans-table th,
+  .plans-table td {
+    display: block;
+  }
+
+  .plans-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .plans-table tr {
+    margin-bottom: 0.5rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .plans-table th,
+  .plans-table td {
+    padding: 0.2rem 0;
+    border-bottom: 0;
+  }
+
+  .plans-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--fg-muted);
+  }
+
+  .plans-table td.row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    padding-top: 0.4rem;
+  }
+
+  .plans-table td.row-actions::before {
+    content: none;
+  }
+}
+
 /* --- phone: plan header on two rows ------------------------------------------------
    One row cannot hold the menu button, the metrics, the funded text and the issues/status
    group (the group started at x=511 on a 390px screen). Row 1: Menu and the labelled metrics;

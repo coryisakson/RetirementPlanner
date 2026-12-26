@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import PlansPage from "./PlansPage";
+import css from "./styles.css?raw";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer } from "./testServer";
 
@@ -202,4 +203,28 @@ test("the More button toggles the menu", async () => {
   const menu = openMenu("Baseline").querySelector("details")!;
   fireEvent.click(within(menu).getByText("More"));
   expect(menu).not.toHaveAttribute("open");
+});
+
+test("phone card layout keeps table semantics and labels every cell", async () => {
+  const server = fakeServer();
+  server.addPlan("Baseline");
+  renderPage();
+  const table = await screen.findByRole("table", { name: "Plans" });
+  // display: block on table parts drops their roles in some browsers, so the roles are explicit.
+  for (const el of table.querySelectorAll("thead, tbody, tr, th, td")) {
+    expect(el.getAttribute("role"), el.outerHTML.slice(0, 40)).toBeTruthy();
+  }
+  expect(table).toHaveAttribute("role", "table");
+  const row = rowFor("Baseline");
+  expect(within(row).getByRole("rowheader")).toHaveTextContent("Baseline");
+  expect(
+    within(row)
+      .getAllByRole("cell")
+      .map((c) => c.getAttribute("data-label")),
+  ).toEqual(["Latest version", "Updated", "Actions"]);
+  expect(within(row).getByRole("button", { name: "Open Baseline" })).toBeVisible();
+  // The cards live in the phone block, after the base .plans rules.
+  const phone = css.indexOf(".plans-table thead");
+  expect(phone).toBeGreaterThan(css.indexOf(".plans .row-actions {"));
+  expect(css.slice(css.lastIndexOf("@media", phone), phone)).toMatch(/max-width: 640px/);
 });
