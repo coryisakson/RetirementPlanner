@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   createPlan,
   deletePlan,
@@ -20,7 +20,49 @@ function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => 
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(plan.name);
   const menu = useRef<HTMLDetailsElement>(null);
-  const closeMenu = () => menu.current?.removeAttribute("open");
+  const items = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // The popover is position: fixed at the button's viewport rect (like Sidebar's flyout), so the
+  // table's overflow wrapper cannot clip it and the row does not grow. Null until measured.
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setPos(null);
+  };
+
+  useLayoutEffect(() => {
+    const button = menu.current?.querySelector("summary");
+    const list = items.current;
+    if (!menuOpen || !button || !list) return;
+    const gap = 4;
+    const edge = 8;
+    const b = button.getBoundingClientRect();
+    const w = list.offsetWidth;
+    const h = list.offsetHeight;
+    const left = Math.max(edge, Math.min(b.right - w, window.innerWidth - w - edge));
+    const below = b.bottom + gap;
+    const top = below + h > window.innerHeight - edge ? Math.max(edge, b.top - gap - h) : below;
+    // Runs after every render while open: the Duplicate form widens the list.
+    setPos((old) => (old && old.top === top && old.left === left ? old : { top, left }));
+  });
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const outside = (e: Event) => {
+      if (!menu.current?.contains(e.target as Node)) closeMenu();
+    };
+    const away = (e: Event) => {
+      if (!items.current?.contains(e.target as Node)) closeMenu();
+    };
+    document.addEventListener("mousedown", outside);
+    window.addEventListener("scroll", away, true);
+    window.addEventListener("resize", closeMenu);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      window.removeEventListener("scroll", away, true);
+      window.removeEventListener("resize", closeMenu);
+    };
+  }, [menuOpen]);
   const refresh = () => client.invalidateQueries({ queryKey: ["plans"] });
   const update = useMutation({
     mutationFn: (changes: { name?: string; archived?: boolean }) => updatePlan(plan.id, changes),
@@ -72,16 +114,37 @@ function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => 
         <button type="button" onClick={() => onOpen(plan.id)} aria-label={`Open ${plan.name}`}>
           Open
         </button>
-        <details className="row-menu" ref={menu}>
-          <summary aria-label={`More actions for ${plan.name}`}>More</summary>
+        <details
+          className="row-menu"
+          ref={menu}
+          open={menuOpen}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && menuOpen) {
+              closeMenu();
+              menu.current?.querySelector("summary")?.focus();
+            }
+          }}
+        >
+          <summary
+            aria-label={`More actions for ${plan.name}`}
+            onClick={(e) => {
+              e.preventDefault();
+              if (menuOpen) closeMenu();
+              else setMenuOpen(true);
+            }}
+          >
+            More
+          </summary>
           <div
             className="row-menu-items"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                closeMenu();
-                menu.current?.querySelector("summary")?.focus();
-              }
-            }}
+            ref={items}
+            style={
+              pos
+                ? { top: pos.top, left: pos.left }
+                : menuOpen
+                  ? { visibility: "hidden" }
+                  : undefined
+            }
           >
             <button
               type="button"

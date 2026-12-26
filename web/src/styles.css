@@ -755,8 +755,8 @@ button.danger {
   align-items: flex-start;
 }
 
-/* "More" menu: the items flow inline under the summary (not a popover), so the table's
-   overflow wrapper can never clip them. */
+/* "More" menu: a popover fixed at the button's viewport rect (PlansPage measures it), so the
+   table's overflow wrapper cannot clip it and the row keeps its height. */
 .row-menu {
   display: inline-block;
 }
@@ -774,13 +774,23 @@ button.danger {
 }
 
 .row-menu-items {
+  position: fixed;
+  z-index: 60;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
   flex-direction: column;
   align-items: stretch;
-  max-width: 6.5rem;
-  margin-top: 0.4rem;
+  gap: 0.4rem;
+  width: max-content;
+  min-width: 7rem;
+  max-width: calc(100vw - 1rem);
+  padding: 0.4rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.row-menu-items .copy-form {
+  flex-wrap: wrap;
 }
 
 .history tr[aria-current="true"] {
