@@ -12,6 +12,7 @@ import type {
 import EstateFields from "./EstateFields";
 import PhoneFold from "./PhoneFold";
 import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
+import NumberInput from "./NumberInput";
 import Advanced from "./Advanced";
 import Explainer from "./Explainer";
 import { money } from "./format";
@@ -102,12 +103,11 @@ export function PersonFields({
         />
       </Field>
       <Field label="Life expectancy (age)" help="taxpayer.life_expectancy">
-        <input
-          type="number"
+        <NumberInput
           min={50}
           max={120}
           value={person.life_expectancy}
-          onChange={(e) => set({ life_expectancy: Number(e.target.value) })}
+          onValue={(n) => set({ life_expectancy: n })}
         />
       </Field>
       {!basic && (
@@ -116,27 +116,25 @@ export function PersonFields({
             label="Death year (blank: lives to the end; enter a year or an age below)"
             help="taxpayer.death_year"
           >
-            <input
-              type="number"
+            <NumberInput
+              nullable
               min={1900}
               max={9999}
-              value={person.death_year ?? ""}
-              onChange={(e) => set({ death_year: e.target.value ? Number(e.target.value) : null })}
+              value={person.death_year}
+              onValue={(n) => set({ death_year: n })}
             />
           </Field>
           <Field label="… or age at death" help="taxpayer.death_age">
-            <input
-              type="number"
+            <NumberInput
+              nullable
               min={0}
               max={120}
               value={
                 person.death_year ? person.death_year - Number(person.birth_date.slice(0, 4)) : ""
               }
-              onChange={(e) =>
+              onValue={(n) =>
                 set({
-                  death_year: e.target.value
-                    ? Number(person.birth_date.slice(0, 4)) + Number(e.target.value)
-                    : null,
+                  death_year: n === null ? null : Number(person.birth_date.slice(0, 4)) + n,
                 })
               }
             />
@@ -196,27 +194,22 @@ export function PersonIncomeFields({
       {ss && (
         <div className="row">
           <Field label="Claim age (years)" help="taxpayer.social_security.claim_age">
-            <input
-              type="number"
+            <NumberInput
               min={62}
               max={70}
               value={locked ? 62 : ss.claim_age_years}
               disabled={ssOff || locked}
-              onChange={(e) =>
-                set({ social_security: { ...ss, claim_age_years: Number(e.target.value) } })
-              }
+              onValue={(n) => set({ social_security: { ...ss, claim_age_years: n } })}
             />
           </Field>
           <Field label="and months" help="taxpayer.social_security.claim_months">
-            <input
-              type="number"
+            <NumberInput
               min={0}
               max={11}
+              label="Claim age months"
               value={locked ? 0 : ss.claim_age_months}
               disabled={ssOff || locked}
-              onChange={(e) =>
-                set({ social_security: { ...ss, claim_age_months: Number(e.target.value) } })
-              }
+              onValue={(n) => set({ social_security: { ...ss, claim_age_months: n } })}
             />
           </Field>
         </div>
@@ -359,13 +352,12 @@ function EmployerPlanFields({
         </select>
       </Field>
       <Field label="Separation year (blank = still working there)" help="account.separation_year">
-        <input
-          type="number"
+        <NumberInput
+          nullable
           min={1900}
           max={9999}
           value={separation}
-          onChange={(e) => {
-            const year = e.target.value ? Number(e.target.value) : null;
+          onValue={(year) => {
             // Still working there: the engine uses the owner's retirement year.
             onChange({
               ...plan,
@@ -683,14 +675,14 @@ function AccountFields({
       {stocks !== null && (
         <Advanced id="asset-mix" title="Advanced: asset mix">
           <Field label="Stocks (%), rest bonds" help="account.stocks_pct">
-            <input
-              type="number"
+            <NumberInput
               min={0}
               max={100}
               step={5}
+              clamp
               value={stocks}
-              onChange={(e) => {
-                const s = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
+              onValue={(n) => {
+                const s = Math.min(100, Math.max(0, Math.round(n)));
                 onChange({
                   ...plan,
                   asset_mix: { stocks: (s / 100).toFixed(2), bonds: ((100 - s) / 100).toFixed(2) },
@@ -768,18 +760,10 @@ function CoverageFields({
         </select>
       </Field>
       <Field label="From year">
-        <input
-          type="number"
-          value={period.start_year}
-          onChange={(e) => set({ start_year: Number(e.target.value) })}
-        />
+        <NumberInput value={period.start_year} onValue={(n) => set({ start_year: n })} />
       </Field>
       <Field label="To year (blank: end)">
-        <input
-          type="number"
-          value={period.end_year ?? ""}
-          onChange={(e) => set({ end_year: e.target.value ? Number(e.target.value) : null })}
-        />
+        <NumberInput nullable value={period.end_year} onValue={(n) => set({ end_year: n })} />
       </Field>
       {period.kind === "aca" && (
         <>
@@ -792,6 +776,7 @@ function CoverageFields({
           <MoneyInput
             label="Plan premium, yearly (blank: benchmark)"
             help="coverage.premium"
+            nullable
             value={period.premium_annual ?? ""}
             onChange={(v) => set({ premium_annual: Number(v) > 0 ? v : null })}
           />
@@ -833,14 +818,6 @@ function HsaMedicalField({
 }) {
   const saved = plan.contributions?.hsa_medical_while_working ?? null;
   const max = Math.max(ctx.medical - ctx.others, 0);
-  const inRange = (v: string) => v !== "" && Number(v) >= 0 && Number(v) <= max;
-  const [draft, setDraft] = useState(saved ?? "");
-  // The plan changed from outside (another version opened, undo): follow it.
-  const [seen, setSeen] = useState(saved);
-  if (saved !== seen) {
-    setSeen(saved);
-    if (saved === null ? inRange(draft) : Number(saved) !== Number(draft)) setDraft(saved ?? "");
-  }
   const send = (v: string | null) =>
     onChange({ ...plan, contributions: { ...plan.contributions, hsa_medical_while_working: v } });
   const none = ctx.medical <= 0;
@@ -851,20 +828,16 @@ function HsaMedicalField({
         label="Yearly medical spend from this HSA while working"
         help="account.hsa_medical_while_working"
       >
-        <input
-          type="number"
+        <NumberInput
+          nullable
+          strict
           min={0}
           max={max}
           step={1}
           inputMode="decimal"
           disabled={none}
-          value={none ? "" : draft}
-          onChange={(e) => {
-            const v = e.target.value;
-            setDraft(v);
-            if (v === "") send(null);
-            else if (inRange(v)) send(v);
-          }}
+          value={none ? "" : saved}
+          onValue={(n, text) => send(n === null ? null : text)}
         />
       </Field>
       {none ? (
@@ -994,14 +967,12 @@ function HealthFields({
             label="Household size for FPL (blank: the people in the plan)"
             help="health.household_size"
           >
-            <input
-              type="number"
+            <NumberInput
+              nullable
               min={1}
               max={20}
-              value={health.household_size ?? ""}
-              onChange={(e) =>
-                setHealth({ household_size: e.target.value ? Number(e.target.value) : null })
-              }
+              value={health.household_size}
+              onValue={(n) => setHealth({ household_size: n })}
             />
           </Field>
           {priorYears.map((y) => (
@@ -1009,6 +980,7 @@ function HealthFields({
               key={y}
               label={`IRMAA MAGI for ${y} (sets ${y + 2} premiums)`}
               help="health.irmaa_magi"
+              nullable
               value={health.prior_magi[String(y)] ?? ""}
               onChange={(v) => {
                 const next = { ...health.prior_magi };
@@ -1173,19 +1145,11 @@ export function HouseholdFields({
         </select>
       </Field>
       <Field label="Start year" help="start_year">
-        <input
-          type="number"
-          value={scenario.start_year}
-          onChange={(e) => set({ start_year: Number(e.target.value) })}
-        />
+        <NumberInput value={scenario.start_year} onValue={(n) => set({ start_year: n })} />
       </Field>
       {!basic && (
         <Field label="End year (blank: last life expectancy)" help="end_year">
-          <input
-            type="number"
-            value={scenario.end_year ?? ""}
-            onChange={(e) => set({ end_year: e.target.value ? Number(e.target.value) : null })}
-          />
+          <NumberInput nullable value={scenario.end_year} onValue={(n) => set({ end_year: n })} />
         </Field>
       )}
     </fieldset>

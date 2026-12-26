@@ -8,6 +8,7 @@ import {
 } from "./api";
 import { Check, Field } from "./FormFields";
 import { money } from "./format";
+import NumberInput from "./NumberInput";
 
 type Owner = "taxpayer" | "spouse";
 
@@ -107,11 +108,10 @@ export function FeieSegmentFields({
                     label={`Housing expenses a year (${profile.currency ?? "USD"}, today's amount)`}
                     help="feie.housing_expenses"
                   >
-                    <input
-                      type="number"
+                    <NumberInput
                       min={0}
                       value={c.housing_expenses ?? "0"}
-                      onChange={(e) => set(owner, { housing_expenses: e.target.value })}
+                      onValue={(_, text) => set(owner, { housing_expenses: text })}
                     />
                   </Field>
                 )}
@@ -147,17 +147,12 @@ export function FeieSegmentFields({
                     label="Full days abroad in 12 months (blank: every day of the stay)"
                     help="feie.full_days"
                   >
-                    <input
-                      type="number"
+                    <NumberInput
+                      nullable
                       min={0}
                       max={366}
-                      value={c.physical_presence_full_days ?? ""}
-                      onChange={(e) =>
-                        set(owner, {
-                          physical_presence_full_days:
-                            e.target.value === "" ? null : Number(e.target.value),
-                        })
-                      }
+                      value={c.physical_presence_full_days}
+                      onValue={(n) => set(owner, { physical_presence_full_days: n })}
                     />
                   </Field>
                 )}

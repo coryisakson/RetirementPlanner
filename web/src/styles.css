@@ -1013,7 +1013,8 @@ button.save.dirty .dot {
 }
 
 /* A field the browser rejects (range, step) says why, next to the field. */
-.field.has-problem input {
+.field.has-problem input,
+.field input[aria-invalid="true"] {
   border-color: var(--color-invalid);
   outline-color: var(--color-invalid);
 }

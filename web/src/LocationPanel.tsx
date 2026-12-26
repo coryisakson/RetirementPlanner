@@ -18,6 +18,7 @@ import { FeieSegmentFields } from "./FeiePanel";
 import { Check, Field } from "./FormFields";
 import { money } from "./format";
 import HelpTip from "./HelpTip";
+import NumberInput from "./NumberInput";
 import { ProfileFacts } from "./ProfileFacts";
 import RepeatingList from "./RepeatingList";
 import { Collapsible } from "./Tabs";
@@ -173,18 +174,17 @@ export function LocationsSection({
               <ProfileFacts profile={p} onChange={setProfile} />
               <Advanced id="profile" title="Advanced: living costs">
                 <Field label="Living-cost multiplier" help="location.living_cost_multiplier" inline>
-                  <input
-                    type="number"
+                  <NumberInput
                     step={0.05}
                     min={0.1}
                     value={p.living_cost?.multiplier ?? "1"}
-                    onChange={(e) =>
+                    onValue={(_, text) =>
                       setProfile({
                         ...p,
                         living_cost: {
                           extra_annual: "0",
                           ...p.living_cost,
-                          multiplier: e.target.value,
+                          multiplier: text,
                         },
                       })
                     }
@@ -259,11 +259,10 @@ export function LocationsSection({
           <div>
             <div className="row">
               <Field label="From year" help="timeline.start_year">
-                <input
-                  type="number"
+                <NumberInput
                   aria-label={`Segment ${i + 1} start year`}
                   value={seg.start_year}
-                  onChange={(e) => update({ ...seg, start_year: Number(e.target.value) })}
+                  onValue={(n) => update({ ...seg, start_year: n })}
                 />
               </Field>
               <Field label="Live at" help="timeline.location">
@@ -309,14 +308,13 @@ export function LocationsSection({
               label={`US dollars per ${c} (fixed FX assumption)`}
               help="assumptions.fx"
             >
-              <input
-                type="number"
+              <NumberInput
                 step={0.0001}
-                value={fx[c] ?? ""}
-                onChange={(e) =>
+                value={fx[c]}
+                onValue={(_, text) =>
                   onChange({
                     ...scenario,
-                    assumptions: { ...scenario.assumptions, fx: { ...fx, [c]: e.target.value } },
+                    assumptions: { ...scenario.assumptions, fx: { ...fx, [c]: text } },
                   })
                 }
               />
@@ -362,18 +360,16 @@ export function MortgageSection({
                 ] as [keyof MortgagePlan, string, string][]
               ).map(([k, label, help]) => (
                 <Field key={k} label={label} help={help}>
-                  <input
-                    type="number"
+                  <NumberInput
                     value={String(m[k] ?? "")}
-                    onChange={(e) => setM({ [k]: e.target.value })}
+                    onValue={(_, text) => setM({ [k]: text })}
                   />
                 </Field>
               ))}
               <Field label="Months left" help="mortgage.remaining_months">
-                <input
-                  type="number"
+                <NumberInput
                   value={m.remaining_months}
-                  onChange={(e) => setM({ remaining_months: Number(e.target.value) })}
+                  onValue={(n) => setM({ remaining_months: n })}
                 />
               </Field>
             </div>
@@ -392,21 +388,16 @@ export function MortgageSection({
               </Field>
               {m.policy === "accelerate" && (
                 <Field label="Extra principal a month" help="mortgage.extra_monthly">
-                  <input
-                    type="number"
-                    value={m.extra_monthly ?? ""}
-                    onChange={(e) => setM({ extra_monthly: e.target.value })}
+                  <NumberInput
+                    value={m.extra_monthly}
+                    onValue={(_, text) => setM({ extra_monthly: text })}
                   />
                 </Field>
               )}
               {m.policy === "payoff" && (
                 <>
                   <Field label="Payoff year" help="mortgage.payoff_year">
-                    <input
-                      type="number"
-                      value={m.payoff_year ?? ""}
-                      onChange={(e) => setM({ payoff_year: Number(e.target.value) })}
-                    />
+                    <NumberInput value={m.payoff_year} onValue={(n) => setM({ payoff_year: n })} />
                   </Field>
                   <Field label="Paid from account" help="mortgage.payoff_account">
                     <select
@@ -439,11 +430,10 @@ export function MortgageSection({
           <>
             <div className="row">
               <Field label="Home value (today's $)" help="home.value">
-                <input
-                  type="number"
+                <NumberInput
                   value={scenario.home.value}
-                  onChange={(e) =>
-                    onChange({ ...scenario, home: { ...scenario.home!, value: e.target.value } })
+                  onValue={(_, text) =>
+                    onChange({ ...scenario, home: { ...scenario.home!, value: text } })
                   }
                 />
               </Field>
@@ -532,31 +522,16 @@ function AssessedField({
   ratio: string | undefined;
   onRatio: (r: string) => void;
 }) {
-  const shown = toPct(ratio);
-  const [text, setText] = useState(shown);
-  const [seen, setSeen] = useState(shown);
-  if (shown !== seen) {
-    setSeen(shown);
-    setText(shown);
-  }
   return (
     <Field label={label} help={help}>
-      <input
-        type="number"
-        step="1"
-        min="1"
-        max="150"
+      <NumberInput
+        step={1}
+        min={1}
+        max={150}
+        strict
         aria-label={ariaLabel}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          const pct = Number(e.target.value);
-          if (e.target.value !== "" && pct > 0 && pct <= 150) {
-            const r = String(Number((pct / 100).toFixed(4)));
-            setSeen(toPct(r));
-            onRatio(r);
-          }
-        }}
+        value={toPct(ratio)}
+        onValue={(pct) => onRatio(String(Number((pct / 100).toFixed(4))))}
       />
     </Field>
   );
@@ -586,31 +561,16 @@ function PctField({
 }) {
   const toShown = (v: string | undefined) =>
     String(Number((Number(v ?? fallback) * 100).toFixed(2)));
-  const shown = toShown(value);
-  const [text, setText] = useState(shown);
-  const [seen, setSeen] = useState(shown);
-  if (shown !== seen) {
-    setSeen(shown);
-    setText(shown);
-  }
   return (
     <Field label={label} help={help}>
-      <input
-        type="number"
-        step="0.5"
+      <NumberInput
+        step={0.5}
         min={min}
         max={max}
+        strict
         aria-label={ariaLabel}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          const pct = Number(e.target.value);
-          if (e.target.value !== "" && pct >= min && pct <= max) {
-            const v = String(Number((pct / 100).toFixed(4)));
-            setSeen(toShown(v));
-            onValue(v);
-          }
-        }}
+        value={toShown(value)}
+        onValue={(pct) => onValue(String(Number((pct / 100).toFixed(4))))}
       />
     </Field>
   );
@@ -645,13 +605,11 @@ function SaleFields({
     >
       <div className="row">
         <Field label="Cost basis (today's $, blank: value)" help="sale.basis">
-          <input
-            type="number"
+          <NumberInput
+            nullable
             aria-label={`${name} cost basis`}
-            value={x.purchase_basis ?? ""}
-            onChange={(e) =>
-              onSet({ purchase_basis: e.target.value === "" ? null : e.target.value })
-            }
+            value={x.purchase_basis}
+            onValue={(n, text) => onSet({ purchase_basis: n === null ? null : text })}
           />
         </Field>
         <PctField
@@ -694,13 +652,11 @@ function SaleFields({
         )}
         {home && (
           <Field label="Sold in (blank: never)" help="sale.sold_year">
-            <input
-              type="number"
+            <NumberInput
+              nullable
               aria-label={`${name} sold year`}
-              value={x.sold_year ?? ""}
-              onChange={(e) =>
-                onSet({ sold_year: e.target.value === "" ? null : Number(e.target.value) })
-              }
+              value={x.sold_year}
+              onValue={(n) => onSet({ sold_year: n })}
             />
           </Field>
         )}
@@ -745,20 +701,19 @@ function RentalFields({
     >
       <div className="row">
         <Field label="Monthly rent (today's $)" help="rental.rent">
-          <input
-            type="number"
+          <NumberInput
             aria-label={`${name} monthly rent`}
             value={x.monthly_rent ?? "0"}
-            onChange={(e) => onSet({ monthly_rent: e.target.value })}
+            onValue={(_, text) => onSet({ monthly_rent: text })}
           />
         </Field>
         <Field label="Rent growth (blank: inflation)" help="rental.growth">
-          <input
-            type="number"
-            step="0.001"
+          <NumberInput
+            nullable
+            step={0.001}
             aria-label={`${name} rent growth`}
-            value={x.rent_growth ?? ""}
-            onChange={(e) => onSet({ rent_growth: e.target.value === "" ? null : e.target.value })}
+            value={x.rent_growth}
+            onValue={(n, text) => onSet({ rent_growth: n === null ? null : text })}
           />
         </Field>
         <PctField
@@ -772,11 +727,10 @@ function RentalFields({
           onValue={(v) => onSet({ vacancy_pct: v })}
         />
         <Field label="Expenses a year (today's $)" help="rental.expenses">
-          <input
-            type="number"
+          <NumberInput
             aria-label={`${name} rental expenses`}
             value={x.rental_expenses_annual ?? "0"}
-            onChange={(e) => onSet({ rental_expenses_annual: e.target.value })}
+            onValue={(_, text) => onSet({ rental_expenses_annual: text })}
           />
         </Field>
         <Field label="Depreciate" help="rental.depreciate">
@@ -788,13 +742,11 @@ function RentalFields({
           />
         </Field>
         <Field label="Depreciable basis (blank: 80%)" help="rental.basis">
-          <input
-            type="number"
+          <NumberInput
+            nullable
             aria-label={`${name} depreciable basis`}
-            value={x.depreciable_basis ?? ""}
-            onChange={(e) =>
-              onSet({ depreciable_basis: e.target.value === "" ? null : e.target.value })
-            }
+            value={x.depreciable_basis}
+            onValue={(n, text) => onSet({ depreciable_basis: n === null ? null : text })}
           />
         </Field>
       </div>
@@ -906,20 +858,19 @@ function PropertiesBlock({
                   </select>
                 </Field>
                 <Field label="Value (today's $)" help="properties.value">
-                  <input
-                    type="number"
+                  <NumberInput
                     aria-label={`Property ${n} value`}
                     value={x.value}
-                    onChange={(e) => set({ value: e.target.value })}
+                    onValue={(_, text) => set({ value: text })}
                   />
                 </Field>
                 <Field label="Growth (blank: inflation)" help="properties.growth">
-                  <input
-                    type="number"
-                    step="0.001"
+                  <NumberInput
+                    nullable
+                    step={0.001}
                     aria-label={`Property ${n} growth`}
-                    value={x.growth ?? ""}
-                    onChange={(e) => set({ growth: e.target.value === "" ? null : e.target.value })}
+                    value={x.growth}
+                    onValue={(g, text) => set({ growth: g === null ? null : text })}
                   />
                 </Field>
                 <AssessedField
@@ -930,13 +881,11 @@ function PropertiesBlock({
                   onRatio={(r) => set({ assessed_ratio: r })}
                 />
                 <Field label="Sold in (blank: never)" help="properties.sold_year">
-                  <input
-                    type="number"
+                  <NumberInput
+                    nullable
                     aria-label={`Property ${n} sold year`}
-                    value={x.sold_year ?? ""}
-                    onChange={(e) =>
-                      set({ sold_year: e.target.value === "" ? null : Number(e.target.value) })
-                    }
+                    value={x.sold_year}
+                    onValue={(year) => set({ sold_year: year })}
                   />
                 </Field>
                 <Field label="Rented out" help="properties.rented">

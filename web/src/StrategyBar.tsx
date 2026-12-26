@@ -15,6 +15,7 @@ import { money } from "./format";
 import { Icon } from "./icons";
 import { EssentialsFields, MODEL_LABELS, SPENDING_LABELS } from "./MonteCarloPanel";
 import { Field } from "./FormFields";
+import NumberInput from "./NumberInput";
 import { SocialSecuritySwitches, SurplusSwitches } from "./PlanSwitches";
 import StrategyGlossary from "./StrategyGlossary";
 import { CONVERSION_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
@@ -257,17 +258,16 @@ export function StrategyBar({
             return (
               <label className="field narrow" key={k}>
                 <span>{p.name || k} SS claim age</span>
-                <input
-                  type="number"
+                <NumberInput
                   min={62}
                   max={70}
                   value={ss.claim_age_years}
-                  onChange={(e) =>
+                  onValue={(n) =>
                     onChange({
                       ...scenario,
                       [k]: {
                         ...p,
-                        social_security: { ...ss, claim_age_years: Number(e.target.value) },
+                        social_security: { ...ss, claim_age_years: n },
                       },
                     })
                   }

@@ -1,5 +1,6 @@
 import type { Scenario } from "./api";
 import { Check, Field } from "./FormFields";
+import NumberInput from "./NumberInput";
 
 type Set = (patch: Partial<Scenario>) => void;
 
@@ -26,20 +27,21 @@ export function SocialSecuritySwitches({ scenario, set }: { scenario: Scenario; 
       <p className="muted help">Everyone claims at 62 and the benefit, after tax, is invested.</p>
       {scenario.ss_claim_early_reinvest && (
         <Field label="Reinvestment account: stocks (%), rest bonds" help="ss_reinvest_asset_mix">
-          <input
-            type="number"
+          <NumberInput
+            nullable
             min={0}
             max={100}
             step={5}
+            clamp
             placeholder="same as brokerage"
             value={
               scenario.ss_reinvest_asset_mix
                 ? Math.round(Number(scenario.ss_reinvest_asset_mix.stocks ?? 0) * 100)
                 : ""
             }
-            onChange={(e) => {
-              if (e.target.value === "") return set({ ss_reinvest_asset_mix: null });
-              const s = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
+            onValue={(n) => {
+              if (n === null) return set({ ss_reinvest_asset_mix: null });
+              const s = Math.min(100, Math.max(0, Math.round(n)));
               set({
                 ss_reinvest_asset_mix: {
                   stocks: (s / 100).toFixed(2),

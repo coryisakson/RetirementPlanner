@@ -18,6 +18,7 @@ import {
   type VersionComparison,
 } from "./api";
 import { money } from "./format";
+import NumberInput from "./NumberInput";
 import { strategyOf } from "./StrategyPanel";
 
 const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
@@ -410,13 +411,12 @@ export default function ComparePage() {
           {WEIGHT_LABELS.map(([k, label]) => (
             <label key={k} className="field">
               <span>{label}</span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 max={10}
                 step={0.5}
                 value={w[k]}
-                onChange={(e) => setWeights({ ...w, [k]: e.target.value || "0" })}
+                onValue={(_, text) => setWeights({ ...w, [k]: text })}
               />
             </label>
           ))}

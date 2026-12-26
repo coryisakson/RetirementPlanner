@@ -1,5 +1,6 @@
 import type { LocationProfile, SourcedValue } from "./api";
 import { Check, Field } from "./FormFields";
+import NumberInput from "./NumberInput";
 
 interface CareComponent {
   label: string;
@@ -58,18 +59,18 @@ export function ProfileFacts({
       )}
       {hebesatz && (
         <Field label="Grundsteuermessbetrag (EUR a year)" help="location.grundsteuer">
-          <input
-            type="number"
+          <NumberInput
+            nullable
             min={0}
             step={0.01}
             aria-label={`${name}: Grundsteuermessbetrag`}
             value={base}
-            onChange={(e) =>
+            onValue={(n, text) =>
               onChange({
                 ...profile,
                 asset_taxes: {
                   ...at,
-                  home_base_amount: e.target.value === "" ? null : e.target.value,
+                  home_base_amount: n === null ? null : text,
                 },
               })
             }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { OneOffSpending, Scenario } from "./api";
 import { Field } from "./FormFields";
 import { fromPercent, money } from "./format";
+import NumberInput, { useNumberBlocked } from "./NumberInput";
 import RepeatingList from "./RepeatingList";
 
 /** One item per year from `start` to `end` inclusive: year 1 is `first` (nominal dollars), each
@@ -49,6 +50,7 @@ function RepeatHelper({
   const [growth, setGrowth] = useState("0");
   const [label, setLabel] = useState("");
   const [message, setMessage] = useState("");
+  const blocked = useNumberBlocked();
   const start = Number(from);
   const end = Number(to);
   const amount = Number(first);
@@ -81,36 +83,34 @@ function RepeatHelper({
       <legend>Repeat an item</legend>
       <div className="repeat-fields">
         <Field label="Start year" help="oneoff.repeat_years">
-          <input type="number" step={1} value={from} onChange={(e) => setFrom(e.target.value)} />
+          <NumberInput value={from} onValue={(_, text) => setFrom(text)} />
         </Field>
         <Field label="End year" help="oneoff.repeat_end">
-          <input type="number" step={1} value={to} onChange={(e) => setTo(e.target.value)} />
+          <NumberInput value={to} onValue={(_, text) => setTo(text)} />
         </Field>
         <Field label="First-year amount (nominal $)" help="oneoff.repeat_amount">
-          <input
-            type="number"
+          <NumberInput
             min={0}
             step={1}
             inputMode="decimal"
             value={first}
-            onChange={(e) => setFirst(e.target.value)}
+            onValue={(_, text) => setFirst(text)}
           />
         </Field>
         <Field label="Yearly growth (%)" help="oneoff.repeat_growth">
-          <input
-            type="number"
+          <NumberInput
             step="any"
             min={-100}
             max={100}
             value={growth}
-            onChange={(e) => setGrowth(e.target.value)}
+            onValue={(_, text) => setGrowth(text)}
           />
         </Field>
         <Field label="Label (optional)">
           <input value={label} onChange={(e) => setLabel(e.target.value)} />
         </Field>
       </div>
-      <button type="button" className="secondary" disabled={!!problem} onClick={add}>
+      <button type="button" className="secondary" disabled={!!problem || blocked} onClick={add}>
         Add one item per year
       </button>
       <p className="muted help" role="status">
@@ -161,25 +161,20 @@ export default function OneOffSpendingFields({
         renderEditor={(o, update, i) => (
           <>
             <Field label="Year" help="oneoff.year">
-              <input
-                type="number"
-                step={1}
+              <NumberInput
                 aria-label={`Year of item ${i + 1}`}
                 value={o.year}
-                onChange={(e) => update({ ...o, year: Math.trunc(Number(e.target.value)) })}
+                onValue={(n) => update({ ...o, year: n })}
               />
             </Field>
             <Field label="Amount (nominal $)" help="oneoff.amount">
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 step={1}
                 inputMode="decimal"
                 aria-label={`Amount of item ${i + 1}`}
                 value={o.amount}
-                onChange={(e) =>
-                  update({ ...o, amount: e.target.value === "" ? "0" : e.target.value })
-                }
+                onValue={(_, text) => update({ ...o, amount: text })}
               />
             </Field>
             <Field label="Label">

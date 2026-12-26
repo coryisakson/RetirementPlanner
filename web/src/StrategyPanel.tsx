@@ -1,5 +1,6 @@
 import { useState } from "react";
 import HelpTip from "./HelpTip";
+import NumberInput from "./NumberInput";
 import {
   applyPreset,
   DEFAULT_STRATEGY,
@@ -51,10 +52,6 @@ const THRESHOLD_OPTIONS: [Threshold, string][] = [
 
 export function strategyOf(s: Scenario): StrategyPlan {
   return { ...DEFAULT_STRATEGY, ...s.strategy };
-}
-
-function year(v: string): number | null {
-  return v === "" ? null : Number(v);
 }
 
 /** A fixed conversion schedule (the optimizer's "apply to plan"): the amounts per year and the
@@ -181,28 +178,20 @@ export default function StrategyPanel({
         {capMode === "custom" && (
           <label className="field">
             <span>Cap (% of poverty line)</span>
-            <input
-              type="number"
+            <NumberInput
+              nullable
               min={100}
               max={800}
               step={10}
-              value={cap ?? ""}
-              onChange={(e) =>
-                setCap(e.target.value === "" ? null : Number(e.target.value), buffer)
-              }
+              value={cap}
+              onValue={(n) => setCap(n, buffer)}
             />
           </label>
         )}
         {cap !== null && (
           <label className="field">
             <span>Safety buffer under the cap ($)</span>
-            <input
-              type="number"
-              min={0}
-              step={500}
-              value={buffer}
-              onChange={(e) => setCap(cap, Number(e.target.value || 0))}
-            />
+            <NumberInput min={0} step={500} value={buffer} onValue={(n) => setCap(cap, n)} />
           </label>
         )}
       </div>
@@ -270,12 +259,11 @@ export default function StrategyPanel({
         {c.kind === "fixed" && (
           <label className="field">
             <span>Amount a year (today&apos;s $)</span>
-            <input
-              type="number"
+            <NumberInput
               min={0}
               step={1000}
-              value={c.amount ?? ""}
-              onChange={(e) => setC({ amount: e.target.value })}
+              value={c.amount}
+              onValue={(_, text) => setC({ amount: text })}
             />
           </label>
         )}
@@ -312,13 +300,12 @@ export default function StrategyPanel({
             {c.threshold === "aca_target" && (
               <label className="field">
                 <span>ACA target (% of poverty line)</span>
-                <input
-                  type="number"
+                <NumberInput
                   min={100}
                   max={800}
                   step={10}
                   value={c.aca_target_fpl_pct ?? 400}
-                  onChange={(e) => setC({ aca_target_fpl_pct: Number(e.target.value || 400) })}
+                  onValue={(n) => setC({ aca_target_fpl_pct: n })}
                 />
               </label>
             )}
@@ -345,20 +332,16 @@ export default function StrategyPanel({
           <>
             <label className="field">
               <span>From year</span>
-              <input
-                type="number"
+              <NumberInput
+                nullable
                 placeholder={String(scenario.start_year)}
-                value={c.start_year ?? ""}
-                onChange={(e) => setC({ start_year: year(e.target.value) })}
+                value={c.start_year}
+                onValue={(n) => setC({ start_year: n })}
               />
             </label>
             <label className="field">
               <span>To year (blank: before RMDs)</span>
-              <input
-                type="number"
-                value={c.end_year ?? ""}
-                onChange={(e) => setC({ end_year: year(e.target.value) })}
-              />
+              <NumberInput nullable value={c.end_year} onValue={(n) => setC({ end_year: n })} />
             </label>
             <label className="field">
               <span>Pay the conversion tax from</span>
@@ -387,12 +370,11 @@ export default function StrategyPanel({
         </label>
         <label className="field">
           <span>Charitable giving inside spending ($/yr, today&apos;s $)</span>
-          <input
-            type="number"
+          <NumberInput
             min={0}
             step={500}
             value={Number(st.charitable_giving)}
-            onChange={(e) => set({ charitable_giving: e.target.value || "0" })}
+            onValue={(_, text) => set({ charitable_giving: text })}
           />
         </label>
         <label className="check">
@@ -405,13 +387,12 @@ export default function StrategyPanel({
         </label>
         <label className="field">
           <span>Tax on pre-tax money left at the end (%)</span>
-          <input
-            type="number"
+          <NumberInput
             min={0}
             max={60}
             step={1}
             value={toPercent(st.terminal_tax_rate)}
-            onChange={(e) => set({ terminal_tax_rate: fromPercent(e.target.value || "0") })}
+            onValue={(_, text) => set({ terminal_tax_rate: fromPercent(text) })}
           />
         </label>
       </div>

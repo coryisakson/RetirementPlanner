@@ -9,6 +9,7 @@ import {
 import Explainer from "./Explainer";
 import { Check, Field } from "./FormFields";
 import { fromPercent, money, toPercent } from "./format";
+import NumberInput from "./NumberInput";
 import RepeatingList from "./RepeatingList";
 
 const REL_LABELS: Record<string, string> = {
@@ -137,11 +138,10 @@ export default function EstateFields({
               />
             </Field>
             <Field label="Other income (today's $)" help="heir.income">
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 value={h.income}
-                onChange={(e) => update({ ...h, income: e.target.value || "0" })}
+                onValue={(_, text) => update({ ...h, income: text })}
               />
             </Field>
             <Field label="Filing status" help="heir.filing_status">
@@ -199,21 +199,21 @@ export default function EstateFields({
             onChange={(on) => setEstate({ survivor_dependent_child: on })}
           />
           <Field label="Survivor spending (% of the couple's)" help="estate.survivor_spending">
-            <input
-              type="number"
+            <NumberInput
               min={1}
               max={200}
+              step="any"
               value={toPercent(estate.survivor_spending_share ?? "1")}
-              onChange={(e) => setEstate({ survivor_spending_share: fromPercent(e.target.value) })}
+              onValue={(_, text) => setEstate({ survivor_spending_share: fromPercent(text) })}
             />
           </Field>
           <Field label="Pension continued to the survivor (%)" help="estate.pension_survivor">
-            <input
-              type="number"
+            <NumberInput
               min={0}
               max={100}
+              step="any"
               value={toPercent(estate.pension_survivor_share ?? "0")}
-              onChange={(e) => setEstate({ pension_survivor_share: fromPercent(e.target.value) })}
+              onValue={(_, text) => setEstate({ pension_survivor_share: fromPercent(text) })}
             />
           </Field>
           <Check

@@ -1,6 +1,8 @@
-import { useState, type ReactNode, type SyntheticEvent } from "react";
+import { useId, useState, type ReactNode, type SyntheticEvent } from "react";
 import { fromPercent, toPercent } from "./format";
 import HelpTip from "./HelpTip";
+import NumberInput from "./NumberInput";
+import { FieldProblemContext } from "./numberErrors";
 
 /** Puts a "?" beside a field, outside its label, so the label's text (and the field's accessible
  * name) stay as they are. Without a help id it renders the field alone. */
@@ -38,24 +40,38 @@ export function Field({
   // Browser validation (range, step) blocks a bad value silently. Show the reason next to the
   // field so the user can tell which field and why.
   const [problem, setProblem] = useState("");
+  // A number box reports its own problem (see NumberInput), not through the browser's validity.
+  const [numberProblem, setNumberProblem] = useState("");
+  const errId = useId();
+  const shownProblem = numberProblem || problem;
   const check = (e: SyntheticEvent) => {
     const el = e.target as HTMLInputElement;
     if (typeof el.validity?.valid !== "boolean") return;
+    // A number box reports its own problem on blur. While typing, only "too big" is shown at once:
+    // more typing cannot bring the number back into range.
+    if (el.dataset.numberInput !== undefined) {
+      setProblem(
+        e.type === "input" && el.validity.rangeOverflow ? `Must be at most ${el.max}.` : "",
+      );
+      return;
+    }
     setProblem(el.validity.valid ? "" : el.validationMessage || "This value is not allowed.");
   };
   return (
     <WithHelp help={help} label={label}>
       <label
-        className={`${inline ? "field inline" : "field"}${problem ? " has-problem" : ""}`}
-        onInputCapture={check}
+        className={`${inline ? "field inline" : "field"}${shownProblem ? " has-problem" : ""}`}
+        onInput={check}
         onInvalidCapture={check}
         onBlurCapture={check}
       >
         <span>{label}</span>
-        {children}
-        {problem && (
-          <span className="field-error" role="status">
-            {problem}
+        <FieldProblemContext.Provider value={{ errId, report: setNumberProblem }}>
+          {children}
+        </FieldProblemContext.Provider>
+        {shownProblem && (
+          <span id={errId} className="field-error" role="status">
+            {shownProblem}
           </span>
         )}
       </label>
@@ -103,24 +119,27 @@ export function MoneyInput({
   value,
   onChange,
   disabled = false,
+  nullable = false,
   help,
 }: {
   label: string;
   value: unknown;
   onChange: (v: string) => void;
   disabled?: boolean;
+  /** Blank is allowed and passed on as "" (default: a blank box is an error). */
+  nullable?: boolean;
   help?: string;
 }) {
   return (
     <Field label={label} help={help}>
-      <input
-        type="number"
+      <NumberInput
         min={0}
         step={1}
         inputMode="decimal"
         disabled={disabled}
+        nullable={nullable}
         value={value == null ? "" : String(value)}
-        onChange={(e) => onChange(e.target.value === "" ? "0" : e.target.value)}
+        onValue={(_, text) => onChange(text)}
       />
     </Field>
   );
@@ -131,23 +150,25 @@ export function PercentInput({
   value,
   onChange,
   min = -100,
+  nullable = false,
   help,
 }: {
   label: string;
   value: string | null | undefined;
   onChange: (v: string) => void;
   min?: number;
+  nullable?: boolean;
   help?: string;
 }) {
   return (
     <Field label={`${label} (%)`} help={help}>
-      <input
-        type="number"
+      <NumberInput
         step="any"
         min={min}
         max={100}
+        nullable={nullable}
         value={toPercent(value)}
-        onChange={(e) => onChange(fromPercent(e.target.value))}
+        onValue={(_, text) => onChange(text === "" ? "" : fromPercent(text))}
       />
     </Field>
   );
