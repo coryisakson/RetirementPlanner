@@ -96,6 +96,7 @@ test("Cancel clears the draft and returns to the list", async () => {
   fakeServer();
   const { onCancel } = renderWizard();
   await screen.findByRole("heading", { name: "About you" });
+  fireEvent.click(screen.getByRole("button", { name: "Next" })); // a stored draft needs progress
   await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(onCancel).toHaveBeenCalled();
@@ -120,12 +121,49 @@ test("a11y: named step list and progress, text status, focus on the heading for 
   expect(screen.getByRole("heading", { name: "Accounts" })).toHaveFocus();
 });
 
-test("sets expectations: time estimate, sample values, editable later", async () => {
+test("sets expectations: time estimate, what stays in the browser, what starts from samples", async () => {
   fakeServer();
   renderWizard();
   await screen.findByRole("heading", { name: "About you" });
   expect(screen.getByText(/about 5 minutes/i)).toBeInTheDocument();
-  expect(screen.getByText(/pre-filled with sample values/i)).toBeInTheDocument();
-  expect(screen.getByText(/edit anything later/i)).toBeInTheDocument();
-  expect(screen.getByText(/nothing is saved until you finish/i)).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /your answers stay in this browser until you finish; then the plan is saved on your server/i,
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/returns, inflation and your personal details start from sample/i),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/accounts and spouse start empty/i)).toBeInTheDocument();
+  expect(screen.queryByText(/nothing is saved until you finish/i)).toBeNull();
+});
+
+test("a fresh blank draft is named My plan, never the sample's name", async () => {
+  expect(blankDraft({ ...SAMPLE, name: "Sample: MFJ, one still working" }).name).toBe("My plan");
+  fakeServer();
+  renderWizard();
+  await screen.findByRole("heading", { name: "About you" });
+  expect(screen.getByLabelText("Scenario name")).toHaveValue("My plan");
+  expect(screen.queryByText(/continuing your unfinished plan/i)).toBeNull();
+});
+
+test("a stored draft shows the continuing notice, and Start over clears it and resets the fields", async () => {
+  fakeServer();
+  const first = renderWizard();
+  const name = await screen.findByLabelText("Scenario name");
+  fireEvent.change(name, { target: { value: "Ours" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await waitFor(() =>
+    expect(JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)!).name).toBe("Ours"),
+  );
+  first.view.unmount();
+
+  renderWizard();
+  expect(await screen.findByText(/continuing your unfinished plan/i)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Accounts" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+  expect(screen.queryByText(/continuing your unfinished plan/i)).toBeNull();
+  expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+  expect(screen.getByRole("heading", { name: "About you" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Scenario name")).toHaveValue("My plan");
 });

@@ -10,6 +10,8 @@ export function blankDraft(sample: Scenario): Scenario {
   const clone = JSON.parse(JSON.stringify(sample)) as Scenario;
   return {
     ...clone,
+    // Never the sample's own name: a fresh draft is the user's plan.
+    name: "My plan",
     filing_status: "single",
     spouse: null,
     // Drop anything that names the spouse; the server rejects references to a person not in the household.

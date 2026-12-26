@@ -8,7 +8,10 @@ personalised financial or tax advice.
 ## First 5 minutes
 
 1. **Create a plan.** On the Plans page choose *New plan (guided)* (recommended, about 5 minutes)
-   or *New plan from sample* (instant). If you have a JSON export, use *Import plan*.
+   or *New plan from sample* (instant). If you have a JSON export, use *Import plan*. In the
+   guided wizard your answers stay in this browser until you finish, then the plan is saved on your
+   server; returns, inflation and your personal details start from sample values to replace, and
+   accounts and spouse start empty.
 2. **See your results.** The projection runs automatically when the plan opens — the year-by-year
    table, charts and cliff warnings fill in. Edit an input and it re-runs.
 3. **Read the headline.** The overview header shows net to heirs, ending balance, lifetime tax and
@@ -138,8 +141,10 @@ the editor's own field components. Every step can be skipped, *Skip to review* j
 one, and Back/Next/Cancel are ordinary buttons (the step list is an ordered list marked
 `aria-current="step"`, and focus moves to the step heading). The draft starts from the sample with
 its accounts, spouse, one-off items, properties, location timeline, mortgage and home cleared (the
-sample's taxpayer, assumptions and strategy defaults are kept) and lives in the browser's
-`sessionStorage` (`rp.wizard.draft`), so a reload keeps it and *Cancel* clears it. Nothing is sent
+sample's taxpayer, assumptions and strategy defaults are kept; the plan is named "My plan") and
+lives in the browser's `sessionStorage` (`rp.wizard.draft`), so a reload keeps it and *Cancel*
+clears it. Reopening a stored draft shows "Continuing your unfinished plan" with a *Start over*
+button that clears it and resets to a fresh blank draft. Nothing is sent
 to the server until *Create plan* on the last step; unfinished items show there as warnings with a
 *Go to step* link, and a server validation error lists its paths with links to the step that owns
 each. Once any account is entered a slim *Projection so far* line follows the draft. *New plan from
