@@ -24,6 +24,7 @@ from planner_engine.projection import (
     project,
 )
 from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from premium_off import premiums_excluded
 
 D = Decimal
 ZERO_GROWTH = Assumptions(
@@ -61,21 +62,39 @@ def _retired(**extra: Any) -> Scenario:
     return Scenario(**fields)
 
 
+# Born 1950: on Medicare all of 2026. Part B costs 202.90 x 12 = 2,434.80 (rules/2026.yaml), which
+# the pension now pays before any surplus (schema 26 charges health premiums to cash).
+PART_B = D("2434.80")
+
+
 def test_retired_surplus_is_spent_by_default(rules: list[TaxRules]) -> None:
+    with premiums_excluded():  # the numbers before premiums were charged
+        old = project(_retired(), rules).rows[0]
+    assert old.surplus_spent == D(10000) and old.surplus_deposited == 0 and old.reinvested == 0
+    assert old.total_spending == D(20000)
     row = project(_retired(), rules).rows[0]
-    assert row.surplus_spent == D(10000) and row.surplus_deposited == 0 and row.reinvested == 0
-    assert row.total_spending == D(20000)
+    assert row.health_premiums.medicare_part_b == PART_B
+    assert row.surplus_spent == D(10000) - PART_B  # exactly the premium less surplus
+    assert row.surplus_deposited == 0 and row.reinvested == 0
+    assert row.total_spending == D(20000) - PART_B
     assert row.end_balances == {"cash": D(1000), "brokerage": D(1000)}
     assert any(t.step == "surplus_spent" for t in row.trace)
 
 
 def test_reinvest_surplus_deposits_and_reports(rules: list[TaxRules]) -> None:
-    res = project(_retired(reinvest_surplus=True, reinvest_surplus_to="brokerage"), rules)
+    scenario = _retired(reinvest_surplus=True, reinvest_surplus_to="brokerage")
+    with premiums_excluded():  # the numbers before premiums were charged
+        old = project(scenario, rules)
+    assert old.rows[0].surplus_spent == 0 and old.rows[0].surplus_deposited == D(10000)
+    assert old.rows[0].end_balances["brokerage"] == D(11000)
+    assert old.summary.lifetime_reinvested == D(10000)
+    res = project(scenario, rules)
     row = res.rows[0]
-    assert row.surplus_spent == 0 and row.surplus_deposited == D(10000)
-    assert row.reinvested == D(10000) and row.reinvested_by_source == {"surplus": D(10000)}
-    assert row.end_balances["brokerage"] == D(11000)
-    assert res.summary.lifetime_reinvested == D(10000)
+    left = D(10000) - PART_B  # Part B is paid out of the surplus
+    assert row.surplus_spent == 0 and row.surplus_deposited == left
+    assert row.reinvested == left and row.reinvested_by_source == {"surplus": left}
+    assert row.end_balances["brokerage"] == D(1000) + left
+    assert res.summary.lifetime_reinvested == left
     assert any(t.step == "surplus" for t in row.trace)
 
 

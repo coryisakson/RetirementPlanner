@@ -41,6 +41,7 @@ from planner_engine.projection import (
 )
 from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
 from planner_engine.tax import Person, TaxInput, compute_federal_tax
+from premium_off import premiums_excluded
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
@@ -156,24 +157,33 @@ def test_retired_household_reinvests_the_whole_benefit_when_it_causes_no_tax(
     """No other income: provisional income is half the benefit (18,900), under the 32,000 MFJ base
     amount, so none of it is taxable and the benefit causes no tax. Spending (50,000) comes from
     cash; the reinvestment account gains the whole 37,800 every year; the brokerage is untouched."""
-    result = project(household(), rules)
-    assert [r.federal_tax for r in result.rows] == [D(0)] * 4
-    cash = D(300000)
-    reinvested = D(0)
-    for row in result.rows:
-        lines = reinvest_lines(row)
-        assert lines["gross_benefit"] == D("37800.00")
-        assert lines["earnings_test_withheld"] == 0
-        assert lines["tax_caused"] == 0
-        assert lines["net_reinvested"] == D("37800.00")
-        cash -= D(50000)
-        reinvested += D("37800.00")
-        assert row.end_balances["cash"] == cash
-        assert row.end_balances["brk"] == D(100000)
-        assert row.end_balances[SS] == reinvested
-        assert row.end_balances["ira"] == D(400000)
-        assert row.shortfall == 0
-        assert all(w.account_id == "cash" for w in row.withdrawals)
+    for charged in (False, True):
+        if charged:
+            result = project(household(), rules)
+        else:
+            with premiums_excluded():  # the numbers before premiums were charged (schema 26)
+                result = project(household(), rules)
+        assert [r.federal_tax for r in result.rows] == [D(0)] * 4
+        cash = D(300000)
+        reinvested = D(0)
+        paid = D(0)
+        for row in result.rows:
+            lines = reinvest_lines(row)
+            assert lines["gross_benefit"] == D("37800.00")
+            assert lines["earnings_test_withheld"] == 0
+            assert lines["tax_caused"] == 0
+            assert lines["net_reinvested"] == D("37800.00")
+            # Charged: Medicare Part B (and any ACA premium) also comes out of cash.
+            cash -= D(50000) + row.health_premiums.computed
+            paid += row.health_premiums.computed
+            reinvested += D("37800.00")
+            assert row.end_balances["cash"] == cash
+            assert row.end_balances["brk"] == D(100000)
+            assert row.end_balances[SS] == reinvested
+            assert row.end_balances["ira"] == D(400000)
+            assert row.shortfall == 0
+            assert all(w.account_id == "cash" for w in row.withdrawals)
+        assert (paid > 0) == charged
 
 
 def test_trace_lines_add_up_and_85_percent_taxability_reduces_the_deposit(

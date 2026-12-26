@@ -246,6 +246,15 @@ FIELD_GUIDE: dict[str, str] = {
     ),
     "LocalHealth.premiums": "Premiums by age for premium_by_age. Default [].",
     "LocalHealth.note": "Optional note: what the figure covers.",
+    "LocalHealth.estimates": "Sourced premium and out-of-pocket by phase. Default []; leave empty.",
+    "HealthEstimate": "A sourced yearly health cost estimate for one phase.",
+    "HealthEstimate.phase": "working, before_65 or age_65_plus.",
+    "HealthEstimate.premium": "Yearly premium per person; null if not given.",
+    "HealthEstimate.out_of_pocket": "Yearly out-of-pocket per person; null if not given.",
+    "HealthEstimate.currency": "Three-letter currency code.",
+    "HealthEstimate.source": "https:// URL of the source.",
+    "HealthEstimate.as_of": "Date of the figure (YYYY-MM-DD).",
+    "HealthEstimate.note": "Optional note.",
     "LivingCost": "Spending here relative to the baseline. User assumptions, not rules.",
     "LivingCost.multiplier": "Baseline spending x this (1 = same as now). Above 0, at most 10.",
     "LivingCost.extra_annual": "Extra yearly spending (e.g. rent), profile currency, start-year.",
@@ -393,17 +402,27 @@ def _type(prop: dict[str, Any]) -> str:
     return f"{kind}{bounds}"
 
 
+# Left out of the prompt's compact schema (see `compact_schema`).
+PROMPT_HIDDEN_OBJECTS = frozenset({"HealthEstimate"})
+PROMPT_HIDDEN_FIELDS = frozenset({("LocalHealth", "estimates")})
+
+
 def compact_schema(schema: dict[str, Any] | None = None) -> dict[str, dict[str, str]]:
     """The schema as `{object: {field: type}}`: names, types, enums, ranges, defaults and which
     fields are required (a trailing `*`), without the prose. Small enough to paste into a prompt;
-    the full described schema is `location_schema()`."""
+    the full described schema is `location_schema()`. Health estimates are left out: they are values
+    the user adds from a source, not something a model should fill in."""
     schema = schema or location_schema()
     out: dict[str, dict[str, str]] = {}
     for owner, node in [("LocationProfile", schema), *schema["$defs"].items()]:
+        if owner in PROMPT_HIDDEN_OBJECTS:
+            continue
         required = set(node.get("required", ()))
         fields: dict[str, str] = {}
         props = node.get("properties", {})
         for name, prop in props.items():
+            if (owner, name) in PROMPT_HIDDEN_FIELDS:
+                continue
             text = _type(prop)
             default = prop.get("default")
             if isinstance(default, (str, int, float, bool)):  # object defaults: see the guide

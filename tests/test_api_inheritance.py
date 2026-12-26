@@ -22,6 +22,7 @@ from planner_engine.projection import Scenario, project
 from planner_engine.projection.models import ComparisonWeights
 from planner_engine.recommend.compare import compare_scenarios
 from planner_engine.recommend.levers import analyze_levers
+from premium_off import premiums_excluded
 
 
 @pytest.fixture
@@ -159,8 +160,14 @@ def test_heirs_lever_runs_with_heirs_and_reports_the_change() -> None:
     assert all(
         x.net_to_heirs_change is not None and x.tax_on_heirs_change is not None for x in heirs
     )
-    # Converting past the RMD start leaves less pre-tax money: less tax on the heirs.
-    assert all((x.tax_on_heirs_change or 0) < 0 for x in heirs)
+    # With the sample's ACA and Medicare premiums charged (schema 26) the pre-tax money is spent
+    # before the last death, so converting leaves nothing less to tax: no change in heirs' tax.
+    assert all((x.tax_on_heirs_change or 0) <= 0 for x in heirs)
+    # Converting past the RMD start leaves less pre-tax money: less tax on the heirs (this was the
+    # pinned story before premiums were charged, and holds with the charge excluded).
+    with premiums_excluded():
+        old = analyze_levers(Scenario.model_validate(with_deaths()), rules)
+    assert all((x.tax_on_heirs_change or 0) < 0 for x in old.rows if x.lever == "heirs")
     no_heirs = with_deaths()
     no_heirs["estate"]["heirs"] = []
     b = analyze_levers(Scenario.model_validate(no_heirs), rules)

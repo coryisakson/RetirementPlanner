@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -403,6 +403,15 @@ def _v24_to_v25(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v25_to_v26(data: ScenarioJson) -> ScenarioJson:
+    """Health costs by phase (`health.costs`) are a new optional field and the computed health
+    premiums (ACA net of credit, Medicare Part B, IRMAA) are now charged to the year's cash need.
+    The JSON is returned untouched: no saved plan has per-phase costs, so `spending.medical_annual`
+    stays the out-of-pocket figure. Plans saved earlier project with the new premium charge (their
+    spending was entered without it, or with it: the app shows a one-time notice)."""
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -429,6 +438,7 @@ MIGRATIONS: dict[int, Migration] = {
     22: _v22_to_v23,
     23: _v23_to_v24,
     24: _v24_to_v25,
+    25: _v25_to_v26,
 }
 
 

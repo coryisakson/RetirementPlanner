@@ -41,8 +41,8 @@ def _scenario(**alt: Any) -> dict[str, Any]:
     return s
 
 
-def test_schema_version_is_25() -> None:
-    assert SCHEMA_VERSION == 25  # 25: extra contributions and a fixed return per account
+def test_schema_version_is_26() -> None:
+    assert SCHEMA_VERSION == 26  # 26: health costs by phase (25: extra contributions)
 
 
 def test_presets_endpoint_serves_the_engine_table(client: TestClient) -> None:

@@ -21,6 +21,7 @@ which older saved plans have).
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
@@ -346,6 +347,32 @@ class AgePremium(Frozen):
     annual: Money  # local currency, start-year amount
 
 
+HealthEstimatePhase = Literal["working", "before_65", "age_65_plus"]
+
+
+class HealthEstimate(Frozen):
+    """A sourced estimate of one person's yearly health costs in one phase at this place, in the
+    profile's currency and today's prices. The planner never applies it silently: the Health
+    costs form offers it as "Use estimate for <place>" and fills the person's blank entries only.
+    Either amount may be left out."""
+
+    phase: HealthEstimatePhase
+    premium: Money | None = None
+    out_of_pocket: Money | None = None
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+    source: str  # an https:// URL
+    as_of: date
+    note: str | None = None
+
+    @model_validator(mode="after")
+    def _sourced(self) -> Self:
+        if not self.source.startswith("https://"):
+            raise ValueError("a health estimate needs an https:// source URL")
+        if self.premium is None and self.out_of_pocket is None:
+            raise ValueError("a health estimate needs a premium or an out-of-pocket amount")
+        return self
+
+
 class LocalHealth(Frozen):
     """Health cost in years at this location (charged to the cash need).
 
@@ -367,6 +394,16 @@ class LocalHealth(Frozen):
     minimum_annual: ProfileLeaf[Money] | None = None
     premiums: tuple[AgePremium, ...] = ()
     note: str | None = None
+    # Optional per-phase estimates the user can choose to copy into their own health costs. Not
+    # used by the projection itself.
+    estimates: tuple[HealthEstimate, ...] = ()
+
+    @model_validator(mode="after")
+    def _one_estimate_per_phase(self) -> Self:
+        phases = [e.phase for e in self.estimates]
+        if len(set(phases)) != len(phases):
+            raise ValueError("health estimates: one per phase")
+        return self
 
 
 class LivingCost(Frozen):
@@ -461,6 +498,7 @@ __all__ = [
     "EligibilityItem",
     "FlatGroup",
     "FplArea",
+    "HealthEstimate",
     "IncomeTreatment",
     "IncomeType",
     "InheritanceBand",

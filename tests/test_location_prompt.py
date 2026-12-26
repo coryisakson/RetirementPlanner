@@ -17,7 +17,11 @@ from planner_api.location_prompt import (
     suggested_id,
     trimmed_example,
 )
-from planner_api.location_schema import compact_schema
+from planner_api.location_schema import (
+    PROMPT_HIDDEN_FIELDS,
+    PROMPT_HIDDEN_OBJECTS,
+    compact_schema,
+)
 from planner_api.locations import EXAMPLE_ID, seeds
 from planner_api.main import create_app
 
@@ -80,7 +84,12 @@ def test_prompt_embeds_the_checked_in_schema_and_example() -> None:
     checked_in = json.loads(SCHEMA_FILE.read_text())
     assert compact_json(compact_schema(checked_in)) in p
     for owner, node in [("LocationProfile", checked_in), *checked_in["$defs"].items()]:
+        if owner in PROMPT_HIDDEN_OBJECTS:  # health estimates are user-entered, not model-filled
+            assert owner not in compact_schema(checked_in)
+            continue
         for field in node.get("properties", {}):
+            if (owner, field) in PROMPT_HIDDEN_FIELDS:
+                continue
             assert (
                 field in compact_schema(checked_in)[owner]
                 or f"{field}*" in compact_schema(checked_in)[owner]

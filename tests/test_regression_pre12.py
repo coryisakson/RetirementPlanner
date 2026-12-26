@@ -15,6 +15,7 @@ import pytest
 
 from planner_api.projection import verified_rules
 from planner_engine.rules import TaxRules
+from premium_off import premiums_excluded
 from regression_fixture import fingerprints
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,4 +29,7 @@ def rules() -> tuple[TaxRules, ...]:
 
 def test_fixed_plans_reproduce_pre_step_12_results(rules: tuple[TaxRules, ...]) -> None:
     expected = json.loads(FIXTURE.read_text())
-    assert fingerprints(rules) == expected
+    # The fixture was written before health premiums were charged to cash (schema 26): the old
+    # numbers hold with the charge excluded (see test_regression_premiums for the new ones).
+    with premiums_excluded():
+        assert fingerprints(rules) == expected

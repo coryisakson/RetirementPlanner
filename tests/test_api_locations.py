@@ -16,6 +16,7 @@ from planner_api.projection import rules_dir, verified_rules
 from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
 from planner_engine.projection import Scenario, project
+from premium_off import premiums_excluded
 
 
 @pytest.fixture
@@ -187,10 +188,15 @@ def test_schema_v3_plan_loads_unchanged(client: TestClient) -> None:
     assert v4["locations"] == [] and v4["location_timeline"] == [] and v4["mortgage"] is None
     assert v4["assumptions"]["fx"] == {} and "locations" not in v3
     rules = verified_rules(rules_dir())
-    old = project(Scenario.model_validate(v4), rules)
+    with premiums_excluded():  # the 9a numbers: nothing charged for ACA or Medicare premiums yet
+        old = project(Scenario.model_validate(v4), rules)
     assert (
         str(old.summary.lifetime_federal_tax) == "384419.00"
     )  # was 403189.00 before leftover income while working was spent
+    # Schema 26 charges the sample's ACA and Medicare premiums: its savings run out sooner, so it
+    # pays less federal tax over the run (352,839.00; the premiums themselves are not tax).
+    charged = project(Scenario.model_validate(v4), rules)
+    assert str(charged.summary.lifetime_federal_tax) == "352839.00"
     export = {
         "format": "retirement-planner.plan",
         "export_version": 1,
@@ -205,7 +211,7 @@ def test_schema_v3_plan_loads_unchanged(client: TestClient) -> None:
     stored = client.get(f"/api/plans/{pid}/versions/1").json()
     assert stored["schema_version"] == SCHEMA_VERSION
     run = client.post(f"/api/plans/{pid}/versions/1/run").json()
-    assert run["summary"]["lifetime_federal_tax"] == "384419.00"
+    assert run["summary"]["lifetime_federal_tax"] == "352839.00"  # with premiums charged (26)
     assert run["summary"]["lifetime_local_tax"] == "0.00"
 
 

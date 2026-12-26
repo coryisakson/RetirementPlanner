@@ -37,6 +37,7 @@ from planner_engine.projection.models import (
 )
 from planner_engine.projection.run import project_fixed
 from planner_engine.rules import FilingStatus, load_rules_file
+from premium_off import premiums_excluded
 from test_projection_properties import RULES
 
 D = Decimal
@@ -159,4 +160,23 @@ def test_lifetime_totals_reflect_the_reduced_out_of_pocket() -> None:
     leftover = sum(
         (b.leftover_spent - a.leftover_spent for a, b in zip(off.rows, on.rows, strict=True)), D(0)
     )
-    assert leftover == saved
+    # Schema 26 charges the net ACA premium (2,527 in 2026: 8,000 less the 5,473 credit), so the
+    # full-cost run's wages no longer cover spending + tax + premium and it draws a little cash
+    # (48 in 2026). The saving shows up as leftover less that draw. Without the premium charge
+    # the old equality holds exactly.
+    drawn = sum(
+        (a.withdrawals_total - b.withdrawals_total for a, b in zip(off.rows, on.rows, strict=True)),
+        D(0),
+    )
+    assert leftover + drawn == saved
+    with premiums_excluded():
+        old_off = run(34_430, flag=False, years=3)
+        old_on = run(34_430, flag=True, years=3)
+    old_leftover = sum(
+        (
+            b.leftover_spent - a.leftover_spent
+            for a, b in zip(old_off.rows, old_on.rows, strict=True)
+        ),
+        D(0),
+    )
+    assert old_leftover == saved

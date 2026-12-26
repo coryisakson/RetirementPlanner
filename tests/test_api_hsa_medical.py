@@ -48,8 +48,8 @@ def _hsa_medical(rows: list[dict[str, Any]], year: int) -> str:
     return w["amount"]
 
 
-def test_schema_version_is_25() -> None:
-    assert SCHEMA_VERSION == 25  # 25: extra contributions and a fixed return per account
+def test_schema_version_is_26() -> None:
+    assert SCHEMA_VERSION == 26  # 26: health costs by phase (25: extra contributions)
 
 
 def test_field_round_trips_through_save_open_and_run(client: TestClient) -> None:

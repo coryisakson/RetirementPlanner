@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import calendar
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
@@ -100,8 +101,12 @@ from planner_engine.projection.models import (
     AccountInfo,
     AccountPlan,
     AlternativeYear,
+    BudgetYear,
+    HealthPhase,
+    HealthPremiums,
     IncomeLines,
     PersonPlan,
+    PhaseHealthCosts,
     ProjectionResult,
     ProjectionSummary,
     PropertyPlan,
@@ -306,6 +311,86 @@ def _hsa_medical_caps(
         cap_now = min(cents(cap * spend_index), medical)
         out[acct.id] = max(cents(medical - (medical - cap_now) * fraction), ZERO)
     return out
+
+
+@dataclass(frozen=True)
+class _HealthCosts:
+    """The year's user-entered health costs, nominal dollars."""
+
+    out_of_pocket: Decimal
+    employer: Decimal  # employee share of an employer plan, while working
+    extra: Decimal  # entered premiums retired before 65 and at 65 and over
+    not_entered: tuple[str, ...]  # who has no entry for their phase this year
+    trace: list[TraceEntry]
+
+
+def _health_phase(age: int, working: bool) -> HealthPhase:
+    return "working" if working else ("age_65_plus" if age >= 65 else "before_65")
+
+
+def _health_costs(
+    scenario: Scenario,
+    people: Mapping[OwnerId, PersonPlan],
+    alive: Sequence[OwnerId],
+    fractions: Mapping[OwnerId, Decimal],
+    person_health: Sequence[PersonHealthYear],
+    year: int,
+    spend_index: Decimal,
+) -> _HealthCosts:
+    """Premiums and out-of-pocket the household entered for each person's phase this year
+    (working / retired before 65 / 65 and over), indexed like spending.
+
+    Out-of-pocket: when anyone alive has an entry for their phase, the entries are the household's
+    out-of-pocket (a blank counts as 0) and `spending.medical_annual` is not added on top, so
+    nothing is counted twice; with no entry the old household figure applies. The working-phase
+    premium is the employee share and is charged while the person is on employer coverage."""
+    entries = {c.person: c for c in scenario.health.costs}
+    coverage = {h.owner: h.coverage for h in person_health}
+    oop = ZERO
+    employer = ZERO
+    extra = ZERO
+    any_oop = False
+    missing: list[str] = []
+    lines: dict[str, Decimal] = {}
+    for o in alive:
+        phase = _health_phase(year - people[o].birth_date.year, fractions[o] > 0)
+        costs = entries[o].phase(phase) if o in entries else PhaseHealthCosts()
+        if costs.premium_annual is None:
+            missing.append(f"{o} {phase} premium")
+        else:
+            amount = cents(costs.premium_annual * spend_index)
+            if phase == "working":
+                if coverage.get(o) == "employer":
+                    employer += amount
+                    lines[f"employer_premium_{o}"] = amount
+            else:
+                extra += amount
+                lines[f"extra_premium_{o}"] = amount
+        if costs.out_of_pocket_annual is None:
+            missing.append(f"{o} {phase} out-of-pocket")
+        else:
+            any_oop = True
+            amount = cents(costs.out_of_pocket_annual * spend_index)
+            oop += amount
+            lines[f"out_of_pocket_{o}"] = amount
+    household = scenario.spending.medical_annual
+    if not any_oop and household:
+        oop = cents(household * spend_index)
+        lines["medical_annual"] = oop
+    trace: list[TraceEntry] = []
+    if lines:
+        trace.append(
+            TraceEntry(
+                step="health_costs_entered",
+                description="Health costs you entered, by each person's phase (working, retired "
+                "before 65, 65 and over), start-year dollars x the spending index. Out-of-pocket "
+                "comes from the phase entries when anyone has one, else from the household "
+                "medical figure (never both). The planner adds the computed premiums "
+                "(ACA, Medicare Part B, IRMAA) separately",
+                lines=lines | {"spending_index": spend_index},
+            )
+        )
+    return _HealthCosts(oop, employer, extra, tuple(missing), trace)
 
 
 def _initial_accounts(scenario: Scenario) -> list[Account]:
@@ -608,6 +693,10 @@ def _row(
     deflator: Decimal | None = None,
     base_spending: Decimal = ZERO,
     spending_rule: str = "",
+    health_in: _HealthCosts | None = None,
+    out_of_pocket: Decimal = ZERO,
+    one_off: Decimal = ZERO,
+    living_spending: Decimal = ZERO,
 ) -> YearRow:
     status = status or scenario.filing_status
     lines: dict[tuple[str, str, str], list[Decimal]] = {}
@@ -659,6 +748,34 @@ def _row(
     assert res.cliffs is not None
     loc = res.local
     credit = loc.foreign_tax_credit if loc is not None else ZERO
+    hc = res.health_charge
+    entered = health_in if health_in is not None else _HealthCosts(ZERO, ZERO, ZERO, (), [])
+    premiums = HealthPremiums(
+        aca_gross=hc.aca_gross,
+        aca_credit=hc.aca_credit,
+        aca_net=hc.aca_net,
+        medicare_part_b=hc.medicare_part_b,
+        irmaa=hc.irmaa,
+        employer=entered.employer,
+        extra=entered.extra,
+        computed=hc.total,
+        total=hc.total + entered.employer + entered.extra,
+    )
+    local_costs = (loc.asset_tax + loc.health_cost) if loc is not None else ZERO
+    income_taxes = tax.total_tax - credit + (loc.income_tax if loc is not None else ZERO)
+    spending_lines = cf.spending + hc.total + local_costs
+    budget = BudgetYear(
+        living=living_spending,
+        one_off=one_off,
+        inheritance_tax=inheritance_tax_paid,
+        health_premiums=premiums.total,
+        out_of_pocket=out_of_pocket,
+        housing=housing,
+        local_costs=local_costs,
+        spending_lines=spending_lines,
+        income_taxes=income_taxes,
+        total=spending_lines + income_taxes,
+    )
     return YearRow(
         year=year,
         ages={o: year - p.birth_date.year for o, p in scenario.people.items()},
@@ -744,6 +861,12 @@ def _row(
         inheritance_tax_paid=inheritance_tax_paid,
         base_spending=base_spending,
         spending_rule=spending_rule,
+        health_premiums=premiums,
+        out_of_pocket=out_of_pocket,
+        health_not_entered=entered.not_entered,
+        one_off_spending=one_off,
+        living_spending=living_spending,
+        budget=budget,
         feie=res.feie,
         alternatives=alt_year,
         trace=trace,
@@ -1647,14 +1770,21 @@ def project_fixed(
                 account_returns.overrides[year] = decision.mix
         one_off = sum((o.amount for o in scenario.spending.one_off if o.year == year), ZERO)
         inheritance_paid = survivor_costs.get(year, ZERO)
-        medical = (
-            cents(scenario.spending.medical_annual * spend_index)
-            if scenario.spending.medical_annual
-            else ZERO
+        person_health = tuple(
+            _person_health(scenario, o, p, year, fractions[o] > 0, infl)
+            for o, p in people.items()
+            if o in alive
         )
-        spending = base_spend + one_off + inheritance_paid + medical
+        health_in = _health_costs(
+            scenario, people, alive, fractions, person_health, year, spend_index
+        )
+        medical = health_in.out_of_pocket
+        entered_premiums = health_in.employer + health_in.extra
+        spending = base_spend + one_off + inheritance_paid + medical + entered_premiums
         # Only when entered, so plans without medical expenses keep their exact trace.
         medical_line = {"medical_expenses": medical} if medical else {}
+        medical_line |= {"entered_health_premiums": entered_premiums} if entered_premiums else {}
+        trace.extend(health_in.trace)
         trace.append(
             TraceEntry(
                 step="spending",
@@ -1688,6 +1818,7 @@ def project_fixed(
         )
         profile = scenario.location_for(year)
         in_timeline = any(s.start_year <= year for s in scenario.location_timeline)
+        living_adjust = ZERO
         if in_timeline and profile is not None:
             lc = profile.living_cost
             rate = fx.usd_per_unit(year, profile.currency)
@@ -1696,6 +1827,7 @@ def project_fixed(
             living = (cents(base_spend * lc.multiplier) - base_spend) if decision is None else ZERO
             extra = cents(lc.extra_annual * infl(years_in) * rate)
             spending += living + extra
+            living_adjust = living + extra
             if living or extra:
                 trace.append(
                     TraceEntry(
@@ -1781,11 +1913,6 @@ def project_fixed(
             )
         start = list(accounts)
         working: dict[str, bool] = {o: fractions[o] > 0 for o in people}
-        person_health = tuple(
-            _person_health(scenario, o, p, year, working[o], infl)
-            for o, p in people.items()
-            if o in alive
-        )
         on_medicare = any(h.medicare_months for h in person_health)
         lookback = rules.irmaa.magi_lookback_years.value
         if lookback is None:
@@ -1899,6 +2026,11 @@ def project_fixed(
             strategy_withdrawals=withdrawals_for_payoff,
             itemized=itemized,
             treaty_exempt_social_security=treaty_ss,
+            charge_health_premiums=not (
+                in_timeline
+                and profile is not None
+                and profile.health.kind in ("percent_of_income", "fixed_annual", "premium_by_age")
+            ),
             health=HealthYear(
                 household_size=max(household_size - len(deceased), 1),
                 location=profile,
@@ -1936,6 +2068,7 @@ def project_fixed(
             local=hook,
             local_without_ss=hook_without_ss,
         )
+        medical_paid = medical
         if scenario.law.aca_cost_sharing and medical:
             # Out-of-pocket depends on the tier the year's MAGI lands in, and paying less changes
             # the withdrawals and so the MAGI: re-run until the tier settles (at most once per
@@ -1950,6 +2083,7 @@ def project_fixed(
                     break
                 used = share
                 paid = cents(medical * share)
+                medical_paid = paid
                 result = step_year(
                     year_input.model_copy(
                         update={"spending": spending - medical + paid, "medical_expenses": paid}
@@ -2001,6 +2135,10 @@ def project_fixed(
                 deflator=infl(years_in),
                 base_spending=base_spend,
                 spending_rule=spending_rule,
+                health_in=health_in,
+                out_of_pocket=medical_paid,
+                one_off=one_off,
+                living_spending=base_spend + living_adjust,
             )
         )
         start_total = sum((x.total for x in start), ZERO)
@@ -2151,6 +2289,18 @@ def project_fixed(
         net_to_heirs_real=inheritance.net_to_heirs_real if heirs_known and inheritance else None,
         tax_on_heirs=inheritance.tax_on_heirs if heirs_known and inheritance else None,
         lifetime_feie_exclusion=sum((r.feie.excluded for r in rows if r.feie is not None), ZERO),
+        lifetime_health_premiums=sum((r.health_premiums.total for r in rows), ZERO),
+        lifetime_premiums_by_kind={
+            k: sum((getattr(r.health_premiums, k) for r in rows), ZERO)
+            for k in (
+                "aca_net",
+                "medicare_part_b",
+                "irmaa",
+                "employer",
+                "extra",
+            )
+        },
+        lifetime_out_of_pocket=sum((r.out_of_pocket for r in rows), ZERO),
         feie_years=tuple(r.year for r in rows if r.feie is not None),
     )
     return ProjectionResult(

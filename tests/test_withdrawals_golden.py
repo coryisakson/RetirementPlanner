@@ -23,6 +23,7 @@ from planner_engine.projection.models import Assumptions, ProjectionResult
 from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
 from planner_engine.withdrawals.models import SpendingStrategy
 from planner_engine.withdrawals.policy import vpw_rate
+from premium_off import premiums_excluded
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
@@ -81,16 +82,28 @@ def test_four_percent_rule_on_fixed_returns(rules: list[TaxRules]) -> None:
     2028: 40,000 x 1.03^2 = 42,436.00;        end (1,015,140 - 42,436) x 1.05 = 1,021,339.20
     2029: 40,000 x 1.03^3 = 43,709.08;        end (1,021,339.20 - 43,709.08) x 1.05
                                                   = 977,630.12 x 1.05 = 1,026,511.626 -> .63
+
+    Schema 26 charges Medicare premiums: born 1964-06-01 the household is on Part B from May 2029
+    (8 months). Part B = 202.90 x 1.03^3 x 8 = 1,773.68 (the 2026 premium inflated at the 3%
+    assumption, rules/2026.yaml); it is paid from the Roth IRA before it grows, so 2029 ends
+    (1,021,339.20 - 43,709.08 - 1,773.68) x 1.05 = 975,856.44 x 1.05 = 1,024,649.262 -> .26. The
+    first three years and every spending amount are unchanged; with the charge excluded the original
+    1,026,511.63 holds.
     """
-    res = project(_scenario({"kind": "fixed_real", "rate": "0.04", "start_year": 2026}), rules)
+    strategy = {"kind": "fixed_real", "rate": "0.04", "start_year": 2026}
+    with premiums_excluded():
+        old = project(_scenario(strategy), rules)
+    assert old.rows[3].end_total == D("1026511.63")
+    res = project(_scenario(strategy), rules)
     assert _spend(res) == [D("40000.00"), D("41200.00"), D("42436.00"), D("43709.08")]
     assert [r.spending for r in res.rows] == _spend(res)
     assert [r.end_total for r in res.rows] == [
         D("1008000.00"),
         D("1015140.00"),
         D("1021339.20"),
-        D("1026511.63"),
+        D("1024649.26"),
     ]
+    assert res.rows[3].health_premiums.medicare_part_b == D("1773.68")
     assert all(r.federal_tax == 0 for r in res.rows)
     assert res.rows[0].spending_rule == "first year: rate x portfolio"
     assert res.rows[1].spending_rule == "last amount + inflation"
