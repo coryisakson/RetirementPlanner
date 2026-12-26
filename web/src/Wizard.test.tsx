@@ -119,3 +119,13 @@ test("a11y: named step list and progress, text status, focus on the heading for 
   fireEvent.click(within(list).getByRole("button", { name: "Accounts" }));
   expect(screen.getByRole("heading", { name: "Accounts" })).toHaveFocus();
 });
+
+test("sets expectations: time estimate, sample values, editable later", async () => {
+  fakeServer();
+  renderWizard();
+  await screen.findByRole("heading", { name: "About you" });
+  expect(screen.getByText(/about 5 minutes/i)).toBeInTheDocument();
+  expect(screen.getByText(/pre-filled with sample values/i)).toBeInTheDocument();
+  expect(screen.getByText(/edit anything later/i)).toBeInTheDocument();
+  expect(screen.getByText(/nothing is saved until you finish/i)).toBeInTheDocument();
+});

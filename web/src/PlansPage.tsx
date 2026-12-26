@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import {
   createPlan,
   deletePlan,
@@ -12,6 +12,7 @@ import {
   type PlanSummary,
 } from "./api";
 import CopyToNewPlan from "./CopyToNewPlan";
+import EmptyState from "./EmptyState";
 import { when } from "./format";
 
 function PlanRow({ plan, onOpen }: { plan: PlanSummary; onOpen: (id: number) => void }) {
@@ -108,6 +109,7 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
   const client = useQueryClient();
   const [showArchived, setShowArchived] = useState(false);
   const [newName, setNewName] = useState("");
+  const importInput = useRef<HTMLInputElement>(null);
   const plans = useQuery({
     queryKey: ["plans", showArchived],
     queryFn: () => listPlans(showArchived),
@@ -138,50 +140,54 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
     if (file) void file.text().then((text) => doImport.mutate(text));
   };
 
+  const confirmedEmpty = plans.data?.length === 0;
+
   return (
     <div className="plans">
-      <div className="actions">
-        <form
-          className="inline"
-          aria-label="New plan"
-          onSubmit={(e) => {
-            e.preventDefault();
-            create.mutate();
-          }}
-        >
-          <input
-            aria-label="New plan name"
-            placeholder="Plan name"
-            value={newName}
-            maxLength={200}
-            onChange={(e) => setNewName(e.target.value)}
-          />
-          <button type="submit" disabled={create.isPending}>
-            New plan from sample
-          </button>
-        </form>
-        <a className="button" href="#/new">
-          New plan (guided)
-        </a>
-        <label className="button secondary">
-          Import plan (JSON)
-          <input
-            type="file"
-            accept="application/json,.json"
-            className="visually-hidden"
-            aria-label="Import plan file"
-            onChange={onFile}
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(e) => setShowArchived(e.target.checked)}
-          />{" "}
-          Show archived
-        </label>
-      </div>
+      {!confirmedEmpty && (
+        <div className="actions">
+          <form
+            className="inline"
+            aria-label="New plan"
+            onSubmit={(e) => {
+              e.preventDefault();
+              create.mutate();
+            }}
+          >
+            <input
+              aria-label="New plan name"
+              placeholder="Plan name"
+              value={newName}
+              maxLength={200}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+            <button type="submit" disabled={create.isPending}>
+              New plan from sample
+            </button>
+          </form>
+          <a className="button" href="#/new">
+            New plan (guided)
+          </a>
+          <label className="button secondary">
+            Import plan (JSON)
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="visually-hidden"
+              aria-label="Import plan file"
+              onChange={onFile}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(e) => setShowArchived(e.target.checked)}
+            />{" "}
+            Show archived
+          </label>
+        </div>
+      )}
       {(create.error ?? doImport.error) && (
         <p role="alert" className="error">
           {doImport.error ? `Import failed: ${doImport.error.message}` : create.error?.message}
@@ -189,8 +195,25 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
       )}
       {plans.isPending && <p>Loading plans…</p>}
       {plans.error && <p role="alert">Could not load plans: {plans.error.message}</p>}
-      {plans.data && plans.data.length === 0 && (
-        <p className="muted">No plans yet. Start one from the sample or import an export.</p>
+      {confirmedEmpty && (
+        <>
+          <EmptyState
+            onGuided={() => {
+              window.location.hash = "#/new";
+            }}
+            onSample={() => create.mutate()}
+            onImport={() => importInput.current?.click()}
+          />
+          <input
+            ref={importInput}
+            type="file"
+            accept="application/json,.json"
+            className="visually-hidden"
+            aria-label="Import plan file"
+            tabIndex={-1}
+            onChange={onFile}
+          />
+        </>
       )}
       {plans.data && plans.data.length > 0 && (
         <div className="table-wrap">

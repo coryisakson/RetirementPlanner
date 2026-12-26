@@ -345,6 +345,11 @@ export default function Wizard({
   return (
     <div className="wizard">
       <h2 className="page-title">New plan</h2>
+      <p className="muted">
+        About 5 minutes. The form opens pre-filled with sample values so every field is valid —
+        replace them with yours as you go, and edit anything later. Nothing is saved until you
+        finish.
+      </p>
       <p>
         <progress
           max={WIZARD_STEPS.length}

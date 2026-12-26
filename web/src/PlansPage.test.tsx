@@ -35,12 +35,20 @@ test("lists plans and opens one", async () => {
 test("new plan from sample saves the sample as version 1 and opens it", async () => {
   const server = fakeServer();
   const onOpen = renderPage();
-  expect(await screen.findByText(/No plans yet/)).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("New plan name"), { target: { value: "Ours" } });
-  fireEvent.click(screen.getByRole("button", { name: "New plan from sample" }));
+  fireEvent.click(await screen.findByRole("button", { name: /open a sample plan/i }));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(1));
-  expect(server.plans.get(1)!.detail.name).toBe("Ours");
+  expect(server.plans.get(1)!.detail.name).toBe(SAMPLE.name);
   expect(server.plans.get(1)!.scenarios.get(1)).toEqual(SAMPLE);
+});
+
+test("shows the empty state instead of the actions row when there are no plans", async () => {
+  fakeServer();
+  renderPage();
+  expect(
+    await screen.findByRole("heading", { name: /build your first retirement plan/i }),
+  ).toBeInTheDocument();
+  expect(screen.queryByLabelText("New plan name")).toBeNull();
+  expect(screen.queryByText(/no plans yet/i)).toBeNull();
 });
 
 test("rename, archive and delete with confirmation", async () => {
@@ -102,7 +110,7 @@ test("export links download from the server; import creates a new plan", async (
 test("a bad import file shows the reason", async () => {
   fakeServer();
   renderPage();
-  await screen.findByText(/No plans yet/);
+  await screen.findByRole("heading", { name: /build your first retirement plan/i });
   const notJson = new File(["{oops"], "x.json", { type: "application/json" });
   fireEvent.change(screen.getByLabelText("Import plan file"), { target: { files: [notJson] } });
   expect(await screen.findByRole("alert")).toHaveTextContent(
