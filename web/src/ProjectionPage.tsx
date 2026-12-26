@@ -265,7 +265,13 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
           <>
             <div>
               <dt>Lifetime cliff costs</dt>
-              <dd>{money(Number(s.lifetime_cliff_costs))}</dd>
+              <dd>
+                {money(Number(s.lifetime_cliff_costs))}
+                <span className="tile-sub">
+                  lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, IRMAA{" "}
+                  {money(Number(s.lifetime_irmaa_surcharge))}
+                </span>
+              </dd>
             </div>
             <div>
               <dt>ACA credits</dt>
