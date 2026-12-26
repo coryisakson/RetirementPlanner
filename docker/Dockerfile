@@ -43,7 +43,9 @@ COPY docker/entrypoint.sh /app/entrypoint.sh
 RUN chmod 0755 /app/entrypoint.sh
 WORKDIR /app
 ARG RP_BUILD=dev
-ENV RP_BUILD=$RP_BUILD
+ARG RP_BUILD_DATE=""
+ENV RP_BUILD=$RP_BUILD \
+    RP_BUILD_DATE=$RP_BUILD_DATE
 USER 1000:1000
 VOLUME ["/data"]
 EXPOSE 8080

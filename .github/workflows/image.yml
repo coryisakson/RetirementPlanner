@@ -53,6 +53,7 @@ jobs:
           push: true
           build-args: |
             RP_BUILD=${{ github.sha }}
+            RP_BUILD_DATE=${{ github.event.head_commit.timestamp }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
