@@ -171,28 +171,36 @@ export default function BudgetMarketBar({
   const strategyName = SPENDING_LABELS[scenario.spending.strategy?.kind ?? "fixed"];
 
   return (
-    <section className="budget-market" aria-label={TITLE} ref={root}>
-      <div className="budget-market-head">
-        <button
-          type="button"
-          className="budget-market-toggle"
-          aria-expanded={shown}
-          aria-controls="budget-market-body"
-          onClick={() => setOpen(!shown)}
-        >
-          <Icon name="flask" size={18} />
-          <strong>{TITLE}</strong> <span aria-hidden="true">{shown ? "▴" : "▾"}</span>
-        </button>
+    <section className="budget-market assumption-bar" aria-label={TITLE} ref={root}>
+      <div className="assumption-bar-head">
+        <strong className="assumption-bar-label">
+          <Icon name="flask" size={16} /> {TITLE}
+        </strong>
         {!shown && (
-          <span className="budget-market-summary" data-testid="budget-market-summary">
+          <span
+            className="assumption-bar-summary"
+            data-testid="budget-market-summary"
+            title={budgetMarketSummary(scenario)}
+          >
             {budgetMarketSummary(scenario)}
           </span>
         )}
+        {shown && <span className="assumption-bar-summary" />}
         {!shown && delta !== null && changed && (
           <span className="budget-market-delta" data-testid="budget-market-delta-collapsed">
             {deltaText}
           </span>
         )}
+        <button
+          type="button"
+          className="assumption-bar-toggle"
+          aria-expanded={shown}
+          aria-controls="budget-market-body"
+          aria-label={TITLE}
+          onClick={() => setOpen(!shown)}
+        >
+          <span aria-hidden="true">{shown ? "▴" : "▾"}</span>
+        </button>
       </div>
       {/* Hidden, not unmounted: the fields keep their place and validity while collapsed. */}
       <div

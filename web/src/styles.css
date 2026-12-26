@@ -78,6 +78,28 @@ header p {
   font-size: 0.85rem;
 }
 
+.health-alert {
+  margin: 0;
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.health-line {
+  margin-left: 0.75rem;
+}
+
+/* While a plan is open the app name is a one-line wordmark; the plan title and header metrics
+   outrank it. */
+.app-header.compact {
+  align-items: center;
+}
+
+.app-header.compact .app-wordmark {
+  margin: 0.4rem 0;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+
 .muted {
   color: var(--fg-muted);
 }
@@ -924,15 +946,62 @@ ul.profiles {
   padding: 0;
 }
 
-.strategy-bar {
+/* One style for the two assumption bars (Active strategy, Budget and Market): same fill, 1px border,
+   no shadow, a single-line summary and one chevron button on the right. */
+.assumption-bar {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-subtle);
-  padding: 0.5rem 0.75rem;
+  padding: 0 0.75rem;
 }
 
-.strategy-line {
-  margin: 0 0 0.25rem;
+.budget-market {
+  margin-top: 0.5rem;
+}
+
+.assumption-bar-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--control-h);
+}
+
+.assumption-bar-label {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.assumption-bar-summary {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assumption-bar-toggle {
+  flex: none;
+  margin-left: auto;
+  min-width: var(--control-h);
+  height: var(--control-h);
+  border: 0;
+  background: none;
+  color: var(--color-action);
+  font: inherit;
+  cursor: pointer;
+}
+
+.assumption-bar > :not(.assumption-bar-head) {
+  padding-bottom: 0.5rem;
+}
+
+.budget-market-delta {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .strategy-bar .quick {
@@ -1025,45 +1094,6 @@ ul.profiles {
   border-radius: 999px;
   color: var(--color-action);
   font-size: 0.8rem;
-  font-weight: 600;
-}
-
-/* Budget and Market panel: the strategy bar's family, raised and with an accent bar so it stands out. */
-.budget-market {
-  margin-top: 0.5rem;
-  border: 1px solid #9ec5ee;
-  border-left: 5px solid var(--color-action);
-  border-radius: var(--radius);
-  background: #fff;
-  box-shadow: 0 2px 6px rgb(31 35 40 / 14%);
-  padding: 0.5rem 0.75rem;
-}
-
-.budget-market-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-}
-
-.budget-market-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  border: 0;
-  background: none;
-  color: var(--color-action);
-  padding: 0;
-  font: inherit;
-  cursor: pointer;
-}
-
-.budget-market-summary {
-  flex: 1 1 20rem;
-  min-width: 0;
-}
-
-.budget-market-delta {
   font-weight: 600;
 }
 
