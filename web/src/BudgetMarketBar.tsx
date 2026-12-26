@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ProjectionResult, Scenario } from "./api";
+import BudgetTotals, { budgetTotalSummary } from "./BudgetTotals";
 import Explainer from "./Explainer";
 import { Check, MoneyInput, PercentInput } from "./FormFields";
 import { money, percent } from "./format";
@@ -74,6 +75,7 @@ export default function BudgetMarketBar({
   onInvalid,
   onIssues,
   openSignal = 0,
+  onOpenHealthCosts,
 }: {
   planId: number;
   scenario: Scenario;
@@ -90,6 +92,8 @@ export default function BudgetMarketBar({
   onIssues?: (items: FieldIssue[]) => void;
   /** A counter the page bumps to ask for the panel to be opened and scrolled into view. */
   openSignal?: number;
+  /** Goes to the Health costs area (the Health tab). */
+  onOpenHealthCosts?: () => void;
 }) {
   const [open, setOpen] = useStoredFlag(
     `budgetMarketOpen.${planId}`,
@@ -168,6 +172,10 @@ export default function BudgetMarketBar({
       ? "Net to heirs: no change vs saved"
       : `Net to heirs ${(delta ?? 0) > 0 ? "+" : "-"}${money(Math.abs(delta ?? 0))} vs saved`;
 
+  const totalText = budgetTotalSummary(result, real);
+  const summaryText = totalText
+    ? `${budgetMarketSummary(scenario)} · ${totalText}`
+    : budgetMarketSummary(scenario);
   const strategyName = SPENDING_LABELS[scenario.spending.strategy?.kind ?? "fixed"];
 
   return (
@@ -180,9 +188,9 @@ export default function BudgetMarketBar({
           <span
             className="assumption-bar-summary"
             data-testid="budget-market-summary"
-            title={budgetMarketSummary(scenario)}
+            title={summaryText}
           >
-            {budgetMarketSummary(scenario)}
+            {summaryText}
           </span>
         )}
         {shown && <span className="assumption-bar-summary" />}
@@ -234,6 +242,15 @@ export default function BudgetMarketBar({
             <p className="muted small">
               Spending strategy: {strategyName}. Change it in the Active strategy bar above.
             </p>
+            {onOpenHealthCosts && (
+              <p className="muted small">
+                Health premiums and out-of-pocket medical are not part of this amount:{" "}
+                <button type="button" className="link" onClick={onOpenHealthCosts}>
+                  enter them under Health costs
+                </button>
+                .
+              </p>
+            )}
             <RecountContext.Provider value={recount}>
               <OneOffSpendingFields
                 scenario={scenario}
@@ -261,6 +278,7 @@ export default function BudgetMarketBar({
             ))}
           </fieldset>
         </div>
+        <BudgetTotals result={result} real={real} onOpenHealthCosts={onOpenHealthCosts} />
         <div className="budget-market-nudges" role="group" aria-label="Quick changes">
           <button type="button" className="secondary" onClick={() => nudgeSpending(0.9)}>
             Spending -10%

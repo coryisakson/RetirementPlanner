@@ -47,11 +47,17 @@ export const HELP_SOURCES: Record<string, string> = {
 };
 
 /** Shown beside every annual spending field. The list is what the engine really charges on top of
- * the entered spending: mortgage payments, escrow and payoff; property tax and rental expenses of
- * the properties; a location's local health cost; yearly medical expenses and one-time items (their
- * own fields); and the federal, state and local income taxes (paid by the withdrawals). */
+ * the entered spending: health premiums (ACA less the credit, Medicare Part B, IRMAA, and the
+ * premiums entered under Health costs) and out-of-pocket medical; mortgage payments, escrow and
+ * payoff; property tax and rental expenses of the properties; a location's local health cost;
+ * one-time items (their own field); and the federal, state and local income taxes (paid by the
+ * withdrawals). */
 export const SPENDING_NOTE =
-  "Don't include your mortgage payment or any other cost the plan already calculates (mortgage payments and escrow, property tax, rental expenses, a location's local health cost, medical expenses and one-time items entered in their own fields, and federal, state and local income taxes). Enter only everyday living costs. Health insurance premiums (marketplace plans, Medicare, and IRMAA surcharges) are shown as cliff costs but are not deducted from your balances, so include what you pay in everyday spending; out-of-pocket medical costs go in the Medical field.";
+  "Spending does NOT include health premiums or out-of-pocket medical costs, your mortgage, property tax, or income tax: the plan calculates or takes them from their own fields (Health costs, Mortgage and housing, Locations) and adds them on top. Don't include any other cost the plan already calculates either (rental expenses, a location's local health cost, one-time items entered in their own fields). Enter only everyday living costs.";
+
+/** Stated at the top of the Health costs area and beside the Budget totals. */
+export const HEALTH_COSTS_NOT_IN_SPENDING =
+  "Yearly spending does not include health premiums or out-of-pocket medical costs: enter them here, by phase. The planner charges the ACA premium (less the premium tax credit), Medicare Part B and IRMAA itself, from the tax rules; the amounts you enter are added to them.";
 
 /** Planned spending is a floor: stated beside every spending field. */
 export const SPENDING_FLOOR_NOTE =
@@ -473,7 +479,7 @@ export const HELP: Record<string, HelpEntry> = {
   // Spending
   "spending.annual": {
     short:
-      "What the household spends each year, in today's dollars, before one-time items and medical costs. Leave out costs the plan already calculates (mortgage, property tax, rental expenses, taxes).",
+      "Everyday living costs per year, in today's dollars. Does not include health premiums, out-of-pocket medical, mortgage, property tax or income tax: the plan adds those from their own fields.",
   },
   // Health
   "coverage.kind": {
@@ -504,8 +510,25 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "health.medical": {
     short:
-      "Yearly medical costs in today's dollars, added to spending and rising with inflation if spending does.",
-    long: "HSAs pay it first, tax-free; any excess comes from regular spending.",
+      "Household out-of-pocket medical in today's dollars, used only in years where nobody has an out-of-pocket entry under Health costs.",
+    long: "HSAs pay it first, tax-free; any excess comes from regular spending. It rises with spending.",
+    sourceKey: "hsa",
+  },
+  "health.costs.working.premium": {
+    short:
+      "Your share of the employer plan's yearly premium while working, in today's dollars. Blank counts as 0.",
+  },
+  "health.costs.before_65.premium": {
+    short:
+      "Yearly premium, in today's dollars, for retired-before-65 coverage the planner does not calculate (retiree or COBRA plan, dental). An ACA plan goes under Health coverage. Blank counts as 0.",
+  },
+  "health.costs.age_65_plus.premium": {
+    short:
+      "Yearly Medigap, supplement or Part D plan premium, in today's dollars, on top of the calculated Part B and IRMAA. Blank counts as 0.",
+  },
+  "health.costs.out_of_pocket": {
+    short:
+      "Yearly deductibles, copays, prescriptions, dental and vision for this person in this phase, in today's dollars, rising with spending. Blank counts as 0.",
     sourceKey: "hsa",
   },
   "health.aca_cliff": {
@@ -864,11 +887,15 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "On an ACA plan the plan works out the premium tax credit from that year's income, so income just over the 400% poverty-level line can cost the whole subsidy (the ACA cliff).",
       "Medicare premiums can rise by tiers (IRMAA), set by your income two years earlier.",
       "The projection flags years that land near a cliff so you can see them before choosing withdrawals or conversions.",
+      "The ACA premium (less the credit), Medicare Part B and IRMAA are charged to each year's cash need together with the tax: withdrawals change income, income changes the credit, so the two are solved together.",
+      "Health costs are entered by phase for each person (working, retired before 65, 65 and over): premiums for coverage the planner does not calculate and out-of-pocket costs, in today's dollars. A blank box counts as 0, and entries replace the household medical figure for that year.",
     ],
     sourceKey: "aca_credit",
     simplifications: [
-      "Medical costs are one yearly figure, not claims.",
+      "Out-of-pocket medical is a yearly figure, not claims.",
       "The cliff follows the rules file unless you override it in the law scenario.",
+      "The Part D plan premium has no rule value: enter it with the 65 and over premium. An HSA does not pay premiums in the projection.",
+      "A location with its own health cost replaces the calculated ACA and Medicare charges for those years.",
     ],
   },
   locations: {

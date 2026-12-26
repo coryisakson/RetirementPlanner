@@ -15,6 +15,7 @@ import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
 import NumberInput from "./NumberInput";
 import Advanced from "./Advanced";
 import Explainer from "./Explainer";
+import HealthCostsFields from "./HealthCosts";
 import { money } from "./format";
 import { capitalize } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
@@ -961,6 +962,10 @@ function HealthFields({
         value={scenario.spending.medical_annual ?? "0"}
         onChange={(v) => onChange({ spending: { ...scenario.spending, medical_annual: v } })}
       />
+      <p className="muted small">
+        Household out-of-pocket figure. It applies in years where nobody has an out-of-pocket entry
+        under Health costs below; once anyone does, those entries are used instead, never both.
+      </p>
       <Advanced id="health" title="Advanced: poverty-level size and IRMAA history">
         <div className="row">
           <Field
@@ -1033,7 +1038,7 @@ export const INPUT_TABS = [
     id: "health",
     label: "Health and cliffs",
     short: "Health",
-    sections: ["Health coverage and cliffs"],
+    sections: ["Health coverage and cliffs", "Health costs"],
   },
   {
     id: "locations",
@@ -1157,7 +1162,16 @@ export function HouseholdFields({
 }
 
 /** Annual spending, rise with inflation and the one-off items. */
-export function SpendingFields({ scenario, set }: { scenario: Scenario; set: SetScenario }) {
+export function SpendingFields({
+  scenario,
+  set,
+  onOpenHealthCosts,
+}: {
+  scenario: Scenario;
+  set: SetScenario;
+  /** Goes to the Health costs area (the Health tab, or the wizard's own copy of it). */
+  onOpenHealthCosts?: () => void;
+}) {
   return (
     <fieldset className="spending">
       <legend>Spending</legend>
@@ -1183,6 +1197,15 @@ export function SpendingFields({ scenario, set }: { scenario: Scenario; set: Set
         onChange={(on) => set({ spending: { ...scenario.spending, indexed: on } })}
       />
       <p className="muted help">The spending strategy is on the strategy bar.</p>
+      {onOpenHealthCosts && (
+        <p className="muted help">
+          Health premiums and out-of-pocket medical are not part of this amount:{" "}
+          <button type="button" className="link" onClick={onOpenHealthCosts}>
+            enter them under Health costs
+          </button>
+          .
+        </p>
+      )}
       <OneOffSpendingFields
         scenario={scenario}
         onChange={(one_off) => set({ spending: { ...scenario.spending, one_off } })}
@@ -1422,7 +1445,13 @@ export default function ScenarioForm({
           </>,
         )}
 
-        {panel("health", <HealthFields scenario={scenario} owners={owners} onChange={set} />)}
+        {panel(
+          "health",
+          <>
+            <HealthFields scenario={scenario} owners={owners} onChange={set} />
+            <HealthCostsFields scenario={scenario} set={set} />
+          </>,
+        )}
 
         {panel("locations", <LocationsSection scenario={scenario} onChange={onChange} />)}
 
