@@ -224,7 +224,15 @@ legend {
   display: inline-block;
 }
 
+.helptip-btn::after {
+  /* Keeps the glyph size but gives a hit area of at least 24x24px. */
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+
 .helptip-btn {
+  position: relative;
   width: 1.3rem;
   height: 1.3rem;
   padding: 0;
@@ -302,6 +310,10 @@ button.danger:disabled {
   background: var(--bg-muted);
   border-color: var(--border-strong);
   color: var(--fg-muted);
+  cursor: default;
+}
+
+button[aria-busy="true"]:disabled {
   cursor: progress;
 }
 
@@ -1573,9 +1585,9 @@ html {
   background: rgb(255 255 255 / 15%);
 }
 
-/* "Updated · cached" fits the same chip: no wrapping, a smaller type size, so the header is unchanged. */
+/* "Updated · cached" fits the same chip: no wrapping, a tighter type size, so the header is unchanged. */
 .ov-chip.cached {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   padding-inline: 0.2rem;
   white-space: nowrap;
   overflow: hidden;
@@ -1605,11 +1617,6 @@ html {
   padding: 0.1rem 0.5rem;
   font-size: 0.8rem;
   cursor: pointer;
-}
-
-.ov-rerun:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 
 .ov-menu {
@@ -1922,7 +1929,7 @@ html {
 
   .ov-saved {
     flex-basis: 5rem;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     white-space: normal;
   }
 
@@ -2134,7 +2141,7 @@ html {
 }
 
 .issue-severity {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   padding: 0 0.35rem;
   border-radius: 3px;
   border: 1px solid currentcolor;
