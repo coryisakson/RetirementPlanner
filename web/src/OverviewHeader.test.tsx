@@ -75,7 +75,9 @@ test("placeholders without a result", () => {
 test("the issues button opens the first issue", () => {
   const onOpenIssues = vi.fn();
   render(<OverviewHeader {...props({ issues: 3, onOpenIssues })} />);
-  fireEvent.click(within(banner()).getByRole("button", { name: "3 issues, open the first" }));
+  fireEvent.click(
+    within(banner()).getByRole("button", { name: "3 issues to review, open the first" }),
+  );
   expect(onOpenIssues).toHaveBeenCalledTimes(1);
 });
 
@@ -151,4 +153,44 @@ test("shows 'cached' next to Updated only for a cache hit, and not while calcula
   expect(within(banner()).queryByText(/cached/)).not.toBeInTheDocument();
   rerender(<OverviewHeader {...props({ cached: true, status: "error" })} />);
   expect(within(banner()).queryByText(/cached/)).not.toBeInTheDocument();
+});
+
+test("Ending balance is omitted when it equals Net to heirs, and shown when it differs", () => {
+  const same: ProjectionResult = {
+    ...FUNDED,
+    summary: {
+      ...FUNDED.summary,
+      net_to_heirs: "420500.00",
+      ending_balance: "420500.00",
+    },
+  };
+  const { rerender } = render(<OverviewHeader {...props({ result: same })} />);
+  expect(banner().querySelectorAll(".ov-metric")).toHaveLength(2);
+  expect(within(banner()).queryByLabelText(/^Ending balance/)).toBeNull();
+  expect(within(banner()).getByLabelText(/^Net to heirs/)).toHaveTextContent("$420,500");
+  rerender(<OverviewHeader {...props()} />);
+  expect(banner().querySelectorAll(".ov-metric")).toHaveLength(3);
+  expect(within(banner()).getByLabelText(/^Ending balance/)).toHaveTextContent("$420,500");
+});
+
+test("every metric has an accessible name, and Funded through explains itself", () => {
+  render(<OverviewHeader {...props({ issues: 2 })} />);
+  for (const m of banner().querySelectorAll(".ov-metric, .ov-funded")) {
+    expect(m.getAttribute("aria-label")).toBeTruthy();
+  }
+  const funded = within(banner()).getByLabelText("Funded state");
+  const note = document.getElementById(funded.getAttribute("aria-describedby")!)!;
+  expect(note).toHaveTextContent("No projected year through 2027 has a spending shortfall.");
+  expect(within(banner()).getByRole("button", { name: /2 issues to review/ })).toBeVisible();
+});
+
+test("label and chip type sizes, and the narrow-width hide order", () => {
+  const rule = (sel: string) =>
+    new RegExp(`(?:^|\\n)\\s*${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  const rem = (r: string) => Number(/font-size: ([\d.]+)rem/.exec(r)?.[1]);
+  expect(rem(rule(".ov-label"))).toBeGreaterThanOrEqual(0.75);
+  expect(rem(rule(".ov-chip.cached"))).toBeGreaterThanOrEqual(0.7);
+  // Duplicates (the ending balance) hide at 980px; the lifetime tax is never hidden by position.
+  expect(css).toMatch(/max-width: 980px\) \{[^}]*\.ov-metrics > \.ov-secondary \{\s*display: none/);
+  expect(css).not.toMatch(/\.ov-metric:nth-child\(3\)/);
 });

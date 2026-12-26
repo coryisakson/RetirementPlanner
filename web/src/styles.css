@@ -1387,15 +1387,14 @@ html {
   align-items: flex-start;
   justify-content: center;
   text-align: left;
-  flex: 0 0 8.5rem;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: 6rem;
 }
 
 .ov-label {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   color: #b8c7d6;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ov-value {
@@ -1443,7 +1442,7 @@ html {
 
 /* "Updated · cached" fits the same chip: no wrapping, a smaller type size, so the header is unchanged. */
 .ov-chip.cached {
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   padding-inline: 0.2rem;
   white-space: nowrap;
   overflow: hidden;
@@ -1711,7 +1710,8 @@ html {
 }
 
 @media (max-width: 980px) {
-  .ov-metrics > .ov-metric:nth-child(3) {
+  /* Duplicates first: the ending balance goes before the lifetime tax does. */
+  .ov-metrics > .ov-secondary {
     display: none;
   }
 }
@@ -1732,15 +1732,11 @@ html {
   }
 
   .ov-metric {
-    flex-basis: 5.5rem;
+    min-width: 0;
   }
 
   .ov-chip {
-    flex-basis: 5.5rem;
-  }
-
-  .ov-chip.cached {
-    font-size: 0.58rem;
+    flex-basis: 6rem;
   }
 
   .ov-saved {

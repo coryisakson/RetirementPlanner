@@ -251,7 +251,7 @@ test("validation errors show in the issues fly-out, not as badges on the input t
   expect(screen.getByRole("tab", { name: "Accounts and 401(k)s" })).toBeInTheDocument();
   expect(screen.queryByRole("tab", { name: /\d error/ })).toBeNull();
   // The chip opens a fly-out with one readable row per error, and the count matches the rows.
-  const chip = screen.getByRole("button", { name: "2 issues, open the first" });
+  const chip = screen.getByRole("button", { name: "2 issues to review, open the first" });
   expect(chip).toHaveTextContent("2 issues");
   fireEvent.click(chip);
   const panel = screen.getByRole("dialog", { name: "Issues" });
@@ -270,7 +270,7 @@ test("Go to field opens the input tab holding the field and focuses it", async (
   serverRejects(setup());
   await openPage();
   await screen.findByRole("alert");
-  fireEvent.click(screen.getByRole("button", { name: "2 issues, open the first" }));
+  fireEvent.click(screen.getByRole("button", { name: "2 issues to review, open the first" }));
   const rows = within(screen.getByRole("dialog", { name: "Issues" })).getAllByTestId("issue-row");
   fireEvent.click(within(rows[0]).getByRole("button", { name: "Go to field" }));
   expect(screen.getByRole("tab", { name: "Household" })).toHaveAttribute("aria-selected", "true");
@@ -281,7 +281,7 @@ test("Esc closes the issues fly-out and returns focus to the chip", async () => 
   serverRejects(setup());
   await openPage();
   await screen.findByRole("alert");
-  const chip = screen.getByRole("button", { name: "2 issues, open the first" });
+  const chip = screen.getByRole("button", { name: "2 issues to review, open the first" });
   fireEvent.click(chip);
   expect(screen.getByRole("dialog", { name: "Issues" })).toBeInTheDocument();
   fireEvent.keyDown(document, { key: "Escape" });
@@ -297,7 +297,7 @@ test("a field the browser rejects is listed in the fly-out and counted by the ch
     target: { value: "75" },
   });
   expect(screen.queryByRole("tab", { name: /\d error/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /issues?, open the first/ }));
+  fireEvent.click(screen.getByRole("button", { name: /issues? to review, open the first/ }));
   const panel = screen.getByRole("dialog", { name: "Issues" });
   const rows = within(panel).getAllByTestId("issue-row");
   const mine = rows.find((r) => r.textContent?.includes("Claim age (years)"));
@@ -859,7 +859,7 @@ test("a server error on a spending path counts as an issue and opens the Budget 
   await screen.findByRole("alert");
   const toggle = screen.getByRole("button", { name: /Budget and Market/ });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(screen.getByRole("button", { name: "1 issue, open the first" }));
+  fireEvent.click(screen.getByRole("button", { name: "1 issue to review, open the first" }));
   const panel = screen.getByRole("dialog", { name: "Issues" });
   expect(within(panel).getByTestId("issue-row")).toHaveTextContent("Spending, Annual");
   // "Go to field" opens the Budget and Market panel (it stays collapsed until asked).
