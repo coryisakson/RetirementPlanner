@@ -237,6 +237,10 @@ legend {
   position: relative;
   width: 1.3rem;
   height: 1.3rem;
+  /* The shared button min-height would stretch this into an oval. */
+  min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 0;
   border-radius: 50%;
   border: 1px solid var(--border);
