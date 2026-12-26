@@ -76,14 +76,14 @@ test("the chat autosave switch is off by default and saves the choice", async ()
   expect(enabled).toBe(true);
 });
 
-function mockClaude(status: object | null) {
+function mockClaude(status: object | null, enabled = false) {
   const server = fakeServer();
   server.addPlan("Our plan");
   const original = server.fetchMock.getMockImplementation()!;
   server.fetchMock.mockImplementation(async (input, init) => {
     const json = (body: unknown, code = 200) =>
       new Response(JSON.stringify(body), { status: code });
-    if (String(input) === "/api/settings/chat-autosave") return json({ enabled: false });
+    if (String(input) === "/api/settings/chat-autosave") return json({ enabled });
     if (String(input) === "/api/assistant/claude-desktop") {
       return status ? json(status) : json({ detail: "x" }, 500);
     }
@@ -106,6 +106,12 @@ test("the chat autosave switch is hidden when Claude Desktop is known not to be 
   renderApp();
   await screen.findByRole("region", { name: "Claude Desktop" });
   expect(screen.queryByRole("checkbox", TOGGLE)).toBeNull();
+});
+
+test("an enabled chat autosave switch stays visible even when Claude is not connected", async () => {
+  mockClaude({ supported: true, connected: false, claude_found: true }, true);
+  renderApp();
+  expect(await screen.findByRole("checkbox", TOGGLE)).toBeChecked();
 });
 
 test("where Claude status is unavailable the switch stays with a one-line explanation", async () => {

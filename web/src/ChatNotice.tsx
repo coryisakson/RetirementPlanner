@@ -110,7 +110,8 @@ export function ChatAutosaveToggle() {
   });
   if (!data) return null;
   const known = claude.data?.supported === true;
-  if (known && !claude.data?.connected) return null;
+  // Never hide a switch that is on: the user must be able to turn it off.
+  if (known && !claude.data?.connected && !data.enabled) return null;
   return (
     <span className="update-toggle">
       {" · "}

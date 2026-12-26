@@ -745,7 +745,7 @@ button.danger {
   min-height: 2rem;
   padding: 0 0.7rem;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   background: #fff;
   color: var(--fg);
   cursor: pointer;
