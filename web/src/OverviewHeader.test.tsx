@@ -184,15 +184,17 @@ test("every metric has an accessible name, and Funded through explains itself", 
   expect(within(banner()).getByRole("button", { name: /2 issues to review/ })).toBeVisible();
 });
 
-test("phone header wraps to two rows and every offset follows --overview-h", () => {
+test("phone header stacks into grid rows and every offset follows --overview-h", () => {
   // jsdom has no layout, so this pins the rules; the 390px and 375px fit was a browser check.
   const phone = /@media \(max-width: 640px\) \{\s*:root \{\s*--overview-h: ([\d.]+)rem;/.exec(css);
   expect(phone).not.toBeNull();
   expect(Number(phone![1])).toBeGreaterThan(3.25 * 1.5);
-  const at = css.indexOf("--overview-h: 5.75rem");
+  const at = css.indexOf("--overview-h: 7rem");
   const after = css.slice(at);
-  expect(after).toMatch(/\.overview-header \{[^}]*flex-wrap: wrap/);
-  expect(after).toMatch(/\.ov-end \{[^}]*flex: 0 1 auto/);
+  expect(after).toMatch(
+    /\.overview-header \{[^}]*grid-template-areas: "metrics metrics" "funded funded" "menu end"/,
+  );
+  expect(after).toMatch(/\.ov-end \{[^}]*grid-area: end/);
   // Phone rules come after every base rule they override.
   expect(css.lastIndexOf("\n.ov-end {", at)).toBeGreaterThan(-1);
   expect(css.indexOf("\n.ov-end {")).toBeLessThan(at);
