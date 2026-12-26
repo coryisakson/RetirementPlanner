@@ -20,7 +20,7 @@ import { WithHelp } from "./FormFields";
 import { fromPercent, money, percent, toPercent } from "./format";
 import Explainer from "./Explainer";
 import HelpTip from "./HelpTip";
-import { POLL_MS } from "./OptimizerPanel";
+import { JobVersionNote, POLL_MS } from "./OptimizerPanel";
 import YearTable from "./YearTable";
 
 export const SPENDING_LABELS: Record<SpendingKind, string> = {
@@ -756,6 +756,10 @@ export default function MonteCarloPanel({
     queryKey: ["simulation-job", jobId],
     queryFn: () => getSimulationJob(jobId!),
     enabled: jobId !== null,
+    // A finished job never changes: no refetch on focus/reconnect (a failed one would show an
+    // alert beside the finished results).
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     refetchInterval: (q) =>
       q.state.data && (q.state.data.status === "done" || q.state.data.status === "failed")
         ? false
@@ -837,6 +841,7 @@ export default function MonteCarloPanel({
       <p className="visually-hidden" aria-live="polite">
         {running ? "Monte Carlo is running." : j?.status === "done" ? "Monte Carlo finished." : ""}
       </p>
+      {j && saved && <JobVersionNote jobVersion={j.version} current={saved.version} />}
       {(start.error ?? job.error) && (
         <p role="alert" className="error">
           {(start.error ?? job.error)?.message}

@@ -2275,3 +2275,157 @@ html {
     padding-right: 0.3rem;
   }
 }
+
+/* --- phone: each plan row is a stacked card --------------------------------------------
+   Table parts become blocks, so PlansPage sets their ARIA roles explicitly (display: block
+   would otherwise drop the table semantics) and each cell carries a data-label that is shown
+   as its caption. The header row stays for assistive tech but is visually hidden. */
+@media (max-width: 640px) {
+  .plans-table,
+  .plans-table tbody,
+  .plans-table tr,
+  .plans-table th,
+  .plans-table td {
+    display: block;
+  }
+
+  .plans-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .plans-table tr {
+    margin-bottom: 0.5rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .plans-table th,
+  .plans-table td {
+    padding: 0.2rem 0;
+    border-bottom: 0;
+  }
+
+  .plans-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--fg-muted);
+  }
+
+  .plans-table td.row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    padding-top: 0.4rem;
+  }
+
+  .plans-table td.row-actions::before {
+    content: none;
+  }
+}
+
+/* --- phone: plan header on three rows -----------------------------------------------
+   One row cannot hold the menu button, the metrics, the funded text and the issues/status
+   group. Row 1: the labelled metrics; row 2: the funded text; row 3: Menu and the issues/status
+   group. The header is fixed, so every offset that clears it reads --overview-h: raising the
+   variable moves the spacer, the sticky bars and the drawer together. */
+@media (max-width: 640px) {
+  :root {
+    --overview-h: 7rem;
+  }
+
+  .overview-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "metrics metrics" "funded funded" "menu end";
+    align-content: center;
+    gap: 0.15rem 0.5rem;
+    padding: 0 0.5rem;
+  }
+
+  .ov-menu {
+    grid-area: menu;
+  }
+
+  .ov-metrics {
+    grid-area: metrics;
+    gap: 0.75rem;
+  }
+
+  .ov-metric {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .ov-funded {
+    grid-area: funded;
+    text-align: left;
+  }
+
+  .ov-end {
+    grid-area: end;
+    justify-content: flex-end;
+  }
+
+  /* "Updated · cached" does not fit beside Re-run; the tooltip keeps the detail. */
+  .ov-cached {
+    display: none;
+  }
+}
+
+/* --- phone: tap targets ------------------------------------------------------------------
+   Standalone link buttons, nav links, summaries and radio labels are at least 32px tall.
+   Links inside sentences are left alone (inflating them would break the line spacing). */
+@media (max-width: 640px) {
+  .kpi-details,
+  .wizard-steps button.link,
+  .collapsible-head button.link,
+  td > button.link,
+  nav button.link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+  }
+
+  nav a,
+  .explainer p > a,
+  .ov-why p > a,
+  .helptip-pop a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+  }
+
+  .explainer summary {
+    display: flex;
+    align-items: center;
+    min-height: 2rem;
+  }
+
+  .side-item {
+    min-height: 2rem;
+  }
+
+  label:has(> input[type="radio"]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2rem;
+    padding: 0.25rem 0.5rem 0.25rem 0;
+  }
+}
+
+/* --- phone: 16px form controls (iOS Safari zooms the page on focus below 16px) ----------- */
+@media (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  .field select,
+  .inline select,
+  .comparison select,
+  textarea {
+    font-size: 16px;
+  }
+}
