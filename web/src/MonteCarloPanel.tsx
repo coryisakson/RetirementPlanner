@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import {
   fetchSimulationDefaults,
   getSimulationJob,
@@ -19,6 +19,8 @@ import FanChart from "./FanChart";
 import { WithHelp } from "./FormFields";
 import { fromPercent, money, percent, toPercent } from "./format";
 import Explainer from "./Explainer";
+import { useFocusResultOnFinish } from "./focusOnFinish";
+import { monteCarloLead } from "./jobSummaries";
 import HelpTip from "./HelpTip";
 import { JobVersionNote, POLL_MS } from "./OptimizerPanel";
 import YearTable from "./YearTable";
@@ -567,8 +569,17 @@ const worstFirst = (a: PathSummary, b: PathSummary) =>
   (a.first_shortfall_year ?? 1e9) - (b.first_shortfall_year ?? 1e9) ||
   Number(a.ending_balance_real) - Number(b.ending_balance_real);
 
-function Results({ r, scenario }: { r: SimulationResult; scenario: Scenario }) {
+function Results({
+  r,
+  scenario,
+  headingRef,
+}: {
+  r: SimulationResult;
+  scenario: Scenario;
+  headingRef: Ref<HTMLHeadingElement>;
+}) {
   const m = r.main;
+  const lead = monteCarloLead(r);
   const [traced, setTraced] = useState(m.traced[0]?.name ?? "");
   const shown = m.traced.find((t) => t.name === traced);
   const labels = shown
@@ -579,6 +590,13 @@ function Results({ r, scenario }: { r: SimulationResult; scenario: Scenario }) {
     : undefined;
   return (
     <section aria-label="Monte Carlo results">
+      <h4 className="job-result-heading" tabIndex={-1} ref={headingRef}>
+        Monte Carlo results
+      </h4>
+      <p data-testid="mc-lead">{lead.paths}</p>
+      <p className="small muted" data-testid="mc-lead-note">
+        {lead.contrast}
+      </p>
       <p className="muted" data-testid="mc-run-facts">
         {MODEL_LABELS[r.model]}, seed {r.seed}, {r.paths_completed} of {r.paths_requested} paths
         {r.truncated && " (stopped by the time limit)"}, {r.start_year}–{r.end_year}
@@ -770,6 +788,7 @@ export default function MonteCarloPanel({
     start.isPending || (j !== undefined && (j.status === "queued" || j.status === "running"));
   const d = defaults.data;
   const successRate = j?.status === "done" ? (j.result?.main.success_rate ?? null) : null;
+  const { headingRef, markStart } = useFocusResultOnFinish(j?.status === "done" && !!j.result);
   useEffect(() => {
     onStatus?.({ running, successRate });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- report changes only
@@ -824,7 +843,14 @@ export default function MonteCarloPanel({
         <p className="muted">Pick a market model above (and save) to run paths.</p>
       ) : (
         <div className="actions">
-          <button type="button" onClick={() => start.mutate()} disabled={running}>
+          <button
+            type="button"
+            onClick={() => {
+              markStart();
+              start.mutate();
+            }}
+            disabled={running}
+          >
             {running ? "Running…" : "Run Monte Carlo"}
           </button>
           {j && running && (
@@ -852,7 +878,9 @@ export default function MonteCarloPanel({
           Monte Carlo failed: {j.error}
         </p>
       )}
-      {j?.status === "done" && j.result && <Results r={j.result} scenario={scenario} />}
+      {j?.status === "done" && j.result && (
+        <Results r={j.result} scenario={scenario} headingRef={headingRef} />
+      )}
     </section>
   );
 }

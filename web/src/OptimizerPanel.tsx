@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type Ref } from "react";
 import {
   applyOptimizerJob,
   getOptimizerJob,
@@ -11,7 +11,9 @@ import {
   type Scenario,
 } from "./api";
 import ConversionChart from "./ConversionChart";
+import { useFocusResultOnFinish } from "./focusOnFinish";
 import { money, percent } from "./format";
+import { optimizerTrade } from "./jobSummaries";
 import { Trace } from "./YearTable";
 
 /** How often a running job is polled (ms). */
@@ -327,11 +329,13 @@ function Result({
   real,
   currentVersion,
   onApplied,
+  headingRef,
 }: {
   job: OptimizerJob;
   real: boolean;
   currentVersion: number;
   onApplied: (n: number) => void;
+  headingRef: Ref<HTMLHeadingElement>;
 }) {
   const r = job.result!;
   const apply = useMutation({
@@ -353,50 +357,64 @@ function Result({
   const newBreaches = r.breaches.filter((b) => !b.unavoidable);
   return (
     <section aria-label="Optimizer result">
-      <p data-testid="optimizer-reason">{r.reason}</p>
-      <ul className="small">
-        <li>Constraints: {r.limits_text}</li>
-        <li>
-          {r.evaluations} engine runs
-          {r.truncated ? (
-            <strong> — search truncated: {r.truncated_reason}</strong>
-          ) : (
-            " (search finished)"
-          )}
-        </li>
-        <li>
-          {r.verified
-            ? "Re-verified: no year breaks a constraint"
-            : "WARNING: a year breaks a constraint"}
+      <h4 className="job-result-heading" tabIndex={-1} ref={headingRef}>
+        Optimizer result
+      </h4>
+      <p data-testid="optimizer-trade">{optimizerTrade(r, real)}</p>
+      {!r.verified && (
+        <p role="alert" className="error">
+          WARNING: a year breaks a constraint
           {r.breaches.length > 0 &&
             ` (${r.breaches.length - newBreaches.length} year(s) over without any conversion: not caused by them)`}
-        </li>
-        {r.best_lever && (
+        </p>
+      )}
+      {r.trade_off && (
+        <p>
+          <strong>Trade-off:</strong> the after-tax ending balance falls by more than the tax saved.
+          Raise the ending-value weight to weigh it.
+        </p>
+      )}
+      <details>
+        <summary>Search trace</summary>
+        <p data-testid="optimizer-reason">{r.reason}</p>
+        <ul className="small">
+          <li>Constraints: {r.limits_text}</li>
           <li>
-            Best 9a policy under the same constraints: {r.best_lever.label} (
-            {money(Number(r.best_lever.objective))})
+            {r.evaluations} engine runs
+            {r.truncated ? (
+              <strong> — search truncated: {r.truncated_reason}</strong>
+            ) : (
+              " (search finished)"
+            )}
           </li>
-        )}
-        {r.runner_up && (
-          <li>
-            Runner-up: {r.runner_up} ({money(Number(r.score_gap ?? "0"))} higher)
-          </li>
-        )}
-        {r.claim_ages && (
-          <li>
-            Claim ages:{" "}
-            {Object.entries(r.claim_ages)
-              .map(([o, a]) => `${o} ${a}`)
-              .join(", ")}
-          </li>
-        )}
-        {r.trade_off && (
-          <li>
-            <strong>Trade-off:</strong> the after-tax ending balance falls by more than the tax
-            saved. Raise the ending-value weight to weigh it.
-          </li>
-        )}
-      </ul>
+          {r.verified && (
+            <li>
+              Re-verified: no year breaks a constraint
+              {r.breaches.length > 0 &&
+                ` (${r.breaches.length - newBreaches.length} year(s) over without any conversion: not caused by them)`}
+            </li>
+          )}
+          {r.best_lever && (
+            <li>
+              Best 9a policy under the same constraints: {r.best_lever.label} (
+              {money(Number(r.best_lever.objective))})
+            </li>
+          )}
+          {r.runner_up && (
+            <li>
+              Runner-up: {r.runner_up} ({money(Number(r.score_gap ?? "0"))} higher)
+            </li>
+          )}
+          {r.claim_ages && (
+            <li>
+              Claim ages:{" "}
+              {Object.entries(r.claim_ages)
+                .map(([o, a]) => `${o} ${a}`)
+                .join(", ")}
+            </li>
+          )}
+        </ul>
+      </details>
       <BeforeAfter r={r} />
       <ConversionChart
         real={real}
@@ -480,6 +498,7 @@ export default function OptimizerPanel({
   const j = job.data;
   const running =
     start.isPending || (j !== undefined && (j.status === "queued" || j.status === "running"));
+  const { headingRef, markStart } = useFocusResultOnFinish(j?.status === "done" && !!j.result);
   useEffect(() => {
     onRunning?.(running);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- report changes only
@@ -498,7 +517,14 @@ export default function OptimizerPanel({
         <>
           <ConstraintForm request={request} onChange={setRequest} scenario={scenario} />
           <div className="actions">
-            <button type="button" onClick={() => start.mutate()} disabled={running}>
+            <button
+              type="button"
+              onClick={() => {
+                markStart();
+                start.mutate();
+              }}
+              disabled={running}
+            >
               {running ? "Optimizing…" : "Run optimizer"}
             </button>
             {j && running && (
@@ -538,6 +564,7 @@ export default function OptimizerPanel({
           real={real}
           currentVersion={saved?.version ?? j.version}
           onApplied={onApplied}
+          headingRef={headingRef}
         />
       )}
     </section>
