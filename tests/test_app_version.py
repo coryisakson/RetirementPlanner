@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from planner_api.main import create_app
-from planner_api.version import app_version, build_id, image_tag
+from planner_api.version import app_version, build_id, image_tag, release
 
 ROOT = Path(__file__).resolve().parents[1]
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
@@ -65,7 +65,7 @@ def test_version_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     client = TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "t.db"))
     r = client.get("/api/version")
     assert r.status_code == 200
-    assert r.json() == {"version": app_version(), "build": "abc1234"}
+    assert r.json() == {"version": app_version(), "build": "abc1234", "release": app_version()}
 
 
 def test_version_endpoint_includes_image_tag_when_set(
@@ -122,3 +122,14 @@ def test_bump_script_rejects_non_semver(tmp_path: Path, bad: str) -> None:
 
 def test_bump_script_leaves_the_olares_chart_alone() -> None:
     assert "olares" not in (ROOT / "scripts" / "bump-app-version.sh").read_text().lower()
+
+
+def test_release_prefers_the_deployment_values(monkeypatch) -> None:
+    for name in ("RP_RELEASE_VERSION", "RP_RELEASE_DATE", "RP_BUILD_DATE"):
+        monkeypatch.delenv(name, raising=False)
+    assert release("1.2.3") == {"release": "1.2.3"}
+    monkeypatch.setenv("RP_BUILD_DATE", "2026-01-02T03:04:05Z")
+    assert release("1.2.3") == {"release": "1.2.3", "released": "2026-01-02"}
+    monkeypatch.setenv("RP_RELEASE_VERSION", "9.9.9")
+    monkeypatch.setenv("RP_RELEASE_DATE", "2026-02-03")
+    assert release("1.2.3") == {"release": "9.9.9", "released": "2026-02-03"}

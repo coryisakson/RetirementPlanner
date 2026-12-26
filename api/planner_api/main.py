@@ -32,7 +32,7 @@ from planner_api.simulation import router as simulation_router
 from planner_api.strategies import router as strategies_router
 from planner_api.strategies import saved_router as saved_strategies_router
 from planner_api.updates import router as updates_router
-from planner_api.version import app_version, build_id, image_tag
+from planner_api.version import app_version, build_id, image_tag, release
 from planner_engine import engine_version
 
 # Same-origin only: the app must never load or call anything off-host.
@@ -91,7 +91,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
 
     @app.get("/api/version")
     def version() -> dict[str, str]:
-        body = {"version": app_version(), "build": build_id()}
+        body = {"version": app_version(), "build": build_id(), **release(app_version())}
         tag = image_tag()
         if tag:
             body["image_tag"] = tag

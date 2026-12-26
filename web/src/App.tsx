@@ -11,6 +11,7 @@ import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
 import UpdateBanner, { UpdateSettingsToggle } from "./UpdateBanner";
 import Wizard from "./Wizard";
+import VersionLine from "./VersionLine";
 
 export const DISCLAIMER =
   "Results are estimates for planning, not tax advice. Check decisions with a tax professional.";
@@ -151,6 +152,7 @@ export default function App() {
             {health.text}
           </span>
         )}
+        <VersionLine />
         <UpdateSettingsToggle />
         <ChatAutosaveToggle />
         <ClaudeConnect />

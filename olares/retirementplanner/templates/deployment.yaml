@@ -49,6 +49,11 @@ spec:
         env:
         - name: DATA_DIR
           value: /data
+        # Shown in the app footer.
+        - name: RP_RELEASE_VERSION
+          value: {{ .Chart.Version | quote }}
+        - name: RP_RELEASE_DATE
+          value: {{ .Values.releaseDate | quote }}
         - name: APP_PASSWORD_HASH
           valueFrom:
             secretKeyRef:

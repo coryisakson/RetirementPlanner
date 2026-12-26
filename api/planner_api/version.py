@@ -61,6 +61,17 @@ def build_id() -> str:
     return os.environ.get("RP_BUILD") or DEV
 
 
+def release(version: str) -> dict[str, str]:
+    """What the footer shows: the deployed release and its date. A packaged deployment (the
+    Olares chart) sets `RP_RELEASE_VERSION` / `RP_RELEASE_DATE`; otherwise the app version and
+    the image's build date (`RP_BUILD_DATE`), when there is one."""
+    out = {"release": os.environ.get("RP_RELEASE_VERSION") or version}
+    date = os.environ.get("RP_RELEASE_DATE") or os.environ.get("RP_BUILD_DATE")
+    if date:
+        out["released"] = date[:10]
+    return out
+
+
 def environment() -> str:
     """Where the app runs: "desktop" (the launcher sets it), "docker" (the image) or "other"."""
     return os.environ.get("RP_ENVIRONMENT") or "other"
