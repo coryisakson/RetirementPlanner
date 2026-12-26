@@ -161,21 +161,27 @@ export function StrategyBar({
   const [open, setOpen] = useStoredFlag("strategyBarOpen", false);
   const [glossary, setGlossary] = useState(false);
   return (
-    <section className="strategy-bar" aria-label="Strategy bar">
-      <p className="strategy-line">
-        <strong>Active strategy:</strong>{" "}
-        <span data-testid="active-strategy">{strategyLabel(scenario)}</span>{" "}
+    <section className="strategy-bar assumption-bar" aria-label="Strategy bar">
+      <div className="assumption-bar-head">
+        <strong className="assumption-bar-label">Active strategy:</strong>
+        <span
+          className="assumption-bar-summary"
+          data-testid="active-strategy"
+          title={strategyLabel(scenario)}
+        >
+          {strategyLabel(scenario)}
+        </span>
         <button
           type="button"
-          className="link"
+          className="assumption-bar-toggle"
           aria-expanded={open}
           aria-controls="strategy-bar-body"
           aria-label="Change strategy"
           onClick={() => setOpen(!open)}
         >
-          Change <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+          <span aria-hidden="true">{open ? "▴" : "▾"}</span>
         </button>
-      </p>
+      </div>
       {/* Hidden, not unmounted: the fields stay in the page and keep their state. */}
       <div id="strategy-bar-body" hidden={!open}>
         <div className="quick">

@@ -93,3 +93,22 @@ test("an edit reruns the projection live and Reset to saved restores the saved v
   expect(within(panel()).getByLabelText("Yearly spending (today's $)")).toHaveValue(105000);
   expect(within(panel()).queryByRole("button", { name: "Reset to saved" })).toBeNull();
 });
+
+test("both bars share one assumption-bar style: single-line summary with a title and a chevron toggle", async () => {
+  fakeServer().addPlan("Synthetic plan");
+  openPage();
+  await screen.findByRole("region", { name: "Strategy bar" });
+  const bars = [screen.getByRole("region", { name: "Strategy bar" }), panel()];
+  for (const bar of bars) {
+    expect(bar).toHaveClass("assumption-bar");
+    const summary = bar.querySelector(".assumption-bar-summary");
+    expect(summary).not.toBeNull();
+    expect(summary).toHaveAttribute("title", summary?.textContent ?? "");
+    expect(summary?.textContent).not.toBe("");
+    const toggles = bar.querySelectorAll("button.assumption-bar-toggle");
+    // One disclosure control per bar, a chevron.
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0]).toHaveAttribute("aria-expanded", "false");
+    expect(toggles[0]).toHaveTextContent("▾");
+  }
+});
