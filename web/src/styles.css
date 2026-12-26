@@ -2375,3 +2375,45 @@ html {
     white-space: nowrap;
   }
 }
+
+/* --- phone: tap targets ------------------------------------------------------------------
+   Standalone link buttons, nav links, summaries and radio labels are at least 32px tall.
+   Links inside sentences are left alone (inflating them would break the line spacing). */
+@media (max-width: 640px) {
+  .kpi-details,
+  .wizard-steps button.link,
+  .collapsible-head button.link,
+  td > button.link,
+  nav button.link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+  }
+
+  nav a,
+  .explainer p > a,
+  .ov-why p > a,
+  .helptip-pop a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+  }
+
+  .explainer summary {
+    display: flex;
+    align-items: center;
+    min-height: 2rem;
+  }
+
+  .side-item {
+    min-height: 2rem;
+  }
+
+  label:has(> input[type="radio"]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2rem;
+    padding: 0.25rem 0.5rem 0.25rem 0;
+  }
+}
