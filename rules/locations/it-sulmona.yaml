@@ -147,6 +147,25 @@ asset_taxes:
     cross_check_url: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2011-12-06;201~art19
 
 health:
+  estimates:
+    - phase: working
+      out_of_pocket: 730
+      currency: EUR
+      source: "https://trendsanita.it/spesa-sanitaria-out-of-pocket-nel-2023-supera-i-40-miliardi-ma-quasi-il-40-e-per-servizi-e-prestazioni-inutili/"
+      as_of: 2026-12-26
+      note: "National 2023 average of tax-declared spending (GIMBE); likely a lower bound, not specific to Abruzzo, same for every age."
+    - phase: before_65
+      out_of_pocket: 730
+      currency: EUR
+      source: "https://trendsanita.it/spesa-sanitaria-out-of-pocket-nel-2023-supera-i-40-miliardi-ma-quasi-il-40-e-per-servizi-e-prestazioni-inutili/"
+      as_of: 2026-12-26
+      note: "National 2023 average of tax-declared spending (GIMBE); likely a lower bound, not specific to Abruzzo, same for every age."
+    - phase: age_65_plus
+      out_of_pocket: 730
+      currency: EUR
+      source: "https://trendsanita.it/spesa-sanitaria-out-of-pocket-nel-2023-supera-i-40-miliardi-ma-quasi-il-40-e-per-servizi-e-prestazioni-inutili/"
+      as_of: 2026-12-26
+      note: "National 2023 average of tax-declared spending (GIMBE); likely a lower bound, not specific to Abruzzo, same for every age."
   kind: fixed_annual
   note: "Voluntary registration with the Servizio sanitario nazionale (art. 34 c. 3 D.Lgs. 286/1998) at the minimum contribution, per person. Assumption: the household registers voluntarily; the ministry may index the minimum (c. 6-bis)."
   minimum_annual:

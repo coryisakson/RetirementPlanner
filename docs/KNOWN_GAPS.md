@@ -20,7 +20,7 @@ trace, blocked by a null, or listed here.
   969; the circular ACA/withdrawal loop is why it is left out); a year with a location health cost
   (percent of income, fixed, by age) skips the computed ACA and Medicare charges instead of netting
   them; the phase is by calendar age (65 and over from the year of the 65th birthday, not the
-  Medicare month); no location ships health estimates yet (the values are being researched).
+  Medicare month); location health estimates are rough national or state averages with gaps (no US out-of-pocket figure).
   Plans saved before schema 26 project with the new charge (a dismissible notice says so), and the
   sample plan, whose 105,000 of spending was set before it, now runs short in its last years.
 - **Cliffs:** cliff costs (the subsidy the cliff takes, IRMAA surcharges) are reported, and the

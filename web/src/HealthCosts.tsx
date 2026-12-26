@@ -1,11 +1,14 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type {
-  HealthEstimate,
-  HealthPhase,
-  LocationProfile,
-  PersonHealthCosts,
-  PhaseHealthCosts,
-  Scenario,
+import {
+  listLocations,
+  type HealthEstimate,
+  type HealthPhase,
+  type LocationProfile,
+  type PersonHealthCosts,
+  type PhaseHealthCosts,
+  type Scenario,
+  type LocationEntry,
 } from "./api";
 import { MoneyInput } from "./FormFields";
 import { HEALTH_COSTS_NOT_IN_SPENDING } from "./help";
@@ -63,14 +66,18 @@ function entryOf(scenario: Scenario, person: Owner): PersonHealthCosts {
   return scenario.health?.costs?.find((c) => c.person === person) ?? { person };
 }
 
-/** The plan's location profiles that offer an estimate for `phase`. */
-function estimatesFor(scenario: Scenario, phase: HealthPhase) {
+/** The plan's locations that offer an estimate for `phase`. A plan keeps its own copy of each
+ * profile, so one saved before estimates shipped takes them from the library's current copy. */
+function estimatesFor(scenario: Scenario, phase: HealthPhase, library: LocationEntry[]) {
   const seen = new Set<string>();
   const out: { place: LocationProfile; estimate: HealthEstimate }[] = [];
   for (const p of [scenario.location, ...(scenario.locations ?? [])]) {
     if (!p || seen.has(p.id)) continue;
     seen.add(p.id);
-    const estimate = p.health?.estimates?.find((e) => e.phase === phase);
+    const estimates = p.health?.estimates?.length
+      ? p.health.estimates
+      : library.find((l) => l.profile.id === p.id)?.profile.health?.estimates;
+    const estimate = estimates?.find((e) => e.phase === phase);
     if (estimate) out.push({ place: p, estimate });
   }
   return out;
@@ -92,19 +99,21 @@ function PhaseBlock({
   person,
   label,
   copy,
+  library,
   onChange,
 }: {
   scenario: Scenario;
   person: Owner;
   label: string;
   copy: PhaseCopy;
+  library: LocationEntry[];
   onChange: (c: PersonHealthCosts) => void;
 }) {
   const entry = entryOf(scenario, person);
   const costs = entry[copy.phase] ?? EMPTY;
   const set = (patch: PhaseHealthCosts) =>
     onChange({ ...entry, [copy.phase]: { ...costs, ...patch } });
-  const offers = estimatesFor(scenario, copy.phase);
+  const offers = estimatesFor(scenario, copy.phase, library);
   const [note, setNote] = useState("");
   const fillFromEstimate = (place: LocationProfile, e: HealthEstimate) => {
     // Fills only what is blank: an entry you typed is never replaced.
@@ -196,6 +205,7 @@ export default function HealthCostsFields({
   set: (patch: Partial<Scenario>) => void;
   owners?: Owner[];
 }) {
+  const library = useQuery({ queryKey: ["locations"], queryFn: listLocations }).data ?? [];
   const people: [Owner, string][] = [["taxpayer", scenario.taxpayer.name || "Taxpayer"]];
   if (scenario.spouse) people.push(["spouse", scenario.spouse.name || "Spouse"]);
   const shown = owners ? people.filter(([o]) => owners.includes(o)) : people;
@@ -220,6 +230,7 @@ export default function HealthCostsFields({
               person={owner}
               label={label}
               copy={copy}
+              library={library}
               onChange={setEntry}
             />
           ))}

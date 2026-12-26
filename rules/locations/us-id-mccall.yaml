@@ -75,6 +75,19 @@ asset_taxes:
     note: "History table row '2021-2025 / $125,000'. No 2026 row when checked: the 2025 cap is carried."
 
 health:
+  estimates:
+    - phase: working
+      premium: 1672
+      currency: USD
+      source: "https://www.kff.org/health-costs/2026-employer-health-benefits-survey/"
+      as_of: 2026-12-26
+      note: "National average employee share for single coverage, 2026 (family coverage averaged 7,471 per family). No out-of-pocket figure: check your plan."
+    - phase: age_65_plus
+      premium: 3719
+      currency: USD
+      source: "https://doi.idaho.gov/wp-content/uploads/2023/12/65NON-1.pdf"
+      as_of: 2026-12-26
+      note: "Medigap Plan G median of Idaho filed rates at 65 (about 3,299) plus Part D (about 420, Idaho 2024 average, KFF). Part B is calculated separately. Rates rise with age. No out-of-pocket figure."
   kind: us_cliffs
   note: ACA marketplace, Medicaid and Medicare/IRMAA through the cliff module (premiums are reported, not charged).
 

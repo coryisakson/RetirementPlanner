@@ -57,7 +57,7 @@ A location profile may carry `health.estimates`: per phase a `premium` and/or `o
 `currency`, an `https://` `source`, an `as_of` date and a `note`. The Health costs form shows "Use
 estimate for <place>" beside a phase; clicking it fills the person's blank boxes only (a typed
 value is never replaced), converting with the plan's FX rate. Nothing is applied silently and the
-projection never reads an estimate directly. No estimate values ship yet.
+projection never reads an estimate directly. The shipped profiles carry a few rough, sourced estimates (McCall premiums; Stuttgart and Sulmona out-of-pocket). Blanks mean no reliable per-person figure was found.
 
 ## Output
 
