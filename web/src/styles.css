@@ -2417,3 +2417,15 @@ html {
     padding: 0.25rem 0.5rem 0.25rem 0;
   }
 }
+
+/* --- phone: 16px form controls (iOS Safari zooms the page on focus below 16px) ----------- */
+@media (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  .field select,
+  .inline select,
+  .comparison select,
+  textarea {
+    font-size: 16px;
+  }
+}

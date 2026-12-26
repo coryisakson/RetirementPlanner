@@ -54,3 +54,10 @@ test("phone rules come after the base rules they override", () => {
   expect(phone).toBeGreaterThan(css.indexOf(".kpi-details {"));
   expect(phone).toBeGreaterThan(css.indexOf(".wizard-steps li.visited button {"));
 });
+
+test("inputs, selects and textareas are 16px on phones so iOS does not zoom", () => {
+  const decl = phoneRule('input:not([type="checkbox"]):not([type="radio"]):not([type="range"])');
+  expect(decl).toMatch(/font-size: 16px/);
+  expect(phoneRule(".field select")).toMatch(/font-size: 16px/);
+  expect(phoneRule("textarea")).toMatch(/font-size: 16px/);
+});
