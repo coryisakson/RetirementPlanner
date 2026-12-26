@@ -189,7 +189,7 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
     <div className="plans">
       {!confirmedEmpty && (
         <div className="actions">
-          <a className="button" href="#/new">
+          <a className="button primary" href="#/new">
             New plan (guided)
           </a>
           <form
