@@ -226,6 +226,86 @@
       "type": "object",
       "description": "Income taxed apart from the schedule at one flat rate."
     },
+    "HealthEstimate": {
+      "additionalProperties": false,
+      "properties": {
+        "phase": {
+          "enum": [
+            "working",
+            "before_65",
+            "age_65_plus"
+          ],
+          "type": "string",
+          "description": "working, before_65 or age_65_plus."
+        },
+        "premium": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Yearly premium per person; null if not given."
+        },
+        "out_of_pocket": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Yearly out-of-pocket per person; null if not given."
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "type": "string",
+          "description": "Three-letter currency code."
+        },
+        "source": {
+          "type": "string",
+          "description": "https:// URL of the source."
+        },
+        "as_of": {
+          "format": "date",
+          "type": "string",
+          "description": "Date of the figure (YYYY-MM-DD)."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional note."
+        }
+      },
+      "required": [
+        "phase",
+        "currency",
+        "source",
+        "as_of"
+      ],
+      "type": "object",
+      "description": "A sourced yearly health cost estimate for one phase."
+    },
     "IncomeTreatment": {
       "additionalProperties": false,
       "properties": {
@@ -687,6 +767,14 @@
           ],
           "default": null,
           "description": "Optional note: what the figure covers."
+        },
+        "estimates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/HealthEstimate"
+          },
+          "type": "array",
+          "description": "Sourced premium and out-of-pocket by phase. Default []; leave empty."
         }
       },
       "required": [
@@ -1581,7 +1669,8 @@
         "income_cap": null,
         "minimum_annual": null,
         "premiums": [],
-        "note": null
+        "note": null,
+        "estimates": []
       },
       "description": "Health cost while living here. US: kind us_cliffs. Abroad: a kind whose amounts are known, else a fixed_annual with a null leaf."
     },
