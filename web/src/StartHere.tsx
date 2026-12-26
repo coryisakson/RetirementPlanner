@@ -38,7 +38,7 @@ export default function StartHere({
   return (
     <section className="start-here" aria-labelledby="start-here-heading">
       <div className="start-here-head">
-        <h3 id="start-here-heading">Start here</h3>
+        <h2 id="start-here-heading">Start here</h2>
         <button
           type="button"
           className="secondary"
@@ -55,11 +55,12 @@ export default function StartHere({
           warnings are below.
         </li>
         <li>
+          <strong>Read the headline numbers.</strong> Net to heirs, lifetime tax and whether the
+          plan is funded (
           <button type="button" className="link" onClick={() => onOpenTab("overview")}>
-            Read the headline numbers
-          </button>{" "}
-          Net to heirs, ending balance, lifetime tax and whether the plan is funded. A shortfall
-          headline says when it starts.
+            Overview
+          </button>
+          ).
         </li>
         <li>
           <strong>Make it yours, then save a version.</strong> Edit household, accounts and spending

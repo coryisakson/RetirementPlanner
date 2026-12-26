@@ -705,8 +705,13 @@ button.danger {
   gap: var(--space-2);
 }
 
-.start-here h3 {
+.start-here h2 {
   margin: 0;
+  font-size: 1.1rem;
+}
+
+.start-here button.link {
+  font-size: inherit;
 }
 
 .start-here ol {
