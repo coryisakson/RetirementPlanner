@@ -221,3 +221,10 @@ and [rules/locations/PROVENANCE.md](../rules/locations/PROVENANCE.md) for what i
 user-provided and what is disputed. Future years are inflation-indexed from 2026 and marked
 "projected rule". Market parameters are assumptions from the bundled JST Macrohistory dataset
 ([data/historical/SOURCE.md](../data/historical/SOURCE.md), CC BY-NC-SA 4.0), not forecasts.
+
+## Number fields
+
+You can clear a number field and type a new value; the box stays empty until you type. A field
+that must have a number shows "<field> is required" if you leave it blank, and the plan cannot be
+saved (or a run started) until you fill it. Results shown meanwhile do not include that field.
+Optional fields (their label says "blank: ...") can be left empty.

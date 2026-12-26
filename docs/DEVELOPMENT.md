@@ -16,3 +16,16 @@ Layout: `engine/` (pure engine, package `planner_engine`), `api/` (FastAPI, pack
 
 The app makes no network calls at runtime: the frontend is bundled, and every response carries a
 same-origin-only Content-Security-Policy.
+
+## Number boxes
+
+Every numeric field uses `web/src/NumberInput.tsx` (a test fails on any other `type="number"`).
+The box keeps what is typed while focused, so it can be empty or part-way ("6" on the way to
+"65"); it never writes 0 for a blank. Complete numbers go to `onValue` as they are typed, and a
+number below `min` that could still grow into range is held back until it is complete. A
+nullable box (`nullable`) commits `null` when emptied. A required box left blank is an error:
+it stays empty, shows "<field> is required", is listed in the issues, and blocks Save, Save as
+new plan, the wizard's Next/Skip/Create and the Run buttons (`numberErrors.ts` holds the shared
+list; `BlockedNote` and `StaleResultsNote` show it). Out-of-range text is an inline error on blur
+(`clamp` moves it to the limit instead; `strict` also keeps it out of the model). Blur drops
+leading zeros ("007" becomes "7"); a typed 0 stays 0.
