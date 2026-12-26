@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { fetchChatAutosave, saveChatAutosave, undoPlan } from "./api";
+import { fetchChatAutosave, fetchClaudeDesktop, saveChatAutosave, undoPlan } from "./api";
 import { setChatNotice, useChatNotice, type DeltaKey, type DeltaValue } from "./chatNoticeStore";
 import { money } from "./format";
 import { INPUT_TAB_IDS, inputTabOf } from "./ScenarioForm";
@@ -86,7 +86,12 @@ export default function ChatNotice() {
   );
 }
 
-/** Footer switch: also save a version after each applied chat edit (off by default). */
+export const CHAT_AUTOSAVE_NOTE =
+  "Only matters when an AI assistant edits your plan through chat; it has no effect otherwise.";
+
+/** Footer switch: also save a version after each applied chat edit (off by default). Hidden when
+ * the Claude Desktop status says Claude is not connected; where the status cannot say (Docker,
+ * Olares, or an unreadable status) it stays visible with a one-line explanation. */
 export function ChatAutosaveToggle() {
   const client = useQueryClient();
   const { data } = useQuery({
@@ -94,11 +99,18 @@ export function ChatAutosaveToggle() {
     queryFn: fetchChatAutosave,
     retry: false,
   });
+  const claude = useQuery({
+    queryKey: ["claude-desktop"],
+    queryFn: fetchClaudeDesktop,
+    retry: false,
+  });
   const save = useMutation({
     mutationFn: saveChatAutosave,
     onSuccess: (next) => client.setQueryData(["chat-autosave"], next),
   });
   if (!data) return null;
+  const known = claude.data?.supported === true;
+  if (known && !claude.data?.connected) return null;
   return (
     <span className="update-toggle">
       {" · "}
@@ -111,6 +123,7 @@ export function ChatAutosaveToggle() {
         />{" "}
         Save a version after each chat edit
       </label>
+      {!known && <span className="muted"> ({CHAT_AUTOSAVE_NOTE})</span>}
     </span>
   );
 }
