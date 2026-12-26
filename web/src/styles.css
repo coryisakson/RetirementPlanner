@@ -2275,3 +2275,52 @@ html {
     padding-right: 0.3rem;
   }
 }
+
+/* --- phone: plan header on two rows ------------------------------------------------
+   One row cannot hold the menu button, the metrics, the funded text and the issues/status
+   group (the group started at x=511 on a 390px screen). Row 1: Menu and the labelled metrics;
+   row 2: the funded text and the issues/status group. The header is fixed, so every offset
+   that clears it reads --overview-h: raising the variable moves the spacer, the sticky bars
+   and the drawer together. */
+@media (max-width: 640px) {
+  :root {
+    --overview-h: 5.75rem;
+  }
+
+  .overview-header {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .ov-metrics {
+    flex: 1 1 0;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .ov-metric {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* Labels wrap to two lines instead of being squeezed and clipped. */
+  .ov-label {
+    white-space: normal;
+    line-height: 1.1;
+  }
+
+  .ov-funded {
+    flex: 1 1 8rem;
+    text-align: left;
+  }
+
+  .ov-end {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+
+  .ov-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
