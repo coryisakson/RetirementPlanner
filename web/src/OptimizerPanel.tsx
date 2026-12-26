@@ -479,6 +479,14 @@ export default function OptimizerPanel({
           </div>
         </>
       )}
+      {/* One fixed sentence per state: the poll updates the progress counts, not this text. */}
+      <p className="visually-hidden" aria-live="polite">
+        {running
+          ? "The optimizer is running."
+          : j?.status === "done"
+            ? "The optimizer finished."
+            : ""}
+      </p>
       {(start.error ?? job.error) && (
         <p role="alert" className="error">
           {(start.error ?? job.error)?.message}
