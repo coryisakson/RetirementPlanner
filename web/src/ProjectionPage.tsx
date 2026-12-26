@@ -78,6 +78,7 @@ import {
   WaterfallView,
 } from "./StrategyViews";
 import { Badge, TabPanel, useStoredFlag, useTabState } from "./Tabs";
+import PhoneFold from "./PhoneFold";
 import BudgetMarketBar from "./BudgetMarketBar";
 import VersionHistory from "./VersionHistory";
 import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
@@ -877,12 +878,6 @@ function Editor({
                   save.mutate();
                 }}
               >
-                <input
-                  aria-label="Version note"
-                  placeholder="Note for this version (optional)"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
                 <button
                   type="submit"
                   className={dirty ? "save dirty" : "save"}
@@ -914,18 +909,29 @@ function Editor({
                     Discard changes
                   </button>
                 )}
-                <CopyToNewPlan
-                  label="Save as new plan"
-                  ariaLabel="Copy these inputs: Save as new plan"
-                  defaultName={`Copy of ${plan.name}`}
-                  getScenario={() => scenario}
-                  copiedFrom={{ plan_id: plan.id, version: version.number }}
-                  note={note}
-                  onCreated={onOpenPlan}
-                />
-                <a className="button secondary" href={planExportUrl(plan.id)} download>
-                  Export plan
-                </a>
+                {/* One disclosure on phones; open and without a summary on wider screens. */}
+                <PhoneFold className="toolbar-more" summary="More: note, copy, export">
+                  <div className="toolbar-more-body">
+                    <input
+                      aria-label="Version note"
+                      placeholder="Note for this version (optional)"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                    />
+                    <CopyToNewPlan
+                      label="Save as new plan"
+                      ariaLabel="Copy these inputs: Save as new plan"
+                      defaultName={`Copy of ${plan.name}`}
+                      getScenario={() => scenario}
+                      copiedFrom={{ plan_id: plan.id, version: version.number }}
+                      note={note}
+                      onCreated={onOpenPlan}
+                    />
+                    <a className="button secondary" href={planExportUrl(plan.id)} download>
+                      Export plan
+                    </a>
+                  </div>
+                </PhoneFold>
               </form>
             </div>
             {plan.copied_from && (

@@ -911,6 +911,18 @@ td.winner {
   border-radius: var(--control-radius);
 }
 
+.phone-fold > summary {
+  /* Only phones fold content away; elsewhere the group is always open. */
+  display: none;
+}
+
+.toolbar-more-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .toolbar [role="status"] {
   margin: 0.15rem 0;
 }
@@ -2382,6 +2394,7 @@ html {
 @media (max-width: 640px) {
   .kpi-details,
   .wizard-steps button.link,
+  .go-to-step,
   .collapsible-head button.link,
   td > button.link,
   nav button.link {
@@ -2427,5 +2440,142 @@ html {
   .comparison select,
   textarea {
     font-size: 16px;
+  }
+}
+
+/* --- phone: the page above the tab heading is short ------------------------------------
+   Only the fixed plan header stays pinned. The in-plan wordmark gives way to the plan title
+   (kept for assistive tech), the save extras fold into one disclosure, and the two assumption
+   bars shrink to one slim line each. */
+@media (max-width: 640px) {
+  .toolbar {
+    position: static;
+    padding: 0;
+  }
+
+  .toolbar-row {
+    gap: 0.25rem 0.5rem;
+  }
+
+  .toolbar-row .page-title {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+
+  .toolbar-actions {
+    width: 100%;
+    gap: 0.35rem 0.5rem;
+  }
+
+  .toolbar-more {
+    flex: 1 1 100%;
+  }
+
+  .phone-fold > summary {
+    display: flex;
+    align-items: center;
+    min-height: 2rem;
+    cursor: pointer;
+    color: var(--color-action);
+  }
+
+  .toolbar-more-body {
+    padding-bottom: 0.35rem;
+  }
+
+  .toolbar-more-body input {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .app-header.compact .app-wordmark {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    margin: 0;
+  }
+
+  .app-header:not(.compact) .app-wordmark {
+    margin: 0.3rem 0;
+    font-size: 1.05rem;
+    line-height: 1.25;
+  }
+
+  .toolbar [role="status"] {
+    margin: 0;
+  }
+
+  .assumption-bar-head {
+    min-height: 2rem;
+    gap: 0.5rem;
+  }
+
+  .assumption-bar-toggle {
+    min-width: 2rem;
+    height: 2rem;
+  }
+
+  .budget-market,
+  .strategy-bar {
+    margin-top: 0.25rem;
+  }
+}
+
+/* --- phone: nothing runs past the right edge --------------------------------------------
+   Selects and inputs fill the column, the profile JSON box shrinks to the screen, and a table
+   wider than the screen scrolls inside its wrapper with an edge shadow as the cue (the shadow
+   hides once scrolled to that end). The first column may wrap so labels do not set the width. */
+@media (max-width: 640px) {
+  .inline,
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inline select,
+  .inline input:not([type="checkbox"]):not([type="radio"]),
+  .field select,
+  .field input:not([type="checkbox"]):not([type="radio"]),
+  .comparison select,
+  .comparison input[type="number"],
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .table-wrap {
+    background:
+      linear-gradient(to right, Canvas 30%, transparent) left / 2rem 100% local no-repeat,
+      linear-gradient(to left, Canvas 30%, transparent) right / 2rem 100% local no-repeat,
+      linear-gradient(to right, rgb(31 35 40 / 20%), transparent) left / 0.6rem 100% scroll
+        no-repeat,
+      linear-gradient(to left, rgb(31 35 40 / 20%), transparent) right / 0.6rem 100% scroll
+        no-repeat;
+  }
+
+  .table-wrap th:first-child,
+  .table-wrap td:first-child {
+    min-width: 6rem;
+    white-space: normal;
+  }
+}
+
+/* --- phone: wizard -----------------------------------------------------------------------
+   The stepper is one "Step N of 6: title" line that opens into the list of steps; the nav
+   buttons keep their row. */
+@media (max-width: 640px) {
+  .wizard-steps-fold > .wizard-steps {
+    flex-direction: column;
+    gap: 0;
+    margin: 0.25rem 0 0.5rem;
+  }
+
+  .wizard-nav {
+    flex-direction: row;
+    align-items: center;
   }
 }

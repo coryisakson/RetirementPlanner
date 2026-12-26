@@ -27,6 +27,8 @@ import {
 } from "./ScenarioForm";
 import { blankDraft, clearDraft, loadDraft, loadStep, saveDraft } from "./wizardDraft";
 import { shortfallLabel } from "./shortfall";
+import PhoneFold from "./PhoneFold";
+import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
 
 export const WIZARD_STEPS = [
   { id: "household", title: "About you" },
@@ -167,7 +169,7 @@ function GoToStep({ step, goTo }: { step: number; goTo: (step: number) => void }
   return (
     <button
       type="button"
-      className="link"
+      className="link go-to-step"
       aria-label={`Go to step ${title}`}
       onClick={() => goTo(step)}
     >
@@ -289,6 +291,7 @@ export default function Wizard({
   const blank = useMemo(() => (sample.data ? blankDraft(sample.data) : null), [sample.data]);
   const draft = edited ?? blank;
   const [step, setStep] = useState(() => Math.min(loadStep(), LAST));
+  const phone = useMediaQuery(PHONE_QUERY);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const finished = useRef(false); // created or cancelled: the draft must not be written again
@@ -356,11 +359,13 @@ export default function Wizard({
   return (
     <div className="wizard">
       <h2 className="page-title">New plan</h2>
-      <p className="muted">
-        About 5 minutes. Your answers stay in this browser until you finish; then the plan is saved
-        on your server. Returns, inflation, spending and your personal details start from sample
-        values to replace; accounts and spouse start empty.
-      </p>
+      {(!phone || step === 0) && (
+        <p className="muted">
+          About 5 minutes. Your answers stay in this browser until you finish; then the plan is
+          saved on your server. Returns, inflation, spending and your personal details start from
+          sample values to replace; accounts and spouse start empty.
+        </p>
+      )}
       {restored && (
         <p className="notice" role="status">
           Continuing your unfinished plan.{" "}
@@ -369,31 +374,56 @@ export default function Wizard({
           </button>
         </p>
       )}
-      <p>
-        <progress
-          max={WIZARD_STEPS.length}
-          value={step + 1}
-          aria-labelledby="wizard-progress-text"
-        />{" "}
-        <span id="wizard-progress-text">
-          Step {step + 1} of {WIZARD_STEPS.length}
-        </span>
-      </p>
-      <ol className="wizard-steps" aria-label="Steps">
-        {WIZARD_STEPS.map((s, i) => (
-          <li
-            key={s.id}
-            className={i < step ? "visited" : undefined}
-            aria-current={i === step ? "step" : undefined}
-          >
-            <button type="button" className="link" onClick={() => setStep(i)}>
-              {s.title}
-            </button>
-            {i === step && <span className="visually-hidden"> (current step)</span>}
-            {i < step && <span className="visually-hidden"> (completed)</span>}
-          </li>
-        ))}
-      </ol>
+      {phone ? (
+        <PhoneFold
+          className="wizard-steps-fold"
+          summary={`Step ${step + 1} of ${WIZARD_STEPS.length}: ${current.title}`}
+        >
+          <ol className="wizard-steps" aria-label="Steps">
+            {WIZARD_STEPS.map((s, i) => (
+              <li
+                key={s.id}
+                className={i < step ? "visited" : undefined}
+                aria-current={i === step ? "step" : undefined}
+              >
+                <button type="button" className="link" onClick={() => setStep(i)}>
+                  {s.title}
+                </button>
+                {i === step && <span className="visually-hidden"> (current step)</span>}
+                {i < step && <span className="visually-hidden"> (completed)</span>}
+              </li>
+            ))}
+          </ol>
+        </PhoneFold>
+      ) : (
+        <>
+          <p>
+            <progress
+              max={WIZARD_STEPS.length}
+              value={step + 1}
+              aria-labelledby="wizard-progress-text"
+            />{" "}
+            <span id="wizard-progress-text">
+              Step {step + 1} of {WIZARD_STEPS.length}
+            </span>
+          </p>
+          <ol className="wizard-steps" aria-label="Steps">
+            {WIZARD_STEPS.map((s, i) => (
+              <li
+                key={s.id}
+                className={i < step ? "visited" : undefined}
+                aria-current={i === step ? "step" : undefined}
+              >
+                <button type="button" className="link" onClick={() => setStep(i)}>
+                  {s.title}
+                </button>
+                {i === step && <span className="visually-hidden"> (current step)</span>}
+                {i < step && <span className="visually-hidden"> (completed)</span>}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
       {projection.data && settled && settled.accounts.length > 0 && (
         <ProjectionStrip result={projection.data} />
       )}
