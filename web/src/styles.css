@@ -281,7 +281,7 @@ legend {
   color: var(--fg-muted);
 }
 
-.explainer h4 {
+.explainer h3 {
   margin: 0.5rem 0 0.2rem;
   font-size: 0.85rem;
 }

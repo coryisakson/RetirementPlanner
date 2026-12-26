@@ -119,6 +119,14 @@ test("inheritance panel without heirs asks for them; blocked values are named", 
   expect(screen.getByRole("alert").textContent).toContain("it-sulmona.inheritance.bands");
 });
 
+test("the waterfall's first header cell has a (visually hidden) name", () => {
+  const result: ProjectionResult = { ...RESULT, inheritance: INHERITANCE };
+  render(<InheritancePanel result={result} real={false} />);
+  const table = screen.getByRole("table", { name: "Inheritance waterfall" });
+  const first = within(table).getAllByRole("columnheader")[0]!;
+  expect(first.textContent?.trim()).not.toBe("");
+});
+
 test("equal shares sum to exactly one", () => {
   const s = equalShares(["a", "b", "c"]);
   expect(s.map((x) => x.share)).toEqual(["0.333333", "0.333333", "0.333334"]);
@@ -137,6 +145,14 @@ function Harness({ onScenario }: { onScenario: (s: Scenario) => void }) {
     />
   );
 }
+
+test("estate sub-headings are h3, not h4 (no skipped heading level)", () => {
+  render(<Harness onScenario={() => {}} />);
+  expect(
+    screen.getByRole("heading", { level: 3, name: "Beneficiary of each account" }),
+  ).toBeTruthy();
+  expect(screen.queryAllByRole("heading", { level: 4 })).toEqual([]);
+});
 
 test("heirs and beneficiary designations are edited into the scenario", () => {
   let last: Scenario = SAMPLE;

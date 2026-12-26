@@ -19,7 +19,7 @@ export default function Explainer({ id }: { id: string }) {
       )}
       {entry.simplifications && entry.simplifications.length > 0 && (
         <>
-          <h4>Simplifications</h4>
+          <h3>Simplifications</h3>
           <ul>
             {entry.simplifications.map((s) => (
               <li key={s}>{s}</li>

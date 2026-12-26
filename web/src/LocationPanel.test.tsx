@@ -63,6 +63,14 @@ test("timeline editor adds segments, ticks the regime checklist and sets the mor
   expect(screen.getByText("Payoff year")).toBeTruthy();
 });
 
+test("location sub-headings are h3, not h4 (no skipped heading level)", () => {
+  fakeServer();
+  wrap(<Harness onScenario={() => {}} />);
+  expect(screen.getByRole("heading", { level: 3, name: "Profiles in this plan" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 3, name: "Timeline" })).toBeTruthy();
+  expect(screen.queryAllByRole("heading", { level: 4 })).toEqual([]);
+});
+
 test("timeline segments are rows; editing a start year re-sorts and the drawer follows it", () => {
   fakeServer();
   let last: Scenario = PLAN;
