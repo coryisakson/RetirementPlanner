@@ -163,6 +163,34 @@ test("the rail toggle shrinks the sidebar to icons and is remembered", () => {
   expect(screen.getByRole("navigation", { name: "Navigation" })).toHaveClass("rail");
 });
 
+test("rail mode shows a label flyout on hover and keyboard focus, keeping the accessible name", () => {
+  render(<Harness />);
+  expect(document.querySelector(".side-flyout")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Collapse navigation" }));
+  const tab = screen.getByRole("tab", { name: "First long name" });
+  expect(tab).not.toHaveAttribute("title");
+  fireEvent.mouseEnter(tab);
+  const fly = document.querySelector(".side-flyout");
+  expect(fly).toHaveTextContent("First long name");
+  expect(fly).toHaveAttribute("aria-hidden", "true");
+  // The flyout is a sibling of the items, not inside them, so the accessible name is unchanged.
+  expect(screen.getByRole("tab", { name: "First long name" })).toBeInTheDocument();
+  fireEvent.mouseLeave(tab);
+  expect(document.querySelector(".side-flyout")).toBeNull();
+  fireEvent.focus(screen.getByRole("tab", { name: "Ex long name" }));
+  expect(document.querySelector(".side-flyout")).toHaveTextContent("Ex long name");
+  fireEvent.keyDown(screen.getByRole("tab", { name: "Ex long name" }), { key: "Escape" });
+  expect(document.querySelector(".side-flyout")).toBeNull();
+});
+
+test("expanded mode keeps the title and shows no flyout", () => {
+  render(<Harness />);
+  const tab = screen.getByRole("tab", { name: "First long name" });
+  expect(tab).toHaveAttribute("title", "First long name");
+  fireEvent.mouseEnter(tab);
+  expect(document.querySelector(".side-flyout")).toBeNull();
+});
+
 test("every plan-page sidebar id has its own icon, hidden from assistive tech", () => {
   const defs = (tabs: readonly { id: string; label: string; short: string }[]): TabDef[] =>
     tabs.map(({ id, label, short }) => ({ id, label, short }));
@@ -210,4 +238,19 @@ test("an id without an icon gets the generic dot", () => {
   render(<Harness />);
   const icon = screen.getByRole("tab", { name: "First long name" }).querySelector("svg.side-icon");
   expect(icon).toHaveAttribute("data-icon", "dot");
+});
+
+test("a fresh profile (empty localStorage) shows expanded, labelled navigation", () => {
+  expect(window.localStorage.length).toBe(0);
+  render(<Harness />);
+  const nav = screen.getByRole("navigation", { name: "Navigation" });
+  expect(nav).not.toHaveClass("rail");
+  expect(screen.getByRole("button", { name: "Collapse navigation" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  // Group headings and each item's short label are visible text, not icons alone.
+  expect(within(nav).getByText("ALPHA")).toBeInTheDocument();
+  expect(within(nav).getByText("First")).toBeInTheDocument();
+  expect(within(nav).getByText("Why")).toBeInTheDocument();
 });

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { NavIcon } from "./icons";
 import { useStoredFlag, type TabDef } from "./Tabs";
 
@@ -16,11 +16,14 @@ function GroupList({
   group,
   current,
   rail,
+  onTip,
 }: {
   group: NavGroup;
   /** This group holds the selected panel. */
   current: boolean;
   rail: boolean;
+  /** Show (label, anchor) or hide (null) the rail's label flyout. */
+  onTip: (label: string | null, anchor?: HTMLElement) => void;
 }) {
   const [open, setOpen] = useStoredFlag(`nav.open.${group.id}`, true);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -68,9 +71,13 @@ function GroupList({
                 aria-selected={current && t.id === group.active}
                 aria-controls={`${group.prefix}-panel-${t.id}`}
                 tabIndex={t.id === group.active ? 0 : -1}
-                title={t.label}
+                title={rail ? undefined : t.label}
                 onClick={() => group.onSelect(t.id)}
                 onKeyDown={(e) => onKey(e, i)}
+                onMouseEnter={(e) => rail && onTip(t.label, e.currentTarget)}
+                onFocus={(e) => rail && onTip(t.label, e.currentTarget)}
+                onMouseLeave={() => onTip(null)}
+                onBlur={() => onTip(null)}
               >
                 <NavIcon id={t.id} />
                 <span className="side-short" aria-hidden="true">
@@ -101,8 +108,20 @@ export default function Sidebar({
 }) {
   const [rail, setRail] = useStoredFlag("navRail", false);
   const toggle = rail ? "Expand navigation" : "Collapse navigation";
+  // The flyout is position: fixed at the item's viewport rect, so the nav's scroll container
+  // (overflow-y: auto) cannot clip it. It is decoration: the items keep their own accessible names.
+  const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null);
+  const onTip = (text: string | null, anchor?: HTMLElement) => {
+    if (text === null || !anchor) return setTip(null);
+    const r = anchor.getBoundingClientRect();
+    setTip({ text, top: r.top + r.height / 2, left: r.right });
+  };
   return (
-    <nav className={`sidebar${rail ? " rail" : ""}`} aria-label={label}>
+    <nav
+      className={`sidebar${rail ? " rail" : ""}`}
+      aria-label={label}
+      onKeyDown={(e) => e.key === "Escape" && setTip(null)}
+    >
       <button
         type="button"
         className="side-rail-toggle secondary"
@@ -114,8 +133,13 @@ export default function Sidebar({
         <span className="visually-hidden">{toggle}</span>
       </button>
       {groups.map((g) => (
-        <GroupList key={g.id} group={g} current={g.id === activeGroup} rail={rail} />
+        <GroupList key={g.id} group={g} current={g.id === activeGroup} rail={rail} onTip={onTip} />
       ))}
+      {rail && tip && (
+        <div className="side-flyout" aria-hidden="true" style={{ top: tip.top, left: tip.left }}>
+          {tip.text}
+        </div>
+      )}
     </nav>
   );
 }
