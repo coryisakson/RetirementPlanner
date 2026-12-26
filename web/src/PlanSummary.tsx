@@ -247,8 +247,10 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
         </p>
         <p>
           Spending: {money(num(s.spending.annual))} a year in today&apos;s dollars,{" "}
-          {s.spending.indexed ? "rising with inflation" : "not indexed to inflation"}. Medical:{" "}
-          {money(num(s.spending.medical_annual))} a year.
+          {s.spending.indexed ? "rising with inflation" : "not indexed to inflation"}. This does not
+          include health premiums, out-of-pocket medical, mortgage, property tax or income tax.
+          Household out-of-pocket medical: {money(num(s.spending.medical_annual))} a year (health
+          costs by phase are on the Health tab).
         </p>
         {oneOff.length > 0 && (
           <Table

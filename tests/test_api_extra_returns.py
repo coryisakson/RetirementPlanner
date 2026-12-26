@@ -43,7 +43,7 @@ def test_a_plan_with_both_saves_reopens_and_runs(client: TestClient) -> None:
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
     stored = client.get(f"/api/plans/{pid}/versions/1").json()
-    assert stored["schema_version"] == 25
+    assert stored["schema_version"] == 26
     extra = stored["scenario"]["accounts"][0]["contributions"]["extra"]
     assert extra[0]["after_tax"] == "100.00" and extra[0]["indexed"] is False
     assert stored["scenario"]["accounts"][3]["return_override"] == "0.05"

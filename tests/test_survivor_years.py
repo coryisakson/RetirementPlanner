@@ -31,6 +31,7 @@ from planner_engine.projection.run import _to_survivor
 from planner_engine.projection.social_security import benefit_for_year
 from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
 from planner_engine.rules.projection import project_rules
+from premium_off import premiums_excluded
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
@@ -133,19 +134,30 @@ def test_net_to_heirs_sample_and_roth_conversions(rules: list[TaxRules]) -> None
     data = sample_scenario()
     data["taxpayer"]["death_year"] = 2050
     data["spouse"]["death_year"] = 2055
-    r = project(Scenario.model_validate(data), rules)
-    inh = r.inheritance
-    assert inh is not None and not inh.blocked
-    s = r.summary
-    assert s.net_to_heirs is not None and s.tax_on_heirs is not None and s.gross_estate
-    assert s.gross_estate == s.net_to_heirs + s.tax_on_heirs + inh.debts
-    assert s.tax_on_heirs > 0
-    final = inh.events[-1]
-    pretax = [a for h in final.heirs for a in h.accounts if a.kind == "pretax"]
-    assert pretax and all(a.rule == "ten_year_annual_rmd" for a in pretax)
-    data["strategy"]["roth_conversion"] = {"kind": "fill_to_bracket", "ceiling": "bracket_24"}
-    c = project(Scenario.model_validate(data), rules).summary
-    assert c.tax_on_heirs == 0 and c.net_to_heirs is not None
+    with premiums_excluded():  # the pinned story was written before premiums were charged (26)
+        r = project(Scenario.model_validate(data), rules)
+        inh = r.inheritance
+        assert inh is not None and not inh.blocked
+        s = r.summary
+        assert s.net_to_heirs is not None and s.tax_on_heirs is not None and s.gross_estate
+        assert s.gross_estate == s.net_to_heirs + s.tax_on_heirs + inh.debts
+        assert s.tax_on_heirs > 0
+        final = inh.events[-1]
+        pretax = [a for h in final.heirs for a in h.accounts if a.kind == "pretax"]
+        assert pretax and all(a.rule == "ten_year_annual_rmd" for a in pretax)
+        data["strategy"]["roth_conversion"] = {"kind": "fill_to_bracket", "ceiling": "bracket_24"}
+        c = project(Scenario.model_validate(data), rules).summary
+        assert c.tax_on_heirs == 0 and c.net_to_heirs is not None
+    # With the sample's ACA and Medicare premiums charged, the pre-tax money is spent before the
+    # last death: the estate is smaller, the heirs owe no income tax on it, and the identity holds.
+    data["strategy"]["roth_conversion"] = {"kind": "none"}
+    charged = project(Scenario.model_validate(data), rules)
+    cs = charged.summary
+    assert charged.inheritance is not None and not charged.inheritance.blocked
+    assert cs.net_to_heirs is not None and cs.tax_on_heirs is not None and cs.gross_estate
+    assert cs.gross_estate == cs.net_to_heirs + cs.tax_on_heirs + charged.inheritance.debts
+    assert cs.gross_estate < s.gross_estate
+    assert cs.lifetime_health_premiums > 0
 
 
 def test_no_heirs_no_net_to_heirs(rules: list[TaxRules]) -> None:
@@ -208,9 +220,10 @@ def test_no_death_plans_reproduce_pre_step_11_results(rules: list[TaxRules]) -> 
     conv["strategy"]["roth_conversion"] = {"kind": "fill_to_bracket", "ceiling": "bracket_22"}
     stuttgart = sample_scenario()
     stuttgart["location_timeline"] = [{"location_id": "de-stuttgart", "start_year": 2031}]
-    got = {
-        "sample": _fingerprint(sample_scenario(), rules),
-        "sample_conversions_22": _fingerprint(conv, rules),
-        "sample_stuttgart_2031": _fingerprint(stuttgart, rules),
-    }
+    with premiums_excluded():  # pinned before premiums were charged to cash (schema 26)
+        got = {
+            "sample": _fingerprint(sample_scenario(), rules),
+            "sample_conversions_22": _fingerprint(conv, rules),
+            "sample_stuttgart_2031": _fingerprint(stuttgart, rules),
+        }
     assert got == expected

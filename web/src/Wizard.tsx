@@ -11,6 +11,7 @@ import {
 } from "./api";
 import Explainer from "./Explainer";
 import { Check } from "./FormFields";
+import HealthCostsFields, { HEALTH_COSTS_ID } from "./HealthCosts";
 import { money } from "./format";
 import { TYPICAL_VALUES } from "./help";
 import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
@@ -127,7 +128,18 @@ function StepBody({
         </>
       );
     case "spending":
-      return <SpendingFields scenario={scenario} set={set} />;
+      return (
+        <>
+          <SpendingFields
+            scenario={scenario}
+            set={set}
+            onOpenHealthCosts={() =>
+              document.getElementById(HEALTH_COSTS_ID)?.scrollIntoView?.({ block: "start" })
+            }
+          />
+          <HealthCostsFields scenario={scenario} set={set} />
+        </>
+      );
     case "assumptions":
       return (
         <>

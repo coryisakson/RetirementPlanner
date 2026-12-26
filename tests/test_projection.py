@@ -32,6 +32,7 @@ from planner_engine.projection import (
     real,
 )
 from planner_engine.rules import FilingStatus, RulesBlockedError, TaxRules, load_rules_file
+from premium_off import premiums_excluded
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
@@ -163,7 +164,9 @@ def _sample(**changes: Any) -> Scenario:
 def test_conservation_each_year(rules: list[TaxRules], scenario: Scenario) -> None:
     """Accounts: end = start + contributions + growth - withdrawals + surplus deposited.
     Cash: wages + SS + pension - household contributions + withdrawals = spending + tax + surplus
-    - shortfall. Each year's end balances are the next year's start."""
+    - shortfall. Each year's end balances are the next year's start. Schema 26: the computed health
+    premiums (ACA net of credit, Part B, IRMAA) are paid from the same cash, so they join the
+    right-hand side; entered premiums and out-of-pocket are already in spending."""
     res = project(scenario, rules)
     prev: dict[str, Decimal] | None = None
     for r in res.rows:
@@ -179,7 +182,14 @@ def test_conservation_each_year(rules: list[TaxRules], scenario: Scenario) -> No
             - r.contributions_from_household
             + r.withdrawals_total
         )
-        assert cash_in == r.total_spending + r.federal_tax + r.surplus - r.shortfall, r.year
+        assert (
+            cash_in
+            == r.total_spending
+            + r.federal_tax
+            + r.health_premiums.computed
+            + r.surplus
+            - r.shortfall
+        ), r.year
         if prev is not None:
             assert r.start_balances == prev
         prev = r.end_balances
@@ -206,15 +216,25 @@ def _ira_owner(born: date, start: int, end: int, **person: Any) -> Scenario:
 
 
 def test_rmd_starts_at_73_for_1955_birth(rules: list[TaxRules]) -> None:
-    """Born 1955-06-01: applicable age 73, reached in 2028. RMD 2028 = 500,000 x 1.04^2 / 26.5."""
+    """Born 1955-06-01: applicable age 73, reached in 2028. Without premiums charged, RMD 2028 =
+    500,000 x 1.04^2 / 26.5. Schema 26 pays Medicare Part B (born 1955: on Medicare all three
+    years) out of the IRA before the first RMD: 2,434.80 in 2026 and 2,483.50 in 2027 (2% indexed),
+    so the 2028 start balance is ((500,000 - 2,434.80) x 1.04 - 2,483.50) x 1.04 = 535,583.68 and
+    the RMD 535,583.68 / 26.5 = 20,210.71 (rounded to the cent)."""
+    with premiums_excluded():  # the numbers before premiums were charged
+        old = project(_ira_owner(date(1955, 6, 1), 2026, 2029), rules)
+    assert old.rows[2].rmd_required == D(
+        "20407.55"
+    )  # 540,800 / 26.5 = 20,407.547 -> up to the cent
     res = project(_ira_owner(date(1955, 6, 1), 2026, 2029), rules)
     assert [r.rmd_required > 0 for r in res.rows] == [False, False, True, True]
     assert res.summary.first_rmd_year == 2028
     r28 = res.rows[2]
-    assert r28.rmd_required == D("20407.55")  # 540,800 / 26.5 = 20,407.547 -> up to the cent
-    assert r28.withdrawals_by_treatment == {"ordinary": D("20407.55")}
-    # RMD cash beyond spending and tax is spent (no Reinvest surplus), not deposited
-    assert r28.surplus_spent == r28.rmd_required - r28.federal_tax
+    assert r28.rmd_required == D("20210.71")
+    assert r28.withdrawals_by_treatment == {"ordinary": D("20210.71")}
+    # RMD cash beyond spending, tax and the Part B premium is spent (no Reinvest surplus), not
+    # deposited
+    assert r28.surplus_spent == r28.rmd_required - r28.federal_tax - r28.health_premiums.computed
     assert r28.surplus == 0 and r28.surplus_deposited == 0
 
 

@@ -68,6 +68,7 @@ import {
   type Pin,
 } from "./StrategyBar";
 import StartHere from "./StartHere";
+import { HEALTH_COSTS_ID, HealthPremiumsNotice } from "./HealthCosts";
 import StrategyPanel from "./StrategyPanel";
 import InheritancePanel from "./InheritancePanel";
 import {
@@ -423,6 +424,14 @@ function Editor({
     selectInTab(id);
     setInputsShown(true);
     setDrawerOpen(false);
+  };
+  // The Health costs area sits in the Health tab; the tab mounts on the next render.
+  const openHealthCosts = () => {
+    setInTab("health");
+    window.setTimeout(
+      () => document.getElementById(HEALTH_COSTS_ID)?.scrollIntoView?.({ block: "start" }),
+      0,
+    );
   };
   const setBusyFor = (id: string) => (running: boolean) =>
     setBusy((b) => (b[id] === running ? b : { ...b, [id]: running }));
@@ -1023,6 +1032,12 @@ function Editor({
             <StartHere planId={plan.id} hasVersions={plan.versions.length > 1} onOpenTab={setTab} />
           )}
 
+          <HealthPremiumsNotice
+            planId={plan.id}
+            versions={plan.versions}
+            onOpen={openHealthCosts}
+          />
+
           <StrategyBar
             scenario={scenario}
             onChange={setScenario}
@@ -1045,6 +1060,7 @@ function Editor({
             real={real}
             onIssues={setBudgetMarketFields}
             openSignal={budgetMarketSignal}
+            onOpenHealthCosts={openHealthCosts}
           />
           {run.error && (
             <p role="alert" className="error">

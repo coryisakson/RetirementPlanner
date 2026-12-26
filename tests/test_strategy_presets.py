@@ -15,6 +15,7 @@ from planner_api.sample import sample_scenario
 from planner_engine.projection import ProjectionResult, Scenario, project
 from planner_engine.strategies.models import StrategyPlan
 from planner_engine.strategies.presets import ACA_BUFFER_USD, PRESETS, get_preset
+from premium_off import premiums_excluded
 
 KEYS = ["no_cap_baseline", "aca_400", "aca_250_csr", "convert_early_shift"]
 
@@ -71,11 +72,29 @@ def test_only_the_250_preset_turns_on_cost_sharing() -> None:
         assert get_preset(key).law == {}
 
 
+# Shortfall years of each preset on the sample once premiums are charged (the baseline pays about
+# 313,600 of ACA and Medicare premiums over the run, and the growth those dollars would have earned,
+# on a plan that ended 766,515 ahead without them).
+CHARGED_SHORTFALL_YEARS: dict[str, tuple[int, ...]] = {
+    "no_cap_baseline": (2065,),
+    "aca_400": (2065,),
+    "aca_250_csr": (2035,),
+    "convert_early_shift": (2063, 2064, 2065),
+}
+
+
 @pytest.mark.parametrize("key", KEYS)
 def test_each_preset_runs_clean_on_the_sample(key: str) -> None:
+    """The sample's 105,000 of spending was set when premiums were not charged (schema 26): without
+    the charge every preset still has no shortfall year. With it the sample also pays its ACA and
+    Medicare premiums and runs short late (or, at 250% FPL, in 2035)."""
+    with premiums_excluded():
+        old = run(key)
+    assert old.rows and old.summary.shortfall_years == ()
     res = run(key)
     assert res.rows
-    assert res.summary.shortfall_years == ()
+    assert res.summary.shortfall_years == CHARGED_SHORTFALL_YEARS[key]
+    assert res.summary.lifetime_health_premiums > 0
 
 
 def test_baseline_preset_matches_the_unchanged_default() -> None:
@@ -91,8 +110,12 @@ def test_cap_presets_have_no_avoidable_over_cap_years_on_the_sample() -> None:
     # Security) now draws pre-tax money over the 400% cap. Intended change of the leftover rule.
     assert run("aca_400").summary.over_aca_target_years == (2035,)
     # At 250% the only years over are those where Sam's Social Security (claimed at 64, 2034)
-    # starts: mandatory income the cap cannot move.
-    assert all(y >= 2034 for y in run("aca_250_csr").summary.over_aca_target_years)
+    # starts: mandatory income the cap cannot move. With the premium charged (schema 26) the
+    # ACA premium is paid from the same money, so 2033 also needs pre-tax money over the cap and
+    # 2034 no longer does; without the charge the old years hold.
+    with premiums_excluded():
+        assert all(y >= 2034 for y in run("aca_250_csr").summary.over_aca_target_years)
+    assert run("aca_250_csr").summary.over_aca_target_years == (2033, 2035)
 
 
 def test_convert_early_shift_converts_in_working_years() -> None:

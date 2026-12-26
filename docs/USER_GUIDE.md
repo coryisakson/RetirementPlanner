@@ -55,6 +55,14 @@ personalised financial or tax advice.
     credit for German tax; blank if non-residency is established), estate and
     heirs, strategy settings. *Save version* stores an immutable snapshot; unsaved edits are a
     server-side draft. *Version history* reopens, compares (field-level diff) and restores versions.
+  - *Health costs* (Health tab): for each person and phase (while working, retired before 65, 65
+    and over) the form says what the planner calculates (ACA premium less the credit, Medicare
+    Part B, IRMAA, all charged to your accounts with the tax) and what you enter (employer share,
+    other premiums, Medigap or Part D plan, out-of-pocket). A blank box counts as 0 and is shown as
+    "not entered". "Use estimate for <place>" fills blank boxes from a place's sourced estimate when
+    it has one. Yearly spending does not include any of this. Rules and simplifications are in
+    [HEALTH_COSTS.md](HEALTH_COSTS.md). Plans saved before this showed a one-time notice: remove
+    premiums you had put in yearly spending.
   - *HSA medical spending while working*: an optional per-HSA cap on what the HSA pays toward medical expenses while its owner works, so the rest stays invested. Rules and simplifications are in [HSA_MEDICAL_WHILE_WORKING.md](HSA_MEDICAL_WHILE_WORKING.md).
   - *Run projection*: the year-by-year table (every number expands to its formula and rule values),
     balance, cliff, conversion and Social Security charts, near-cliff warnings, inheritance.
@@ -88,6 +96,10 @@ result, and *Run projection* switches to the results. The strategy bar stays abo
 spending and assumptions are edited (yearly spending, rises with inflation, the one-off spending
 items, inflation and the four fixed returns, plus their "How this works" notes; there are no
 Spending or Assumptions input tabs, and the panel opens itself when one of its fields is invalid),
+shows the **Total budget** (living spending, one-offs, health premiums, out-of-pocket medical,
+housing, local costs, income taxes on their own line, and the grand total) for this year, the first
+retired year and the first year everyone is 65 or over, each read from that year's result row (the
+collapsed summary carries the first total), links to the Health costs area, and
 has -10%/+10% spending, -1/+1 point
 returns and -0.5/+0.5 point inflation buttons, a *Reset to saved* button (shown only when changed)
 and a "Net to heirs +$X vs saved" line. It starts collapsed to a one-line summary when the plan has

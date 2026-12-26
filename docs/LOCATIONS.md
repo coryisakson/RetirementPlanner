@@ -19,6 +19,12 @@ different**. Open *Location profiles*, then either copy a built-in, start from b
    block only the runs that need them) and **Problems to fix** (the reply cannot be used until fixed).
    *Review and create* opens the editor with the repaired profile; you save it from there.
 
+**Health estimates.** A profile's `health.estimates` (optional, one per phase: `working`,
+`before_65`, `age_65_plus`) gives a sourced yearly `premium` and/or `out_of_pocket` per person, with
+a `currency`, an `https://` `source`, an `as_of` date and a `note`. The Health costs form offers
+"Use estimate for <place>" and fills blank boxes on click only; the projection never reads them. The
+AI prompt leaves them out, so a generated profile has none. See [HEALTH_COSTS.md](HEALTH_COSTS.md).
+
 **Safe defaults.** The prompt tells the AI never to invent a number: anything it does not know is
 `{"value": null, "todo": "TODO(verify) ..."}`; optional blocks it cannot resolve (`local_tax`,
 `special_regime`, `inheritance`) are null; `asset_taxes` and `living_cost` keep their defaults; a US

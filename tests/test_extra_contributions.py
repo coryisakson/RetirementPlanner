@@ -234,7 +234,9 @@ def _saver(override: str | None, *, stocks: str = "0.06", account: str = "ira") 
         start_year=2026,
         end_year=2028,
         filing_status=FilingStatus.SINGLE,
-        taxpayer=PersonPlan(birth_date=date(1960, 1, 1)),
+        # Born 1980: under 65, so no Medicare premium comes out of these accounts (schema 26
+        # charges Part B from 65; these tests are about returns and assume no withdrawals).
+        taxpayer=PersonPlan(birth_date=date(1980, 1, 1)),
         accounts=(accounts[account],),
         spending=SpendingPlan(annual=D(0), indexed=False),
         assumptions=Assumptions(inflation=D(0), returns={**ZERO, "stocks": D(stocks)}),

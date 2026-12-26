@@ -181,6 +181,25 @@ asset_taxes:
   home_base_amount: null
 
 health:
+  estimates:
+    - phase: working
+      out_of_pocket: 811
+      currency: EUR
+      source: "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Gesundheit/Gesundheitsausgaben/Tabellen/ausgabentraeger.html"
+      as_of: 2026-12-26
+      note: "Rough national average per resident derived from 2024 private household health spending; includes long-term-care co-pays, same for every age."
+    - phase: before_65
+      out_of_pocket: 811
+      currency: EUR
+      source: "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Gesundheit/Gesundheitsausgaben/Tabellen/ausgabentraeger.html"
+      as_of: 2026-12-26
+      note: "Rough national average per resident derived from 2024 private household health spending; includes long-term-care co-pays, same for every age."
+    - phase: age_65_plus
+      out_of_pocket: 811
+      currency: EUR
+      source: "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Gesundheit/Gesundheitsausgaben/Tabellen/ausgabentraeger.html"
+      as_of: 2026-12-26
+      note: "Rough national average per resident derived from 2024 private household health spending; includes long-term-care co-pays, same for every age."
   kind: percent_of_income
   note: "Assumption: voluntary statutory insurance (freiwillig versichert, all income counts) at the general rate + average additional rate + care insurance, half the household income per person, capped at the Beitragsbemessungsgrenze. KVdR eligibility and private insurance (premium_by_age) are alternatives to edit in. Tick `childless` for the care-insurance surcharge."
   childless: false

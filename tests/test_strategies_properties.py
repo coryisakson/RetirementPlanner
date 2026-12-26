@@ -72,7 +72,9 @@ def test_need_met_or_shortfall_and_balances_non_negative(
             - r.contributions_from_household
             + cash
         )
-        assert inflow - r.total_spending - r.federal_tax == r.surplus - r.shortfall, r.year
+        # Schema 26: the computed health premiums (ACA net, Part B, IRMAA) are paid from this cash.
+        paid = r.total_spending + r.federal_tax + r.health_premiums.computed
+        assert inflow - paid == r.surplus - r.shortfall, r.year
         assert r.conversions >= 0 and r.harvested_gains >= 0
 
 

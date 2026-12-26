@@ -239,8 +239,36 @@ export interface CoveragePeriod {
   part_d?: boolean;
 }
 
+export type HealthPhase = "working" | "before_65" | "age_65_plus";
+
+/** One person's yearly health costs in one phase (today's dollars, indexed). Null/absent: not entered. */
+export interface PhaseHealthCosts {
+  premium_annual?: Dec | null;
+  out_of_pocket_annual?: Dec | null;
+}
+
+export interface PersonHealthCosts {
+  person: string;
+  working?: PhaseHealthCosts;
+  before_65?: PhaseHealthCosts;
+  age_65_plus?: PhaseHealthCosts;
+}
+
+/** A sourced estimate a location profile offers for one phase (never applied silently). */
+export interface HealthEstimate {
+  phase: HealthPhase;
+  premium?: Dec | null;
+  out_of_pocket?: Dec | null;
+  currency: string;
+  source: string;
+  as_of: string;
+  note?: string | null;
+}
+
 export interface HealthPlan {
   coverage: CoveragePeriod[];
+  /** Premiums and out-of-pocket by phase and person (schema 26). */
+  costs?: PersonHealthCosts[];
   household_size?: number | null;
   prior_magi: Record<string, Dec>;
   near_cliff_margin: Dec;
@@ -280,7 +308,11 @@ export interface LocationProfile {
     note?: string | null;
   } | null;
   asset_taxes?: Record<string, unknown>;
-  health?: { kind: string; note?: string | null } & Record<string, unknown>;
+  health?: {
+    kind: string;
+    note?: string | null;
+    estimates?: HealthEstimate[];
+  } & Record<string, unknown>;
   living_cost?: { multiplier: Dec; extra_annual: Dec; note?: string | null };
   inheritance?: Record<string, unknown> | null;
   /** Form 2555 housing: the row of the IRS notice's limits table for this place. */
@@ -884,6 +916,32 @@ export interface PenaltyLine {
   rule: string;
 }
 
+export interface HealthPremiums {
+  aca_gross: Dec;
+  aca_credit: Dec;
+  aca_net: Dec;
+  medicare_part_b: Dec;
+  irmaa: Dec;
+  employer: Dec;
+  extra: Dec;
+  computed: Dec;
+  total: Dec;
+}
+
+/** The year's total budget from the row's own numbers (nominal dollars). */
+export interface BudgetYear {
+  living: Dec;
+  one_off: Dec;
+  inheritance_tax: Dec;
+  health_premiums: Dec;
+  out_of_pocket: Dec;
+  housing: Dec;
+  local_costs: Dec;
+  spending_lines: Dec;
+  income_taxes: Dec;
+  total: Dec;
+}
+
 export interface YearRow {
   year: number;
   ages: Record<string, number>;
@@ -979,6 +1037,14 @@ export interface YearRow {
   inheritance_tax_paid?: Dec;
   base_spending?: Dec;
   spending_rule?: string;
+  /** Health premiums by kind (computed ones are charged with the tax; entered ones are in spending). */
+  health_premiums?: HealthPremiums;
+  out_of_pocket?: Dec;
+  /** Entries left blank for each person's phase this year, e.g. "taxpayer before_65 premium". */
+  health_not_entered?: string[];
+  one_off_spending?: Dec;
+  living_spending?: Dec;
+  budget?: BudgetYear | null;
   feie?: FeieYear | null;
   trace: TraceEntry[];
 }
@@ -1030,6 +1096,9 @@ export interface ProjectionResult {
     lifetime_local_health_cost?: Dec;
     lifetime_mortgage_interest?: Dec;
     lifetime_housing_cost?: Dec;
+    lifetime_health_premiums?: Dec;
+    lifetime_premiums_by_kind?: Record<string, Dec>;
+    lifetime_out_of_pocket?: Dec;
     mortgage_paid_off_year?: number | null;
     mortgage_end_balance?: Dec;
     locations_used?: string[];

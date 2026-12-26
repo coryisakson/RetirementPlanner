@@ -134,6 +134,7 @@ The [user guide](docs/USER_GUIDE.md) walks through every page.
 | [Adding a place](docs/LOCATIONS.md) | Location profiles, including the AI-chat route |
 | [Claim at 62 and reinvest](docs/SOCIAL_SECURITY_EARLY_CLAIM.md) | The early-claim setting and its comparison |
 | [HSA medical while working](docs/HSA_MEDICAL_WHILE_WORKING.md) | Leaving the HSA invested while working |
+| [Health costs](docs/HEALTH_COSTS.md) | Premiums charged to cash, costs by phase, the total budget |
 | [Alternative holdings](docs/ALTERNATIVE_HOLDINGS.md) | Metals, crypto, art and collectibles: tax classes, defaults, sales |
 | [Data and backups](docs/DATA_AND_BACKUPS.md) | Where plans live, backup, upgrades |
 | [Upgrades](docs/UPGRADES.md) | Automatic updates, channels, rollback, cutting a release |

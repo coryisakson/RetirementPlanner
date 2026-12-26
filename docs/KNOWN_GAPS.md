@@ -12,7 +12,19 @@ trace, blocked by a null, or listed here.
   the dependent standard deduction, Form 8606 nondeductible IRA basis, Roth IRA income and IRA
   deduction phase-outs, the Joint and Last Survivor table, the April-1 first-RMD delay and the
   missed-RMD excise, SEPP recapture interest, the SS earnings test and family maximum.
-- **Cliffs:** cliff costs are reported, not charged to spending; IRMAA MAGI adds Form 2555 line 45
+- **Health costs (schema 26, [HEALTH_COSTS.md](HEALTH_COSTS.md)):** the ACA premium less the credit,
+  Medicare Part B and IRMAA are charged to cash; employer and extra premiums and out-of-pocket are
+  entered by phase. Open: the Part D plan premium has no rule value (enter it as the 65+ extra
+  premium; only its IRMAA adjustment is computed); an HSA does not pay premiums (it may pay Medicare
+  Parts A/B/C/D premiums after 65, not Medigap, ACA or employer premiums: IRC 223(d)(2)(C), IRS Pub.
+  969; the circular ACA/withdrawal loop is why it is left out); a year with a location health cost
+  (percent of income, fixed, by age) skips the computed ACA and Medicare charges instead of netting
+  them; the phase is by calendar age (65 and over from the year of the 65th birthday, not the
+  Medicare month); location health estimates are rough national or state averages with gaps (no US out-of-pocket figure).
+  Plans saved before schema 26 project with the new charge (a dismissible notice says so), and the
+  sample plan, whose 105,000 of spending was set before it, now runs short in its last years.
+- **Cliffs:** cliff costs (the subsidy the cliff takes, IRMAA surcharges) are reported, and the
+  premiums behind them are charged (see Health costs); IRMAA MAGI adds Form 2555 line 45
   but not line 50; a missing prior-year IRMAA MAGI is assumed tier 0 (flagged); Medicaid
   non-expansion parent groups and work requirements are not modelled.
 - **Locations:** the Abruzzo and Sulmona surcharges are user-provided flat rates that disagree with

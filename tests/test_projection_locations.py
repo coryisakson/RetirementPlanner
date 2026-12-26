@@ -16,6 +16,7 @@ from planner_engine.projection import Scenario, project
 from planner_engine.projection.run import regime_state
 from planner_engine.rules.requirements import RulesBlockedError
 from planner_engine.strategies.mortgage import MortgagePlan, amortize
+from premium_off import premiums_excluded
 
 D = Decimal
 RULES = verified_rules(DEFAULT_RULES_DIR)
@@ -58,36 +59,44 @@ def scenario(**update: Any) -> Scenario:
 
 
 def test_single_legacy_mccall_segment_reproduces_pre_9b_sample() -> None:
+    """The PRE_9B numbers were pinned before health premiums were charged to cash (schema 26), so
+    they hold with the charge excluded; with it the sample pays its ACA and Medicare premiums too
+    (ending balance 0 with one shortfall year, 2065), and a plain sample and a one-segment McCall
+    timeline still agree year by year."""
+    one_args: dict[str, Any] = {
+        "locations": [MCCALL_IDAHO],
+        "location_timeline": [{"location_id": "us-id-mccall", "start_year": 2026}],
+    }
+    with premiums_excluded():
+        for r in (project(scenario(), RULES), project(scenario(**one_args), RULES)):
+            assert r.summary.lifetime_federal_tax == PRE_9B_LIFETIME_FEDERAL_TAX
+            assert r.summary.score == PRE_9B_SCORE
+            assert r.summary.ending_balance == PRE_9B_ENDING_BALANCE
+            assert r.summary.lifetime_local_tax == 0
     plain = project(scenario(), RULES)
-    one = project(
-        scenario(
-            locations=[MCCALL_IDAHO],
-            location_timeline=[{"location_id": "us-id-mccall", "start_year": 2026}],
-        ),
-        RULES,
-    )
-    for r in (plain, one):
-        assert r.summary.lifetime_federal_tax == PRE_9B_LIFETIME_FEDERAL_TAX
-        assert r.summary.score == PRE_9B_SCORE
-        assert r.summary.ending_balance == PRE_9B_ENDING_BALANCE
-        assert r.summary.lifetime_local_tax == 0
+    one = project(scenario(**one_args), RULES)
+    assert plain.summary.lifetime_health_premiums > 0
+    assert plain.summary.lifetime_federal_tax < PRE_9B_LIFETIME_FEDERAL_TAX  # savings run out
+    assert one.summary.lifetime_local_tax == 0
     assert [x.federal_tax for x in one.rows] == [x.federal_tax for x in plain.rows]
     assert [x.end_total for x in one.rows] == [x.end_total for x in plain.rows]
 
 
 def test_mccall_seed_adds_idaho_tax_and_grosses_up() -> None:
-    plain = project(scenario(), RULES)
-    r = project(
-        scenario(
-            locations=[seed("us-id-mccall")],
-            location_timeline=[{"location_id": "us-id-mccall", "start_year": 2026}],
-        ),
-        RULES,
-    )
+    args: dict[str, Any] = {
+        "locations": [seed("us-id-mccall")],
+        "location_timeline": [{"location_id": "us-id-mccall", "start_year": 2026}],
+    }
+    r = project(scenario(**args), RULES)
     s = r.summary
     assert s.lifetime_local_tax > 0
     assert s.lifetime_us_and_local_tax == s.lifetime_federal_tax + s.lifetime_local_tax
-    assert s.ending_balance < plain.summary.ending_balance  # Idaho tax is paid from savings
+    # Idaho tax is paid from savings. With premiums charged the sample's savings run out either
+    # way (ending balance 0), so the comparison is made without the premium charge (the old test).
+    with premiums_excluded():
+        plain = project(scenario(), RULES)
+        taxed = project(scenario(**args), RULES)
+    assert taxed.summary.ending_balance < plain.summary.ending_balance
     row = r.rows[0]
     assert row.location_id == "us-id-mccall" and row.currency == "USD"
     assert row.local is not None and row.local.table_status == "projected"  # 2025 table

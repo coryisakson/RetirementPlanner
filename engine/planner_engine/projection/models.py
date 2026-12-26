@@ -252,14 +252,50 @@ class CoveragePeriod(Frozen):
         return self.start_year <= year and (self.end_year is None or year <= self.end_year)
 
 
+HealthPhase = Literal["working", "before_65", "age_65_plus"]
+HEALTH_PHASES: tuple[HealthPhase, ...] = ("working", "before_65", "age_65_plus")
+
+
+class PhaseHealthCosts(Frozen):
+    """One person's yearly health costs in one phase, start-year (today's) dollars, indexed like
+    spending. None: not entered (counts as 0 and is shown as "not entered")."""
+
+    # Working: the employee share of an employer plan. Retired before 65: premiums for coverage
+    # the planner does not compute (a retiree or COBRA plan, dental). 65 and over: Medigap, a
+    # Part D plan or other extras on top of the computed Part B and IRMAA. An ACA plan is entered
+    # as a coverage period instead (its premium less the credit is computed).
+    premium_annual: Cents | None = None
+    out_of_pocket_annual: Cents | None = None  # deductibles, copays, prescriptions, dental, vision
+
+
+class PersonHealthCosts(Frozen):
+    person: OwnerId
+    working: PhaseHealthCosts = PhaseHealthCosts()
+    before_65: PhaseHealthCosts = PhaseHealthCosts()
+    age_65_plus: PhaseHealthCosts = PhaseHealthCosts()
+
+    def phase(self, name: HealthPhase) -> PhaseHealthCosts:
+        return getattr(self, name)  # type: ignore[no-any-return]
+
+
 class HealthPlan(Frozen):
     coverage: tuple[CoveragePeriod, ...] = ()
+    # Schema 26: premiums and out-of-pocket by phase and person. `spending.medical_annual` stays
+    # the household's out-of-pocket fallback for years where nobody has an entry.
+    costs: tuple[PersonHealthCosts, ...] = ()
     household_size: Annotated[int, Field(ge=1, le=20)] | None = None  # default: the people
     # IRMAA MAGI (AGI + tax-exempt interest + excluded foreign income) of tax years before
     # `start_year`, for the lookback of the first two premium years.
     prior_magi: dict[int, Cents] = Field(default_factory=dict)
     # A year whose MAGI is within this many dollars below a threshold is flagged "near".
     near_cliff_margin: Cents = Decimal(5000)
+
+    @model_validator(mode="after")
+    def _one_costs_entry_per_person(self) -> Self:
+        people = [c.person for c in self.costs]
+        if len(set(people)) != len(people):
+            raise ValueError("health costs: one entry per person")
+        return self
 
     @model_validator(mode="after")
     def _no_overlap(self) -> Self:
@@ -541,7 +577,10 @@ class Scenario(Frozen):
             if plan.account.kind != "hsa":
                 raise ValueError(f"{path}: only an HSA account can pay medical expenses")
             total += cap
-        medical = self.spending.medical_annual
+        medical = self.spending.medical_annual + sum(
+            (c.working.out_of_pocket_annual or Decimal(0) for c in self.health.costs),
+            Decimal(0),
+        )
         if total > medical:
             raise ValueError(
                 "spending.medical_annual / accounts[].contributions.hsa_medical_while_working: "
@@ -742,6 +781,9 @@ class Scenario(Frozen):
         for c in self.health.coverage:
             if c.person not in people:
                 raise ValueError(f"coverage for {c.person}, who is not in the household")
+        for hc in self.health.costs:
+            if hc.person not in people:
+                raise ValueError(f"health costs for {hc.person}, who is not in the household")
         if any(y >= self.start_year for y in self.health.prior_magi):
             raise ValueError("prior_magi is for tax years before start_year")
         for o, p in people.items():
@@ -876,6 +918,40 @@ class AlternativeYear(Frozen):
     tax_attributable: Cents = Decimal(0)
 
 
+class HealthPremiums(Frozen):
+    """The year's health premiums by kind (nominal dollars). ACA, Part B and IRMAA are computed
+    (and charged with the tax); employer and extra are the premiums entered for the phase."""
+
+    aca_gross: Decimal = Decimal(0)
+    aca_credit: Decimal = Decimal(0)
+    aca_net: Decimal = Decimal(0)
+    medicare_part_b: Decimal = Decimal(0)
+    irmaa: Decimal = Decimal(0)
+    employer: Decimal = Decimal(0)  # employee share while working on employer coverage
+    extra: Decimal = Decimal(0)  # entered: retired before 65, Medigap/Part D plan at 65+
+    computed: Decimal = Decimal(
+        0
+    )  # aca_net + part B + IRMAA: charged with the tax, not in spending
+    total: Decimal = Decimal(0)  # computed + employer + extra
+
+
+class BudgetYear(Frozen):
+    """The year's total budget from the row's own numbers. `total` = `spending_lines` (all the
+    lines above income taxes) + `income_taxes`, and equals the row's planned spending + computed
+    premiums + local costs + income taxes."""
+
+    living: Decimal  # spending strategy / indexed spending, with the location's living-cost change
+    one_off: Decimal
+    inheritance_tax: Decimal  # the survivor's inheritance tax on the first death
+    health_premiums: Decimal  # all kinds
+    out_of_pocket: Decimal
+    housing: Decimal  # mortgage payments, payoff, escrow (property tax)
+    local_costs: Decimal  # asset taxes and statutory/private health abroad
+    spending_lines: Decimal
+    income_taxes: Decimal  # federal + local income tax - foreign tax credit
+    total: Decimal
+
+
 class YearRow(Frozen):
     year: int
     ages: dict[str, int]  # age on the birthday in the year
@@ -954,6 +1030,15 @@ class YearRow(Frozen):
     # one-off items, housing and local costs, and the strategy rule that fired.
     base_spending: Decimal = Decimal(0)
     spending_rule: str = ""
+    # Schema 26: health costs charged this year. Premiums by kind (the computed ones are charged
+    # with the tax; the entered ones are inside `spending`), out-of-pocket (inside `spending`),
+    # and who has no entry for their phase ("not entered", counted as 0).
+    health_premiums: HealthPremiums = HealthPremiums()
+    out_of_pocket: Decimal = Decimal(0)
+    health_not_entered: tuple[str, ...] = ()
+    one_off_spending: Decimal = Decimal(0)
+    living_spending: Decimal = Decimal(0)
+    budget: BudgetYear | None = None
     # Form 2555 per person who claims the exclusion this year (None: nobody claims).
     feie: FeieYear | None = None
     # Alternative holdings; None (and left out of the serialized row) on plans without any.
@@ -1024,6 +1109,10 @@ class ProjectionSummary(Frozen):
     # Form 2555: Schedule 1 line 8d summed over the years, and the years someone claims.
     lifetime_feie_exclusion: Decimal = Decimal(0)
     feie_years: tuple[int, ...] = ()
+    # Schema 26: health premiums charged over the projection (by kind) and out-of-pocket.
+    lifetime_health_premiums: Decimal = Decimal(0)
+    lifetime_premiums_by_kind: dict[str, Decimal] = Field(default_factory=dict)
+    lifetime_out_of_pocket: Decimal = Decimal(0)
 
 
 class RmdOutlookYear(Frozen):

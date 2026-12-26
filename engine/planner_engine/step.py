@@ -20,8 +20,9 @@ cliffs -> end balances (CLAUDE.md year order).
    until the withdrawals cover spending plus the tax they cause (gross-up), or the policy runs
    out of money (shortfall).
 6. Cliffs (when `health` is given): ACA premium tax credit, Medicaid status and IRMAA, each on
-   its own MAGI from the final tax computation (`planner_engine.cliffs`). Reported only: they do
-   not change the cash flow.
+   its own MAGI from the final tax computation (`planner_engine.cliffs`). The computed health
+   premiums (ACA premium less credit, Medicare Part B, IRMAA) are charged to the cash need inside
+   the gross-up of steps 4-5, since withdrawals move MAGI and MAGI moves the credit.
 7. End balances: each account grows at the `AccountReturns` rate for the year on its balance after
    the flows; surplus cash is deposited at year end (no growth that year).
 
@@ -32,7 +33,7 @@ choice for the 59½ / 70½ tests in the year those ages are reached). Pure: no I
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, Self
@@ -87,6 +88,7 @@ from planner_engine.accounts.withdrawals import (
     withdraw,
 )
 from planner_engine.cliffs.common import poverty_line
+from planner_engine.cliffs.premiums import HealthCharge, health_charge
 from planner_engine.cliffs.year import CliffYear, HealthYear, evaluate_cliffs
 from planner_engine.locations.tax import LocalYearResult
 from planner_engine.markets.returns import AccountReturns
@@ -223,6 +225,9 @@ class YearInput(Frozen):
     # for US citizens, e.g. US-Germany treaty art. 18(5) with art. 1(5)(a)).
     treaty_exempt_social_security: bool = False
     health: HealthYear | None = None  # coverage and cliff inputs; None skips the cliffs
+    # Charge the computed health premiums (ACA premium less credit, Medicare Part B, IRMAA) to the
+    # cash need. False where a location's own health cost already stands for them.
+    charge_health_premiums: bool = True
     conversion: ConversionSpec | None = None  # Roth conversion for the year
     harvest_gains: bool = False  # realize gains in the 0% bracket (see `step_year`)
     # The household's QCD giving is part of `spending`: the QCDs pay that part directly.
@@ -348,6 +353,9 @@ class _Attempt:
     # Property sales: the part of `cost` the sales' gains cause (paid out of the proceeds).
     sale_tax_caused: Decimal = ZERO  # the part paid out of the reinvested proceeds
     sale_tax_total: Decimal = ZERO  # all the sales' gains cause
+    cliffs: CliffYear | None = None  # filled on first use (`cliffs_of`)
+    cliffs_done: bool = False
+    charge: HealthCharge = field(default_factory=HealthCharge)  # filled by `solve`
 
     @property
     def cost(self) -> Decimal:
@@ -429,6 +437,7 @@ class CashFlow(Frozen):
     sale_proceeds_spent: Cents = ZERO  # sale proceeds (after their tax) that were spent
     reinvested: dict[str, Cents] = Field(default_factory=dict)  # source -> deposited this year
     local_cost: SignedCents = ZERO  # local tax + asset taxes + health - foreign tax credit
+    health_premiums: Cents = ZERO  # computed premiums charged: ACA net, Part B, IRMAA
 
 
 class YearResult(Frozen):
@@ -449,6 +458,7 @@ class YearResult(Frozen):
     cash_flow: CashFlow
     shortfall: Cents
     cliffs: CliffYear | None = None
+    health_charge: HealthCharge = HealthCharge()  # computed premiums charged to the cash need
     conversions: Cents = ZERO  # converted to Roth IRAs this year
     conversion_ceiling: Ceiling | None = None
     harvested_gains: Cents = ZERO  # gains realized by the 0% harvest
@@ -981,9 +991,18 @@ def step_year(
     def cliffs_of(a: _Attempt) -> CliffYear | None:
         if inp.health is None:
             return None
-        return evaluate_cliffs(
-            inp.health, a.tax_input, a.tax, rules, irmaa_headroom_rules=irmaa_headroom_rules
-        )
+        if not a.cliffs_done:
+            a.cliffs = evaluate_cliffs(
+                inp.health, a.tax_input, a.tax, rules, irmaa_headroom_rules=irmaa_headroom_rules
+            )
+            a.cliffs_done = True
+        return a.cliffs
+
+    def charge_of(a: _Attempt) -> HealthCharge:
+        """Computed premiums of this attempt (the ACA credit moves with its MAGI)."""
+        if not inp.charge_health_premiums:
+            return HealthCharge()
+        return health_charge(cliffs_of(a))[0]
 
     rmd_year = any(g.required > 0 for g in groups)
     fill_ceiling: Ceiling | None = getattr(policy, "ceiling", None)
@@ -1031,14 +1050,20 @@ def step_year(
             # The conversion's tax is paid by withdrawals, not by this year's leftover: draw the
             # extra tax it causes on top, so the leftover spent is the same as without it.
             first = run(need_from_policy, conversion, room=room)
+            first.charge = charge_of(first)
             base = solve(ZERO)[0]
-            need_from_policy = cents_up(need_from_policy + max(first.cost - base.cost, ZERO))
+            need_from_policy = cents_up(
+                need_from_policy
+                + max(first.cost + first.charge.total - base.cost - base.charge.total, ZERO)
+            )
         rounds = 0
         while True:
             rounds += 1
             a = run(need_from_policy, conversion, room=room)
+            a.charge = charge_of(a)
             gap = (
                 inp.spending
+                + a.charge.total
                 + a.cost
                 - a.ss_tax_caused
                 - a.sale_tax_caused
@@ -1319,6 +1344,7 @@ def step_year(
                 "rounds": Decimal(rounds),
                 "spending": inp.spending,
                 "tax": tax.total_tax,
+                **({"health_premiums": attempt.charge.total} if attempt.charge.total else {}),
                 **({"local_cost": attempt.local.net_cost} if attempt.local is not None else {}),
                 "base_cash": base_cash,
                 "policy_withdrawals": supplied,
@@ -1353,13 +1379,12 @@ def step_year(
         )
 
     # --- 6. cliffs --------------------------------------------------------------------------------
-    cliffs = (
-        evaluate_cliffs(
-            inp.health, tax_input, tax, rules, irmaa_headroom_rules=irmaa_headroom_rules
-        )
-        if inp.health is not None
-        else None
-    )  # its "show the math" entries are in `cliffs.trace`
+    cliffs = cliffs_of(attempt)  # its "show the math" entries are in `cliffs.trace`
+    charge, charge_trace = (
+        health_charge(cliffs) if inp.charge_health_premiums else (HealthCharge(), None)
+    )
+    if charge_trace is not None:
+        trace.append(charge_trace)
 
     # --- 7. end balances -------------------------------------------------------------------------
     ended = [grow(a, returns.rate(year, a))[0] for a in work.list()]
@@ -1519,6 +1544,7 @@ def step_year(
         sale_proceeds_spent=sale_spent,
         reinvested=reinvested,
         local_cost=attempt.local.net_cost if attempt.local is not None else ZERO,
+        health_premiums=charge.total,
     )
     alt_recs = [r for r in work.records if r.account_kind == "alternative"]
     alt_tax = ZERO
@@ -1572,6 +1598,7 @@ def step_year(
         cash_flow=cash_flow,
         shortfall=shortfall,
         cliffs=cliffs,
+        health_charge=charge,
         conversions=attempt.converted,
         conversion_ceiling=conversion_ceiling,
         harvested_gains=attempt.harvested,

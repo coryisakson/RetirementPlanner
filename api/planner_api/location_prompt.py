@@ -93,6 +93,8 @@ def trimmed_example(profile: LocationProfile) -> dict[str, Any]:
     full = profile.model_dump(mode="json")
     trimmed: dict[str, Any] = _trim(full)
     trimmed["medicaid_expansion"] = full["medicaid_expansion"]
+    # Estimates are sourced by hand; a model filling a profile should not invent them.
+    trimmed.get("health", {}).pop("estimates", None)
     return trimmed
 
 
