@@ -283,7 +283,10 @@ export default function BalanceChart({
         ))}
       </ul>
       <ResponsiveContainer width="100%" height={height}>
-        <AreaChart data={data} margin={{ top: 8, right: phone ? 8 : 200, bottom: 0, left: phone ? 0 : 8 }}>
+        <AreaChart
+          data={data}
+          margin={{ top: 8, right: phone ? 8 : 200, bottom: 0, left: phone ? 0 : 8 }}
+        >
           <CartesianGrid stroke="#e6e6e3" vertical={false} />
           <XAxis dataKey="year" tick={{ fill: "#52514e", fontSize: 12 }} stroke="#c3c2b7" />
           <YAxis
