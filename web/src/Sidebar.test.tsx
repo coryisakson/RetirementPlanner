@@ -211,3 +211,18 @@ test("an id without an icon gets the generic dot", () => {
   const icon = screen.getByRole("tab", { name: "First long name" }).querySelector("svg.side-icon");
   expect(icon).toHaveAttribute("data-icon", "dot");
 });
+
+test("a fresh profile (empty localStorage) shows expanded, labelled navigation", () => {
+  expect(window.localStorage.length).toBe(0);
+  render(<Harness />);
+  const nav = screen.getByRole("navigation", { name: "Navigation" });
+  expect(nav).not.toHaveClass("rail");
+  expect(screen.getByRole("button", { name: "Collapse navigation" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  // Group headings and each item's short label are visible text, not icons alone.
+  expect(within(nav).getByText("ALPHA")).toBeInTheDocument();
+  expect(within(nav).getByText("First")).toBeInTheDocument();
+  expect(within(nav).getByText("Why")).toBeInTheDocument();
+});
