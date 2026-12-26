@@ -13,6 +13,7 @@ import Explainer from "./Explainer";
 import { Check } from "./FormFields";
 import { money } from "./format";
 import { TYPICAL_VALUES } from "./help";
+import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
 import PlanSummary from "./PlanSummary";
 import { DRAFT_DELAY_MS } from "./ProjectionPage";
 import SocialSecurityCard from "./PlanSwitches";
@@ -208,6 +209,7 @@ function ReviewStep({
   pending: boolean;
   onCreate: () => void;
 }) {
+  const blocked = useNumberBlocked();
   const warnings: { text: string; step: number }[] = [];
   if (!scenario.name.trim()) warnings.push({ text: "The plan has no name.", step: 0 });
   if (blank && scenario.taxpayer.birth_date === blank.taxpayer.birth_date)
@@ -264,9 +266,10 @@ function ReviewStep({
         }}
       />
       <div className="actions">
-        <button type="button" disabled={pending} onClick={onCreate}>
+        <button type="button" disabled={pending || blocked} onClick={onCreate}>
           Create plan
         </button>
+        <BlockedNote what="Creating the plan" />
       </div>
     </div>
   );
@@ -292,6 +295,7 @@ export default function Wizard({
   const draft = edited ?? blank;
   const [step, setStep] = useState(() => Math.min(loadStep(), LAST));
   const phone = useMediaQuery(PHONE_QUERY);
+  const blocked = useNumberBlocked();
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const finished = useRef(false); // created or cancelled: the draft must not be written again
@@ -425,7 +429,10 @@ export default function Wizard({
         </>
       )}
       {projection.data && settled && settled.accounts.length > 0 && (
-        <ProjectionStrip result={projection.data} />
+        <>
+          <StaleResultsNote />
+          <ProjectionStrip result={projection.data} />
+        </>
       )}
       <section aria-labelledby="wizard-heading" className="wizard-step">
         <h3 id="wizard-heading" tabIndex={-1} ref={heading}>
@@ -450,24 +457,35 @@ export default function Wizard({
           </form>
         )}
       </section>
+      <BlockedNote what="Moving on" />
       <div className="actions wizard-nav">
         <button
           type="button"
           className="secondary"
-          disabled={step === 0}
+          disabled={step === 0 || blocked}
           onClick={() => setStep(step - 1)}
         >
           Back
         </button>
         {step < LAST && (
           <>
-            <button type="button" onClick={() => setStep(step + 1)}>
+            <button type="button" disabled={blocked} onClick={() => setStep(step + 1)}>
               Next
             </button>
-            <button type="button" className="secondary" onClick={() => setStep(step + 1)}>
+            <button
+              type="button"
+              className="secondary"
+              disabled={blocked}
+              onClick={() => setStep(step + 1)}
+            >
               Skip this step
             </button>
-            <button type="button" className="secondary" onClick={() => setStep(LAST)}>
+            <button
+              type="button"
+              className="secondary"
+              disabled={blocked}
+              onClick={() => setStep(LAST)}
+            >
               Skip to review
             </button>
           </>

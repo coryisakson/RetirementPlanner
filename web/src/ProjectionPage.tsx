@@ -40,6 +40,7 @@ import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { keepMine, mergeDraft, type DraftConflict as FieldConflict } from "./draftMerge";
 import { money, when } from "./format";
+import NumberInput, { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
 import { markChanged, snapshotFields } from "./highlightChanged";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
@@ -358,6 +359,8 @@ function Editor({
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(draftAt);
   const [reopenedDraft] = useState(draftAt); // the draft found when this version was opened
   const dirty = canonical(scenario) !== canonical(version.scenario);
+  // A number box that is blank or mistyped: the plan cannot be saved until it is fixed.
+  const blocked = useNumberBlocked();
   const latest = plan.latest_version ?? version.number;
   // The sidebar shows one group's panel at a time: the inputs of the selected input tab, or the
   // results of the selected output tab. The group is remembered; a link with only `?in=` opens
@@ -597,12 +600,12 @@ function Editor({
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (dirty && !save.isPending) save.mutate();
+        if (dirty && !blocked && !save.isPending) save.mutate();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dirty, save]);
+  }, [dirty, blocked, save]);
   useEffect(() => {
     if (!dirty) return;
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -652,7 +655,7 @@ function Editor({
         coverage: [],
         prior_magi: {},
         ...scenario.health,
-        near_cliff_margin: v === "" ? "0" : v,
+        near_cliff_margin: v,
       },
     });
   const names = { taxpayer: scenario.taxpayer.name ?? "", spouse: scenario.spouse?.name ?? "" };
@@ -892,7 +895,7 @@ function Editor({
                 <button
                   type="submit"
                   className={dirty ? "save dirty" : "save"}
-                  disabled={!dirty || save.isPending}
+                  disabled={!dirty || blocked || save.isPending}
                   title="Save a new version (Ctrl/Cmd+S)"
                 >
                   {save.isPending ? (
@@ -945,6 +948,7 @@ function Editor({
                 </PhoneFold>
               </form>
             </div>
+            <BlockedNote what="Saving" />
             {plan.copied_from && (
               <p className="muted small copied-from">
                 Copied from{" "}
@@ -1064,6 +1068,7 @@ function Editor({
 
           <section className="results" aria-label="Strategy and results" hidden={inputsShown}>
             <h2>{OUTPUT_TABS.find((t) => t.id === tab)?.label}</h2>
+            <StaleResultsNote />
 
             {out(
               "overview",
@@ -1226,12 +1231,11 @@ function Editor({
                   <div className="actions">
                     <label className="field">
                       <span>Near-cliff warning margin ($ of MAGI below a threshold)</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         min={0}
                         step={500}
                         value={margin}
-                        onChange={(e) => setMargin(e.target.value)}
+                        onValue={(_, text) => setMargin(text)}
                       />
                     </label>
                     <span className="muted" aria-live="polite" data-testid="near-cliff-count">

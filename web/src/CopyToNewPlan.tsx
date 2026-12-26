@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createPlan, type Scenario } from "./api";
+import { useNumberBlocked } from "./NumberInput";
 
 /**
  * A button that asks for a new plan's name (inline, default "Copy of <name>") and creates a plan
@@ -26,6 +27,7 @@ export default function CopyToNewPlan({
   onCreated: (planId: number) => void;
 }) {
   const client = useQueryClient();
+  const blocked = useNumberBlocked();
   const [asking, setAsking] = useState(false);
   const [name, setName] = useState(defaultName);
   const create = useMutation({
@@ -50,6 +52,7 @@ export default function CopyToNewPlan({
         type="button"
         className="secondary"
         aria-label={ariaLabel}
+        disabled={blocked}
         onClick={() => {
           setName(defaultName);
           create.reset();
@@ -69,7 +72,7 @@ export default function CopyToNewPlan({
         autoFocus
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && name.trim() && !create.isPending) {
+          if (e.key === "Enter" && name.trim() && !blocked && !create.isPending) {
             e.preventDefault();
             create.mutate(name.trim());
           }
@@ -78,7 +81,7 @@ export default function CopyToNewPlan({
       />
       <button
         type="button"
-        disabled={!name.trim() || create.isPending}
+        disabled={!name.trim() || blocked || create.isPending}
         onClick={() => create.mutate(name.trim())}
       >
         {create.isPending ? "Creating…" : "Create copy"}

@@ -22,6 +22,7 @@ import Explainer from "./Explainer";
 import { useFocusResultOnFinish } from "./focusOnFinish";
 import { monteCarloLead } from "./jobSummaries";
 import HelpTip from "./HelpTip";
+import NumberInput, { BlockedNote, useNumberBlocked } from "./NumberInput";
 import { JobVersionNote, POLL_MS } from "./OptimizerPanel";
 import YearTable from "./YearTable";
 
@@ -64,11 +65,10 @@ function PercentField({
     <WithHelp help={help} label={`${label} (%)`}>
       <label className="field">
         <span>{label} (%)</span>
-        <input
-          type="number"
+        <NumberInput
           step="any"
           value={toPercent(value ?? fallback)}
-          onChange={(e) => onChange(fromPercent(e.target.value))}
+          onValue={(_, text) => onChange(fromPercent(text))}
         />
       </label>
     </WithHelp>
@@ -90,12 +90,12 @@ function MoneyField({
     <WithHelp help={help} label={label}>
       <label className="field">
         <span>{label}</span>
-        <input
-          type="number"
+        <NumberInput
+          nullable
           min={0}
           step={1000}
-          value={value ?? ""}
-          onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
+          value={value}
+          onValue={(n, text) => onChange(n === null ? null : text)}
         />
       </label>
     </WithHelp>
@@ -177,12 +177,10 @@ export function StrategyFields({
           <WithHelp help="mc.start_year" label="From year (blank: first year nobody works)">
             <label className="field">
               <span>From year (blank: first year nobody works)</span>
-              <input
-                type="number"
-                value={value.start_year ?? ""}
-                onChange={(e) =>
-                  set({ start_year: e.target.value === "" ? null : Number(e.target.value) })
-                }
+              <NumberInput
+                nullable
+                value={value.start_year}
+                onValue={(n) => set({ start_year: n })}
               />
             </label>
           </WithHelp>
@@ -240,11 +238,10 @@ export function StrategyFields({
           <WithHelp help="mc.no_cut_final_years" label="No cuts in the final years">
             <label className="field">
               <span>No cuts in the final years</span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 value={value.no_cut_final_years ?? 15}
-                onChange={(e) => set({ no_cut_final_years: Number(e.target.value) })}
+                onValue={(n) => set({ no_cut_final_years: n })}
               />
             </label>
           </WithHelp>
@@ -285,11 +282,7 @@ export function StrategyFields({
           <WithHelp help="mc.final_age" label="Final age">
             <label className="field">
               <span>Final age</span>
-              <input
-                type="number"
-                value={value.final_age ?? 100}
-                onChange={(e) => set({ final_age: Number(e.target.value) })}
-              />
+              <NumberInput value={value.final_age ?? 100} onValue={(n) => set({ final_age: n })} />
             </label>
           </WithHelp>
         </div>
@@ -299,22 +292,20 @@ export function StrategyFields({
           <WithHelp help="mc.cash_years" label="Cash bucket (years)">
             <label className="field">
               <span>Cash bucket (years)</span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 value={value.cash_years ?? "2"}
-                onChange={(e) => set({ cash_years: e.target.value })}
+                onValue={(_, text) => set({ cash_years: text })}
               />
             </label>
           </WithHelp>
           <WithHelp help="mc.bond_years" label="Bond bucket (years)">
             <label className="field">
               <span>Bond bucket (years)</span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 value={value.bond_years ?? "6"}
-                onChange={(e) => set({ bond_years: e.target.value })}
+                onValue={(_, text) => set({ bond_years: text })}
               />
             </label>
           </WithHelp>
@@ -346,7 +337,6 @@ function MarketFields({
 }) {
   const model = value.model ?? "fixed";
   const set = (next: Partial<MarketSettings>) => onChange({ ...value, ...next });
-  const int = (v: string) => (v === "" ? null : Number(v));
   return (
     <fieldset aria-label="Market model">
       <legend>Market model</legend>
@@ -368,24 +358,18 @@ function MarketFields({
             <WithHelp help="mc.paths" label="Paths">
               <label className="field">
                 <span>Paths</span>
-                <input
-                  type="number"
+                <NumberInput
                   min={1}
                   max={10000}
                   value={value.paths ?? 1000}
-                  onChange={(e) => set({ paths: Number(e.target.value) })}
+                  onValue={(n) => set({ paths: n })}
                 />
               </label>
             </WithHelp>
             <WithHelp help="mc.seed" label="Seed">
               <label className="field">
                 <span>Seed</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={value.seed ?? 1}
-                  onChange={(e) => set({ seed: Number(e.target.value) })}
-                />
+                <NumberInput min={0} value={value.seed ?? 1} onValue={(n) => set({ seed: n })} />
               </label>
             </WithHelp>
           </>
@@ -398,11 +382,11 @@ function MarketFields({
             >
               <label className="field">
                 <span>Fat tails: Student-t degrees of freedom (blank: normal)</span>
-                <input
-                  type="number"
+                <NumberInput
+                  nullable
                   min={3}
-                  value={value.student_t_df ?? ""}
-                  onChange={(e) => set({ student_t_df: int(e.target.value) })}
+                  value={value.student_t_df}
+                  onValue={(n) => set({ student_t_df: n })}
                 />
               </label>
             </WithHelp>
@@ -426,12 +410,11 @@ function MarketFields({
           <WithHelp help="mc.bootstrap_block" label="Block length (years)">
             <label className="field">
               <span>Block length (years)</span>
-              <input
-                type="number"
+              <NumberInput
                 min={1}
                 max={30}
                 value={value.bootstrap_block ?? 5}
-                onChange={(e) => set({ bootstrap_block: Number(e.target.value) })}
+                onValue={(n) => set({ bootstrap_block: n })}
               />
             </label>
           </WithHelp>
@@ -441,10 +424,10 @@ function MarketFields({
             <WithHelp help="mc.replay_start_year" label="One start year (blank: every start year)">
               <label className="field">
                 <span>One start year (blank: every start year)</span>
-                <input
-                  type="number"
-                  value={value.replay_start_year ?? ""}
-                  onChange={(e) => set({ replay_start_year: int(e.target.value) })}
+                <NumberInput
+                  nullable
+                  value={value.replay_start_year}
+                  onValue={(n) => set({ replay_start_year: n })}
                 />
               </label>
             </WithHelp>
@@ -784,6 +767,7 @@ export default function MonteCarloPanel({
         : POLL_MS,
   });
   const j = job.data;
+  const blocked = useNumberBlocked();
   const running =
     start.isPending || (j !== undefined && (j.status === "queued" || j.status === "running"));
   const d = defaults.data;
@@ -849,10 +833,11 @@ export default function MonteCarloPanel({
               markStart();
               start.mutate();
             }}
-            disabled={running}
+            disabled={running || blocked}
           >
             {running ? "Running…" : "Run Monte Carlo"}
           </button>
+          <BlockedNote what="Running" />
           {j && running && (
             <label className="field">
               <span>

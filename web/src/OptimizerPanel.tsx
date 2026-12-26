@@ -13,6 +13,7 @@ import {
 import ConversionChart from "./ConversionChart";
 import { useFocusResultOnFinish } from "./focusOnFinish";
 import { money, percent } from "./format";
+import NumberInput, { BlockedNote, useNumberBlocked } from "./NumberInput";
 import { optimizerTrade } from "./jobSummaries";
 import { Trace } from "./YearTable";
 
@@ -93,12 +94,12 @@ function ConstraintForm({
         </label>
         <label className="field">
           <span>Max per year (today&apos;s $)</span>
-          <input
-            type="number"
+          <NumberInput
+            nullable
             min={0}
             step={5000}
-            value={l.max_per_year ?? ""}
-            onChange={(e) => setL({ max_per_year: e.target.value || null })}
+            value={l.max_per_year}
+            onValue={(n, text) => setL({ max_per_year: n === null ? null : text })}
           />
         </label>
       </div>
@@ -131,30 +132,29 @@ function ConstraintForm({
       <div className="row">
         <label className="field">
           <span>Convert from year</span>
-          <input
-            type="number"
+          <NumberInput
+            nullable
             placeholder={String(scenario.start_year)}
-            value={request.start_year ?? ""}
-            onChange={(e) => onChange({ ...request, start_year: num(e.target.value) })}
+            value={request.start_year}
+            onValue={(n) => onChange({ ...request, start_year: n })}
           />
         </label>
         <label className="field">
           <span>To year (blank: before RMDs)</span>
-          <input
-            type="number"
-            value={request.end_year ?? ""}
-            onChange={(e) => onChange({ ...request, end_year: num(e.target.value) })}
+          <NumberInput
+            nullable
+            value={request.end_year}
+            onValue={(n) => onChange({ ...request, end_year: n })}
           />
         </label>
         <label className="field">
           <span>Ending-value weight (0 = tax and cliffs only, 1 = the value below)</span>
-          <input
-            type="number"
+          <NumberInput
             min={0}
             max={1}
             step={0.1}
             value={request.ending_value_weight}
-            onChange={(e) => onChange({ ...request, ending_value_weight: e.target.value || "0" })}
+            onValue={(_, text) => onChange({ ...request, ending_value_weight: text })}
           />
         </label>
         <label className="field">
@@ -192,13 +192,12 @@ function ConstraintForm({
         </label>
         <label className="field">
           <span>Budget (engine runs)</span>
-          <input
-            type="number"
+          <NumberInput
             min={1}
             max={5000}
             step={50}
             value={request.max_evaluations}
-            onChange={(e) => onChange({ ...request, max_evaluations: Number(e.target.value) || 1 })}
+            onValue={(n) => onChange({ ...request, max_evaluations: n })}
           />
         </label>
       </div>
@@ -496,6 +495,7 @@ export default function OptimizerPanel({
         : POLL_MS,
   });
   const j = job.data;
+  const blocked = useNumberBlocked();
   const running =
     start.isPending || (j !== undefined && (j.status === "queued" || j.status === "running"));
   const { headingRef, markStart } = useFocusResultOnFinish(j?.status === "done" && !!j.result);
@@ -523,10 +523,11 @@ export default function OptimizerPanel({
                 markStart();
                 start.mutate();
               }}
-              disabled={running}
+              disabled={running || blocked}
             >
               {running ? "Optimizing…" : "Run optimizer"}
             </button>
+            <BlockedNote what="Running" />
             {j && running && (
               <label className="field">
                 <span>

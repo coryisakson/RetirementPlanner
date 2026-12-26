@@ -85,7 +85,7 @@ function browserMessage(f: HTMLInputElement): string {
   return f.validationMessage ? plainMessage(f.validationMessage) : "Not a valid value.";
 }
 
-function fieldName(f: HTMLInputElement): string {
+export function fieldName(f: HTMLInputElement): string {
   const aria = f.getAttribute("aria-label");
   if (aria) return aria;
   const label = f.closest("label");

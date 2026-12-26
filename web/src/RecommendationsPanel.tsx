@@ -20,6 +20,7 @@ import Explainer from "./Explainer";
 import { WithHelp } from "./FormFields";
 import { fromPercent, money, percent, toPercent, when } from "./format";
 import HelpTip from "./HelpTip";
+import NumberInput, { BlockedNote, useNumberBlocked } from "./NumberInput";
 import { POLL_MS } from "./OptimizerPanel";
 
 export const REC_DISCLAIMER = "Planning estimates, not personalised financial advice.";
@@ -98,17 +99,16 @@ function WeightsEditor({
           <WithHelp key={k} help={WEIGHT_HELP[k]} label={label}>
             <label className="field">
               <span>{label}</span>
-              <input
-                type="number"
+              <NumberInput
                 min={0}
                 max={10}
                 step={0.5}
                 value={value.weights[k]}
-                onChange={(e) =>
+                onValue={(_, text) =>
                   onChange({
                     ...value,
                     preset: null,
-                    weights: { ...value.weights, [k]: e.target.value || "0" },
+                    weights: { ...value.weights, [k]: text },
                   })
                 }
               />
@@ -120,16 +120,16 @@ function WeightsEditor({
         <WithHelp help="rec.min_success" label="Success-rate floor (%; blank: none)">
           <label className="field">
             <span>Success-rate floor (%; blank: none)</span>
-            <input
-              type="number"
+            <NumberInput
+              nullable
               min={0}
               max={100}
               step={1}
               value={toPercent(value.min_success_rate ?? null)}
-              onChange={(e) =>
+              onValue={(n, text) =>
                 onChange({
                   ...value,
-                  min_success_rate: e.target.value === "" ? null : fromPercent(e.target.value),
+                  min_success_rate: n === null ? null : fromPercent(text),
                 })
               }
             />
@@ -138,13 +138,12 @@ function WeightsEditor({
         <WithHelp help="rec.paths" label="Return paths per candidate">
           <label className="field">
             <span>Return paths per candidate</span>
-            <input
-              type="number"
+            <NumberInput
               min={1}
               max={2000}
               step={10}
               value={value.paths ?? 100}
-              onChange={(e) => onChange({ ...value, paths: Number(e.target.value) || 1 })}
+              onValue={(n) => onChange({ ...value, paths: n })}
             />
           </label>
         </WithHelp>
@@ -500,6 +499,7 @@ export default function RecommendationsPanel({
     },
   });
   const r = run.data;
+  const blocked = useNumberBlocked();
   const running =
     start.isPending || (r !== undefined && (r.status === "queued" || r.status === "running"));
   useEffect(() => {
@@ -529,9 +529,10 @@ export default function RecommendationsPanel({
         </p>
       ) : (
         <div className="actions">
-          <button type="button" onClick={() => start.mutate()} disabled={running}>
+          <button type="button" onClick={() => start.mutate()} disabled={running || blocked}>
             {running ? "Searching…" : "Run recommendations"}
           </button>
+          <BlockedNote what="Running" />
           {r && running && (
             <label className="field">
               <span>
