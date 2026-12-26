@@ -75,6 +75,30 @@ test("renders the KPI numbers from the result summary, each with a full name and
   );
 });
 
+test("Ending balance is not repeated when it equals Net to heirs; the tile says so", () => {
+  const same: ProjectionResult = {
+    ...FUNDED,
+    summary: { ...FUNDED.summary, net_to_heirs: "420500.00", ending_balance: "420500.00" },
+    rows: RESULT.rows,
+  };
+  view(props({ result: same }));
+  expect(screen.queryByRole("group", { name: /^Ending balance/ })).toBeNull();
+  expect(screen.getByRole("group", { name: "Net to heirs, nominal dollars" })).toHaveTextContent(
+    "Net to heirs (= ending balance)",
+  );
+});
+
+test("the hero row holds Net to heirs and Lifetime federal tax; the rest sit under subheads", () => {
+  view(props());
+  const hero = document.querySelector(".kpi-hero") as HTMLElement;
+  expect(hero.querySelectorAll(".kpi")).toHaveLength(2);
+  expect(hero).toHaveTextContent("Lifetime federal tax");
+  expect(screen.getByRole("group", { name: "Cliffs" })).toHaveTextContent(
+    "ACA / IRMAA cliff costs",
+  );
+  expect(screen.getByRole("group", { name: "Timing" })).toHaveTextContent("First RMD year");
+});
+
 test("real dollars switch the figures and the unit names", () => {
   view(props({ real: true }));
   expect(screen.getByRole("group", { name: "Net to heirs, real dollars" })).toHaveTextContent(

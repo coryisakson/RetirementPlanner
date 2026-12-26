@@ -106,9 +106,13 @@ year. The Issues fly-out still lists a problem in an item whose drawer is closed
 once); an open item lists its own fields.
 
 **Overview and Plan summary.** A plan opens on *Overview* (first RESULTS item): a one-sentence
-funded/shortfall banner, cards for net to heirs, ending balance, lifetime federal tax, ACA/IRMAA
-cliff costs, Social Security and the first RMD year (each with a *Details* link), one balance chart,
-up to three top issues, and a "how these numbers are calculated" note. While the inputs are unsaved,
+funded/shortfall banner, a larger "hero" row (net to heirs and lifetime federal tax), smaller
+cards grouped under *Balance*, *Cliffs* and *Timing* subheads (ending balance, ACA/IRMAA cliff
+costs, Social Security, first RMD year; each with a *Details* link), one balance chart, up to three
+top issues, and a "how these numbers are calculated" note. A balance that equals net to heirs is
+not repeated: the net-to-heirs card says "(= ending balance)". The Projection tab follows the same
+pattern: hero tiles (net to heirs, lifetime federal tax, shortfall years), then *Strategy*,
+*Balances* (only figures that differ), *Tax*, *Cliffs* and *Timing* groups. While the inputs are unsaved,
 the first three cards show the change versus the last saved version (the saved version's result is
 fetched once and cached). *Plan summary* is a read-only, printable page of every input (the *Print*
 button hides the header and sidebar); each section heading opens its input tab, and a collapsible

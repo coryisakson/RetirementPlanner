@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { AccountPlan, ProjectionResult } from "./api";
+import { distinctBalances } from "./balanceFigures";
 import BalanceChart from "./BalanceChart";
 import { money } from "./format";
 import { sourceUrl, WHY } from "./help";
@@ -218,6 +219,22 @@ export default function OverviewPage({
   const s = result.summary;
   const before = saved?.summary;
   const units = real ? "real dollars" : "nominal dollars";
+  const balances = distinctBalances([
+    {
+      key: "net_to_heirs",
+      label: "Net to heirs",
+      short: "net to heirs",
+      value: real ? s.net_to_heirs_real : s.net_to_heirs,
+    },
+    {
+      key: "ending",
+      label: `Ending balance (${result.end_year})`,
+      short: "ending balance",
+      value: real ? s.ending_balance_real : s.ending_balance,
+    },
+  ]);
+  const heirsLabel = balances.find((b) => b.key === "net_to_heirs")?.label ?? "Net to heirs";
+  const showEnding = balances.some((b) => b.key === "ending");
   const unitNote = real ? "real (start-year) $" : "nominal $";
   const dollars = (v: string | null | undefined) => money(Number(v));
   const shortfall = s.shortfall_years;
@@ -232,6 +249,7 @@ export default function OverviewPage({
     (sum, r) => sum + Number(r.income.social_security) / (real ? Number(r.deflator) : 1),
     0,
   );
+  const showTiming = ssStarts.length > 0 || ssTotal > 0 || s.first_rmd_year != null;
   const who = (role: string) => owners[role] || role;
 
   const issues: Issue[] = [];
@@ -311,11 +329,11 @@ export default function OverviewPage({
         </div>
       </div>
 
-      <div className="kpi-grid">
+      <div className="kpi-grid kpi-hero">
         {s.net_to_heirs != null && (
           <Kpi
             name={`Net to heirs, ${units}`}
-            label="Net to heirs"
+            label={heirsLabel}
             unit={unitNote}
             {...whyProps("net_to_heirs", "Net to heirs")}
             onDetails={() => onOpenTab("inheritance")}
@@ -333,25 +351,6 @@ export default function OverviewPage({
             {dollars(real ? s.net_to_heirs_real : s.net_to_heirs)}
           </Kpi>
         )}
-        <Kpi
-          name={`Ending balance, ${units}`}
-          label={`Ending balance (${result.end_year})`}
-          unit={unitNote}
-          {...whyProps("ending_balance", "Ending balance")}
-          onDetails={() => onOpenTab("projection")}
-          delta={
-            before && (
-              <Delta
-                id="ending_balance"
-                now={real ? s.ending_balance_real : s.ending_balance}
-                before={real ? before.ending_balance_real : before.ending_balance}
-                goodWhen="up"
-              />
-            )
-          }
-        >
-          {dollars(real ? s.ending_balance_real : s.ending_balance)}
-        </Kpi>
         <Kpi
           name="Lifetime federal tax, nominal dollars"
           label="Lifetime federal tax"
@@ -371,42 +370,82 @@ export default function OverviewPage({
         >
           {dollars(s.lifetime_federal_tax)}
         </Kpi>
-        <Kpi
-          name="Lifetime ACA and IRMAA cliff costs, nominal dollars"
-          label="ACA / IRMAA cliff costs"
-          unit="nominal $, lifetime"
-          {...whyProps("cliff_costs", "ACA / IRMAA cliff costs")}
-          onDetails={() => onOpenTab("cliffs")}
-        >
-          {dollars(s.lifetime_cliff_costs)}
-        </Kpi>
-        {(ssStarts.length > 0 || ssTotal > 0) && (
-          <Kpi
-            name={`Social Security start and total, ${units}`}
-            label="Social Security"
-            unit={`${unitNote}, lifetime`}
-            {...whyProps("social_security", "Social Security")}
-            onDetails={() => onOpenInput("income")}
-          >
-            {ssStarts.length > 0 && (
-              <span className="kpi-sub">
-                {ssStarts.map(([role, y]) => `${who(role)} ${y}`).join(", ")}
-                <br />
-              </span>
-            )}
-            {money(ssTotal)}
-          </Kpi>
+      </div>
+      <div className="kpi-groups">
+        {showEnding && (
+          <div className="kpi-group" role="group" aria-label="Balance">
+            <h4 className="kpi-subhead">Balance</h4>
+            <div className="kpi-grid kpi-detail">
+              <Kpi
+                name={`Ending balance, ${units}`}
+                label={`Ending balance (${result.end_year})`}
+                unit={unitNote}
+                {...whyProps("ending_balance", "Ending balance")}
+                onDetails={() => onOpenTab("projection")}
+                delta={
+                  before && (
+                    <Delta
+                      id="ending_balance"
+                      now={real ? s.ending_balance_real : s.ending_balance}
+                      before={real ? before.ending_balance_real : before.ending_balance}
+                      goodWhen="up"
+                    />
+                  )
+                }
+              >
+                {dollars(real ? s.ending_balance_real : s.ending_balance)}
+              </Kpi>
+            </div>
+          </div>
         )}
-        {s.first_rmd_year != null && (
-          <Kpi
-            name="First RMD year"
-            label="First RMD year"
-            unit="calendar year"
-            {...whyProps("first_rmd", "First RMD year")}
-            onDetails={() => onOpenTab("waterfall")}
-          >
-            {s.first_rmd_year}
-          </Kpi>
+        <div className="kpi-group" role="group" aria-label="Cliffs">
+          <h4 className="kpi-subhead">Cliffs</h4>
+          <div className="kpi-grid kpi-detail">
+            <Kpi
+              name="Lifetime ACA and IRMAA cliff costs, nominal dollars"
+              label="ACA / IRMAA cliff costs"
+              unit="nominal $, lifetime"
+              {...whyProps("cliff_costs", "ACA / IRMAA cliff costs")}
+              onDetails={() => onOpenTab("cliffs")}
+            >
+              {dollars(s.lifetime_cliff_costs)}
+            </Kpi>
+          </div>
+        </div>
+        {showTiming && (
+          <div className="kpi-group" role="group" aria-label="Timing">
+            <h4 className="kpi-subhead">Timing</h4>
+            <div className="kpi-grid kpi-detail">
+              {(ssStarts.length > 0 || ssTotal > 0) && (
+                <Kpi
+                  name={`Social Security start and total, ${units}`}
+                  label="Social Security"
+                  unit={`${unitNote}, lifetime`}
+                  {...whyProps("social_security", "Social Security")}
+                  onDetails={() => onOpenInput("income")}
+                >
+                  {ssStarts.length > 0 && (
+                    <span className="kpi-sub">
+                      {ssStarts.map(([role, y]) => `${who(role)} ${y}`).join(", ")}
+                      <br />
+                    </span>
+                  )}
+                  {money(ssTotal)}
+                </Kpi>
+              )}
+              {s.first_rmd_year != null && (
+                <Kpi
+                  name="First RMD year"
+                  label="First RMD year"
+                  unit="calendar year"
+                  {...whyProps("first_rmd", "First RMD year")}
+                  onDetails={() => onOpenTab("waterfall")}
+                >
+                  {s.first_rmd_year}
+                </Kpi>
+              )}
+            </div>
+          </div>
         )}
       </div>
       {whyOpen && (
