@@ -48,7 +48,12 @@ class Param:
 
 PARAMS: tuple[Param, ...] = (
     Param("spending.annual", "Yearly spending (today's $)", "money", "per year"),
-    Param("spending.medical_annual", "Yearly medical spending (today's $)", "money", "per year"),
+    Param(
+        "spending.medical_annual",
+        "Household out-of-pocket medical per year (today's $)",
+        "money",
+        "per year",
+    ),
     Param("assumptions.inflation", "Inflation rate", "rate"),
     Param("assumptions.returns.stocks", "Stocks yearly return", "rate"),
     Param("assumptions.returns.bonds", "Bonds yearly return", "rate"),

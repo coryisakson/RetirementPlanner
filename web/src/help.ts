@@ -510,8 +510,7 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "health.medical": {
     short:
-      "Household out-of-pocket medical in today's dollars, used only in years where nobody has an out-of-pocket entry under Health costs.",
-    long: "HSAs pay it first, tax-free; any excess comes from regular spending. It rises with spending.",
+      "One yearly out-of-pocket amount for the whole household, used in every year. HSAs pay it first, tax-free; any excess comes from regular spending. It rises with spending.",
     sourceKey: "hsa",
   },
   "health.costs.working.premium": {
@@ -888,7 +887,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "Medicare premiums can rise by tiers (IRMAA), set by your income two years earlier.",
       "The projection flags years that land near a cliff so you can see them before choosing withdrawals or conversions.",
       "The ACA premium (less the credit), Medicare Part B and IRMAA are charged to each year's cash need together with the tax: withdrawals change income, income changes the credit, so the two are solved together.",
-      "Health costs are entered by phase for each person (working, retired before 65, 65 and over): premiums for coverage the planner does not calculate and out-of-pocket costs, in today's dollars. A blank box counts as 0, and entries replace the household medical figure for that year.",
+      "Health costs are entered by phase for each person (working, retired before 65, 65 and over): premiums for coverage the planner does not calculate and out-of-pocket costs, in today's dollars. A blank box counts as 0. Out-of-pocket is one amount for the household or, if you choose, an amount by person and phase; in a year with a by-person amount, the household figure is not used.",
     ],
     sourceKey: "aca_credit",
     simplifications: [

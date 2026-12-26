@@ -48,15 +48,49 @@ birthday, else `before_65`. Blank (null) counts as 0 and the UI and the year row
 * `spending.medical_annual` stays the household's out-of-pocket fallback. In a year where anyone
   alive has an out-of-pocket entry for their phase, the entries are the household's out-of-pocket
   and `medical_annual` is not added (nothing is counted twice); otherwise `medical_annual` applies
-  as before. The HSA-while-working cap may use the working-phase entries as well as
-  `medical_annual`.
+  as before. The engine rule is unchanged.
+* The HSA-while-working cap is measured against the same one figure: the sum of the working-phase
+  out-of-pocket entries when anyone in the plan has one, else `medical_annual` (the plan validator
+  and the Accounts form use the same rule). Simplification: the engine decides per year, the cap
+  is one number, so a spouse's entry for a later phase does not change it.
+
+## Entering out-of-pocket medical
+
+The Health tab has one "Out-of-pocket medical" section with a two-way choice, so there is one
+input at a time:
+
+* **One amount for the household** (`spending.medical_annual`), used in every year.
+* **By person and phase**: one box per person and phase (phases a person never reaches in the plan
+  sit under "Show other phases"). A blank box counts as 0.
+
+The mode is derived from the saved data, never stored: any out-of-pocket entry for a person in the
+plan means by-person, otherwise household. Opening a plan changes nothing and runs nothing.
+
+* Household to by-person writes nothing until **Apply**. The grid opens with a proposed split
+  (the household amount divided by the people, in every phase each person reaches) as editable
+  values. `medical_annual` keeps its value (the engine ignores it while entries exist). After one
+  person dies only the survivor's amount counts, so survivor years can cost less.
+* By-person to household asks first, names the dollars, clears only the out-of-pocket entries
+  (premiums stay) and fills the household box with the household figure, or with the per-person
+  sum when that was 0.
+* A plan that has both opens by-person with a notice that the household figure is not used, and
+  **Remove it** or **Use it instead** (the confirmation above). Neither runs on its own.
+* Removing the spouse (filing status or the wizard's "Add a spouse" box) also drops their coverage
+  and health costs, as it drops their accounts: the plan validator rejects costs or coverage for a
+  person who is not in the household, so they cannot be kept hidden.
+* The Plan Summary and the wizard show the matching line: the household figure, or each person's
+  amount for their current phase.
+
+"Other premiums" is a grid of the same shape for premiums the planner does not calculate.
 
 ## Location estimates
 
 A location profile may carry `health.estimates`: per phase a `premium` and/or `out_of_pocket`, a
-`currency`, an `https://` `source`, an `as_of` date and a `note`. The Health costs form shows "Use
-estimate for <place>" beside a phase; clicking it fills the person's blank boxes only (a typed
-value is never replaced), converting with the plan's FX rate. Nothing is applied silently and the
+`currency`, an `https://` `source`, an `as_of` date and a `note`. Each grid has one
+"Fill blank cells from a location estimate" control (a place list and **Fill**); it fills blank
+cells only (a typed value is never replaced), converting with the plan's FX rate, asks for the rate
+when it is missing, and reports the source link and date in a status line. The out-of-pocket
+control is available in by-person mode. Nothing is applied silently and the
 projection never reads an estimate directly. The shipped profiles carry a few rough, sourced estimates (McCall premiums; Stuttgart and Sulmona out-of-pocket). Blanks mean no reliable per-person figure was found.
 
 ## Output

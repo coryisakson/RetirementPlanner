@@ -83,10 +83,10 @@ test("the applicable limit comes from the run's rules, not the UI", () => {
   expect(within(card).getByText(/Annual limit \$8,750 in 2026/)).toBeInTheDocument();
 });
 
-test("yearly medical expenses input renders at 0 and persists", () => {
+test("household out-of-pocket medical input renders at 0 and persists", () => {
   open();
   openTab("Health and cliffs");
-  const input = screen.getByLabelText("Yearly medical expenses (today's $)");
+  const input = screen.getByLabelText("Household out-of-pocket medical per year (today's $)");
   expect(input).toHaveValue(0);
   fireEvent.change(input, { target: { value: "7500" } });
   expect(latest!.spending.medical_annual).toBe("7500");

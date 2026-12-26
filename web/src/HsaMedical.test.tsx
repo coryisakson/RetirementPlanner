@@ -126,3 +126,60 @@ test("a saved value comes back when the plan is opened again", () => {
     within(card).getByText("Leave $3,500 invested, pay medical from income"),
   ).toBeInTheDocument();
 });
+
+// --- the figure is the one the engine charges: by-person entries when anyone has one -------------
+
+function openWithCosts(medical: string, working: [string, string | null][]) {
+  latest = null;
+  fakeServer();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Harness
+        initial={{
+          ...SAMPLE,
+          accounts: [hsa("a", "First HSA")],
+          spending: { ...SAMPLE.spending, medical_annual: medical },
+          health: {
+            coverage: [],
+            prior_magi: {},
+            near_cliff_margin: "5000",
+            costs: working.map(([person, v]) => ({ person, working: { out_of_pocket_annual: v } })),
+          },
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  openTab("Accounts and 401(k)s");
+  openDrawer("First HSA");
+  return screen.getByRole("group", { name: /^First HSA/ });
+}
+
+test("by-person mode: the cap is the sum of the while-working entries", () => {
+  const card = openWithCosts("0", [
+    ["taxpayer", "1500"],
+    ["spouse", "500"],
+  ]);
+  expect(within(card).getByLabelText(LABEL)).toHaveAttribute("max", "2000");
+  expect(within(card).getByText(/Medical expenses entered: \$2,000 a year/)).toBeInTheDocument();
+});
+
+test("both present: the household figure is not added to the entries", () => {
+  const card = openWithCosts("6000", [["taxpayer", "1500"]]);
+  expect(within(card).getByLabelText(LABEL)).toHaveAttribute("max", "1500");
+  expect(within(card).getByText(/Medical expenses entered: \$1,500 a year/)).toBeInTheDocument();
+});
+
+test("a blank while-working entry leaves the household figure in force", () => {
+  const card = openWithCosts("6000", [["taxpayer", null]]);
+  expect(within(card).getByLabelText(LABEL)).toHaveAttribute("max", "6000");
+});
+
+test("by-person amounts over the cap are an inline error and are not sent", () => {
+  const card = openWithCosts("6000", [["taxpayer", "1500"]]);
+  const input = within(card).getByLabelText(LABEL);
+  fireEvent.change(input, { target: { value: "1501" } });
+  fireEvent.blur(input);
+  expect(latest).toBeNull();
+  expect(card.querySelector(".field-error")).not.toBeNull();
+});

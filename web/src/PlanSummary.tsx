@@ -2,6 +2,14 @@ import type { ReactNode } from "react";
 import type { AccountPlan, PersonPlan, Scenario } from "./api";
 import { money, percent } from "./format";
 import { KIND_LABELS, capitalize, humanize } from "./labels";
+import {
+  PHASE_TITLE,
+  costsOf,
+  hasPersonEntries,
+  oopToday,
+  startPhase,
+  type Owner,
+} from "./medical";
 import { diffScenarios, showValue } from "./scenarioDiff";
 
 export interface PlanSummaryProps {
@@ -122,6 +130,16 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
     [...(s.locations ?? []), ...(s.location ? [s.location] : [])].find((l) => l.id === id)?.name ??
     id;
 
+  const personOop = hasPersonEntries(s);
+  const oopLine = personOop
+    ? `Out-of-pocket medical today: ${money(oopToday(s))} a year (${people
+        .map(([role]) => {
+          const phase = startPhase(s, role as Owner);
+          const v = costsOf(s).find((c) => c.person === role)?.[phase]?.out_of_pocket_annual;
+          return `${nameOf(role)} ${money(num(v))} ${PHASE_TITLE[phase].toLowerCase()}`;
+        })
+        .join(", ")}), by person and phase on the Health tab.`
+    : `Out-of-pocket medical: ${money(num(s.spending.medical_annual))} a year (household).`;
   const accounts = s.accounts.map(
     (e) => ((e as { account?: AccountPlan["account"] }).account ?? e) as AccountPlan["account"],
   );
@@ -248,9 +266,8 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
         <p>
           Spending: {money(num(s.spending.annual))} a year in today&apos;s dollars,{" "}
           {s.spending.indexed ? "rising with inflation" : "not indexed to inflation"}. This does not
-          include health premiums, out-of-pocket medical, mortgage, property tax or income tax.
-          Household out-of-pocket medical: {money(num(s.spending.medical_annual))} a year (health
-          costs by phase are on the Health tab).
+          include health premiums, out-of-pocket medical, mortgage, property tax or income tax.{" "}
+          {oopLine}
         </p>
         {oneOff.length > 0 && (
           <Table
