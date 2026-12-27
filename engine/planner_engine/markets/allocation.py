@@ -90,7 +90,7 @@ def _with_share(
     mix: Mapping[AssetClass, Decimal], stocks_weight: Decimal
 ) -> dict[AssetClass, Decimal]:
     sb = mix.get("stocks", ZERO) + mix.get("bonds", ZERO)
-    out = {c: w for c, w in mix.items() if c not in ("stocks", "bonds")}
+    out: dict[AssetClass, Decimal] = {c: w for c, w in mix.items() if c not in ("stocks", "bonds")}
     out["stocks"] = stocks_weight
     out["bonds"] = sb - stocks_weight
     return out
