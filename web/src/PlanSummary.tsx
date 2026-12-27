@@ -372,6 +372,9 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
 
       <Section title="Assumptions" tab="assumptions" {...link}>
         <p>Inflation: {percent(s.assumptions.inflation)} a year</p>
+        {s.assumptions.health_inflation != null && (
+          <p>Health inflation: {percent(s.assumptions.health_inflation)} a year</p>
+        )}
         <Table
           name="Returns"
           head={[["Asset class"], ["Return (% a year)", true]]}

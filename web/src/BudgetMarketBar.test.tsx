@@ -212,3 +212,22 @@ test("an open signal expands a collapsed panel", () => {
     "true",
   );
 });
+
+test("health inflation can be set, shows in the summary, and resets to the saved blank", () => {
+  render(<Harness />);
+  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
+  const box = screen.getByLabelText(/^Health inflation rate/, {
+    selector: "input",
+  }) as HTMLInputElement;
+  expect(box.value).toBe("");
+  fireEvent.change(box, { target: { value: "5" } });
+  expect(box.value).toBe("5");
+  expect(
+    budgetMarketSummary({
+      ...SAMPLE,
+      assumptions: { ...SAMPLE.assumptions, health_inflation: "0.05" },
+    }),
+  ).toContain("health 5.0%");
+  fireEvent.click(screen.getByRole("button", { name: "Reset to saved" }));
+  expect(box.value).toBe("");
+});
