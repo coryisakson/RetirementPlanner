@@ -14,7 +14,7 @@ import {
 } from "./api";
 import Advanced from "./Advanced";
 import CostNotices from "./CostNotices";
-import { housingNotices, locationNotice } from "./costWarnings";
+import { housingNotices, locationNotice, OVERLAP_TEXT, overlappingYears } from "./costWarnings";
 import Explainer from "./Explainer";
 import { FeieSegmentFields } from "./FeiePanel";
 import { Check, Field } from "./FormFields";
@@ -69,8 +69,11 @@ export function locationsSummary(scenario: Scenario): string {
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const t = scenario.location_timeline ?? [];
   const n = `${profiles.length} profile${profiles.length === 1 ? "" : "s"}`;
-  if (!profiles.length) return "No location profiles (US location every year)";
-  if (!t.length) return `${n}; no timeline (US location every year)`;
+  if (!profiles.length && !scenario.location) return "No location profiles (US federal tax only)";
+  if (!t.length)
+    return scenario.location
+      ? `${n}; ${nameOf(scenario.location, scenario.location.id)} from ${scenario.start_year} (no entry saved)`
+      : `${n}; no timeline (US federal tax only)`;
   return `${n}; ${t.map((s) => `${nameOf(byId[s.location_id], s.location_id)} from ${s.start_year}`).join(", then ")}`;
 }
 
@@ -104,6 +107,7 @@ export function LocationsSection({
   const timeline = scenario.location_timeline ?? [];
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const [pick, setPick] = useState("");
+  const overlaps = overlappingYears(timeline);
   const setTimeline = (t: LocationSegment[]) => onChange({ ...scenario, location_timeline: t });
   const setProfile = (p: LocationProfile) =>
     onChange({ ...scenario, locations: profiles.map((x) => (x.id === p.id ? p : x)) });
@@ -133,8 +137,9 @@ export function LocationsSection({
       </Field>
       <p className="muted help">The state that keeps taxing you as a resident, even abroad.</p>
       <p className="help">
-        Where you live each year. With no timeline, Medicaid and inheritance rules use the
-        plan&apos;s US location, and local income tax and home property tax are not calculated.
+        Where you live each year: your tax home. Each entry runs from its year until the next entry
+        starts; the last one has no end. With no entry, the plan&apos;s location counts as one entry
+        from the start year, with its state income tax and home property tax.
       </p>
       <h3>Profiles in this plan</h3>
       <ul className="profiles">
@@ -250,8 +255,18 @@ export function LocationsSection({
                 : seg.location_id,
           },
         ]}
-        warn={(seg) => (byId[seg.location_id] ? null : "Its location is not in this plan")}
-        empty="No timeline: US location every year. Add a segment to say where you live from a given year."
+        warn={(seg) =>
+          overlaps.includes(seg.start_year)
+            ? OVERLAP_TEXT(seg.start_year)
+            : byId[seg.location_id]
+              ? null
+              : "Its location is not in this plan"
+        }
+        empty={
+          scenario.location
+            ? `No entry saved: ${nameOf(scenario.location, scenario.location.id)} counts as where you live from ${scenario.start_year}, with no end date. Add a segment to say where you live from a given year.`
+            : "No timeline: US federal tax only. Add a segment to say where you live from a given year."
+        }
         newItem={() => ({
           location_id: profiles[0]?.id ?? "",
           start_year: timeline.length
@@ -304,6 +319,11 @@ export function LocationsSection({
           </div>
         )}
       />
+      {overlaps.map((y) => (
+        <p key={y} className="warn" role="alert">
+          ⚠ {OVERLAP_TEXT(y)} The plan cannot run until then.
+        </p>
+      ))}
       {currencies.length > 0 && (
         <Advanced id="fx" title="Advanced: exchange rates">
           {currencies.map((c) => (

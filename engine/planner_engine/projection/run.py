@@ -80,6 +80,7 @@ from planner_engine.locations.tax import (
     PersonFacts,
     PropertyTaxResult,
     domicile_tax_year,
+    home_tax_away,
     income_by_type,
     local_year,
     need,
@@ -925,8 +926,53 @@ def _year_hook(
     ss_start: dict[str, int | None],
     pys: dict[str, PersonYear],
 ) -> LocalHook | None:
-    """The year's local-tax hook for the people's facts `pys` (None: no local tax or extras)."""
-    if in_timeline and profile is not None:
+    """The year's local-tax hook for the people's facts `pys` (None: no local tax or extras).
+    The home's property tax is charged once, in every year it is owned: at the location in force
+    when the household lives there, else at its own location (`home_tax_away`), and an entered
+    escrow property tax replaces the calculated one."""
+    here = profile if in_timeline else None
+    away = _home_tax_away(scenario, year, years_in, infl, fx, here)
+    hook = _base_year_hook(
+        scenario, year, years_in, infl, fx, here, accounts, alive, ss_start, pys, away is not None
+    )
+    if hook is None:
+        return None
+    escrow_tax = _escrow_home_tax(scenario, year, years_in, infl)
+    if away is None and escrow_tax is None:
+        return hook
+    base = hook
+
+    def with_home(
+        tax_input: TaxInput,
+        tax: TaxResult,
+        records: Sequence[WithdrawalRecord],
+        growth: Sequence[GrowthRecord],
+    ) -> LocalYearResult:
+        r = base(tax_input, tax, records, growth)
+        if away is not None:
+            r = _with_home_tax_away(r, away)
+        if escrow_tax is not None:
+            r = _escrow_replaces_home_tax(r, escrow_tax)
+        return r
+
+    return with_home
+
+
+def _base_year_hook(
+    scenario: Scenario,
+    year: int,
+    years_in: int,
+    infl: InflationIndex,
+    fx: FxPath,
+    profile: LocationProfile | None,
+    accounts: Sequence[Account],
+    alive: Sequence[str],
+    ss_start: dict[str, int | None],
+    pys: dict[str, PersonYear],
+    home_away: bool,
+) -> LocalHook | None:
+    """The local-tax hook before the home's tax away from it and the escrow rule."""
+    if profile is not None:
         home = scenario.home
         home_value = _home_value(scenario, year, years_in, infl)
         return _local_hook(
@@ -952,9 +998,9 @@ def _year_hook(
             _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
             _domicile_profile(scenario),
         )
-    if scenario.properties or scenario.domicile_state_id is not None:
-        # No timeline segment in force: no local tax is run, but owned properties and the
-        # domicile state still owe theirs.
+    if scenario.properties or scenario.domicile_state_id is not None or home_away:
+        # No timeline segment in force: no local tax is run, but the home, owned properties and
+        # the domicile state still owe theirs.
         return _extras_hook(
             scenario,
             year,
@@ -1297,6 +1343,91 @@ def _with_property_taxes(r: LocalYearResult, taxes: list[PropertyTaxResult]) -> 
     )
 
 
+def _home_tax_away(
+    scenario: Scenario,
+    year: int,
+    years_in: int,
+    infl: InflationIndex,
+    fx: FxPath,
+    here: LocationProfile | None,
+) -> PropertyTaxResult | None:
+    """The home's own-location property tax in a year it is owned and the household lives
+    elsewhere (or nowhere on the timeline). None: no home, sold, or living at it."""
+    home = scenario.home
+    if home is None or (here is not None and here.id == home.location_id):
+        return None
+    value = _home_value(scenario, year, years_in, infl)
+    if value <= 0:
+        return None
+    p = _profile_by_id(scenario, home.location_id)
+    return home_tax_away(p, value, home.assessed_ratio, year, fx.usd_per_unit(year, p.currency))
+
+
+def _escrow_home_tax(
+    scenario: Scenario, year: int, years_in: int, infl: InflationIndex
+) -> Decimal | None:
+    """The escrow's property tax this year when it is the home's bill: a mortgage with an
+    entered escrow property tax and a home owned this year (None otherwise)."""
+    m, home = scenario.mortgage, scenario.home
+    if m is None or m.escrow_property_tax <= 0 or home is None:
+        return None
+    if home.sold_year is not None and year >= home.sold_year:
+        return None
+    return cents(m.escrow_property_tax * (infl(years_in) if m.escrow_indexed else 1))
+
+
+def _with_home_tax_away(r: LocalYearResult, t: PropertyTaxResult) -> LocalYearResult:
+    """Add the home's tax away from it as `asset_taxes["home_property"]` (the same key as at
+    home: one property tax for the home, in Housing)."""
+    charged = {"home_property": t.tax} if t.unknown is None else {}
+    return r.model_copy(
+        update={
+            "asset_taxes": {**r.asset_taxes, **charged},
+            "asset_tax": r.asset_tax + t.tax,
+            "net_cost": r.net_cost + t.tax,
+            "trace": [*r.trace, t.trace],
+            "unknown": [*r.unknown, *([t.unknown] if t.unknown else [])],
+        }
+    )
+
+
+def _escrow_replaces_home_tax(r: LocalYearResult, escrow_tax: Decimal) -> LocalYearResult:
+    """Property tax is charged once. The escrow property tax the user entered is the real bill
+    (charged in Housing with the escrow), so the calculated home property tax is dropped, and so
+    is a calculated one left unknown."""
+    calculated = r.asset_taxes.get("home_property")
+    unknown = [u for u in r.unknown if not u.startswith("home_property")]
+    if calculated is None and len(unknown) == len(r.unknown):
+        return r
+    dropped = calculated or ZERO
+    return r.model_copy(
+        update={
+            "asset_taxes": {k: v for k, v in r.asset_taxes.items() if k != "home_property"},
+            "asset_tax": r.asset_tax - dropped,
+            "net_cost": r.net_cost - dropped,
+            "trace": [
+                *r.trace,
+                TraceEntry(
+                    step="home_property_in_escrow",
+                    description="Property tax is charged once: the escrow property tax you "
+                    "entered is the home's real bill (in Housing), so the calculated property "
+                    "tax is not charged",
+                    lines={
+                        "calculated_property_tax": dropped,
+                        "escrow_property_tax": escrow_tax,
+                    },
+                ),
+            ],
+            "unknown": unknown,
+        }
+    )
+
+
+def _home_is_us(scenario: Scenario) -> bool:
+    home = scenario.home
+    return home is not None and _profile_by_id(scenario, home.location_id).us_resident
+
+
 def _with_domicile_tax(r: LocalYearResult, d: DomicileTaxResult) -> LocalYearResult:
     """Add the domicile state's income tax to a year's local result: income tax, cash cost, trace
     and unknowns. The foreign tax credit is not touched (no credit applies to this tax)."""
@@ -1312,9 +1443,9 @@ def _with_domicile_tax(r: LocalYearResult, d: DomicileTaxResult) -> LocalYearRes
 
 def _prior_us_salt(scenario: Scenario, loc: LocalYearResult | None) -> Decimal:
     """State and local tax paid last year that Schedule A can take: US-resident years' income
-    tax and home property tax, the domicile state's income tax while abroad, and the tax on
-    owned properties located in US profiles (foreign real property tax is excluded, IRC
-    164(b)(6))."""
+    tax, the domicile state's income tax while abroad, and the property tax on the home and on
+    owned properties located in US profiles, wherever the household lives (foreign real property
+    tax is excluded, IRC 164(b)(6))."""
     if loc is None:
         return ZERO
     us_props = {
@@ -1324,9 +1455,10 @@ def _prior_us_salt(scenario: Scenario, loc: LocalYearResult | None) -> Decimal:
         and not (p.rented and p.monthly_rent > 0)  # a Schedule E expense, not Schedule A
     }
     properties = sum((v for k, v in loc.asset_taxes.items() if k in us_props), ZERO)
+    home = loc.asset_taxes.get("home_property", ZERO) if _home_is_us(scenario) else ZERO
     if loc.us_resident:
-        return loc.income_tax + loc.asset_taxes.get("home_property", ZERO) + properties
-    return domicile_tax_of(loc) + properties
+        return loc.income_tax + home + properties
+    return domicile_tax_of(loc) + home + properties
 
 
 def _profile_by_id(scenario: Scenario, profile_id: str) -> LocationProfile:
@@ -1358,7 +1490,9 @@ def project(
     `returns` defaults to the scenario's fixed returns. Raises `RulesBlockedError` when a year
     needs a null rule value, and `ValueError` for inputs the engine cannot run. A tax-minimizing
     withdrawal strategy runs every candidate and returns the best (with `strategy_search`).
+    A `location` covers the years before the first timeline entry (`Scenario.with_tax_home`).
     """
+    scenario = scenario.with_tax_home()
     if scenario.strategy.withdrawal.kind == "tax_minimizing":
         from planner_engine.recommend.search import tax_minimizing
 
@@ -1370,6 +1504,7 @@ def project_fixed(
     scenario: Scenario, verified_rules: Sequence[TaxRules], returns: ReturnPath | None = None
 ) -> ProjectionResult:
     """`project` for a fixed (not searched) strategy."""
+    scenario = scenario.with_tax_home()
     a = scenario.assumptions
     path: ReturnPath = returns or FixedReturnPath(a.returns)
     # Alternative holdings have no asset mix: they earn their own assumption return (MixReturns).
@@ -1879,7 +2014,28 @@ def project_fixed(
                         account_id=m.payoff_account_id, amount=my.payoff, reason="mortgage payoff"
                     ),
                 )
-            if my is not None:
+            loan_over = my is None or (
+                my.start_balance == 0 and my.payments == 0 and my.payoff == 0
+            )
+            if loan_over and escrow:
+                # Paid off: payments end, but the owner still pays the property tax and
+                # insurance that went through escrow. They are ownership costs now.
+                own_tax = cents(m.escrow_property_tax * (infl(years_in) if m.escrow_indexed else 1))
+                trace.append(
+                    TraceEntry(
+                        step="ownership_costs",
+                        description="The mortgage is paid off: no more payments, but property "
+                        "tax and homeowners insurance (the former escrow) are still paid and "
+                        "added to spending as ownership costs",
+                        lines={
+                            "property_tax": own_tax,
+                            "insurance": escrow - own_tax,
+                            "housing_cost": housing,
+                        },
+                    )
+                )
+            elif not loan_over:
+                assert my is not None
                 trace.append(
                     TraceEntry(
                         step="mortgage",
@@ -1900,7 +2056,14 @@ def project_fixed(
                 )
         itemized: ItemizedFacts | None = None
         if m is not None or in_timeline:
-            us_here = profile is None or profile.us_resident
+            # The escrow's property tax is the home's bill when there is a home: deductible when
+            # the home is in the US, wherever the household lives. Without one, as before: in
+            # US years only.
+            us_here = (
+                _home_is_us(scenario)
+                if scenario.home is not None
+                else profile is None or profile.us_resident
+            )
             escrow_tax = (
                 cents(m.escrow_property_tax * (infl(years_in) if m.escrow_indexed else 1))
                 if m is not None and us_here

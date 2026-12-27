@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import type { AccountPlan, ProjectionResult, Scenario } from "./api";
-import { locationNotice } from "./costWarnings";
 import { distinctBalances } from "./balanceFigures";
 import BalanceChart from "./BalanceChart";
 import { money } from "./format";
@@ -305,14 +304,6 @@ export default function OverviewPage({
       key: "unknown-costs",
       text: `Some costs are left out (an input is blank) in ${years(unknownYears)}`,
       open: () => onOpenTab("projection"),
-    });
-  // Not in the engine's output, so it can't wait behind the cliff items: third at the latest.
-  const location = scenario ? locationNotice(scenario) : null;
-  if (location)
-    issues.splice(Math.min(2, issues.length), 0, {
-      key: location.key,
-      text: location.text,
-      open: () => onOpenInput(location.tab),
     });
   const top = issues.slice(0, 3);
   const whyProps = (key: string, title: string) => ({

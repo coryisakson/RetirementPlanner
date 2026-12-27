@@ -166,7 +166,9 @@ def test_conservation_each_year(rules: list[TaxRules], scenario: Scenario) -> No
     Cash: wages + SS + pension - household contributions + withdrawals = spending + tax + surplus
     - shortfall. Each year's end balances are the next year's start. Schema 26: the computed health
     premiums (ACA net of credit, Part B, IRMAA) are paid from the same cash, so they join the
-    right-hand side; entered premiums and out-of-pocket are already in spending."""
+    right-hand side; entered premiums and out-of-pocket are already in spending. The local cash
+    cost (state income tax, asset taxes, health abroad, less the credit) is paid from it too: the
+    sample pays Idaho tax since a location with no timeline is one open entry."""
     res = project(scenario, rules)
     prev: dict[str, Decimal] | None = None
     for r in res.rows:
@@ -187,6 +189,7 @@ def test_conservation_each_year(rules: list[TaxRules], scenario: Scenario) -> No
             == r.total_spending
             + r.federal_tax
             + r.health_premiums.computed
+            + (r.local.net_cost if r.local is not None else D(0))
             + r.surplus
             - r.shortfall
         ), r.year

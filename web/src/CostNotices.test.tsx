@@ -57,71 +57,106 @@ function Editable({
 
 // --- Housing tab ----------------------------------------------------------------------------
 
-test("Housing tab: home-tax, double-count and post-payoff notices appear and disappear with the inputs", () => {
+// The notes' accessible names (CostNotices LABEL).
+const ESCROW = "Escrow property tax note";
+const HOME_TAX = "Home property tax notice";
+const OWNERSHIP = "Ownership costs after payoff note";
+
+test("Housing tab: the escrow and ownership notes follow the inputs", () => {
   fakeServer();
   wrap(
     <Editable initial={WITH_HOME}>
       {(s, set) => <LocationPanel scenario={s} onChange={set} />}
     </Editable>,
   );
-  expect(screen.getByText(/Property tax is not calculated in these years: 2026–2065/)).toBeTruthy();
-  // No calculated tax without a timeline, so no double count yet.
-  expect(screen.queryByText(/both are charged/)).toBeNull();
-  expect(screen.getByText(/last payment is in 2045/)).toBeTruthy();
+  // Ho2: the escrow's property tax is the bill, counted once. Ho1: no "not calculated" warning.
+  expect(screen.getByRole("note", { name: ESCROW })).toHaveTextContent(
+    "Property tax is counted once: your escrow’s property tax ($4,800 a year)",
+  );
+  expect(screen.queryByRole("note", { name: HOME_TAX })).toBeNull();
+  // Ho3a: after payoff, tax and insurance stay as ownership costs.
+  expect(screen.getByRole("note", { name: OWNERSHIP })).toHaveTextContent(
+    "After the last mortgage payment in 2045, the property tax and insurance in the escrow are still charged, from 2046 on, as ownership costs.",
+  );
 
-  // Put the household at the home from the start: the home notice goes, the double count arrives.
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  expect(screen.queryByText(/Property tax is not calculated in these years/)).toBeNull();
-  expect(screen.getByText(/both are charged/)).toBeTruthy();
-
-  // Escrow property tax to 0: the double count goes.
+  // Escrow property tax to 0: the planner's own calculation is used, so the escrow note goes.
   fireEvent.change(screen.getByLabelText(/of which property tax/), { target: { value: "0" } });
-  expect(screen.queryByText(/both are charged/)).toBeNull();
+  expect(screen.queryByRole("note", { name: ESCROW })).toBeNull();
+  expect(screen.queryByRole("note", { name: HOME_TAX })).toBeNull();
+});
+
+test("Housing tab: a home at a location with no rate and no escrow tax warns", () => {
+  fakeServer();
+  const noRate: LocationProfile = { ...MCCALL, asset_taxes: { home_property_rate: null } };
+  wrap(
+    <LocationPanel
+      scenario={{ ...PLAN, location: noRate, locations: [noRate], home: WITH_HOME.home }}
+      onChange={() => {}}
+    />,
+  );
+  const note = screen.getByRole("note", { name: HOME_TAX });
+  expect(note).toHaveTextContent("⚠ Property tax on your home is not calculated");
 });
 
 test("Housing tab: no notices without a home or mortgage", () => {
   fakeServer();
   wrap(<LocationPanel scenario={PLAN} onChange={() => {}} />);
-  expect(screen.queryByText(/Property tax is not calculated/)).toBeNull();
-  expect(screen.queryByText(/both are charged/)).toBeNull();
-  expect(screen.queryByText(/last payment is in/)).toBeNull();
+  for (const name of [ESCROW, HOME_TAX, OWNERSHIP])
+    expect(screen.queryByRole("note", { name })).toBeNull();
+});
+
+// --- Locations: one open-ended entry, no overlaps -------------------------------------------
+
+test("Locations: with no entry the plan location is the open-ended entry", () => {
+  fakeServer();
+  wrap(<LocationPanel scenario={PLAN} onChange={() => {}} />);
+  expect(
+    screen.getByText(/No entry saved: McCall, Idaho counts as where you live from 2026/),
+  ).toBeTruthy();
+  const note = screen.getByRole("note", { name: "Location timeline note" });
+  expect(note).toHaveTextContent("state income tax and home property tax are included");
+  expect(note).not.toHaveTextContent("⚠");
+});
+
+test("Locations: two entries in the same year are flagged with the plain overlap message", () => {
+  fakeServer();
+  wrap(
+    <Editable initial={PLAN}>{(s, set) => <LocationPanel scenario={s} onChange={set} />}</Editable>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Segment 2 start year"), { target: { value: "2026" } });
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Two entries start in 2026. Entries cannot overlap: change one start year or remove one.",
+  );
 });
 
 // --- Health tab ----------------------------------------------------------------------------
 
-test("Health tab shows the location notice next to the location line", () => {
+test("Health tab: the location line stands alone (its tax is counted, nothing to warn)", () => {
   fakeServer();
   wrap(<ScenarioForm scenario={PLAN} onChange={() => {}} />);
   openTab("Health and cliffs");
   expect(screen.getByText(/Location: McCall, Idaho/)).toBeTruthy();
-  const note = screen.getByRole("note", { name: /location timeline/i });
-  expect(note).toHaveTextContent("not calculated");
-});
-
-test("Health tab: no notice once the timeline covers the location", () => {
-  fakeServer();
-  wrap(
-    <ScenarioForm
-      scenario={{ ...PLAN, location_timeline: [{ location_id: MC.id, start_year: 2026 }] }}
-      onChange={() => {}}
-    />,
-  );
-  openTab("Health and cliffs");
   expect(screen.queryByRole("note", { name: /location timeline/i })).toBeNull();
 });
 
 // --- Plan summary --------------------------------------------------------------------------
 
-test("Plan summary: Locations section carries the location notice, Housing the home-tax notice", () => {
+test("Plan summary: the plan location shows as the first timeline row", () => {
   render(<PlanSummary scenario={WITH_HOME} onOpenInput={() => {}} />);
   const loc = screen.getByRole("region", { name: "Locations and timeline summary" });
-  expect(within(loc).getByRole("note")).toHaveTextContent("not calculated");
+  expect(loc).toHaveTextContent("McCall, Idaho");
+  expect(loc).toHaveTextContent("your plan location (no entry saved)");
+  expect(within(loc).getByRole("note")).toHaveTextContent("counts as where you live from");
   const housing = screen.getByRole("region", { name: "Housing summary" });
-  expect(housing).toHaveTextContent("Property tax is not calculated in these years: 2026–2065");
-  expect(housing).toHaveTextContent("last payment is in 2045");
+  expect(housing).toHaveTextContent("Property tax is counted once");
+  expect(housing).toHaveTextContent("After the last mortgage payment in 2045");
+  expect(housing).not.toHaveTextContent("not calculated");
 });
 
-test("Plan summary: a timeline at the home clears both notices", () => {
+test("Plan summary: a timeline from the start year clears the location note", () => {
   render(
     <PlanSummary
       scenario={{ ...WITH_HOME, location_timeline: [{ location_id: MC.id, start_year: 2026 }] }}
@@ -130,9 +165,15 @@ test("Plan summary: a timeline at the home clears both notices", () => {
   );
   const loc = screen.getByRole("region", { name: "Locations and timeline summary" });
   expect(within(loc).queryByRole("note")).toBeNull();
-  expect(screen.getByRole("region", { name: "Housing summary" })).not.toHaveTextContent(
-    "Property tax is not calculated",
+  expect(loc).not.toHaveTextContent("no entry saved");
+});
+
+test("Plan summary: no location and no timeline is federal only", () => {
+  render(
+    <PlanSummary scenario={{ ...PLAN, location: null, locations: [] }} onOpenInput={() => {}} />,
   );
+  const loc = screen.getByRole("region", { name: "Locations and timeline summary" });
+  expect(loc).toHaveTextContent("No location: US federal tax only.");
 });
 
 // --- Overview ------------------------------------------------------------------------------
@@ -157,19 +198,8 @@ function overview(over: Partial<OverviewPageProps> = {}) {
   return wrap(<OverviewPage {...props} />);
 }
 
-test("Overview: the location notice is in Top issues and opens the Locations inputs", () => {
-  const open = vi.fn();
-  overview({ scenario: PLAN, onOpenInput: open });
-  const list = screen.getByRole("list", { name: "Top issues" });
-  expect(list).toHaveTextContent("McCall, Idaho");
-  expect(list).toHaveTextContent("not calculated");
-  fireEvent.click(within(list).getAllByRole("button", { name: "Open" }).at(-1)!);
-  expect(open).toHaveBeenCalledWith("locations");
-});
-
-test("Overview: no location notice when a timeline exists", () => {
-  overview({
-    scenario: { ...PLAN, location_timeline: [{ location_id: MC.id, start_year: 2026 }] },
-  });
+test("Overview: a location with no timeline is not a top issue any more", () => {
+  overview({ scenario: PLAN });
+  expect(screen.queryByText(/McCall, Idaho counts as where you live/)).toBeNull();
   expect(screen.queryByText(/not calculated without a location timeline/)).toBeNull();
 });

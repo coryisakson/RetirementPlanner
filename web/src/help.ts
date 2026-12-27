@@ -555,7 +555,8 @@ export const HELP: Record<string, HelpEntry> = {
       "Yearly German property-tax base in EUR, from your Grundsteuermessbescheid. It is not a percentage of the home's value.",
   },
   "timeline.start_year": {
-    short: "First calendar year you live in this place. A segment lasts until the next one starts.",
+    short:
+      "First calendar year you live in this place. A segment lasts until the next one starts; the last has no end. Two segments cannot start in the same year.",
   },
   "timeline.location": {
     short: "The profile that applies from that year: it sets local tax, health and living costs.",
@@ -606,11 +607,12 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "mortgage.escrow_property_tax": {
     short: "The part of the escrow that is property tax, per year in dollars.",
+    long: "With a home entered, this is its real property-tax bill: it replaces the planner's own calculation, so the tax is counted once. 0: the planner calculates it from the home's location.",
   },
   "mortgage.remaining_months": { short: "Months of payments left on the loan." },
   "mortgage.policy": {
     short: "Keep paying as scheduled, pay extra principal each month, or pay it off in one sum.",
-    long: "Payments, escrow and any payoff are added to spending, so keep them out of the spending plan. Interest goes on Schedule A when itemizing beats the standard deduction.",
+    long: "Payments, escrow and any payoff are added to spending, so keep them out of the spending plan. After the last payment the escrow's property tax and insurance are still paid, as ownership costs. Interest goes on Schedule A when itemizing beats the standard deduction.",
   },
   "mortgage.extra_monthly": { short: "Extra principal paid each month, in dollars." },
   "mortgage.payoff_year": { short: "Calendar year the loan is paid off in one sum." },
@@ -903,9 +905,10 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
   },
   locations: {
     body: [
-      "The timeline says where you live each year; US federal tax is always computed.",
+      "The timeline says where you live each year (your tax home); US federal tax is always computed. Each entry lasts until the next one starts; the last has no end.",
+      "With no entry, or before the first one, the plan's location counts as where you live, from the start year.",
       "The place you live adds its local tax, any special regime, health and living costs from its profile.",
-      "Choose a state of domicile if a state keeps taxing you as a resident while you live abroad.",
+      "Choose a state of domicile if a state keeps taxing you as a resident while you live abroad. In years you live in that state it is taxed once, as where you live.",
       "Profiles are copied into the plan, so editing one here does not change the library.",
     ],
     simplifications: [
@@ -915,8 +918,9 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
   },
   housing: {
     body: [
-      "A mortgage adds its payments, escrow and any payoff to spending, and its interest can be itemized.",
-      "The home and each other property are taxed at their own place's property-tax rate every year you own them, on the assessed value (market value times the assessed ratio).",
+      "A mortgage adds its payments, escrow and any payoff to spending, and its interest can be itemized. After payoff the escrow's property tax and insurance continue as ownership costs.",
+      "The home and each other property are taxed at their own place's property-tax rate every year you own them, wherever you live, on the assessed value (market value times the assessed ratio). The homeowner exemption applies only in years you live at the home.",
+      "Property tax is counted once: an escrow property tax you enter is the home's bill and replaces the calculated one.",
       "A “sold in” year sells the property at its then value; the gain is taxed with your other income, and the net proceeds go into an account.",
       "A rented property adds net rental income, taxed as ordinary income.",
       "At death an unsold property passes to the heirs at market value.",

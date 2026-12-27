@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "engine"), str(ROOT / "api")]
 
 from planner_api.projection import verified_rules  # noqa: E402
-from planner_api.sample import sample_scenario  # noqa: E402
+from planner_api.sample import MCCALL_IDAHO, sample_scenario  # noqa: E402
 from planner_engine.projection import Scenario, project  # noqa: E402
 from planner_engine.rules import TaxRules  # noqa: E402
 
@@ -52,16 +52,29 @@ def fingerprint(data: dict[str, Any], rules: list[TaxRules] | tuple[TaxRules, ..
     }
 
 
+def untaxed_sample() -> dict[str, Any]:
+    """The sample as the fixtures were recorded: years with no timeline entry paid no local tax.
+    Since a location with no timeline is one open entry (run with the plan's copy of that
+    profile), the seeded McCall copy would now charge Idaho tax; the stub copy (`location`, no
+    tax tables) keeps those years untaxed, so the pinned numbers still check the rest of the
+    engine. Other seeds (Stuttgart) are kept."""
+    data = sample_scenario()
+    data["locations"] = [
+        MCCALL_IDAHO if p["id"] == MCCALL_IDAHO["id"] else p for p in data["locations"]
+    ]
+    return data
+
+
 def variants() -> dict[str, dict[str, Any]]:
-    conv = sample_scenario()
+    conv = untaxed_sample()
     conv["strategy"]["roth_conversion"] = {"kind": "fill_to_bracket", "ceiling": "bracket_22"}
-    stuttgart = sample_scenario()
+    stuttgart = untaxed_sample()
     stuttgart["location_timeline"] = [{"location_id": "de-stuttgart", "start_year": 2031}]
-    deaths = sample_scenario()
+    deaths = untaxed_sample()
     deaths["taxpayer"]["death_year"] = 2050
     deaths["spouse"]["death_year"] = 2055
     return {
-        "sample": sample_scenario(),
+        "sample": untaxed_sample(),
         "sample_conversions_22": conv,
         "sample_stuttgart_2031": stuttgart,
         "sample_deaths_2050_2055": deaths,

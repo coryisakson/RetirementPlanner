@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { AccountPlan, PersonPlan, Scenario } from "./api";
 import CostNotices from "./CostNotices";
-import { housingNotices, locationNotice } from "./costWarnings";
+import { effectiveTimeline, housingNotices, locationNotice } from "./costWarnings";
 import { money, percent } from "./format";
 import { KIND_LABELS, capitalize, humanize } from "./labels";
 import {
@@ -159,7 +159,9 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
   const mortgage = s.mortgage;
   const props = s.properties ?? [];
   const estate = s.estate;
-  const timeline = s.location_timeline ?? [];
+  const entered = s.location_timeline ?? [];
+  // As projected: the plan's location fills the years before the first entry.
+  const timeline = effectiveTimeline(s);
   const coverage = s.health?.coverage ?? [];
   const oneOff = s.spending.one_off ?? [];
   const link = { onOpenInput };
@@ -314,10 +316,7 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
 
       <Section title="Locations and timeline" tab="locations" {...link}>
         {timeline.length === 0 ? (
-          <>
-            <p>No location timeline: US federal tax only.</p>
-            <CostNotices notices={[locationNotice(s)].filter((n) => n !== null)} />
-          </>
+          <p>No location: US federal tax only.</p>
         ) : (
           <Table
             name="Location timeline"
@@ -326,6 +325,7 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
               seg.start_year,
               locationName(seg.location_id),
               [
+                entered.includes(seg) ? "" : "your plan location (no entry saved)",
                 seg.sofa_exemption ? "SOFA exemption" : "",
                 Object.values(seg.feie ?? {}).some((c) => c?.claim_feie) ? "FEIE claimed" : "",
               ]
@@ -334,6 +334,7 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
             ])}
           />
         )}
+        <CostNotices notices={[locationNotice(s)].filter((n) => n !== null)} />
       </Section>
 
       <Section title="Housing" tab="mortgage" {...link}>

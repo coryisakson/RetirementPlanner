@@ -169,10 +169,16 @@ def test_domicile_tax_is_charged_without_a_timeline() -> None:
     assert r.summary.lifetime_local_tax > 0
 
 
-def test_no_properties_no_domicile_no_timeline_is_unchanged() -> None:
+def test_no_properties_no_domicile_no_timeline_is_the_location_open_ended() -> None:
+    """Changed by the owner's ruling (a location is a tax home; no timeline = one entry with no
+    end from the start year): this used to run no local tax at all. It now projects exactly as
+    an explicit McCall entry from 2026. Federal-only (no location) is covered in
+    test_housing_tax_home.py."""
     a = project(_no_timeline(), RULES)
-    assert all(x.local is None for x in a.rows)
-    assert a.summary.lifetime_local_tax == 0 and a.summary.lifetime_asset_tax == 0
+    b = project(_no_timeline(location_timeline=[{"location_id": ID, "start_year": 2026}]), RULES)
+    assert all(x.local is not None and x.location_id == ID for x in a.rows)
+    assert a.summary.lifetime_local_tax > 0 and a.summary.lifetime_asset_tax == 0
+    assert a.summary == b.summary
 
 
 # --- (c) duplicate of the home -------------------------------------------------------------------

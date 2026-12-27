@@ -198,12 +198,28 @@ test("not-entered items are grouped by person", () => {
   expect(items[0]).toHaveTextContent("taxpayer, while working: premium, out_of_pocket");
 });
 
-test("a location without a timeline flags the card and Taxes", () => {
+test("a location without a timeline is a plain note: its tax is counted, nothing is flagged", () => {
   const scenario: Scenario = { ...SAMPLE, location: MCCALL, location_timeline: [] };
   view({ scenario });
+  expect(screen.queryByTestId("costs-incomplete")).toBeNull();
+  expect(text("costs-taxes")).not.toContain("not calculated");
+  const note = screen.getByRole("note", { name: /timeline-from-location/ });
+  expect(note).toHaveTextContent("state income tax and home property tax are included");
+  expect(note).not.toHaveTextContent("⚠");
+});
+
+test("a home whose location has no property tax rate flags the card", () => {
+  const noRate = { ...MCCALL, asset_taxes: { home_property_rate: null } };
+  const scenario: Scenario = {
+    ...SAMPLE,
+    location: noRate,
+    locations: [noRate],
+    location_timeline: [],
+    home: { value: "500000.00", location_id: MCCALL.id },
+  };
+  view({ scenario });
   expect(text("costs-incomplete")).toContain("Not everything is counted");
-  expect(text("costs-taxes")).toContain("income tax not calculated");
-  expect(screen.getByRole("note", { name: /location-no-timeline/ })).toBeInTheDocument();
+  expect(screen.getByRole("note", { name: /home-tax-not-calculated/ })).toHaveTextContent("⚠");
 });
 
 test("show the math names the formula and the year count", () => {

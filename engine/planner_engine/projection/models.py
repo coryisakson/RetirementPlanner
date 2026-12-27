@@ -620,8 +620,16 @@ class Scenario(Frozen):
         if len(set(ids)) != len(ids):
             raise ValueError("location profile ids must be unique")
         starts = [s.start_year for s in self.location_timeline]
-        if starts != sorted(starts) or len(set(starts)) != len(starts):
-            raise ValueError("location timeline segments must start in ascending, unique years")
+        # Each entry runs until the next one starts (the last has no end), so two entries
+        # overlap exactly when they start in the same year.
+        twice = sorted({y for y in starts if starts.count(y) > 1})
+        if twice:
+            raise ValueError(
+                f"location timeline: two entries start in {twice[0]}. Entries cannot overlap: "
+                "change one start year or remove one"
+            )
+        if starts != sorted(starts):
+            raise ValueError("location timeline entries must be in order of their start years")
         known = set(ids)
         for s in self.location_timeline:
             if s.location_id not in known:
@@ -741,6 +749,23 @@ class Scenario(Frozen):
             for s in self.location_timeline
         )
         return self.model_copy(update={"location_timeline": timeline})
+
+    def with_tax_home(self) -> Scenario:
+        """The scenario as projected: a plan with a `location` is at it from `start_year` until
+        the first timeline entry starts. With no timeline that is one entry with no end, so its
+        local income tax and home property tax run like any other entry's. The plan's own copy
+        of the profile (`locations`, same id) is used when it has one, as for the home and the
+        properties. Without a `location`, or with a timeline from `start_year`, it is unchanged.
+        """
+        loc = self.location
+        tl = self.location_timeline
+        if loc is None or (tl and tl[0].start_year <= self.start_year):
+            return self
+        first = LocationSegment(location_id=loc.id, start_year=self.start_year)
+        profiles = self.locations
+        if all(p.id != loc.id for p in profiles):
+            profiles = (*profiles, loc)
+        return self.model_copy(update={"location_timeline": (first, *tl), "locations": profiles})
 
     def location_for(self, year: int) -> LocationProfile | None:
         """The profile in force in `year`."""
