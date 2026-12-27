@@ -10,6 +10,7 @@ import { overviewSummary } from "./overviewSummary";
 import ProjectionStatus from "./ProjectionStatus";
 import { whyTrace } from "./why";
 import { shortfallLabel } from "./shortfall";
+import WhereMoneyGoes from "./WhereMoneyGoes";
 
 export interface OverviewPageProps {
   /** The editor's live projection result; null until one has run. */
@@ -423,20 +424,6 @@ export default function OverviewPage({
             </div>
           </div>
         )}
-        <div className="kpi-group" role="group" aria-label="Cliffs">
-          <h4 className="kpi-subhead">Cliffs</h4>
-          <div className="kpi-grid kpi-detail">
-            <Kpi
-              name="Lifetime ACA and IRMAA cliff costs, nominal dollars"
-              label="ACA / IRMAA cliff costs"
-              unit="nominal $, lifetime"
-              {...whyProps("cliff_costs", "ACA / IRMAA cliff costs")}
-              onDetails={() => onOpenTab("cliffs")}
-            >
-              {dollars(s.lifetime_cliff_costs)}
-            </Kpi>
-          </div>
-        </div>
         {showTiming && (
           <div className="kpi-group" role="group" aria-label="Timing">
             <h4 className="kpi-subhead">Timing</h4>
@@ -481,6 +468,14 @@ export default function OverviewPage({
           onClose={() => setWhyOpen(null)}
         />
       )}
+
+      <WhereMoneyGoes
+        result={result}
+        real={real}
+        scenario={scenario}
+        onOpenTab={onOpenTab}
+        onOpenInput={onOpenInput}
+      />
 
       <div className="ov-leftover" aria-label="Where leftover income goes">
         {leftoverLines(result.rows).map((t) => (

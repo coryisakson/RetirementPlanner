@@ -3027,3 +3027,107 @@ html {
     border-radius: var(--radius);
   }
 }
+
+/* Overview: "Where the money goes" */
+.ov-costs {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ov-costs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ov-costs-head h3 {
+  margin: 0;
+}
+
+.ov-costs-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.ov-costs-total {
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.ov-costs-total strong {
+  font-size: var(--font-lg);
+}
+
+.ov-costs-bar {
+  display: flex;
+  height: 0.75rem;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg-muted);
+}
+
+.ov-costs-seg {
+  flex-basis: 0;
+}
+
+.ov-costs-living {
+  background: #0b5cd5;
+}
+
+.ov-costs-health {
+  background: #1a7f37;
+}
+
+.ov-costs-housing {
+  background: #9a6700;
+}
+
+.ov-costs-taxes {
+  background: #a40e26;
+}
+
+.ov-costs-other {
+  background: #6e7781;
+}
+
+.ov-costs-list {
+  list-style: none;
+  margin: var(--space-3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ov-costs-list li {
+  display: grid;
+  grid-template-columns: 0.75rem minmax(6rem, 9rem) 7rem 3rem 1fr;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.ov-costs-key {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 2px;
+  align-self: center;
+}
+
+.ov-costs-amt,
+.ov-costs-pct {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .ov-costs-list li {
+    grid-template-columns: 0.75rem 1fr auto 3rem;
+  }
+
+  .ov-costs-sub {
+    grid-column: 2 / -1;
+  }
+}

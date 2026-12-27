@@ -102,9 +102,9 @@ test("the Why? panel closes, and another KPI's Why? swaps its content", () => {
   expect(screen.queryByRole("region", PANEL)).toBeNull();
 });
 
-test("all six KPIs have a Why? button; with no trace the panel still shows its body", () => {
+test("all five KPIs have a Why? button; with no trace the panel still shows its body", () => {
   view({ ...PLAN, rows: PLAN.rows.map((r) => ({ ...r, trace: [] })) });
-  expect(screen.getAllByRole("button", { name: /^Why\? / })).toHaveLength(6);
+  expect(screen.getAllByRole("button", { name: /^Why\? / })).toHaveLength(5);
   fireEvent.click(screen.getByRole("button", { name: /^Why\? Ending balance/ }));
   const panel = screen.getByRole("region", PANEL);
   expect(within(panel).queryByText("From your plan:")).toBeNull();
