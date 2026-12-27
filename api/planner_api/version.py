@@ -17,6 +17,8 @@ from pathlib import Path
 _SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEV = "dev"
+# Set by scripts/bump-app-version.sh, so every build (desktop, Docker, Olares) knows its date.
+RELEASE_DATE = "2026-12-27"
 
 
 def _read(path: Path) -> str | None:
@@ -66,9 +68,8 @@ def release(version: str) -> dict[str, str]:
     Olares chart) sets `RP_RELEASE_VERSION` / `RP_RELEASE_DATE`; otherwise the app version and
     the image's build date (`RP_BUILD_DATE`), when there is one."""
     out = {"release": os.environ.get("RP_RELEASE_VERSION") or version}
-    date = os.environ.get("RP_RELEASE_DATE") or os.environ.get("RP_BUILD_DATE")
-    if date:
-        out["released"] = date[:10]
+    date = os.environ.get("RP_RELEASE_DATE") or os.environ.get("RP_BUILD_DATE") or RELEASE_DATE
+    out["released"] = date[:10]
     return out
 
 

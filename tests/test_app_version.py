@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from planner_api.main import create_app
-from planner_api.version import app_version, build_id, image_tag, release
+from planner_api.version import RELEASE_DATE, app_version, build_id, image_tag, release
 
 ROOT = Path(__file__).resolve().parents[1]
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
@@ -65,7 +65,12 @@ def test_version_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     client = TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "t.db"))
     r = client.get("/api/version")
     assert r.status_code == 200
-    assert r.json() == {"version": app_version(), "build": "abc1234", "release": app_version()}
+    assert r.json() == {
+        "version": app_version(),
+        "build": "abc1234",
+        "release": app_version(),
+        "released": RELEASE_DATE,
+    }
 
 
 def test_version_endpoint_includes_image_tag_when_set(
@@ -97,6 +102,8 @@ def _bump(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     shutil.copy(ROOT / "scripts" / "bump-app-version.sh", tmp_path / "scripts")
     (tmp_path / "desktop").mkdir(exist_ok=True)
     (tmp_path / "VERSION").write_text("0.1.0\n")
+    (tmp_path / "api" / "planner_api").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "api" / "planner_api" / "version.py").write_text('RELEASE_DATE = "2000-01-01"\n')
     (tmp_path / "desktop" / "version.txt").write_text("0.1.0\n")
     return subprocess.run(
         ["sh", str(tmp_path / "scripts" / "bump-app-version.sh"), *args],
@@ -111,6 +118,9 @@ def test_bump_script_writes_version_and_desktop_copy(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "VERSION").read_text() == "0.2.0\n"
     assert (tmp_path / "desktop" / "version.txt").read_text() == "0.2.0\n"
+    stamped = (tmp_path / "api" / "planner_api" / "version.py").read_text()
+    assert re.fullmatch(r'RELEASE_DATE = "20\d\d-\d\d-\d\d"\n', stamped)
+    assert "2000-01-01" not in stamped
 
 
 @pytest.mark.parametrize("bad", ["1.2", "v1.2.3", "1.2.3-rc1", "abc", ""])
@@ -127,7 +137,7 @@ def test_bump_script_leaves_the_olares_chart_alone() -> None:
 def test_release_prefers_the_deployment_values(monkeypatch) -> None:
     for name in ("RP_RELEASE_VERSION", "RP_RELEASE_DATE", "RP_BUILD_DATE"):
         monkeypatch.delenv(name, raising=False)
-    assert release("1.2.3") == {"release": "1.2.3"}
+    assert release("1.2.3") == {"release": "1.2.3", "released": RELEASE_DATE}
     monkeypatch.setenv("RP_BUILD_DATE", "2026-01-02T03:04:05Z")
     assert release("1.2.3") == {"release": "1.2.3", "released": "2026-01-02"}
     monkeypatch.setenv("RP_RELEASE_VERSION", "9.9.9")

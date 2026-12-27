@@ -87,6 +87,8 @@ the Intel zip under Rosetta. A native Apple-silicon build waits for a usable run
 
 ## How to cut a release
 
+Every shipped update gets a release, and the Olares chart carries the same number as the app.
+
 1. Pick the number: `scripts/bump-app-version.sh 0.2.0` (the first release, 0.1.0, is already in
    `VERSION`). Commit `VERSION` and `desktop/version.txt`; make sure `make check` is green.
 2. Merge to `main`. The `image` workflow publishes `latest`, the git sha tag and, because `VERSION`
