@@ -118,3 +118,16 @@ test("Assumptions: defaults come from the sample and can be changed; typical val
   await waitFor(() => expect(stored().assumptions.returns.stocks).toBe("0.07"));
   expect(stored().assumptions.returns.bonds).toBe(SAMPLE.assumptions.returns.bonds);
 });
+
+test("Assumptions: Health inflation is blank (same as Inflation), stores a decimal, and blank clears it", async () => {
+  await openStep("Assumptions");
+  const box = screen.getByLabelText("Health inflation (%)");
+  expect(box).toHaveValue(null);
+  expect(box).toHaveAttribute("placeholder", "same as Inflation");
+  expect(stored().assumptions.health_inflation ?? null).toBeNull();
+  fireEvent.change(box, { target: { value: "5" } });
+  await waitFor(() => expect(stored().assumptions.health_inflation).toBe("0.05"));
+  expect(stored().assumptions.inflation).toBe(SAMPLE.assumptions.inflation);
+  fireEvent.change(box, { target: { value: "" } });
+  await waitFor(() => expect(stored().assumptions.health_inflation).toBeNull());
+});

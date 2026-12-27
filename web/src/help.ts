@@ -510,7 +510,7 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "health.medical": {
     short:
-      "One yearly out-of-pocket amount for the whole household, used in every year. HSAs pay it first, tax-free; any excess comes from regular spending. It rises with spending.",
+      "One yearly out-of-pocket amount for the whole household, used in every year. HSAs pay it first, tax-free; any excess comes from regular spending. It rises with health inflation (general inflation when that is blank).",
     sourceKey: "hsa",
   },
   "health.costs.working.premium": {
@@ -527,7 +527,7 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "health.costs.out_of_pocket": {
     short:
-      "Yearly deductibles, copays, prescriptions, dental and vision for this person in this phase, in today's dollars, rising with spending. Blank counts as 0.",
+      "Yearly deductibles, copays, prescriptions, dental and vision for this person in this phase, in today's dollars, rising with health inflation (general inflation when that is blank). Blank counts as 0.",
     sourceKey: "hsa",
   },
   "health.aca_cliff": {
@@ -728,6 +728,10 @@ export const HELP: Record<string, HelpEntry> = {
   "assumptions.inflation": {
     short: "Yearly price growth, in %. Raises spending, tax-rule thresholds and property values.",
   },
+  "assumptions.health_inflation": {
+    short:
+      "Separate yearly growth, in %, for the health premiums and out-of-pocket amounts you enter on the Health tab (start-year dollars). Blank: they grow with general inflation.",
+  },
   "assumptions.returns.stocks": {
     short:
       "Fixed yearly growth of stocks, in %, before taxes. Monte Carlo uses its own market model.",
@@ -926,7 +930,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
   assumptions: {
     body: [
       "Inflation and the four fixed returns drive the main projection: every year each balance grows by its asset mix of these rates.",
-      "Spending, tax-rule thresholds and property values rise with inflation.",
+      "Spending, tax-rule thresholds and property values rise with inflation. Health costs you enter rise with the health inflation rate when you set one.",
       "Rule tables for future years are indexed from the last verified year and marked as projected.",
       "The Monte Carlo tab replaces the fixed returns with a market model and a seed.",
     ],

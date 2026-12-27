@@ -155,6 +155,7 @@ export function PercentInput({
   min = -100,
   nullable = false,
   help,
+  placeholder,
 }: {
   label: string;
   value: string | null | undefined;
@@ -162,6 +163,7 @@ export function PercentInput({
   min?: number;
   nullable?: boolean;
   help?: string;
+  placeholder?: string;
 }) {
   return (
     <Field label={`${label} (%)`} help={help}>
@@ -170,6 +172,7 @@ export function PercentInput({
         min={min}
         max={100}
         nullable={nullable}
+        placeholder={placeholder}
         value={toPercent(value)}
         onValue={(_, text) => onChange(text === "" ? "" : fromPercent(text))}
       />

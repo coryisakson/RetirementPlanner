@@ -50,7 +50,7 @@ def _canon(x: Any) -> str:
 
 
 def test_every_allowed_path_is_a_scenario_field() -> None:
-    assert len(F.ALLOWED) == 20
+    assert len(F.ALLOWED) == 21
     assert all(F.resolves(p) for p in F.ALLOWED)
     assert not F.resolves("spending.nonsense")
     assert not F.resolves("taxpayer.social_security.pia_monthly.x")
@@ -241,6 +241,20 @@ def test_set_rate_and_retirement_shift(client: TestClient) -> None:
     assert out["changes"][0]["field"] == "Alex's retirement date"
     assert (out["changes"][0]["before"], out["changes"][0]["after"]) == ("2030-07-01", "2031-01-01")
     assert out["rev"] == 2
+
+
+def test_set_health_inflation_and_clear_it(client: TestClient) -> None:
+    pid = _plan(client)
+    a = _assistant(client)
+    out = a.set_parameter(pid, "assumptions.health_inflation", "5%")
+    assert out["changes"][0]["field"] == "Health cost inflation rate"
+    assert (out["changes"][0]["before"], out["changes"][0]["after"]) == ("not set", "5%")
+    assert _draft(client, pid)["assumptions"]["health_inflation"] == "0.05"  # type: ignore[index]
+    out = a.set_parameter(pid, "assumptions.health_inflation", "")
+    assert (out["changes"][0]["before"], out["changes"][0]["after"]) == ("5%", "not set")
+    assert _draft(client, pid)["assumptions"]["health_inflation"] is None  # type: ignore[index]
+    with pytest.raises(Invalid, match="percentage"):
+        a.set_parameter(pid, "assumptions.inflation", "")  # not nullable
 
 
 def test_set_parameter_refuses_unlisted_paths_and_bad_values(client: TestClient) -> None:

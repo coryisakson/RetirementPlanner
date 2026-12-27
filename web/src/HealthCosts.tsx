@@ -500,7 +500,7 @@ function PremiumsSection({
 }
 
 /** The "Health costs" area: out-of-pocket medical (one amount, or by person and phase), then the
- * premiums the planner does not calculate. Both are today's dollars, indexed like spending. */
+ * premiums the planner does not calculate. Both are today's dollars, indexed with the health inflation assumption (general inflation when blank). */
 export default function HealthCostsFields({
   scenario,
   set,

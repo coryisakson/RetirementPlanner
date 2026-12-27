@@ -139,8 +139,9 @@ def build_server(assistant: Assistant) -> MCPServer:
         path: str, value: float | str | bool, plan_id: int | None = None
     ) -> dict[str, Any]:
         """Set one plan input on the draft. Settable `path`s: spending.annual (dollars per year),
-        spending.medical_annual, assumptions.inflation and assumptions.returns.stocks|bonds|cash|
-        real_estate (percent: 3 or "3%"), end_year, and for taxpayer or spouse: retirement_date
+        spending.medical_annual, assumptions.inflation, assumptions.health_inflation (blank or
+        "none" = same as inflation) and assumptions.returns.stocks|bonds|cash|real_estate
+        (percent: 3 or "3%"), end_year, and for taxpayer or spouse: retirement_date
         (YYYY-MM-DD, or a shift such as "+6 months"), wages, life_expectancy,
         social_security.claim_age_years|claim_age_months|pia_monthly. Anything else is refused.
         Returns what changed (before, after), the new draft revision and the headline deltas."""

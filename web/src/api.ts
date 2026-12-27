@@ -469,7 +469,13 @@ export interface Scenario {
     medical_annual?: Dec;
     strategy?: Partial<SpendingStrategy>;
   };
-  assumptions: { inflation: Dec; returns: Record<string, Dec>; fx?: Record<string, Dec> };
+  assumptions: {
+    inflation: Dec;
+    /** Yearly growth of entered health costs (absent or null: general inflation, as on older saved plans). */
+    health_inflation?: Dec | null;
+    returns: Record<string, Dec>;
+    fx?: Record<string, Dec>;
+  };
   health?: HealthPlan;
   location?: LocationProfile | null;
   law?: { aca_subsidy_cliff?: boolean | null; aca_cost_sharing?: boolean | null };

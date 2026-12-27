@@ -48,8 +48,17 @@ def _hsa_medical(rows: list[dict[str, Any]], year: int) -> str:
     return w["amount"]
 
 
-def test_schema_version_is_26() -> None:
-    assert SCHEMA_VERSION == 26  # 26: health costs by phase (25: extra contributions)
+def test_schema_version_is_27() -> None:
+    assert SCHEMA_VERSION == 27  # 27: health inflation (26: health costs by phase)
+
+
+def test_v26_json_upgrades_to_27_with_assumptions_untouched() -> None:
+    old = copy.deepcopy(sample_scenario())
+    assumptions = copy.deepcopy(old["assumptions"])
+    assert "health_inflation" not in assumptions
+    up = upgrade_scenario(old, 26)
+    assert up["assumptions"] == assumptions
+    assert Scenario.model_validate(up).assumptions.health_inflation is None
 
 
 def test_field_round_trips_through_save_open_and_run(client: TestClient) -> None:

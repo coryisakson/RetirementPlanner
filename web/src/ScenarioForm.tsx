@@ -1236,6 +1236,16 @@ export function AssumptionsFields({ scenario, set }: { scenario: Scenario; set: 
         onChange={(v) => set({ assumptions: { ...scenario.assumptions, inflation: v } })}
       />
       <PercentInput
+        label="Health inflation"
+        help="assumptions.health_inflation"
+        nullable
+        placeholder="same as Inflation"
+        value={scenario.assumptions.health_inflation}
+        onChange={(v) =>
+          set({ assumptions: { ...scenario.assumptions, health_inflation: v === "" ? null : v } })
+        }
+      />
+      <PercentInput
         label="Stocks return"
         help="assumptions.returns.stocks"
         value={returns.stocks}
