@@ -65,7 +65,12 @@ def test_version_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     client = TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "t.db"))
     r = client.get("/api/version")
     assert r.status_code == 200
-    assert r.json() == {"version": app_version(), "build": "abc1234", "release": app_version(), "released": RELEASE_DATE}
+    assert r.json() == {
+        "version": app_version(),
+        "build": "abc1234",
+        "release": app_version(),
+        "released": RELEASE_DATE,
+    }
 
 
 def test_version_endpoint_includes_image_tag_when_set(
