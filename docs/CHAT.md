@@ -5,24 +5,10 @@ already use (Claude Desktop, Open WebUI, Hermes) can read your plan, change it, 
 questions. This is phase 1 of [CHAT_DESIGN.md](CHAT_DESIGN.md); the built-in chat panel, voice and
 the Focus view come later.
 
-## Claude Desktop in three steps (Windows and Mac desktop app)
+## Setting it up
 
-1. **Install Retirement Planner** and open it.
-2. **Click "Connect to Claude Desktop"** in the footer at the bottom of the page. There is nothing to
-   copy or type: the planner writes the connection into Claude Desktop's settings for you (it keeps
-   a backup of the old file next to it, and it refuses to touch a settings file it cannot read).
-3. **Restart Claude Desktop.** Close it completely (right-click its tray icon, Quit) and open it
-   again. Then ask: *Add a Roth IRA with $40,000 to my plan.*
-
-Keep Retirement Planner open while you chat; if it is closed, Claude answers "Open Retirement
-Planner first, then try again." The footer button turns into **Disconnect**, which removes only the
-planner's entry. The planner's program path stays the same when you update it, so you do not
-reconnect after an update (if you move or reinstall it somewhere else, click Connect again).
-
-The plan figures go to whichever model your chat app uses. With a cloud model that means the
-provider sees them; with a local model they stay on your machine.
-
-Docker, Olares and other chat apps use the manual steps below.
+Turning it on, the token, the Windows one-click connect and every client are in
+[MCP.md](MCP.md). This page is the reference for what the tools do.
 
 ## What it does and does not do
 
@@ -42,45 +28,7 @@ Docker, Olares and other chat apps use the manual steps below.
   provider sees them; with a local model they stay on your machine. The planner itself makes no
   outbound calls for this.
 
-## 1. Turn it on
-
-The endpoint is **off until you give it a token**; every request needs `Authorization: Bearer <token>`.
-Either set an environment variable on the planner (at least 16 characters):
-
-```
-RP_MCP_TOKEN=<a long random string>
-```
-
-or let the planner write one into `secrets.json` next to `planner.db` (file mode 600; the file is
-never part of a plan export, a version or the database backups the app makes, which hold
-`planner.db` only):
-
-```
-docker compose exec planner python -m planner_api.assistant.secrets
-```
-
-That prints the token once and leaves an existing one alone. Without Docker, run
-`python -m planner_api.assistant.secrets` with `DATA_DIR` set as for the app. The environment
-variable wins over the file. Treat the token like a password: anyone who has it can change your plan.
-
-### Who can connect
-
-`/mcp` is meant for this machine. Besides the token, it refuses any request whose `Host` header is
-not `localhost`, `127.0.0.1` or `[::1]`, which also stops a web page from reaching it through DNS
-rebinding. To let another container on the same host in (Open WebUI, Hermes), name the host it uses
-for the planner, for example `RP_MCP_ALLOWED_HOSTS=planner:*` for `http://planner:8080/mcp`
-(comma-separate several).
-
-The check is on the name used, not on the client's address, so also keep the port itself private:
-publish it as `127.0.0.1:8080:8080` in `compose.yaml` if nothing else on your network should see
-the planner. (The planner has no sign-in of its own.)
-
-The MCP software development kit used is the official Python `mcp` package. On the server side it
-only listens; it does not call out and has no telemetry (its tracing hooks are the no-op
-OpenTelemetry API with no exporter installed). A test checks that every socket connection made
-while the tools run is to `127.0.0.1`.
-
-## 2. The tools
+## 1. The tools
 
 | Tool | What it does |
 | --- | --- |
@@ -125,63 +73,7 @@ more variants run on the worker pool; fewer run in the server process.
   the account's asset mix for every year and on every market path until removed
   (`"fixed_return": null`).
 
-## 3. Connect a chat app
-
-Start the planner (`docker compose up`, then `http://localhost:8080`), set the token, and open the
-plan you want to talk about in the browser. In each app use the URL `http://localhost:8080/mcp`
-(or the host name you allowed above) and the token.
-
-### Claude Desktop
-
-Claude Desktop starts local programs, so use the shim that ships with the planner. It reads the
-token from its environment (not the command line) and forwards to the endpoint. Add this to
-`claude_desktop_config.json` (Settings, Developer, Edit Config) and restart Claude Desktop:
-
-```json
-{
-  "mcpServers": {
-    "retirement-planner": {
-      "command": "/path/to/the/planner/python",
-      "args": ["-m", "planner_api.assistant.stdio_shim", "--url", "http://127.0.0.1:8080/mcp"],
-      "env": {"RP_MCP_TOKEN": "<the token>"}
-    }
-  }
-}
-```
-
-`command` is a Python that has the planner's packages installed (a checkout's `.venv/bin/python`, or
-for Docker `docker` with `args` of `["exec", "-i", "-e", "RP_MCP_TOKEN", "<container>", "python",
-"-m", "planner_api.assistant.stdio_shim", "--url", "http://127.0.0.1:8080/mcp"]`). Claude asks before
-each tool runs unless you allow it. Then try: "Add a Roth IRA with $40,000 to my plan."
-
-### Open WebUI
-
-Open WebUI (v0.6.31 or later) speaks MCP natively, and only over Streamable HTTP, which `/mcp` is.
-As an admin open the external tools settings (Admin Settings, then Integrations or External Tools,
-depending on the version), add a server of type **MCP (Streamable HTTP)** with the URL
-`http://<planner host>:8080/mcp`, authentication **Bearer** and the token, then switch the tool on
-for the model or chat. If Open WebUI runs in another container, add that host name to
-`RP_MCP_ALLOWED_HOSTS` as described above.
-
-### Hermes
-
-Hermes has a native MCP client. Add the planner to `~/.hermes/config.yaml` and restart Hermes:
-
-```yaml
-mcp_servers:
-  planner:
-    url: "http://127.0.0.1:8080/mcp"
-    headers:
-      Authorization: "Bearer <the token>"
-    timeout: 180
-```
-
-The tools appear as `mcp_planner_add_account`, `mcp_planner_what_if` and so on. Messaging (texting,
-voice notes) happens in Hermes, not in the planner: the planner has no messaging code. Keep Hermes
-to your own chat with it, because a message from anyone else could steer it into editing your plan;
-`undo` is always there as the way back.
-
-## 4. Autosave a version after a chat edit
+## 2. Autosave a version after a chat edit
 
 Off by default. When on, a chat edit that was applied (a write tool, or `what_if` with `keep`) also
 saves a version of the plan, with a note like "Auto-saved after chat edit: added a Roth IRA,
@@ -193,14 +85,3 @@ matters for chat edits), or with `PUT /api/settings/chat-autosave` and
 new version is the plan), so `undo` no longer applies to that edit: open the earlier version from
 the history instead. The notice in the browser says "Saved as version N" in place of its Undo button,
 and the plan page moves on to the new version if it was on the newest one.
-
-## 5. If something does not work
-
-| You see | Meaning |
-| --- | --- |
-| 503 "MCP is off" | No token is set (section 1) |
-| 401 | The token is missing or wrong |
-| 421 or 403 | The host name in the URL is not allowed (`RP_MCP_ALLOWED_HOSTS`) |
-| "No browser has the planner open" from `show_tab` | Nothing moved; open the planner in a browser |
-| "The plan changed while this edit was being prepared" | You edited in the browser at the same moment; ask again |
-| "The engine cannot run the plan with that edit: ..." | The edit breaks a rule of the calculator; nothing was changed |
