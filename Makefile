@@ -33,7 +33,7 @@ build:
 test: test-py test-web
 
 test-py:
-	$(PY) -m pytest
+	$(PY) -m pytest -n auto
 
 test-web:
 	cd web && $(NPM) test
