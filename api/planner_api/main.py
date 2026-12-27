@@ -31,6 +31,7 @@ from planner_api.recommendations import router as recommendations_router
 from planner_api.simulation import router as simulation_router
 from planner_api.strategies import router as strategies_router
 from planner_api.strategies import saved_router as saved_strategies_router
+from planner_api.updates import check_in_background
 from planner_api.updates import router as updates_router
 from planner_api.version import app_version, build_id, image_tag, release
 from planner_engine import engine_version
@@ -64,6 +65,7 @@ def create_app(static_dir: Path | None = None, db_path: Path | None = None) -> F
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         upgrade(app.state.engine)
+        check_in_background(app.state.sessions)  # at once on start; never waits for the network
         async with app.state.mcp.session_manager.run():
             yield
         app.state.engine.dispose()
