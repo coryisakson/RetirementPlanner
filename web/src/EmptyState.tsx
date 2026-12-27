@@ -1,5 +1,5 @@
-/** First-run hero for the Plans page: what the app does, the creation paths, and what to
- * gather. Shown only when the user has no plans (PlansPage shows it instead of the list). */
+/** First-run card for the home page, under the welcome band (which says what the app does): the
+ * creation paths and what to gather. Shown only when the user has no plans. */
 const NEEDS: { item: string; why: string }[] = [
   {
     item: "Birth dates for both partners",
@@ -24,11 +24,7 @@ export default function EmptyState({
   return (
     <section className="empty-state" aria-label="Get started">
       <h3>Build your first retirement plan</h3>
-      <p>
-        Answer a few questions about your household, then see year by year how your accounts, taxes,
-        Social Security and spending play out — and which choices leave the most after-tax money for
-        you and your heirs.
-      </p>
+      <p>Answer a few questions about your household, or start from a sample and change it.</p>
       <div className="empty-state-actions">
         <button type="button" onClick={onGuided}>
           Create your first plan (guided)
