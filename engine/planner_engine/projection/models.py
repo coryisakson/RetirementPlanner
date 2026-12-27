@@ -198,6 +198,9 @@ DEFAULT_RETURNS: dict[AssetClass, Decimal] = {
 
 class Assumptions(Frozen):
     inflation: Annotated[Decimal, Field(ge=-0.5, le=0.5)] = Decimal("0.025")
+    # Separate yearly inflation for entered health costs; None indexes them with the general
+    # `inflation` assumption exactly as before.
+    health_inflation: Annotated[Decimal, Field(ge=-0.5, le=0.5)] | None = None
     # Fixed annual total return per asset class (the `FixedReturnPath`).
     returns: dict[AssetClass, Annotated[Decimal, Field(ge=-1, le=1)]] = Field(
         default_factory=lambda: dict(DEFAULT_RETURNS)
@@ -257,8 +260,9 @@ HEALTH_PHASES: tuple[HealthPhase, ...] = ("working", "before_65", "age_65_plus")
 
 
 class PhaseHealthCosts(Frozen):
-    """One person's yearly health costs in one phase, start-year (today's) dollars, indexed like
-    spending. None: not entered (counts as 0 and is shown as "not entered")."""
+    """One person's yearly health costs in one phase, start-year (today's) dollars, indexed with
+    `assumptions.health_inflation` (general inflation when that is unset). None: not entered
+    (counts as 0 and is shown as "not entered")."""
 
     # Working: the employee share of an employer plan. Retired before 65: premiums for coverage
     # the planner does not compute (a retiree or COBRA plan, dental). 65 and over: Medigap, a

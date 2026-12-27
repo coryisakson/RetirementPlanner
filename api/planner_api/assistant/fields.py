@@ -44,6 +44,7 @@ class Param:
     label: str  # "{name}" is the person's first name, when the path has {who}
     kind: Kind
     unit: str = ""  # appended in read-backs: "per year", "per month", "years"
+    nullable: bool = False  # a blank or "none" value clears the field (stored as null)
 
 
 PARAMS: tuple[Param, ...] = (
@@ -55,6 +56,12 @@ PARAMS: tuple[Param, ...] = (
         "per year",
     ),
     Param("assumptions.inflation", "Inflation rate", "rate"),
+    Param(
+        "assumptions.health_inflation",
+        "Health cost inflation rate",
+        "rate",
+        nullable=True,
+    ),
     Param("assumptions.returns.stocks", "Stocks yearly return", "rate"),
     Param("assumptions.returns.bonds", "Bonds yearly return", "rate"),
     Param("assumptions.returns.cash", "Cash yearly return", "rate"),
@@ -227,6 +234,11 @@ def parse_date(value: Any, current: str | None) -> date:
 
 def parse_value(param: Param, value: Any, current: Any) -> Any:
     """The JSON form of `value` for the scenario (money and rates as decimal strings)."""
+    if param.nullable and (
+        value is None
+        or str(value).strip().lower() in ("", "none", "null", "same", "same as inflation")
+    ):
+        return None
     if param.kind == "money":
         return str(parse_money(value))
     if param.kind == "rate":
