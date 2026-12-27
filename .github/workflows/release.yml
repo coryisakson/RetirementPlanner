@@ -104,6 +104,9 @@ jobs:
     env:
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
+      # First: checkout cleans the workspace and would delete artifacts downloaded before it.
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: RetirementPlanner-Windows-${{ needs.windows.outputs.version }}
@@ -115,8 +118,6 @@ jobs:
         with:
           name: RetirementPlanner-macOS-Intel-${{ needs.verify.outputs.version }}
           path: release
-
-      - uses: actions/checkout@v4
 
       - name: Docker kit zip (install and update scripts)
         run: |
