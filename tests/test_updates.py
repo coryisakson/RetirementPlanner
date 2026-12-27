@@ -272,7 +272,7 @@ def test_disabled_by_env_makes_no_request(tmp_path: Path) -> None:
     [
         ({"RP_ENVIRONMENT": "desktop"}, None, True),
         ({"RP_ENVIRONMENT": "desktop"}, False, False),
-        ({"RP_ENVIRONMENT": "docker"}, None, False),
+        ({"RP_ENVIRONMENT": "docker"}, None, True),
         ({"RP_ENVIRONMENT": "docker"}, True, True),
         ({"RP_ENVIRONMENT": "docker", "RP_UPDATE_CHECK": "1"}, None, True),
         ({"RP_ENVIRONMENT": "docker", "RP_UPDATE_CHECK": "1"}, False, False),

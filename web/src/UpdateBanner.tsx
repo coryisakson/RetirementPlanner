@@ -135,6 +135,10 @@ export default function UpdateBanner({ pollMs = 1000 }: { pollMs?: number }) {
               <pre className="update-command">
                 <code>{dockerUpdateCommand(window.navigator.userAgent, data.image_tag)}</code>
               </pre>
+              <p className="muted small">
+                Or, in the RetirementPlanner folder in your home folder, double-click update.cmd
+                (Windows) or update.command (Mac).
+              </p>
             </div>
           )}
           {data.environment === "desktop" && data.asset_url && (
