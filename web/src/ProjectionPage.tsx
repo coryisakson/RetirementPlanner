@@ -42,7 +42,7 @@ import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { keepMine, mergeDraft, type DraftConflict as FieldConflict } from "./draftMerge";
 import { describeReturnPath, money, when } from "./format";
-import NumberInput, { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
+import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
 import { markChanged, snapshotFields } from "./highlightChanged";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
@@ -69,16 +69,9 @@ import ScenarioForm, {
 } from "./ScenarioForm";
 import Sidebar, { type NavGroup } from "./Sidebar";
 import SocialSecurityChart from "./SocialSecurityChart";
-import {
-  essentialsError,
-  MAX_PINS,
-  PinnedComparison,
-  StrategyBar,
-  strategyLabel,
-  type Pin,
-} from "./StrategyBar";
+import { MAX_PINS, PinnedComparison, StrategyBar, strategyLabel, type Pin } from "./StrategyBar";
 import StartHere from "./StartHere";
-import { HEALTH_COSTS_ID, HealthPremiumsNotice } from "./HealthCosts";
+import { HEALTH_COSTS_ID, HealthPremiumsNotice, NEAR_CLIFF_MARGIN_ID } from "./HealthCosts";
 import StrategyPanel from "./StrategyPanel";
 import InheritancePanel from "./InheritancePanel";
 import {
@@ -91,7 +84,7 @@ import {
 } from "./StrategyViews";
 import { Badge, TabPanel, useStoredFlag, useTabState } from "./Tabs";
 import PhoneFold from "./PhoneFold";
-import BudgetMarketBar from "./BudgetMarketBar";
+import BudgetMarketBar, { essentialsError } from "./BudgetMarketBar";
 import VersionHistory from "./VersionHistory";
 import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
 import YearTable from "./YearTable";
@@ -458,6 +451,15 @@ function Editor({
       0,
     );
   };
+  // The margin is edited on the Health tab; the Cliffs tab only shows it.
+  const openNearCliffMargin = () => {
+    setInTab("health");
+    window.setTimeout(() => {
+      const field = document.getElementById(NEAR_CLIFF_MARGIN_ID);
+      field?.scrollIntoView?.({ block: "center" });
+      field?.querySelector("input")?.focus();
+    }, 0);
+  };
   const setBusyFor = (id: string) => (running: boolean) =>
     setBusy((b) => (b[id] === running ? b : { ...b, [id]: running }));
 
@@ -682,16 +684,6 @@ function Editor({
   };
 
   const margin = Number(scenario.health?.near_cliff_margin ?? "5000");
-  const setMargin = (v: string) =>
-    setScenario({
-      ...scenario,
-      health: {
-        coverage: [],
-        prior_magi: {},
-        ...scenario.health,
-        near_cliff_margin: v,
-      },
-    });
   const names = { taxpayer: scenario.taxpayer.name ?? "", spouse: scenario.spouse?.name ?? "" };
   const withdrawalAccounts = useMemo(() => {
     const meta = new Map<string, AccountMeta>();
@@ -1262,6 +1254,7 @@ function Editor({
                 scenario={scenario}
                 onChange={setScenario}
                 saved={savedRef}
+                onOpenBudgetMarket={openBudgetMarket}
                 onStatus={(s) => {
                   setBusyFor("montecarlo")(s.running);
                   if (s.successRate !== null) setSuccessRate(s.successRate);
@@ -1286,16 +1279,14 @@ function Editor({
                 <>
                   <PageAnswer>{cliffsAnswer(result, margin)}</PageAnswer>
                   <CliffChart rows={result.rows} real={real} />
+                  <p className="muted small" data-testid="near-cliff-margin">
+                    Warning margin: {money(margin)} of income below a line (
+                    <button type="button" className="link" onClick={openNearCliffMargin}>
+                      change on the Health tab
+                    </button>
+                    ).
+                  </p>
                   <div className="actions">
-                    <label className="field">
-                      <span>Near-cliff warning margin ($ of MAGI below a threshold)</span>
-                      <NumberInput
-                        min={0}
-                        step={500}
-                        value={margin}
-                        onValue={(_, text) => setMargin(text)}
-                      />
-                    </label>
                     <span className="muted" aria-live="polite" data-testid="near-cliff-count">
                       {(() => {
                         const years = result.rows.filter((r) =>

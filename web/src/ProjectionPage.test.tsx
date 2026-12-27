@@ -278,12 +278,18 @@ test("cliff columns, near-cliff badges follow the margin, and the cliff chart", 
     screen.getByRole("figure", { name: /Taxable income and MAGI against bracket and cliff/ }),
   ).toBeInTheDocument();
 
+  // The margin is shown on Cliffs and edited on the Health tab only.
+  expect(screen.getByTestId("near-cliff-margin")).toHaveTextContent("Warning margin: $5,000");
+  expect(screen.queryByRole("spinbutton", { name: /Near-cliff warning margin/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "change on the Health tab" }));
+  const field = await screen.findByLabelText(/Near-cliff warning margin/);
+  expect(field.closest("[role=tabpanel]")).toHaveAttribute("id", "input-panel-health");
   // A $2,000 margin: 2026 is $2,600 under the cliff, no longer "near". The margin is an input
   // and goes to the server with the draft.
-  fireEvent.change(screen.getByLabelText(/Near-cliff warning margin/), {
-    target: { value: "2000" },
-  });
+  fireEvent.change(field, { target: { value: "2000" } });
+  openTab("Cliffs");
   expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("0 years within $2,000");
+  expect(screen.getByTestId("near-cliff-margin")).toHaveTextContent("Warning margin: $2,000");
   openTab("Projection");
   const again = screen.getByRole("table", { name: /nominal dollars/ });
   const again2026 = within(again).getByRole("rowheader", { name: "2026" }).closest("tr")!;

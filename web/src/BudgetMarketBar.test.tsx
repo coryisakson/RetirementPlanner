@@ -164,7 +164,10 @@ test("the one-off list lives in the panel, and the strategy is named", () => {
   expect(within(region).getByText(/1 item, \$12,000 in total/)).toBeInTheDocument();
   fireEvent.click(within(region).getByRole("button", { name: "Add item" }));
   expect(within(region).getByLabelText("Amount of item 2")).toBeInTheDocument();
-  expect(within(region).getByText(/Spending strategy: .*Active strategy bar/)).toBeInTheDocument();
+  const strategy = within(region).getByRole("group", { name: "Spending strategy" });
+  expect(within(strategy).getByLabelText("Strategy")).toHaveDisplayValue(
+    "Fixed (the plan's spending, indexed)",
+  );
 });
 
 test("the collapsed summary mentions the one-offs when there are any", () => {

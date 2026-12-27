@@ -15,7 +15,11 @@ import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
 import NumberInput from "./NumberInput";
 import Advanced from "./Advanced";
 import Explainer from "./Explainer";
-import HealthCostsFields, { HEALTH_COVERAGE_ID, OOP_MEDICAL_ID } from "./HealthCosts";
+import HealthCostsFields, {
+  HEALTH_COVERAGE_ID,
+  NEAR_CLIFF_MARGIN_ID,
+  OOP_MEDICAL_ID,
+} from "./HealthCosts";
 import { healthWithoutSpouse, workingMedical } from "./medical";
 import { money } from "./format";
 import { capitalize, personName, personNames } from "./labels";
@@ -976,6 +980,14 @@ function HealthFields({
           ` (source: ${loc.medicaid_expansion.source}, verified ${loc.medicaid_expansion.verified})`}
         .
       </p>
+      <div id={NEAR_CLIFF_MARGIN_ID}>
+        <MoneyInput
+          label="Near-cliff warning margin ($ of income below a line)"
+          help="health.near_cliff_margin"
+          value={health.near_cliff_margin}
+          onChange={(v) => setHealth({ near_cliff_margin: v })}
+        />
+      </div>
     </fieldset>
   );
 }
@@ -1209,7 +1221,7 @@ export function SpendingFields({
         checked={scenario.spending.indexed}
         onChange={(on) => set({ spending: { ...scenario.spending, indexed: on } })}
       />
-      <p className="muted help">The spending strategy is on the strategy bar.</p>
+      <p className="muted help">The spending strategy is in the Budget and Market panel.</p>
       {onOpenHealthCosts && (
         <p className="muted help">
           Health premiums and out-of-pocket medical are not part of this amount:{" "}
