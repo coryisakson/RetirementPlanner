@@ -1,18 +1,22 @@
 """Update check against the public GitHub Releases of this project.
 
 One unauthenticated request (5 s timeout, a User-Agent, no token) for the latest release, compared
-with the running version. The result is cached for 6 hours in memory and in the data folder, and
-every failure becomes `{"error": ...}`: this never raises and never blocks startup. It is off when
-`RP_UPDATE_CHECK=0`, or when the Settings toggle (stored in the database) is off. The toggle
-defaults to on for the desktop app and off for Docker/Olares unless `RP_UPDATE_CHECK=1`.
+with the running version. The app checks once at start and again when the toggle is switched on,
+each on a background thread; after that the result is cached in memory for 6 hours. The copy in
+the data folder is only an offline fallback. Every failure becomes `{"error": ...}`: this never
+raises and never delays or breaks startup. It is off when `RP_UPDATE_CHECK=0`, or when the
+Settings toggle (stored in the database) is off. The toggle defaults to on for the desktop app and
+Docker (by `RP_ENVIRONMENT`), else off unless `RP_UPDATE_CHECK=1`.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sys
+import threading
 import time
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -21,7 +25,7 @@ from typing import Annotated, Any, Protocol
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, StrictBool
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from planner_api.db.engine import data_dir
 from planner_api.db.models import AppSetting
@@ -35,6 +39,8 @@ ERROR_BACKOFF_SECONDS = 600
 CACHE_FILE = "update_check.json"
 SETTING_KEY = "update_check"
 MAX_BODY_BYTES = 2_000_000
+
+log = logging.getLogger(__name__)
 
 Fetch = Callable[[str, float], bytes]
 Version = tuple[int, int, int]
@@ -73,6 +79,8 @@ def is_newer(latest: str, current: str) -> bool:
 # --- cache ----------------------------------------------------------------------------------------
 
 _memory: dict[str, Any] = {}
+# One check at a time, so a page load waits for the start-up check instead of asking again.
+_lock = threading.Lock()
 
 
 def reset_cache() -> None:
@@ -192,7 +200,10 @@ def check_for_update(
     if env.get("RP_UPDATE_CHECK") == "0":
         return {"disabled": True, "current": current}
     try:
-        return _check(fetch or http_get, cache_dir, current, platform or _platform(), now, refresh)
+        with _lock:
+            return _check(
+                fetch or http_get, cache_dir, current, platform or _platform(), now, refresh
+            )
     except Exception as err:  # the update check must never break the app
         return {"error": f"{type(err).__name__}: {err}"}
 
@@ -208,29 +219,73 @@ def _check(
     cache_dir = cache_dir if cache_dir is not None else data_dir()
     t = now()
     if not refresh:
-        entry = _memory.get("release") or _read_disk(cache_dir)
-        if (
-            entry
-            and 0 <= t - entry["fetched_at"] < CACHE_SECONDS
-            and entry.get("platform") == platform
-        ):
-            _memory["release"] = entry
+        # Only this process's own result counts as the schedule: a new process asks at once.
+        entry = _memory.get("release")
+        if _fresh(entry, t, platform):
             return _judge(entry["release"], current)
         failed = _memory.get("error")
         if failed and 0 <= t - failed["at"] < ERROR_BACKOFF_SECONDS:
-            return {"error": failed["message"]}
+            return _offline(cache_dir, t, platform, current, failed["message"])
     try:
         payload = json.loads(fetch(LATEST_URL, TIMEOUT_SECONDS))
         release = summarize_release(payload, platform)
     except (OSError, ValueError) as err:  # URLError and timeouts are OSErrors; bad JSON ValueError
         message = f"{type(err).__name__}: {err}"
         _memory["error"] = {"at": t, "message": message}
-        return {"error": message}
+        return {"error": message} if refresh else _offline(cache_dir, t, platform, current, message)
     _memory.pop("error", None)
     entry = {"fetched_at": t, "platform": platform, "release": release}
     _memory["release"] = entry
     _write_disk(cache_dir, entry)
     return _judge(release, current)
+
+
+def _fresh(entry: dict[str, Any] | None, t: float, platform: str) -> bool:
+    return (
+        entry is not None
+        and 0 <= t - entry["fetched_at"] < CACHE_SECONDS
+        and entry.get("platform") == platform
+    )
+
+
+def _offline(
+    cache_dir: Path, t: float, platform: str, current: str, message: str
+) -> dict[str, Any]:
+    """The request failed: show the last run's result if it is under 6 hours old, else the error."""
+    entry = _read_disk(cache_dir)
+    if entry is not None and _fresh(entry, t, platform):
+        return _judge(entry["release"], current)
+    return {"error": message}
+
+
+# --- background check (start-up and toggle switched on) ------------------------------------------
+
+_background: dict[str, threading.Thread] = {}
+
+
+def check_in_background(sessions: sessionmaker[Session]) -> None:
+    """Check on a daemon thread if the toggle is on; the caller never waits for the network."""
+
+    def run() -> None:
+        try:
+            with sessions() as db:
+                enabled = update_check_enabled(os.environ, _stored(db))
+            if enabled:
+                check_for_update()
+        except Exception:  # never let the check break start-up or the settings request
+            log.warning("background update check failed", exc_info=True)
+
+    thread = threading.Thread(target=run, name="update-check", daemon=True)
+    _background["last"] = thread
+    thread.start()
+
+
+def wait_for_background(timeout: float) -> bool:
+    """For tests: wait for the last background check. True when none is still running."""
+    thread = _background.get("last")
+    if thread is not None:
+        thread.join(timeout)
+    return thread is None or not thread.is_alive()
 
 
 # --- settings toggle ------------------------------------------------------------------------------
@@ -282,13 +337,17 @@ def get_settings(db: Db) -> dict[str, Any]:
 
 
 @router.put("/settings")
-def put_settings(body: UpdateSettings, db: Db) -> dict[str, Any]:
+def put_settings(body: UpdateSettings, request: Request, db: Db) -> dict[str, Any]:
+    was_enabled = update_check_enabled(os.environ, _stored(db))
     row = db.get(AppSetting, SETTING_KEY)
     if row is None:
         db.add(AppSetting(key=SETTING_KEY, value="1" if body.enabled else "0"))
     else:
         row.value = "1" if body.enabled else "0"
     db.commit()
+    if body.enabled and not was_enabled:
+        reset_cache()  # switched on: ask now, not when the old result or backoff runs out
+        check_in_background(request.app.state.sessions)
     return _settings_body(db)
 
 

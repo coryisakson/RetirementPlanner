@@ -120,7 +120,7 @@ test("results show the waterfall, RMD threshold, legend; levers run and store", 
   fireEvent.click(screen.getByLabelText("By type"));
   expect(screen.getByLabelText("Chart legend")).toHaveTextContent("Brokerage (taxable)");
 
-  openTab("Income waterfall");
+  openTab("Taxes and cliffs");
   expect(screen.getByTestId("rmd-threshold")).toHaveTextContent("$1,328,843");
   expect(screen.getByTestId("rmd-threshold-year")).toHaveTextContent("2043");
   const waterfall = screen.getByRole("table", { name: "Income waterfall 2026" });

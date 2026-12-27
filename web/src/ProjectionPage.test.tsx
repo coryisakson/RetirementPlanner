@@ -271,19 +271,25 @@ test("cliff columns, near-cliff badges follow the margin, and the cliff chart", 
   expect(within(row2026).getByText("Near ACA cliff")).toBeInTheDocument();
   expect(row2027).toHaveTextContent("Over ACA cliff: lost $12,036");
   expect(screen.getByLabelText("Projection summary")).toHaveTextContent("$12,036");
-  // The cliff chart and the margin are on the Cliffs tab.
-  openTab("Cliffs");
+  // The cliff chart and the margin are on the Taxes and cliffs tab.
+  openTab("Taxes and cliffs");
   expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("1 year within $5,000");
   expect(
     screen.getByRole("figure", { name: /Taxable income and MAGI against bracket and cliff/ }),
   ).toBeInTheDocument();
 
+  // The margin is shown on Cliffs and edited on the Health tab only.
+  expect(screen.getByTestId("near-cliff-margin")).toHaveTextContent("Warning margin: $5,000");
+  expect(screen.queryByRole("spinbutton", { name: /Near-cliff warning margin/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "change on the Health tab" }));
+  const field = await screen.findByLabelText(/Near-cliff warning margin/);
+  expect(field.closest("[role=tabpanel]")).toHaveAttribute("id", "input-panel-health");
   // A $2,000 margin: 2026 is $2,600 under the cliff, no longer "near". The margin is an input
   // and goes to the server with the draft.
-  fireEvent.change(screen.getByLabelText(/Near-cliff warning margin/), {
-    target: { value: "2000" },
-  });
+  fireEvent.change(field, { target: { value: "2000" } });
+  openTab("Taxes and cliffs");
   expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("0 years within $2,000");
+  expect(screen.getByTestId("near-cliff-margin")).toHaveTextContent("Warning margin: $2,000");
   openTab("Projection");
   const again = screen.getByRole("table", { name: /nominal dollars/ });
   const again2026 = within(again).getByRole("rowheader", { name: "2026" }).closest("tr")!;
@@ -476,7 +482,7 @@ test("compare two versions shows field changes and headline results side by side
   expect(calls(server, "/api/plans/1/diff?a=1&b=2&results=true")).toHaveLength(1);
 });
 
-test("with an ACA cap the Cliffs tab and year detail say where MAGI stands in plain English", async () => {
+test("with an ACA cap the Taxes and cliffs tab and year detail say where MAGI stands in plain English", async () => {
   const server = setup();
   const cap = (over: boolean) => ({
     cliff: "aca_target" as const,
@@ -521,7 +527,7 @@ test("with an ACA cap the Cliffs tab and year detail say where MAGI stands in pl
   expect(document.getElementById("detail-2027")).toHaveTextContent(
     "$3,000 over your 250% cap: RMDs, wages and benefits alone exceed the cap, so it is unavoidable",
   );
-  openTab("Cliffs");
+  openTab("Taxes and cliffs");
   expect(screen.getByTestId("cap-years")).toHaveTextContent("over your ACA cap in 2027");
 });
 

@@ -396,7 +396,7 @@ test("the overview header stays on every plan page and shows the live result", a
     ).toHaveTextContent("$"),
   );
   // Same header on the inputs and on every results tab (it is not part of a panel).
-  for (const label of ["Household", "Cliffs", "Levers"]) {
+  for (const label of ["Household", "Taxes and cliffs", "Levers"]) {
     openTab(label);
     expect(screen.getByRole("region", { name: "Plan overview" })).toBeVisible();
   }
@@ -415,7 +415,7 @@ test("narrow screens: the Menu button in the header opens the navigation drawer"
   expect(menu).toHaveAttribute("aria-expanded", "true");
   expect(nav).toHaveClass("open");
   // Picking an item closes the drawer.
-  openTab("Cliffs");
+  openTab("Taxes and cliffs");
   expect(nav).not.toHaveClass("open");
 });
 
@@ -508,13 +508,12 @@ const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegEx
   summary: { role: "region", name: "Plan summary" },
   projection: { role: "region", name: "Results" },
   strategy: { role: "group", name: "Strategy" },
-  waterfall: { role: "region", name: "Income waterfall" },
+  taxes: { role: "figure", name: /Taxable income and MAGI against bracket and cliff/ },
   roth: { role: "region", name: "Roth conversion optimizer" },
   levers: { role: "region", name: "Lever analysis" },
   compare: { role: "region", name: "Compare strategies" },
   montecarlo: { role: "region", name: "Monte Carlo" },
   locations: { role: "region", name: "Compare locations" },
-  cliffs: { role: "figure", name: /Taxable income and MAGI against bracket and cliff/ },
   inheritance: { role: "region", name: "Inheritance" },
   recommendations: { role: "region", name: "Recommendations panel" },
 };
@@ -605,7 +604,7 @@ test("switching tabs keeps results and does not run anything again", async () =>
   expect(screen.getByRole("table", { name: /Year-by-year projection/ })).toBeInTheDocument();
   openTab("Levers");
   expect(screen.getByTestId("lever-recommendation")).toBeVisible();
-  openTab("Income waterfall");
+  openTab("Taxes and cliffs");
   openTab("Projection");
   expect(calls(server, "/api/plans/1/versions/1/levers", "POST")).toHaveLength(1);
   expect(calls(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1);
@@ -847,12 +846,15 @@ test("?out=projection still wins, and a tab switch keeps the tab in the URL hash
   window.history.replaceState(null, "", "/#/plans/1?out=projection");
   const { view } = await openPage({ hidden: true });
   expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
-  openTab("Cliffs");
-  expect(window.location.hash).toBe("#/plans/1?out=cliffs");
+  openTab("Taxes and cliffs");
+  expect(window.location.hash).toBe("#/plans/1?out=taxes");
   // A reload keeps the hash, so it keeps the tab.
   view.unmount();
   await openPage({ hidden: true });
-  expect(screen.getByRole("tab", { name: "Cliffs" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Taxes and cliffs" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 });
 
 // --- version history tab --------------------------------------------------------------------------

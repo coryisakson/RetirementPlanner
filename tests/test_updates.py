@@ -4,6 +4,8 @@ the endpoints. No test touches the network: the HTTP layer is a injected fake.""
 from __future__ import annotations
 
 import json
+import threading
+import time
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
@@ -409,3 +411,147 @@ def test_env_zero_locks_the_toggle_off(client: TestClient, monkeypatch: pytest.M
 
 def test_settings_rejects_non_boolean(client: TestClient) -> None:
     assert client.put("/api/update/settings", json={"enabled": "maybe"}).status_code == 422
+
+
+# --- check at start and when switched on ----------------------------------------------------------
+
+
+def test_a_new_process_asks_again_instead_of_trusting_the_disk_cache(tmp_path: Path) -> None:
+    check(tmp_path, FakeHttp(release("v0.2.0")))
+    updates.reset_cache()  # restart within the 6 h window
+    http = FakeHttp(release("v0.3.0"))
+    assert check(tmp_path, http)["latest"] == "0.3.0"
+    assert len(http.calls) == 1
+
+
+def test_offline_start_falls_back_to_the_disk_cache_during_backoff(tmp_path: Path) -> None:
+    check(tmp_path, FakeHttp(release("v0.2.0")))
+    updates.reset_cache()
+    offline = FakeHttp(error=OSError("offline"))
+    assert check(tmp_path, offline)["latest"] == "0.2.0"
+    assert check(tmp_path, offline)["latest"] == "0.2.0"  # inside the error backoff
+    assert len(offline.calls) == 1
+
+
+def test_refresh_reports_the_error_instead_of_the_disk_cache(tmp_path: Path) -> None:
+    check(tmp_path, FakeHttp(release("v0.2.0")))
+    r = check(tmp_path, FakeHttp(error=OSError("offline")), refresh=True)
+    assert set(r) == {"error"}
+
+
+def _app_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("RP_VERSION_FILE", str(tmp_path / "v.txt"))
+    (tmp_path / "v.txt").write_text("0.1.0\n")
+    return TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "t.db"))
+
+
+@pytest.mark.parametrize("env", ["desktop", "docker"])
+def test_app_start_checks_at_once_in_the_background(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env: str
+) -> None:
+    last_run = {"fetched_at": 9e12, "platform": "win32", "release": {"latest": "0.1.0"}}
+    (tmp_path / updates.CACHE_FILE).write_text(json.dumps(last_run))  # a "fresh" cache
+    http = FakeHttp(release("v0.3.0"))
+    monkeypatch.setattr(updates, "http_get", http)
+    monkeypatch.setattr(updates, "_platform", lambda: "win32")
+    monkeypatch.setenv("RP_ENVIRONMENT", env)
+    with _app_client(tmp_path, monkeypatch) as c:
+        assert updates.wait_for_background(5)
+        assert len(http.calls) == 1
+        assert c.get("/api/update/check").json()["latest"] == "0.3.0"
+        assert len(http.calls) == 1  # the page reuses the start-up result
+
+
+def test_app_start_makes_no_request_when_the_setting_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    http = FakeHttp(release())
+    monkeypatch.setattr(updates, "http_get", http)
+    monkeypatch.setenv("RP_ENVIRONMENT", "desktop")
+    with _app_client(tmp_path, monkeypatch) as c:
+        assert updates.wait_for_background(5)
+        c.put("/api/update/settings", json={"enabled": False})
+    updates.reset_cache()
+    http.calls.clear()
+    with _app_client(tmp_path, monkeypatch):  # next start: stored off
+        assert updates.wait_for_background(5)
+    assert http.calls == []
+
+
+def test_app_start_makes_no_request_when_env_locks_it_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    http = FakeHttp(release())
+    monkeypatch.setattr(updates, "http_get", http)
+    monkeypatch.setenv("RP_ENVIRONMENT", "desktop")
+    monkeypatch.setenv("RP_UPDATE_CHECK", "0")
+    with _app_client(tmp_path, monkeypatch) as c:
+        assert updates.wait_for_background(5)
+        assert c.get("/api/health").status_code == 200
+    assert http.calls == []
+
+
+def test_a_slow_or_failing_check_never_delays_or_breaks_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = threading.Event()
+
+    def hang(url: str, timeout: float) -> bytes:
+        gate.wait(10)
+        raise OSError("offline")
+
+    monkeypatch.setattr(updates, "http_get", hang)
+    monkeypatch.setenv("RP_ENVIRONMENT", "desktop")
+    t0 = time.monotonic()
+    with _app_client(tmp_path, monkeypatch) as c:
+        assert c.get("/api/health").status_code == 200
+        assert time.monotonic() - t0 < 5
+        gate.set()
+        assert updates.wait_for_background(5)
+        assert "error" in c.get("/api/update/check").json()
+
+
+def test_a_broken_settings_read_does_not_break_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(db: Any) -> bool | None:
+        raise RuntimeError("db locked")
+
+    monkeypatch.setattr(updates, "_stored", boom)
+    monkeypatch.setenv("RP_ENVIRONMENT", "desktop")
+    with _app_client(tmp_path, monkeypatch) as c:
+        assert updates.wait_for_background(5)
+        assert c.get("/api/health").status_code == 200
+
+
+def test_switching_the_setting_on_checks_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    http = FakeHttp(release("v0.2.0"))
+    monkeypatch.setattr(updates, "http_get", http)
+    monkeypatch.setenv("RP_ENVIRONMENT", "desktop")
+    with _app_client(tmp_path, monkeypatch) as c:
+        assert updates.wait_for_background(5)
+        c.put("/api/update/settings", json={"enabled": False})
+        http.payload = release("v0.3.0")
+        http.calls.clear()
+        c.put("/api/update/settings", json={"enabled": True})
+        assert updates.wait_for_background(5)
+        assert len(http.calls) == 1  # not held back by the 6 h cache
+        assert c.get("/api/update/check").json()["latest"] == "0.3.0"
+        c.put("/api/update/settings", json={"enabled": True})  # already on: no new check
+        assert updates.wait_for_background(5)
+        assert len(http.calls) == 1
+
+
+def test_switching_the_setting_off_makes_no_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    http = FakeHttp(release())
+    monkeypatch.setattr(updates, "http_get", http)
+    with _app_client(tmp_path, monkeypatch) as c:  # "other": off by default
+        assert updates.wait_for_background(5)
+        c.put("/api/update/settings", json={"enabled": False})
+        assert updates.wait_for_background(5)
+    assert http.calls == []

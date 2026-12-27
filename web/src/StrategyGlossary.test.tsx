@@ -33,7 +33,14 @@ test("every option the four pickers render has a glossary entry", async () => {
   openPage();
   await expandStrategyBar();
   for (const [id, label] of Object.entries(PICKER_LABELS)) {
-    const select = screen.getByLabelText(label, { selector: "select" });
+    // The spending strategy picker sits in the Budget and Market panel, as "Strategy".
+    const select =
+      id === "spending"
+        ? within(screen.getByRole("group", { name: label, hidden: true })).getByLabelText(
+            "Strategy",
+            { selector: "select" },
+          )
+        : screen.getByLabelText(label, { selector: "select" });
     const values = [...select.querySelectorAll("option")].map((o) => o.value);
     expect(values.length, id).toBeGreaterThan(1);
     const entries = STRATEGY_GLOSSARY[id as keyof typeof STRATEGY_GLOSSARY] as Record<

@@ -24,7 +24,18 @@ test("monte carlo: strategy and model are plan inputs; a saved version runs and 
   expect(await within(panel).findByTestId("mc-defaults")).toHaveTextContent("CC BY-NC-SA 4.0");
 
   // Editing the strategy and model changes the scenario (unsaved), so running waits for a save.
-  const strategy = within(panel).getByRole("group", { name: "Spending strategy" });
+  // The spending strategy is edited in Budget and Market; this page names it and links there.
+  expect(within(panel).queryByRole("group", { name: "Spending strategy" })).toBeNull();
+  expect(within(panel).getByTestId("mc-spending-strategy")).toHaveTextContent(
+    "Spending strategy: Fixed (the plan's spending, indexed).",
+  );
+  fireEvent.click(within(panel).getByRole("button", { name: "Change it in Budget and Market" }));
+  const budget = screen.getByRole("region", { name: "Budget and Market" });
+  expect(screen.getByRole("button", { name: "Budget and Market" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  const strategy = within(budget).getByRole("group", { name: "Spending strategy" });
   fireEvent.change(within(strategy).getByLabelText("Strategy"), {
     target: { value: "guardrails" },
   });

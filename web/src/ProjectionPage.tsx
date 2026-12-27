@@ -42,7 +42,7 @@ import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { keepMine, mergeDraft, type DraftConflict as FieldConflict } from "./draftMerge";
 import { describeReturnPath, money, when } from "./format";
-import NumberInput, { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
+import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
 import { markChanged, snapshotFields } from "./highlightChanged";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
@@ -69,16 +69,9 @@ import ScenarioForm, {
 } from "./ScenarioForm";
 import Sidebar, { type NavGroup } from "./Sidebar";
 import SocialSecurityChart from "./SocialSecurityChart";
-import {
-  essentialsError,
-  MAX_PINS,
-  PinnedComparison,
-  StrategyBar,
-  strategyLabel,
-  type Pin,
-} from "./StrategyBar";
+import { MAX_PINS, PinnedComparison, StrategyBar, strategyLabel, type Pin } from "./StrategyBar";
 import StartHere from "./StartHere";
-import { HEALTH_COSTS_ID, HealthPremiumsNotice } from "./HealthCosts";
+import { HEALTH_COSTS_ID, HealthPremiumsNotice, NEAR_CLIFF_MARGIN_ID } from "./HealthCosts";
 import StrategyPanel from "./StrategyPanel";
 import InheritancePanel from "./InheritancePanel";
 import {
@@ -91,7 +84,7 @@ import {
 } from "./StrategyViews";
 import { Badge, TabPanel, useStoredFlag, useTabState } from "./Tabs";
 import PhoneFold from "./PhoneFold";
-import BudgetMarketBar from "./BudgetMarketBar";
+import BudgetMarketBar, { essentialsError } from "./BudgetMarketBar";
 import VersionHistory from "./VersionHistory";
 import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
 import YearTable from "./YearTable";
@@ -121,19 +114,28 @@ export const OUTPUT_TABS = [
   { id: "summary", label: "Plan summary", short: "Summary" },
   { id: "projection", label: "Projection", short: "Projection" },
   { id: "strategy", label: "Withdrawals and strategy", short: "Withdrawals" },
-  { id: "waterfall", label: "Income waterfall and RMD threshold", short: "Waterfall" },
+  { id: "taxes", label: "Taxes and cliffs", short: "Taxes and cliffs" },
   { id: "roth", label: "Roth conversions and optimizer", short: "Roth" },
   { id: "levers", label: "Levers", short: "Levers" },
   { id: "compare", label: "Comparison", short: "Compare" },
   { id: "montecarlo", label: "Monte Carlo", short: "Monte Carlo" },
   { id: "locations", label: "Locations compare", short: "Compare places" },
-  { id: "cliffs", label: "Cliffs", short: "Cliffs" },
   { id: "inheritance", label: "Inheritance", short: "Inheritance" },
   { id: "recommendations", label: "Recommendations", short: "Recommend" },
   { id: "history", label: "Version history", short: "History" },
 ] as const;
 type OutputTab = (typeof OUTPUT_TABS)[number]["id"];
 const OUTPUT_TAB_IDS: string[] = OUTPUT_TABS.map((t) => t.id);
+
+/** Retired results tab ids and where they open now. Bookmarks, the chat's show_tab and in-page
+ * links may still use them; each lands on its section of the tab that replaced it. */
+const TAB_REDIRECTS: Record<string, { tab: OutputTab; section: string }> = {
+  waterfall: { tab: "taxes", section: "taxes-waterfall" },
+  cliffs: { tab: "taxes", section: "taxes-cliffs" },
+};
+const TAB_ALIASES = Object.fromEntries(
+  Object.entries(TAB_REDIRECTS).map(([old, r]) => [old, r.tab]),
+);
 
 /** Tabs whose panels hold their own state (jobs, analyses): once opened they stay mounted (hidden
  * when not shown) so switching tabs neither reruns nor loses them. The other tabs draw from the
@@ -216,129 +218,120 @@ export function Summary({
       value: real ? s.ending_balance_real : s.ending_balance,
     },
   ]);
-  // The first balance is the hero; any other distinct balance is a detail tile.
-  const [heroBalance, ...otherBalances] = balances;
   const group = (title: string, tiles: ReactNode) => (
     <section className="tile-group" aria-label={title}>
       <h4 className="kpi-subhead">{title}</h4>
       <dl className="tiles tiles-detail">{tiles}</dl>
     </section>
   );
+  // One closed fold: the headline figures are on the Overview and in the answer above, so the
+  // year table comes next on screen.
   return (
-    <div role="group" aria-label="Projection summary">
-      <dl className="tiles tiles-hero">
-        {heroBalance && (
-          <div>
-            <dt>{heroBalance.label}</dt>
-            <dd>{heroBalance.text}</dd>
-          </div>
-        )}
-        <div title={`${INCOME_TAX_LABEL}, nominal dollars`}>
-          <dt>{INCOME_TAX_LABEL}</dt>
-          <dd>
-            {money(tax.total)}
-            <span className="tile-sub">{incomeTaxParts(tax)}; nominal $</span>
-          </dd>
-        </div>
-        <div>
-          <dt>Shortfall years</dt>
-          <dd>
-            {s.shortfall_years.length === 0
-              ? "None"
-              : `${s.shortfall_years.length} (from ${s.shortfall_years[0]})`}
-          </dd>
-        </div>
-      </dl>
-      <p className="muted small" data-testid="tiles-units">
-        Lifetime sums below are in nominal dollars (the dollars of each year); the real-dollars
-        switch changes only Left to heirs and Ending balance.
-      </p>
-      <div className="tile-groups">
-        {group(
-          "Strategy",
-          <>
-            <div>
-              <dt>Strategy</dt>
-              <dd className="small">{s.strategy}</dd>
-            </div>
-            <div>
-              <dt>Strategy score (lower is better)</dt>
-              <dd>
-                {money(Number(s.score))}
-                <span className="tile-sub">{SCORE_TERMS}</span>
-              </dd>
-            </div>
-            <div>
-              <dt>Roth conversions</dt>
-              <dd>{money(Number(s.lifetime_conversions))}</dd>
-            </div>
-          </>,
-        )}
-        {otherBalances.length > 0 &&
-          group(
-            "Balances",
-            otherBalances.map((b) => (
-              <div key={b.key}>
-                <dt>{b.label}</dt>
-                <dd>{b.text}</dd>
+    <details className="totals-fold" data-testid="totals-fold">
+      <summary>Totals</summary>
+      <div role="group" aria-label="Projection summary">
+        <p className="muted small" data-testid="tiles-units">
+          Lifetime sums are in nominal dollars (the dollars of each year); the real-dollars switch
+          changes only Left to heirs and Ending balance.
+        </p>
+        <div className="tile-groups">
+          {group(
+            "Strategy",
+            <>
+              <div>
+                <dt>Strategy</dt>
+                <dd className="small">{s.strategy}</dd>
               </div>
-            )),
+              <div>
+                <dt>Strategy score (lower is better)</dt>
+                <dd>
+                  {money(Number(s.score))}
+                  <span className="tile-sub">{SCORE_TERMS}</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Roth conversions</dt>
+                <dd>{money(Number(s.lifetime_conversions))}</dd>
+              </div>
+            </>,
           )}
-        {group(
-          "Tax",
-          <>
-            <div>
-              <dt>Lifetime federal tax + cliff costs (no state tax)</dt>
-              <dd>{money(Number(s.lifetime_tax_and_cliff_cost))}</dd>
-            </div>
-            <div>
-              <dt>Total tax on the way to heirs</dt>
-              <dd>{s.tax_on_heirs == null ? "—" : money(Number(s.tax_on_heirs))}</dd>
-            </div>
-          </>,
-        )}
-        {group(
-          "Cliffs",
-          <>
-            <div>
-              <dt>Lifetime cliff costs</dt>
-              <dd>
-                {money(Number(s.lifetime_cliff_costs))}
-                <span className="tile-sub">
-                  lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, Medicare surcharge{" "}
-                  {money(Number(s.lifetime_irmaa_surcharge))}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>ACA credits</dt>
-              <dd>{money(Number(s.lifetime_aca_credit))}</dd>
-            </div>
-            <div>
-              <dt>Years over the ACA cliff</dt>
-              <dd>{list(s.over_aca_cliff_years)}</dd>
-            </div>
-            <div>
-              <dt>Medicaid-eligible years</dt>
-              <dd>{list(s.medicaid_years)}</dd>
-            </div>
-          </>,
-        )}
-        {group(
-          "Timing",
-          <>
-            <div>
-              <dt>First RMD year</dt>
-              <dd>{s.first_rmd_year ?? "None"}</dd>
-            </div>
-            <div>
-              <dt>Social Security starts</dt>
-              <dd>{ss || "—"}</dd>
-            </div>
-          </>,
-        )}
+          {balances.length > 0 &&
+            group(
+              "Balances",
+              balances.map((b) => (
+                <div key={b.key}>
+                  <dt>{b.label}</dt>
+                  <dd>{b.text}</dd>
+                </div>
+              )),
+            )}
+          {group(
+            "Tax",
+            <>
+              <div title={`${INCOME_TAX_LABEL}, nominal dollars`}>
+                <dt>{INCOME_TAX_LABEL}</dt>
+                <dd>
+                  {money(tax.total)}
+                  <span className="tile-sub">{incomeTaxParts(tax)}</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Total tax on the way to heirs</dt>
+                <dd>{s.tax_on_heirs == null ? "—" : money(Number(s.tax_on_heirs))}</dd>
+              </div>
+            </>,
+          )}
+          {group(
+            "Cliffs",
+            <>
+              <div>
+                <dt>Lifetime cliff costs</dt>
+                <dd>
+                  {money(Number(s.lifetime_cliff_costs))}
+                  <span className="tile-sub">
+                    lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, Medicare surcharge{" "}
+                    {money(Number(s.lifetime_irmaa_surcharge))}
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>ACA credits</dt>
+                <dd>{money(Number(s.lifetime_aca_credit))}</dd>
+              </div>
+              <div>
+                <dt>Years over the ACA cliff</dt>
+                <dd>{list(s.over_aca_cliff_years)}</dd>
+              </div>
+              <div>
+                <dt>Medicaid-eligible years</dt>
+                <dd>{list(s.medicaid_years)}</dd>
+              </div>
+            </>,
+          )}
+          {group(
+            "Timing",
+            <>
+              <div>
+                <dt>Shortfall years</dt>
+                <dd>
+                  {s.shortfall_years.length === 0
+                    ? "None"
+                    : `${s.shortfall_years.length} (from ${s.shortfall_years[0]})`}
+                </dd>
+              </div>
+              <div>
+                <dt>First RMD year</dt>
+                <dd>{s.first_rmd_year ?? "None"}</dd>
+              </div>
+              <div>
+                <dt>Social Security starts</dt>
+                <dd>{ss || "—"}</dd>
+              </div>
+            </>,
+          )}
+        </div>
       </div>
-    </div>
+    </details>
   );
 }
 
@@ -423,7 +416,22 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setInputsShown is stable enough
   }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview", false);
+  // A section to bring into view once its tab has drawn it (an old tab id now opens part of a
+  // merged tab); the counter re-runs the scroll even when the tab itself does not change.
+  const pendingSection = useRef<string | null>(null);
+  const [sectionAsked, setSectionAsked] = useState(0);
+  const askSection = (section: string | null) => {
+    pendingSection.current = section;
+    if (section) setSectionAsked((n) => n + 1);
+  };
+  const [tab, selectTab] = useTabState(
+    "out",
+    OUTPUT_TAB_IDS,
+    "overview",
+    false,
+    TAB_ALIASES,
+    (old) => askSection(TAB_REDIRECTS[old].section),
+  );
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
   // Fields the browser rejects: in the input tabs, and in the Budget and Market panel (which also
   // opens and scrolls into view on a bumped signal).
@@ -447,11 +455,14 @@ function Editor({
   // A new tab starts at the top, not at the previous tab's scroll offset.
   const toTop = () => window.scrollTo(0, 0);
   const setTab = (id: string) => {
+    const redirect = TAB_REDIRECTS[id];
+    const to = redirect?.tab ?? id;
     toTop();
-    selectTab(id);
+    selectTab(to);
     setInputsShown(false);
     setDrawerOpen(false);
-    setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
+    setVisited((v) => (v.has(to) ? v : new Set(v).add(to)));
+    askSection(redirect?.section ?? null);
   };
   const setInTab = (id: string) => {
     toTop();
@@ -466,6 +477,15 @@ function Editor({
       () => document.getElementById(HEALTH_COSTS_ID)?.scrollIntoView?.({ block: "start" }),
       0,
     );
+  };
+  // The margin is edited on the Health tab; the Taxes and cliffs tab only shows it.
+  const openNearCliffMargin = () => {
+    setInTab("health");
+    window.setTimeout(() => {
+      const field = document.getElementById(NEAR_CLIFF_MARGIN_ID);
+      field?.scrollIntoView?.({ block: "center" });
+      field?.querySelector("input")?.focus();
+    }, 0);
   };
   const setBusyFor = (id: string) => (running: boolean) =>
     setBusy((b) => (b[id] === running ? b : { ...b, [id]: running }));
@@ -691,16 +711,6 @@ function Editor({
   };
 
   const margin = Number(scenario.health?.near_cliff_margin ?? "5000");
-  const setMargin = (v: string) =>
-    setScenario({
-      ...scenario,
-      health: {
-        coverage: [],
-        prior_magi: {},
-        ...scenario.health,
-        near_cliff_margin: v,
-      },
-    });
   const names = { taxpayer: scenario.taxpayer.name ?? "", spouse: scenario.spouse?.name ?? "" };
   const withdrawalAccounts = useMemo(() => {
     const meta = new Map<string, AccountMeta>();
@@ -770,6 +780,14 @@ function Editor({
         <Badge>{pins.length} pinned</Badge>
       ) : undefined,
   }));
+  useEffect(() => {
+    if (!pendingSection.current) return;
+    // Not drawn yet (the run is pending): tried again when the result arrives.
+    const el = document.getElementById(pendingSection.current);
+    if (!el) return;
+    el.scrollIntoView?.({ block: "start" });
+    pendingSection.current = null;
+  }, [sectionAsked, tab, result]);
   const shown = (id: OutputTab) => tab === id || (KEEP_MOUNTED.has(id) && visited.has(id));
   const out = (id: OutputTab, children: ReactNode) => (
     <TabPanel prefix="output" id={id} active={tab === id}>
@@ -1165,8 +1183,6 @@ function Editor({
                     owners={names}
                     real={real}
                   />
-                  {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
-                  <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />
                   <YearTable
                     rows={result.rows}
                     real={real}
@@ -1188,28 +1204,72 @@ function Editor({
                 {result && (
                   <PageAnswer>{withdrawalsAnswer(result, withdrawalAccounts, real)}</PageAnswer>
                 )}
+                {result && (
+                  <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />
+                )}
+                {result?.strategy_search && <SearchTable search={result.strategy_search} />}
                 <StrategyPanel
                   scenario={scenario}
                   presets={catalog.data?.presets}
                   onChange={setScenario}
                 />
-                {result?.strategy_search && <SearchTable search={result.strategy_search} />}
-                {result && (
-                  <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />
-                )}
               </>,
             )}
 
             {out(
-              "waterfall",
+              "taxes",
               result ? (
                 <>
-                  <PageAnswer>{waterfallAnswer(result)}</PageAnswer>
-                  <RmdCard rmd={result.rmd_outlook} tax={result.tax_outlook} />
-                  <WaterfallView rows={result.rows} />
+                  <PageAnswer>
+                    {waterfallAnswer(result)} {cliffsAnswer(result, margin)}
+                  </PageAnswer>
+                  <div id="taxes-waterfall">
+                    <RmdCard rmd={result.rmd_outlook} tax={result.tax_outlook} />
+                    <WaterfallView rows={result.rows} />
+                  </div>
+                  <section id="taxes-cliffs" aria-labelledby="taxes-cliffs-heading">
+                    <h3 id="taxes-cliffs-heading">Income against tax and cliff lines, by year</h3>
+                    <CliffChart rows={result.rows} real={real} />
+                    <p className="muted small" data-testid="near-cliff-margin">
+                      Warning margin: {money(margin)} of income below a line (
+                      <button type="button" className="link" onClick={openNearCliffMargin}>
+                        change on the Health tab
+                      </button>
+                      ).
+                    </p>
+                    <div className="actions">
+                      <span className="muted" aria-live="polite" data-testid="near-cliff-count">
+                        {(() => {
+                          const years = result.rows.filter((r) =>
+                            r.cliffs.headroom.some(
+                              (h) => h.headroom !== null && Number(h.headroom) <= margin,
+                            ),
+                          ).length;
+                          return `${years} year${years === 1 ? "" : "s"} within ${money(margin)} of a cliff`;
+                        })()}
+                        {result.summary.irmaa_missing_lookback_years.length > 0 &&
+                          `; IRMAA lookback MAGI missing for ${result.summary.irmaa_missing_lookback_years.join(", ")} (enter prior-year MAGI)`}
+                      </span>
+                    </div>
+                    {result.rows.some((r) =>
+                      r.cliffs.headroom.some((h) => h.cliff === "aca_target"),
+                    ) && (
+                      <p data-testid="cap-years">
+                        {(result.summary.over_aca_target_years ?? []).length === 0
+                          ? "MAGI stays under your ACA cap in every year it applies."
+                          : `MAGI is over your ACA cap in ${result.summary.over_aca_target_years!.join(", ")}. Open a year's math for the reason.`}
+                      </p>
+                    )}
+                    <p className="muted small">
+                      Near-cliff badges per year are in the year table on the Projection tab.
+                    </p>
+                  </section>
+                  <FeieResults result={result} names={names} />
                 </>
               ) : (
-                needsRun("the income waterfall and the RMD tax threshold")
+                needsRun(
+                  "income tax by year, the RMD tax threshold and the ACA, IRMAA and Medicaid cliffs",
+                )
               ),
             )}
 
@@ -1243,6 +1303,7 @@ function Editor({
               "levers",
               <>
                 <LeverPanel scenario={scenario} saved={savedRef} />
+                {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
                 <EarlyClaimPanel scenario={scenario} real={real} />
               </>,
             )}
@@ -1272,6 +1333,7 @@ function Editor({
                 scenario={scenario}
                 onChange={setScenario}
                 saved={savedRef}
+                onOpenBudgetMarket={openBudgetMarket}
                 onStatus={(s) => {
                   setBusyFor("montecarlo")(s.running);
                   if (s.successRate !== null) setSuccessRate(s.successRate);
@@ -1281,60 +1343,10 @@ function Editor({
 
             {out(
               "locations",
-              <>
-                <TimelineComparePanel
-                  scenario={scenario}
-                  onAddTimeline={() => openInput("locations")}
-                />
-                {result && <FeieResults result={result} names={names} />}
-              </>,
-            )}
-
-            {out(
-              "cliffs",
-              result ? (
-                <>
-                  <PageAnswer>{cliffsAnswer(result, margin)}</PageAnswer>
-                  <CliffChart rows={result.rows} real={real} />
-                  <div className="actions">
-                    <label className="field">
-                      <span>Near-cliff warning margin ($ of MAGI below a threshold)</span>
-                      <NumberInput
-                        min={0}
-                        step={500}
-                        value={margin}
-                        onValue={(_, text) => setMargin(text)}
-                      />
-                    </label>
-                    <span className="muted" aria-live="polite" data-testid="near-cliff-count">
-                      {(() => {
-                        const years = result.rows.filter((r) =>
-                          r.cliffs.headroom.some(
-                            (h) => h.headroom !== null && Number(h.headroom) <= margin,
-                          ),
-                        ).length;
-                        return `${years} year${years === 1 ? "" : "s"} within ${money(margin)} of a cliff`;
-                      })()}
-                      {result.summary.irmaa_missing_lookback_years.length > 0 &&
-                        `; IRMAA lookback MAGI missing for ${result.summary.irmaa_missing_lookback_years.join(", ")} (enter prior-year MAGI)`}
-                    </span>
-                  </div>
-                  {result.rows.some((r) =>
-                    r.cliffs.headroom.some((h) => h.cliff === "aca_target"),
-                  ) && (
-                    <p data-testid="cap-years">
-                      {(result.summary.over_aca_target_years ?? []).length === 0
-                        ? "MAGI stays under your ACA cap in every year it applies."
-                        : `MAGI is over your ACA cap in ${result.summary.over_aca_target_years!.join(", ")}. Open a year's math for the reason.`}
-                    </p>
-                  )}
-                  <p className="muted small">
-                    Near-cliff badges per year are in the year table on the Projection tab.
-                  </p>
-                </>
-              ) : (
-                needsRun("ACA, IRMAA and Medicaid cliffs")
-              ),
+              <TimelineComparePanel
+                scenario={scenario}
+                onAddTimeline={() => openInput("locations")}
+              />,
             )}
 
             {out(

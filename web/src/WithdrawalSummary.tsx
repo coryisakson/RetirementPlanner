@@ -10,7 +10,8 @@ export interface AccountMeta {
 
 const UNKNOWN_KIND = "__unknown__";
 
-/** Withdrawals summed over the whole horizon, per account and per account type. */
+/** Withdrawals summed over the whole horizon, per account and per account type. Shown on the
+ * Withdrawals page only. */
 export default function WithdrawalSummary({
   result,
   accounts,
@@ -46,7 +47,8 @@ export default function WithdrawalSummary({
   const kindLabel = (k: string) => (k === UNKNOWN_KIND ? "Unknown" : (KIND_LABELS[k] ?? k));
 
   return (
-    <details className="withdrawal-summary">
+    // Open: on the Withdrawals page these totals are the main content.
+    <details className="withdrawal-summary" open>
       <summary>Withdrawals by account (whole horizon)</summary>
       {byAccount.length === 0 ? (
         <p className="muted">No withdrawals in this projection.</p>

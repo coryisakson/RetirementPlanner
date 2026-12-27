@@ -8,7 +8,7 @@ import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
 import { Icon } from "./icons";
 import { personNames } from "./labels";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
-import { SPENDING_LABELS } from "./MonteCarloPanel";
+import { StrategyFields } from "./MonteCarloPanel";
 import OneOffSpendingFields from "./OneOffSpending";
 import { RecountContext } from "./RepeatingList";
 import { useStoredFlag } from "./Tabs";
@@ -51,11 +51,38 @@ export function budgetMarketSummary(s: Scenario): string {
   return `${spend} · ${returns} · Inflation ${percent(s.assumptions.inflation)}${health}${oneOff}`;
 }
 
+/** Essentials vs discretionary needs at least one non-zero amount (the server rejects 0 and 0). */
+export function essentialsError(s: Scenario): string | null {
+  const st = s.spending.strategy;
+  if (st?.kind !== "essentials") return null;
+  return Number(st.essentials ?? 0) || Number(st.discretionary ?? 0)
+    ? null
+    : "Enter essential and discretionary spending: at least one must be above 0.";
+}
+
+type Strategy = NonNullable<Scenario["spending"]["strategy"]>;
+
+/** The spending with `strategy`. Switching to essentials vs discretionary starts as a 70/30 split of
+ * the plan's annual spending (whole dollars, summing to it), unless amounts are already entered. */
+function withStrategy(s: Scenario, next: Strategy): Scenario["spending"] {
+  const strategy = { ...next };
+  const switched = (s.spending.strategy?.kind ?? "fixed") !== strategy.kind;
+  const entered = Number(strategy.essentials ?? 0) || Number(strategy.discretionary ?? 0);
+  if (switched && strategy.kind === "essentials" && !entered) {
+    const annual = Math.round(Number(s.spending.annual) || 0);
+    const essentials = Math.round(annual * 0.7);
+    strategy.essentials = String(essentials);
+    strategy.discretionary = String(annual - essentials);
+  }
+  return { ...s.spending, strategy };
+}
+
 /** The fields this panel edits, as one comparable string (this panel keeps no copy of them). */
 function budgetMarketKey(s: Scenario): string {
   return JSON.stringify([
     s.spending.annual,
     s.spending.indexed,
+    s.spending.strategy ?? null,
     s.assumptions.inflation,
     s.assumptions.health_inflation ?? null,
     ...RETURN_CLASSES.map(([k]) => s.assumptions.returns[k]),
@@ -153,6 +180,7 @@ export default function BudgetMarketBar({
         ...scenario.spending,
         annual: saved.spending.annual,
         indexed: saved.spending.indexed,
+        strategy: saved.spending.strategy,
       },
       assumptions: {
         ...scenario.assumptions,
@@ -181,7 +209,8 @@ export default function BudgetMarketBar({
   const summaryText = totalText
     ? `${budgetMarketSummary(scenario)} · ${totalText}`
     : budgetMarketSummary(scenario);
-  const strategyName = SPENDING_LABELS[scenario.spending.strategy?.kind ?? "fixed"];
+  const strategy: Strategy = scenario.spending.strategy ?? { kind: "fixed" };
+  const essentialsProblem = essentialsError(scenario);
 
   return (
     <section className="budget-market assumption-bar" aria-label={TITLE} ref={root}>
@@ -244,9 +273,16 @@ export default function BudgetMarketBar({
               checked={scenario.spending.indexed}
               onChange={(on) => setSpending({ indexed: on })}
             />
-            <p className="muted small">
-              Spending strategy: {strategyName}. Change it in the Active strategy bar above.
-            </p>
+            <StrategyFields
+              label="Spending strategy"
+              value={strategy}
+              onChange={(next) =>
+                onChange({ ...scenario, spending: withStrategy(scenario, next as Strategy) })
+              }
+            />
+            {strategy.kind === "essentials" && (
+              <p className="muted small">Starts as a 70/30 split of your annual spending</p>
+            )}
             {onOpenHealthCosts && (
               <p className="muted small">
                 Health premiums and out-of-pocket medical are not part of this amount:{" "}
@@ -330,6 +366,12 @@ export default function BudgetMarketBar({
               : "Same as the saved version."}
         </p>
       </div>
+      {/* Outside the body: a plan stored with both amounts at 0 shows why it does not run. */}
+      {essentialsProblem && (
+        <p role="alert" aria-label="Essentials vs discretionary" className="error">
+          {essentialsProblem}
+        </p>
+      )}
     </section>
   );
 }

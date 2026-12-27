@@ -48,32 +48,54 @@ function hashParams(): URLSearchParams {
 /** The selected tab for `param`, kept in the URL hash (so a reload or a shared link reopens it).
  * With `remember`, the last choice is also kept in localStorage and used when the URL has none.
  * The results tab does not remember: a plan opened from the list (no `?out=` in the URL) must land
- * on the default, and a value left in the browser by an older build used to override it. */
+ * on the default, and a value left in the browser by an older build used to override it.
+ * `aliases` maps retired tab ids to the tab that replaced them: a URL with an old id opens the new
+ * tab, the URL is rewritten to the new id, and `onAlias` hears the old id (to open its section). */
 export function useTabState(
   param: string,
   ids: readonly string[],
   fallback: string,
   remember = true,
+  aliases: Readonly<Record<string, string>> = {},
+  onAlias?: (old: string) => void,
 ): [string, (id: string) => void] {
+  // Own keys only: a URL like ?out=toString must not match Object.prototype.
+  const alias = (id: string) => (Object.hasOwn(aliases, id) ? aliases[id] : undefined);
   const read = () => {
-    const v = hashParams().get(param) ?? (remember ? load(`tab.${param}`) : null);
+    const raw = hashParams().get(param) ?? (remember ? load(`tab.${param}`) : null);
+    const v = raw !== null ? (alias(raw) ?? raw) : null;
     return v !== null && ids.includes(v) ? v : fallback;
   };
   const [tab, setTab] = useState(read);
-  useEffect(() => {
-    const onHash = () => setTab(read());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read() only depends on the URL
-  }, []);
-  const select = (id: string) => {
-    setTab(id);
-    if (remember) store(`tab.${param}`, id);
+  const writeHash = (id: string) => {
     const base = window.location.hash.split("?")[0] || "#/";
     const p = hashParams();
     p.set(param, id);
     // replaceState: no hashchange event and no history entry per tab click.
     window.history.replaceState(null, "", `${base}?${p.toString()}`);
+  };
+  useEffect(() => {
+    const redirect = () => {
+      const raw = hashParams().get(param);
+      const to = raw === null ? undefined : alias(raw);
+      if (raw === null || to === undefined) return;
+      writeHash(to);
+      onAlias?.(raw);
+    };
+    redirect();
+    const onHash = () => {
+      setTab(read());
+      redirect();
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read() only depends on the URL
+  }, []);
+  const select = (id: string) => {
+    const to = alias(id) ?? id;
+    setTab(to);
+    if (remember) store(`tab.${param}`, to);
+    writeHash(to);
   };
   return [tab, select];
 }

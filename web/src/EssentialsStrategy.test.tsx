@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import ProjectionPage from "./ProjectionPage";
 import { SAMPLE } from "./testFixtures";
-import { expandStrategyBar, fakeServer } from "./testServer";
+import { fakeServer } from "./testServer";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -29,11 +29,18 @@ const projectionBodies = (server: ReturnType<typeof fakeServer>) =>
     .filter(([u]) => String(u) === "/api/projection/run")
     .map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Scenario);
 
-const pick = () => screen.getByLabelText("Spending strategy");
+/** The spending strategy is edited in the Budget and Market panel, collapsed by default. */
+async function expandBudgetMarket() {
+  const toggle = await screen.findByRole("button", { name: "Budget and Market" });
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+}
+
+const pick = () =>
+  within(screen.getByRole("group", { name: "Spending strategy" })).getByLabelText("Strategy");
 
 test("choosing essentials vs discretionary prefills a 70/30 split and the run carries it", async () => {
   const server = openPage();
-  await expandStrategyBar();
+  await expandBudgetMarket();
   fireEvent.change(pick(), { target: { value: "essentials" } });
   expect(screen.getByLabelText("Essentials (today's $)")).toHaveValue(73500);
   expect(screen.getByLabelText("Discretionary (today's $)")).toHaveValue(31500);
@@ -48,7 +55,7 @@ test("choosing essentials vs discretionary prefills a 70/30 split and the run ca
 
 test("the split rounds to whole dollars and sums to the annual amount", async () => {
   openPage({ ...SAMPLE, spending: { ...SAMPLE.spending, annual: "100001.00" } });
-  await expandStrategyBar();
+  await expandBudgetMarket();
   fireEvent.change(pick(), { target: { value: "essentials" } });
   expect(screen.getByLabelText("Essentials (today's $)")).toHaveValue(70001);
   expect(screen.getByLabelText("Discretionary (today's $)")).toHaveValue(30000);
@@ -62,7 +69,7 @@ test("existing non-zero essentials and discretionary amounts are kept", async ()
       strategy: { kind: "fixed", essentials: "50000", discretionary: "20000" },
     } as Scenario["spending"],
   });
-  await expandStrategyBar();
+  await expandBudgetMarket();
   fireEvent.change(pick(), { target: { value: "essentials" } });
   expect(screen.getByLabelText("Essentials (today's $)")).toHaveValue(50000);
   expect(screen.getByLabelText("Discretionary (today's $)")).toHaveValue(20000);
@@ -70,7 +77,7 @@ test("existing non-zero essentials and discretionary amounts are kept", async ()
 
 test("zero essentials and discretionary show an inline error and do not run", async () => {
   const server = openPage();
-  await expandStrategyBar();
+  await expandBudgetMarket();
   fireEvent.change(pick(), { target: { value: "essentials" } });
   fireEvent.change(screen.getByLabelText("Essentials (today's $)"), { target: { value: "0" } });
   fireEvent.change(screen.getByLabelText("Discretionary (today's $)"), { target: { value: "0" } });

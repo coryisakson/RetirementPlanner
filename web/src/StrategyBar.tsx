@@ -7,14 +7,13 @@ import {
   type PersonPlan,
   type ProjectionResult,
   type Scenario,
-  type SpendingKind,
   type Threshold,
   type WithdrawalKind,
 } from "./api";
 import { ComparisonTable } from "./ComparePage";
 import { money } from "./format";
 import { Icon } from "./icons";
-import { EssentialsFields, MODEL_LABELS, SPENDING_LABELS } from "./MonteCarloPanel";
+import { MODEL_LABELS, SPENDING_LABELS } from "./MonteCarloPanel";
 import { Field } from "./FormFields";
 import NumberInput from "./NumberInput";
 import { SocialSecuritySwitches, SurplusSwitches } from "./PlanSwitches";
@@ -34,29 +33,6 @@ export interface Pin {
 }
 
 const short = (label: string) => label.split(/[:(]/)[0].trim();
-
-/** Essentials vs discretionary needs at least one non-zero amount (the server rejects 0 and 0). */
-export function essentialsError(s: Scenario): string | null {
-  const st = s.spending.strategy;
-  if (st?.kind !== "essentials") return null;
-  return Number(st.essentials ?? 0) || Number(st.discretionary ?? 0)
-    ? null
-    : "Enter essential and discretionary spending: at least one must be above 0.";
-}
-
-/** The spending strategy after picking `kind`. Essentials vs discretionary starts as a 70/30 split of
- * the plan's annual spending (whole dollars, summing to it), unless amounts are already entered. */
-function withSpendingKind(s: Scenario, kind: SpendingKind): Scenario["spending"] {
-  const strategy = { ...s.spending.strategy, kind };
-  const entered = Number(strategy.essentials ?? 0) || Number(strategy.discretionary ?? 0);
-  if (kind === "essentials" && !entered) {
-    const annual = Math.round(Number(s.spending.annual) || 0);
-    const essentials = Math.round(annual * 0.7);
-    strategy.essentials = String(essentials);
-    strategy.discretionary = String(annual - essentials);
-  }
-  return { ...s.spending, strategy };
-}
 
 /** Where a fill-to-threshold conversion stops, in a few words. */
 const CONVERSION_STOPS: Record<Threshold, string> = {
@@ -196,35 +172,6 @@ export function StrategyBar({
       {/* Hidden, not unmounted: the fields stay in the page and keep their state. */}
       <div id="strategy-bar-body" hidden={!open}>
         <div className="quick">
-          <label className="field">
-            <span>Spending strategy</span>
-            <select
-              value={scenario.spending.strategy?.kind ?? "fixed"}
-              onChange={(e) =>
-                onChange({
-                  ...scenario,
-                  spending: withSpendingKind(scenario, e.target.value as SpendingKind),
-                })
-              }
-            >
-              {(Object.keys(SPENDING_LABELS) as SpendingKind[]).map((k) => (
-                <option key={k} value={k}>
-                  {SPENDING_LABELS[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {scenario.spending.strategy?.kind === "essentials" && (
-            <div className="essentials-fields">
-              <EssentialsFields
-                value={scenario.spending.strategy}
-                onChange={(strategy) =>
-                  onChange({ ...scenario, spending: { ...scenario.spending, strategy } })
-                }
-              />
-              <p className="muted small">Starts as a 70/30 split of your annual spending</p>
-            </div>
-          )}
           <label className="field">
             <span>Withdrawal policy</span>
             <select
@@ -387,11 +334,6 @@ export function StrategyBar({
           }}
           onClose={() => setGlossary(false)}
         />
-      )}
-      {essentialsError(scenario) && (
-        <p role="alert" aria-label="Essentials vs discretionary" className="error">
-          {essentialsError(scenario)}
-        </p>
       )}
       {pins.length > 0 && (
         <ul className="chips" aria-label="Pinned options">

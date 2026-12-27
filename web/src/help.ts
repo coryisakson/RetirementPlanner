@@ -507,6 +507,10 @@ export const HELP: Record<string, HelpEntry> = {
       "Income from two years back sets Medicare premium surcharges (IRMAA). Enter past years you already know, in dollars; later years are projected.",
     sourceKey: "medicare_premiums",
   },
+  "health.near_cliff_margin": {
+    short:
+      "A year is flagged as near a cliff when its income (MAGI for the ACA, Medicaid and IRMAA tests) is this many dollars or less below a line. It changes the warnings and the safety buffer of the suggested ACA-cap levers, not the projection.",
+  },
   "health.medical": {
     short:
       "One yearly out-of-pocket amount for the whole household, used in every year. HSAs pay it first, tax-free; any excess comes from regular spending. It rises with health inflation (general inflation when that is blank).",
@@ -693,6 +697,11 @@ export const HELP: Record<string, HelpEntry> = {
   "conversion.tax_paid_from": {
     short:
       "Leftover (default): while someone works, the spending leftover pays the conversion tax first (less is spent). Withdrawals: extra withdrawals pay it, for years with no leftover. Years nobody works use withdrawals.",
+  },
+  "strategy.terminal_tax_rate": {
+    short:
+      "Terminal tax rate: a tax assumed on the pre-tax (401(k), IRA) money left at the end of the plan, for comparing strategies by their score. 0 counts only the tax paid inside the plan's years.",
+    long: 'It changes the strategy score and "Left at the end, after tax" only; the year-by-year results and the heirs\' tax on the Inheritance page do not use it.',
   },
   "sale.sold_year": {
     short: "Calendar year the home is sold. Blank: never.",
@@ -959,7 +968,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     body: [
       "Annual spending is what the household wants to spend in today's dollars; it rises with inflation unless you untick that.",
       "One-time items are added on top in the year you give.",
-      "The spending strategy (fixed, guardrails, percentage rules) is chosen on the strategy bar and Monte Carlo tab.",
+      "The spending strategy (fixed, guardrails, percentage rules) is chosen in the Budget and Market panel of the plan page.",
       "Spending decides how much is needed; the tax engine decides which accounts pay for it.",
       SPENDING_NOTE,
     ],

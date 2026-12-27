@@ -41,17 +41,18 @@ OUTPUT_TABS = (
     "summary",
     "projection",
     "strategy",
-    "waterfall",
+    "taxes",
     "roth",
     "levers",
     "compare",
     "montecarlo",
     "locations",
-    "cliffs",
     "inheritance",
     "recommendations",
     "history",
 )
+# Retired results tabs, still accepted: the browser opens their part of the tab that replaced them.
+OLD_OUTPUT_TABS = ("waterfall", "cliffs")
 INPUT_TABS = ("household", "accounts", "income", "health", "locations", "mortgage", "estate")
 
 LOCAL_HOSTS = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
@@ -158,8 +159,10 @@ def build_server(assistant: Assistant) -> MCPServer:
         tab: str, group: str | None = None, plan_id: int | None = None
     ) -> dict[str, Any]:
         """Open a tab in the browser the planner is open in. Results tabs: overview, summary,
-        projection, strategy, waterfall, roth, levers, compare, montecarlo, locations, cliffs,
-        inheritance, recommendations, history. Input tabs: household, accounts, income, health,
+        projection, strategy, taxes (taxes and cliffs: the income waterfall, RMD threshold and
+        cliff chart; "waterfall" and "cliffs" open those parts), roth, levers, compare,
+        montecarlo, locations, inheritance, recommendations, history. Input tabs: household,
+        accounts, income, health,
         locations, mortgage, estate. "locations" is both: `group` ("results" or "inputs") says
         which; without it the results tab opens."""
         if group not in (None, "results", "inputs"):
@@ -167,9 +170,15 @@ def build_server(assistant: Assistant) -> MCPServer:
         if group == "inputs":
             where = "in" if tab in INPUT_TABS else None
         elif group == "results":
-            where = "out" if tab in OUTPUT_TABS else None
+            where = "out" if tab in OUTPUT_TABS + OLD_OUTPUT_TABS else None
         else:
-            where = "out" if tab in OUTPUT_TABS else "in" if tab in INPUT_TABS else None
+            where = (
+                "out"
+                if tab in OUTPUT_TABS + OLD_OUTPUT_TABS
+                else "in"
+                if tab in INPUT_TABS
+                else None
+            )
         if where is None:
             raise ToolError(
                 f"No tab {tab!r}. Results: {', '.join(OUTPUT_TABS)}."

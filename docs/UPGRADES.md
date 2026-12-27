@@ -12,7 +12,11 @@ hardware.
 - The running app reports it at `GET /api/version` (`{version, build, image_tag?}`). The Docker image
   and the Windows bundle carry `VERSION` as `version.txt`.
 - The update check asks the public GitHub Releases of this repository for the latest release (one
-  request, no token, 5 s timeout, cached 6 hours, never blocks startup). Prereleases are ignored.
+  request, no token, 5 s timeout). When the setting is on, it asks once in the background as the
+  app starts and again as soon as the setting is switched on, then reuses that answer for 6 hours.
+  When it is off, no request is made. If the request fails (offline), the last answer saved in the
+  data folder is shown if it is under 6 hours old; a failed check never delays or breaks startup.
+  Prereleases are ignored.
 
 ## Docker
 

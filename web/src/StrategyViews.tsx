@@ -359,6 +359,7 @@ export function EarlyClaimPanel({
       <div className="actions">
         <button
           type="button"
+          className="secondary"
           onClick={() => run.mutate()}
           disabled={run.isPending || blocker != null}
         >

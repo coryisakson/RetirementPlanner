@@ -743,17 +743,20 @@ function Results({
 }
 
 /** Monte Carlo, historical replay and stress tests for a saved version: the spending strategy
- * and market model are plan inputs (saved with the version); a second strategy can be compared
- * on the same paths. */
+ * (edited in Budget and Market) and market model are plan inputs (saved with the version); a
+ * second strategy can be compared on the same paths. */
 export default function MonteCarloPanel({
   scenario,
   onChange,
   saved,
+  onOpenBudgetMarket,
   onStatus,
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
   saved: { planId: number; version: number } | null;
+  /** Opens the Budget and Market panel, where the spending strategy is edited. */
+  onOpenBudgetMarket?: () => void;
   /** Running state and the success rate of the last finished run (tab badge, headline). */
   onStatus?: (s: { running: boolean; successRate: string | null }) => void;
 }) {
@@ -821,11 +824,17 @@ export default function MonteCarloPanel({
         not forecasts.
       </p>
       <Explainer id="montecarlo" />
-      <StrategyFields
-        label="Spending strategy"
-        value={strategy}
-        onChange={(s) => onChange({ ...scenario, spending: { ...scenario.spending, strategy: s } })}
-      />
+      <p data-testid="mc-spending-strategy">
+        Spending strategy: {SPENDING_LABELS[strategy.kind ?? "fixed"]}.{" "}
+        {onOpenBudgetMarket ? (
+          <button type="button" className="link" onClick={onOpenBudgetMarket}>
+            Change it in Budget and Market
+          </button>
+        ) : (
+          "Change it in Budget and Market"
+        )}
+        .
+      </p>
       <MarketFields value={market} onChange={(m) => onChange({ ...scenario, market: m })} />
       {d && (
         <details>
