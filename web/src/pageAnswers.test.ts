@@ -231,6 +231,15 @@ test("inheritance: who receives what after tax, nothing left, no heirs", () => {
   expect(inheritanceAnswer({ ...RESULT, inheritance: nobody }, false)).toBe(
     "Nothing is left for your heirs in 2027: savings run out that year.",
   );
+  // Savings ran out before the death year: name the year they ran out, as the Overview does.
+  // An earlier short year that recovered (2024) is not when they ran out.
+  const earlier = {
+    ...RESULT,
+    summary: { ...RESULT.summary, shortfall_years: [2024, 2026, 2027] },
+  };
+  expect(inheritanceAnswer({ ...earlier, inheritance: nobody }, false)).toBe(
+    "Nothing is left for your heirs in 2027: savings run out in 2026.",
+  );
   const unnamed = { ...heirs("9000", "9000", "0"), events: unnamedEvents };
   expect(inheritanceAnswer({ ...funded, inheritance: unnamed }, false)).toBe(
     "Your heirs receive $9,000 in 2027 after $0 of tax (nominal dollars).",

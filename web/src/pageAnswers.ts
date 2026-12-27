@@ -132,10 +132,18 @@ export function inheritanceAnswer(result: ProjectionResult, real: boolean): stri
   ];
   const who = joinNames(names) || "your heirs";
   const net = Number(real ? inh.net_to_heirs_real : inh.net_to_heirs);
-  if (Math.round(net) <= 0)
-    return result.summary.shortfall_years.includes(year)
-      ? `Nothing is left for ${who} in ${year}: savings run out that year.`
-      : `Nothing is left for ${who} in ${year}.`;
+  if (Math.round(net) <= 0) {
+    // Savings ran out at the start of the unbroken run of short years ending at the death year
+    // (the Overview's year), not necessarily in the death year itself.
+    const short = new Set(result.summary.shortfall_years);
+    let ranOut = short.has(year) ? year : NaN;
+    while (short.has(ranOut - 1)) ranOut--;
+    return Number.isNaN(ranOut)
+      ? `Nothing is left for ${who} in ${year}.`
+      : ranOut === year
+        ? `Nothing is left for ${who} in ${year}: savings run out that year.`
+        : `Nothing is left for ${who} in ${year}: savings run out in ${ranOut}.`;
+  }
   const tax = Number(inh.tax_on_heirs) / (real ? deflator : 1);
   const verb = names.length === 1 ? "receives" : "receive";
   return `${who.charAt(0).toUpperCase()}${who.slice(1)} ${verb} ${money(net)} in ${year} after ${money(tax)} of tax (${units(real)}).`;
