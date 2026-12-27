@@ -71,9 +71,9 @@ test("cap compare starts with side B different from the current strategy, and bl
     </QueryClientProvider>,
   );
   expect(screen.getByLabelText("Strategy B")).toHaveValue("aca_400");
-  expect(screen.getByRole("button", { name: "Compare cap strategies" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Compare ACA income limits" })).toBeEnabled();
   fireEvent.change(screen.getByLabelText("Strategy B"), { target: { value: "no_cap_baseline" } });
-  expect(screen.getByRole("button", { name: "Compare cap strategies" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Compare ACA income limits" })).toBeDisabled();
   expect(screen.getByText(/nothing to compare/)).toBeInTheDocument();
 });
 

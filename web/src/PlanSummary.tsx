@@ -13,6 +13,7 @@ import {
   startPhase,
   type Owner,
 } from "./medical";
+import PageAnswer from "./PageAnswer";
 import { diffScenarios, showValue } from "./scenarioDiff";
 
 export interface PlanSummaryProps {
@@ -169,6 +170,13 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
 
   return (
     <section className="plan-summary" aria-label="Plan summary">
+      <PageAnswer>
+        {`Check these inputs against your records: ${people.length === 1 ? "1 person" : `${people.length} people`}, ${accounts.length} account${accounts.length === 1 ? "" : "s"} worth ${money(accountTotal)} today.`}
+        {saved &&
+          (changes.length === 0
+            ? " No changes since the saved version."
+            : ` ${changes.length} change${changes.length === 1 ? "" : "s"} since the saved version.`)}
+      </PageAnswer>
       <div className="summary-head">
         <h3>{s.name || "Plan summary"}</h3>
         <button type="button" className="secondary no-print" onClick={() => window.print()}>

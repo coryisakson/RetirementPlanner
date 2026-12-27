@@ -117,9 +117,8 @@ test("the Overview hero and sentence use the income tax, with federal beneath", 
   expect(kpi).toHaveTextContent("$356,000");
   expect(kpi).toHaveTextContent("of which federal $300,000, state and local $61,000");
   expect(kpi).toHaveTextContent("foreign tax credit −$5,000");
-  expect(screen.getByLabelText("Plain-language summary")).toHaveTextContent(
-    "$356,000 of lifetime income tax, federal and state (nominal dollars)",
-  );
+  // The hero carries the figure; the answer above it does not repeat it.
+  expect(screen.getByLabelText("Plain-language summary")).not.toHaveTextContent("$356,000");
 });
 
 test("the Projection tiles: income tax headline, true tax + cliff and score names, people by name", () => {
@@ -195,9 +194,12 @@ test("one note says what spending leaves out, and it has no by-phase or rising-w
   expect(SPENDING_NOTE).not.toMatch(/by phase/);
 });
 
-test("the Penalties column says it is already inside Federal tax", () => {
+test("the early-withdrawal tax column says it is already inside Federal tax", () => {
   render(<YearTable rows={RESULT.rows} real={false} />);
-  const head = screen.getByRole("columnheader", { name: "Penalties", hidden: true });
+  const head = screen.getByRole("columnheader", {
+    name: "10% early-withdrawal tax (in federal tax)",
+    hidden: true,
+  });
   expect(head).toHaveAttribute("title", expect.stringMatching(/already inside Federal tax/));
 });
 

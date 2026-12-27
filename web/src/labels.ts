@@ -59,6 +59,81 @@ export const CAP_PRESETS: [number, string][] = [
 ];
 export const capLabel = (fplPct: number) => `${fplPct}% cap`;
 
+/**
+ * IRMAA tiers, numbered one way everywhere: tier 0 pays no surcharge, tier 1 is the first
+ * surcharge. A limit "under tier N" (the engine's `irmaa_tier`, 1-5) therefore allows surcharge
+ * tiers up to N − 1. Help keeps the technical name (IRMAA).
+ */
+export function irmaaLimitLabel(underTier: number): string {
+  return underTier <= 1
+    ? "No Medicare surcharge"
+    : `Up to Medicare surcharge tier ${underTier - 1}`;
+}
+
+/** "Social Security taxed at up to 85% (adjusted base)" and the other engine threshold labels,
+ * in plain words. The engine's labels stay the technical names (shown under Show the math). */
+const THRESHOLD_PATTERNS: [RegExp, (...g: string[]) => string][] = [
+  [
+    /^IRMAA tier (\d+) -> \d+ \(\w+, premiums (\d{4})\)$/,
+    (tier, year) =>
+      tier === "0"
+        ? `Medicare surcharge starts (sets ${year} premiums)`
+        : `Medicare surcharge tier ${Number(tier) + 1} starts (sets ${year} premiums)`,
+  ],
+  [
+    /^IRMAA top tier \(\w+, premiums (\d{4})\)$/,
+    (year) => `Top Medicare surcharge tier (sets ${year} premiums)`,
+  ],
+  [/^ACA (\d+)% FPL subsidy cliff$/, (pct) => `ACA subsidy limit (${pct}% of poverty line)`],
+  [
+    /^ACA cap: (\d+)% FPL(.*)$/,
+    (pct, rest) => `Your ACA income limit (${pct}% of poverty line${rest})`,
+  ],
+  [
+    /^ACA Silver: .* at (\d+)% FPL$/,
+    (pct) => `ACA extra cost-sharing help ends (${pct}% of poverty line)`,
+  ],
+  [/^Medicaid adult group (\d+)% FPL$/, (pct) => `Medicaid income limit (${pct}% of poverty line)`],
+  [
+    /^Tax-free zone: standard \+ senior deduction$/,
+    () => "Income you can have tax-free (your deductions)",
+  ],
+];
+
+export function thresholdLabel(label: string): string {
+  for (const [re, f] of THRESHOLD_PATTERNS) {
+    const g = re.exec(label);
+    if (g) return f(...g.slice(1));
+  }
+  return label;
+}
+
+/** The engine's "ACA MAGI" / "IRMAA MAGI" measure names as the income each test uses. */
+export function measureLabel(measure: string): string {
+  const g = /^(.+) MAGI$/.exec(measure);
+  if (!g) return measure;
+  const test = {
+    ACA: "ACA",
+    IRMAA: "Medicare surcharge",
+    Medicaid: "Medicaid",
+    "ACA Silver": "ACA",
+  }[g[1]];
+  return `Income for the ${test ?? g[1]} test`;
+}
+
+/** "$39,113 left" or "$76,530 over": room under a line without a minus sign that reads as an
+ * error. */
+export function roomText(distance: number, money: (v: number) => string): string {
+  return distance < 0 ? `${money(-distance)} over` : `${money(distance)} left`;
+}
+
+/** Server text without repository paths ("licence CC BY-NC-SA 4.0 (data/historical/SOURCE.md)"
+ * loses the parenthesis). */
+export const withoutRepoPaths = (s: string) => s.replace(/ \((?:data|rules|docs)\/[^)\s]*\)/g, "");
+
+/** Engine text with ASCII arrows ("a -> b") shown with a real arrow. */
+export const arrows = (s: string) => s.replaceAll(" -> ", " → ");
+
 export const humanize = (s: string) => s.replaceAll("_", " ");
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const treatmentLabel = (t: string) => lookup(TREATMENT_LABELS, t) ?? humanize(t);

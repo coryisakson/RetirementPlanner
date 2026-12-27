@@ -10,6 +10,8 @@ import {
   type VersionInfo,
 } from "./api";
 import { money, when } from "./format";
+import PageAnswer from "./PageAnswer";
+import { historyAnswer } from "./pageAnswers";
 
 function versionName(v: VersionInfo): string {
   return v.label ? `v${v.number} · ${v.label}` : `v${v.number}`;
@@ -38,7 +40,7 @@ function Headlines({ diff }: { diff: VersionDiff }) {
       (s) =>
         `${money(Number(s.headline?.lifetime_cliff_costs))} (lost subsidy ${money(
           Number(s.headline?.lifetime_aca_cliff_loss),
-        )}, IRMAA ${money(Number(s.headline?.lifetime_irmaa_surcharge))})`,
+        )}, Medicare surcharge ${money(Number(s.headline?.lifetime_irmaa_surcharge))})`,
     ],
     ["Years near a cliff", (s) => String(s.headline?.near_cliff_years ?? 0)],
     [
@@ -47,11 +49,11 @@ function Headlines({ diff }: { diff: VersionDiff }) {
     ],
     ["Ending balance (real)", (s) => money(Number(s.headline?.ending_balance_real))],
     [
-      "Net to heirs (after all tax)",
+      "Left to heirs, after all tax",
       (s) =>
         s.headline?.net_to_heirs == null
           ? "—"
-          : `${money(Number(s.headline.net_to_heirs))} (tax on heirs ${money(
+          : `${money(Number(s.headline.net_to_heirs))} (tax on the way ${money(
               Number(s.headline.tax_on_heirs),
             )})`,
     ],
@@ -156,7 +158,7 @@ export default function VersionHistory({
 
   return (
     <section aria-label="Version history" className="history">
-      <h3>Version history</h3>
+      <PageAnswer>{historyAnswer(versions, current)}</PageAnswer>
       <div className="table-wrap">
         <table className="stack-table" role="table" aria-label="Versions">
           <thead role="rowgroup">
@@ -184,7 +186,7 @@ export default function VersionHistory({
               >
                 <th scope="row" role="rowheader">
                   {versionName(v)}
-                  {v.number === current && <span className="badge">open</span>}
+                  {v.number === current && <span className="badge">Viewing</span>}
                 </th>
                 <td role="cell" data-label="Saved">
                   {when(v.created_at)}
@@ -197,9 +199,9 @@ export default function VersionHistory({
                     type="button"
                     className="secondary"
                     onClick={() => onOpen(v.number)}
-                    aria-label={`Open version ${v.number}`}
+                    aria-label={`Open this version (${v.number})`}
                   >
-                    Open
+                    Open this version
                   </button>
                   {v.number !== latest && (
                     <button
@@ -212,8 +214,8 @@ export default function VersionHistory({
                     </button>
                   )}
                   <CopyToNewPlan
-                    label="Copy to new plan"
-                    ariaLabel={`Copy version ${v.number} to new plan`}
+                    label="Start a new plan from this version"
+                    ariaLabel={`Start a new plan from this version (${v.number})`}
                     defaultName={`Copy of ${planName} (v${v.number})`}
                     getScenario={async () => (await getVersion(planId, v.number)).scenario}
                     copiedFrom={{ plan_id: planId, version: v.number }}

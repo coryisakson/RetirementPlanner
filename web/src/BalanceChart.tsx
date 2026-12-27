@@ -229,6 +229,14 @@ export default function BalanceChart({
     return point;
   });
   const last = data[data.length - 1];
+  // The legend's values: the hovered year, else the first year. The last year of a plan that
+  // runs out is $0 for every account, which says nothing about the accounts.
+  const [hover, setHover] = useState<number | null>(null);
+  const shown = data[hover ?? 0];
+  // Round years on every width (the axis picks its own otherwise, and drops some on a phone):
+  // every 5 years, every 10 on a phone where five-year labels would collide.
+  const step = phone ? 10 : 5;
+  const ticks = data.map((d) => d.year).filter((y) => y % step === 0);
   const lastTotal = last ? series.reduce((s, x) => s + (last[x.key] ?? 0), 0) : 0;
   const labels = Object.fromEntries(series.map((s) => [s.key, s.label]));
   const colors = Object.fromEntries(series.map((s) => [s.key, s.color]));
@@ -273,12 +281,18 @@ export default function BalanceChart({
           By type
         </label>
       </fieldset>
+      {shown && (
+        <p className="legend-year muted small" data-testid="legend-year">
+          End of {shown.year}
+          {hover == null ? " (point at the chart for another year)" : ""}:
+        </p>
+      )}
       <ul className="legend" aria-label="Chart legend">
         {series.map((s) => (
           <li key={s.key}>
             <span className="swatch" style={{ background: s.color }} aria-hidden="true" />
             {s.label}
-            {last && <span className="muted"> {money(last[s.key] ?? 0)}</span>}
+            {shown && <span className="muted"> {money(shown[s.key] ?? 0)}</span>}
           </li>
         ))}
       </ul>
@@ -286,9 +300,20 @@ export default function BalanceChart({
         <AreaChart
           data={data}
           margin={{ top: 8, right: phone ? 8 : 200, bottom: 0, left: phone ? 0 : 8 }}
+          onMouseMove={(state) => {
+            const i = Number(state?.activeTooltipIndex);
+            setHover(Number.isInteger(i) && i >= 0 && i < data.length ? i : null);
+          }}
+          onMouseLeave={() => setHover(null)}
         >
           <CartesianGrid stroke="#e6e6e3" vertical={false} />
-          <XAxis dataKey="year" tick={{ fill: "#52514e", fontSize: 12 }} stroke="#c3c2b7" />
+          <XAxis
+            dataKey="year"
+            ticks={ticks.length >= 2 ? ticks : undefined}
+            interval={ticks.length >= 2 ? 0 : "preserveEnd"}
+            tick={{ fill: "#52514e", fontSize: 12 }}
+            stroke="#c3c2b7"
+          />
           <YAxis
             tickFormatter={(v: number) => compact.format(v)}
             tick={{ fill: "#52514e", fontSize: 12 }}

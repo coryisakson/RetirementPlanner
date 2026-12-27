@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 import type { Scenario, YearRow } from "./api";
-import { leftoverLines } from "./leftoverNote";
+import { leftoverLine } from "./leftoverNote";
 import { SpendingFields } from "./ScenarioForm";
 import { StrategyHarness } from "./StrategyHarness";
 import { MCCALL, RESULT, SAMPLE } from "./testFixtures";
@@ -36,29 +36,33 @@ const rows = (): YearRow[] => [
 
 test("the projection table shows leftover spent, surplus spent and reinvested with tooltips", () => {
   render(<YearTable rows={rows()} real={false} />);
-  for (const name of ["Leftover spent", "Surplus spent", "Reinvested"]) {
+  for (const name of ["Extra spent (working)", "Extra spent (retired)", "Reinvested"]) {
     const th = screen.getByRole("columnheader", { name });
     expect(th.getAttribute("title")?.length).toBeGreaterThan(40);
   }
-  expect(screen.getByRole("columnheader", { name: "Leftover spent" }).title).toContain(
-    "yearly contribution",
-  );
+  const working = screen.getByRole("columnheader", { name: "Extra spent (working)" });
+  expect(working.title).toContain("yearly contribution");
+  expect(working.title).toContain("Leftover spent"); // the help keeps the old name
 });
 
-test("the overview sentences state the rule, the amounts and every reinvestment", () => {
-  const lines = leftoverLines(rows());
-  expect(lines[0]).toMatch(/^While working, income left after tax, contributions and planned/);
-  expect(lines[0]).toContain("about $12,000 a year");
-  expect(lines[0]).toContain("To invest more, enter a yearly contribution on an account.");
-  expect(lines[1]).toContain("surplus above spending (about $5,000 a year");
-  expect(lines[2]).toBe("Reinvested because of your settings: $3,000 of sale proceeds.");
+test("the overview line states the amounts and every reinvestment, in one line", () => {
+  expect(leftoverLine(rows())).toBe(
+    "Income left over is spent, not invested: about $12,000 a year while working, about $5,000 a year after retirement. Reinvested because of your settings: $3,000 of sale proceeds.",
+  );
+  const none = rows().map((r) => ({
+    ...r,
+    leftover_spent: "0.00",
+    surplus_spent: "0.00",
+    reinvested_by_source: {},
+  }));
+  expect(leftoverLine(none)).toBeNull();
 });
 
 test("the spending fields say planned spending is a floor", () => {
   render(<SpendingFields scenario={SAMPLE} set={() => {}} />);
   const note = screen.getByTestId("spending-floor-note");
   expect(note.textContent).toContain("floor");
-  expect(note.textContent).toContain("Leftover spent");
+  expect(note.textContent).toContain("Extra spent (working)");
 });
 
 test("Reinvest surplus is off by default and offers only brokerage and cash accounts", () => {

@@ -24,9 +24,15 @@ test("optimizer: constraints go into the request, the schedule shows, apply save
   openTab("Roth conversions");
   const panel = await screen.findByRole("region", { name: "Roth conversion optimizer" });
   const form = within(panel).getByRole("group", { name: "Optimizer constraints" });
-  expect(within(form).getByLabelText(/Stay under IRMAA tier/)).toHaveValue("1");
+  const irmaa = within(form).getByLabelText(/Medicare surcharge limit/);
+  expect(irmaa).toHaveValue("1");
+  // One IRMAA numbering: tier 0 pays nothing, so "under tier 1" is no surcharge at all.
+  expect(within(irmaa).getByRole("option", { name: "No Medicare surcharge" })).toHaveValue("1");
+  expect(
+    within(irmaa).getByRole("option", { name: "Up to Medicare surcharge tier 1" }),
+  ).toHaveValue("2");
   fireEvent.change(within(form).getByLabelText(/Max per year/), { target: { value: "60000" } });
-  fireEvent.click(within(form).getByLabelText(/Pay conversion tax from cash\/taxable/));
+  fireEvent.click(within(form).getByLabelText(/Pay the tax from savings/));
   fireEvent.click(within(panel).getByRole("button", { name: "Run optimizer" }));
 
   const result = await within(panel).findByRole("region", { name: "Optimizer result" });
@@ -138,7 +144,7 @@ test("compare page: pick versions, edit weights, compare, export, save weights",
   URL.createObjectURL = created;
   URL.revokeObjectURL = vi.fn();
   wrap(<ComparePage />);
-  const page = screen.getByRole("region", { name: "Compare scenarios" });
+  const page = screen.getByRole("region", { name: "Compare plans and versions" });
   const plansSel = await within(page).findAllByLabelText(/Scenario \d: plan/);
   await waitFor(() => expect(within(plansSel[0]).getAllByRole("option")).toHaveLength(3));
   fireEvent.change(plansSel[0], { target: { value: "1" } });

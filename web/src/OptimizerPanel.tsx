@@ -13,6 +13,7 @@ import {
 import ConversionChart from "./ConversionChart";
 import { useFocusResultOnFinish } from "./focusOnFinish";
 import { money, percent } from "./format";
+import { irmaaLimitLabel } from "./labels";
 import NumberInput, { BlockedNote, useNumberBlocked } from "./NumberInput";
 import { optimizerTrade } from "./jobSummaries";
 import { Trace } from "./YearTable";
@@ -64,22 +65,21 @@ function ConstraintForm({
       <legend>Constraints</legend>
       <div className="row">
         <label className="field">
-          <span>Stay under IRMAA tier (2-year lookback)</span>
+          <span>Medicare surcharge limit (income 2 years back)</span>
           <select
             value={l.irmaa_tier ?? ""}
             onChange={(e) => setL({ irmaa_tier: num(e.target.value) })}
           >
-            <option value="">No IRMAA limit</option>
+            <option value="">No Medicare surcharge limit</option>
             {[1, 2, 3, 4, 5].map((t) => (
               <option key={t} value={t}>
-                Tier {t}
-                {t === 1 ? " (no surcharge)" : ""}
+                {irmaaLimitLabel(t)}
               </option>
             ))}
           </select>
         </label>
         <label className="field">
-          <span>Stay under a bracket top</span>
+          <span>Keep conversions inside a tax bracket</span>
           <select
             value={l.bracket ?? ""}
             onChange={(e) => setL({ bracket: (e.target.value || null) as BracketCeiling | null })}
@@ -126,7 +126,7 @@ function ConstraintForm({
             checked={l.tax_from_taxable ?? false}
             onChange={(e) => setL({ tax_from_taxable: e.target.checked })}
           />
-          Pay conversion tax from cash/taxable accounts only
+          Pay the tax from savings, not from the converted money
         </label>
       </div>
       <div className="row">
@@ -148,7 +148,7 @@ function ConstraintForm({
           />
         </label>
         <label className="field">
-          <span>Ending-value weight (0 = tax and cliffs only, 1 = the value below)</span>
+          <span>Care about: lower tax (0) ↔ more left at the end (1)</span>
           <NumberInput
             min={0}
             max={1}
@@ -168,8 +168,8 @@ function ConstraintForm({
               })
             }
           >
-            <option value="after_tax_ending_balance">After-tax ending balance</option>
-            <option value="net_to_heirs">Net to heirs after all tax (needs heirs)</option>
+            <option value="after_tax_ending_balance">Left at the end, after tax</option>
+            <option value="net_to_heirs">Left to heirs, after all tax (needs heirs)</option>
           </select>
         </label>
       </div>
@@ -191,7 +191,7 @@ function ConstraintForm({
           Also search the withdrawal order
         </label>
         <label className="field">
-          <span>Budget (engine runs)</span>
+          <span>Search depth (more = slower, better)</span>
           <NumberInput
             min={1}
             max={5000}
@@ -210,16 +210,16 @@ function BeforeAfter({ r }: { r: OptimizerResult }) {
     ["Objective", r.before_objective, r.after_objective],
     ["Lifetime federal tax", r.before.lifetime_federal_tax, r.after.lifetime_federal_tax],
     ["Lifetime cliff costs", r.before.lifetime_cliff_costs, r.after.lifetime_cliff_costs],
-    ["IRMAA surcharges", r.before.lifetime_irmaa_surcharge, r.after.lifetime_irmaa_surcharge],
+    ["Medicare surcharges", r.before.lifetime_irmaa_surcharge, r.after.lifetime_irmaa_surcharge],
     ["Roth conversions", r.before.lifetime_conversions, r.after.lifetime_conversions],
     [
-      "After-tax ending balance",
+      "Left at the end, after tax",
       r.before.after_tax_ending_balance,
       r.after.after_tax_ending_balance,
     ],
   ];
   if (r.before.net_to_heirs != null && r.after.net_to_heirs != null)
-    rows.push(["Net to heirs after all tax", r.before.net_to_heirs, r.after.net_to_heirs]);
+    rows.push(["Left to heirs, after all tax", r.before.net_to_heirs, r.after.net_to_heirs]);
   return (
     <div className="table-wrap">
       <table className="compare" aria-label="Before and after">
@@ -505,7 +505,7 @@ export default function OptimizerPanel({
   }, [running]);
   return (
     <section className="panel" aria-label="Roth conversion optimizer">
-      <h3>Roth conversion optimizer</h3>
+      <h3>Search for a better conversion schedule</h3>
       <p className="help">
         Searches a conversion amount for each year that lowers lifetime tax and cliff costs under
         your constraints, running the full projection for every candidate. The result is checked

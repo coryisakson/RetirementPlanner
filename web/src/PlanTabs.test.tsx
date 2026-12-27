@@ -536,6 +536,62 @@ test("each output panel shows only in its own tab", async () => {
   }
 });
 
+/** The first piece of content in a panel, in document order: text, a control, a table or a chart. */
+const FIRST_CONTENT = "p, h3, h4, table, form, fieldset, button, input, select, figure, svg";
+
+test("every results page opens with its answer, above any form or table", async () => {
+  setup();
+  await openPage();
+  openTab("Projection");
+  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  for (const tab of OUTPUT_TABS) {
+    openTab(tab.label);
+    const panel = document.getElementById(`output-panel-${tab.id}`)!;
+    const first = await waitFor(() => {
+      const el = panel.querySelector(FIRST_CONTENT);
+      expect(el, tab.id).not.toBeNull();
+      return el!;
+    });
+    const answer = tab.id === "overview" ? first.closest(".ov-summary") : first;
+    expect(answer?.matches(".page-answer, .ov-summary"), `${tab.id}: ${first.outerHTML}`).toBe(
+      true,
+    );
+    expect(first.textContent?.trim().length, tab.id).toBeGreaterThan(20);
+  }
+});
+
+test("no results panel repeats the page heading", async () => {
+  setup();
+  await openPage();
+  await screen.findByRole("tab", { name: "Inheritance" });
+  const norm = (s: string | null) =>
+    (s ?? "")
+      .toLowerCase()
+      .replace(/[^a-z ]/g, "")
+      .trim();
+  for (const id of [
+    "inheritance",
+    "recommendations",
+    "history",
+    "montecarlo",
+    "locations",
+    "roth",
+  ]) {
+    const tab = OUTPUT_TABS.find((t) => t.id === id)!;
+    openTab(tab.label);
+    const page = norm(screen.getByRole("heading", { level: 2, name: tab.label }).textContent);
+    const panel = document.getElementById(`output-panel-${id}`)!;
+    await waitFor(() => expect(panel.childElementCount, id).toBeGreaterThan(0));
+    for (const h of panel.querySelectorAll("h3, h4")) {
+      const text = norm(h.textContent);
+      if (!text) continue;
+      expect(text === page || text.includes(page) || page.includes(text), `${id}: "${text}"`).toBe(
+        false,
+      );
+    }
+  }
+});
+
 test("switching tabs keeps results and does not run anything again", async () => {
   const server = setup();
   await openPage();
@@ -591,7 +647,7 @@ test("the active strategy is collapsed to its one-line summary, and the choice i
   setup();
   const first = await openPage();
   const bar = screen.getByRole("region", { name: "Strategy bar" });
-  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Baseline order");
+  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Simple order");
   const toggle = within(bar).getByRole("button", { name: "Change strategy" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   // Collapsed, but still mounted so its fields stay validated.
@@ -644,7 +700,7 @@ test("the strategy bar changes the strategy and the headline follows it", async 
   const server = setup();
   await openPage();
   const bar = screen.getByRole("region", { name: "Strategy bar" });
-  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Baseline order");
+  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Simple order");
   await waitFor(() =>
     expect(within(bar).getByLabelText("Headline metrics")).not.toHaveTextContent(
       "Lifetime federal tax—",
@@ -671,19 +727,19 @@ test("pin options for comparison: chips, save-first, and the comparison with win
   await openPage();
   await expandStrategyBar();
   const bar = screen.getByRole("region", { name: "Strategy bar" });
-  fireEvent.click(within(bar).getByRole("button", { name: "Pin for comparison" }));
+  fireEvent.click(within(bar).getByRole("button", { name: "Keep this option to compare" }));
   const chips = await within(bar).findByRole("list", { name: "Pinned options" });
   expect(within(chips).getAllByRole("listitem")).toHaveLength(1);
-  expect(chips).toHaveTextContent("v1: Fixed · Baseline order");
+  expect(chips).toHaveTextContent("v1: Fixed · Simple order");
   // The same saved version cannot be pinned twice.
-  expect(within(bar).getByRole("button", { name: "Pin for comparison" })).toBeDisabled();
+  expect(within(bar).getByRole("button", { name: "Keep this option to compare" })).toBeDisabled();
 
   // A changed strategy is saved as a new version, then pinned.
   fireEvent.change(within(bar).getByLabelText("Withdrawal policy"), {
     target: { value: "proportional" },
   });
   expect(within(bar).getByText(/Pinning saves the edits as a new version/)).toBeInTheDocument();
-  fireEvent.click(within(bar).getByRole("button", { name: "Pin for comparison" }));
+  fireEvent.click(within(bar).getByRole("button", { name: "Keep this option to compare" }));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const after = await screen.findByRole("list", { name: "Pinned options" });
   await waitFor(() => expect(within(after).getAllByRole("listitem")).toHaveLength(2));

@@ -28,7 +28,7 @@ const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
   ["after_tax_value", "After-tax value (today's $)"],
   ["ending_net_worth", "Ending net worth (today's $)"],
   ["shortfall_years", "Shortfall years"],
-  ["net_to_heirs", "Net to heirs after all tax (today's $)"],
+  ["net_to_heirs", "Left to heirs, after all tax (today's $)"],
 ];
 
 function cell(m: MetricRow, v: string | null): string {
@@ -294,8 +294,8 @@ export function CapStrategyCompare({
     </label>
   );
   return (
-    <section aria-label="Compare ACA cap strategies" className="panel">
-      <h3>Compare ACA cap strategies</h3>
+    <section aria-label="Compare ACA income limits" className="panel">
+      <h3>Compare ACA income limits</h3>
       <p className="muted">
         Pick two strategies, the current one or a preset, and see what each costs and saves over the
         plan.
@@ -309,7 +309,7 @@ export function CapStrategyCompare({
           disabled={cmp.isPending || sameSides}
           aria-describedby={sameSides ? "cap-same" : undefined}
         >
-          {cmp.isPending ? "Comparing…" : "Compare cap strategies"}
+          {cmp.isPending ? "Comparing…" : "Compare ACA income limits"}
         </button>
       </div>
       {sameSides && (
@@ -324,7 +324,7 @@ export function CapStrategyCompare({
       )}
       {d && (
         <div className="table-wrap">
-          <table className="compare" aria-label="ACA cap strategy comparison">
+          <table className="compare" aria-label="ACA income limit comparison">
             <thead>
               <tr>
                 <th scope="col">Metric</th>
@@ -391,7 +391,7 @@ export default function ComparePage() {
   });
   const changed = weights !== null && JSON.stringify(weights) !== JSON.stringify(saved);
   return (
-    <section className="comparison" aria-label="Compare scenarios">
+    <section className="comparison" aria-label="Compare plans and versions">
       <p className="help">
         Pick saved versions (any plans) to compare side by side. The best value of each metric is
         marked ★; the overall winner uses the weights below, saved with the first scenario&apos;s

@@ -1988,6 +1988,14 @@ html {
   margin: 0 0 var(--space-1);
 }
 
+/* The sentence that opens a results page and answers its question. */
+.page-answer {
+  margin: 0 0 var(--space-3);
+  max-width: 72ch;
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
 .ov-banner-row {
   display: flex;
   flex-wrap: wrap;
@@ -1997,8 +2005,38 @@ html {
 }
 
 .ov-banner {
+  margin: 0;
   font-size: 1.6rem;
   font-weight: 700;
+  line-height: 1.25;
+}
+
+/* Social Security start and first RMD: one quiet line instead of a row of tiles. */
+.ov-milestones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.5rem;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ov-milestones-head {
+  font-size: var(--font-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.ov-chart-answer {
+  margin: 0 0 var(--space-2);
+  font-weight: 500;
+}
+
+.legend-year {
+  margin: 0;
 }
 
 .ov-banner.good {
@@ -2266,6 +2304,11 @@ html {
 
   .ov-lower {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One column: what to look at comes before the chart. */
+  .ov-lower .ov-issues-card {
+    order: -1;
   }
 
   /* The header must fit one line at 800px: tighter gaps; the metric group takes the slack. */
@@ -2830,6 +2873,11 @@ html {
 
   .toolbar-more {
     flex: 1 1 100%;
+  }
+
+  /* The Overview's answer is a sentence: smaller than the desktop banner so it fits two lines. */
+  .ov-banner {
+    font-size: 1.2rem;
   }
 
   .phone-fold > summary {

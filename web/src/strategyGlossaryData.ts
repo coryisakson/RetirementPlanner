@@ -114,15 +114,15 @@ export const STRATEGY_GLOSSARY: {
     },
     lognormal: {
       definition:
-        "Monte Carlo: runs many random return paths that move together the way stocks, bonds and cash tend to. Gives a success rate and a range of outcomes; the same seed gives the same answer.",
+        "Monte Carlo (correlated lognormal returns): runs many random return paths that move together the way stocks, bonds and cash tend to. Gives a success rate and a range of outcomes; the same seed gives the same answer.",
     },
     bootstrap: {
       definition:
-        "Builds return paths by re-using blocks of real historical years in new orders. Keeps the look of real markets, such as runs of bad years, without repeating one exact history.",
+        "Block bootstrap of history: builds return paths by re-using blocks of real historical years in new orders. Keeps the look of real markets, such as runs of bad years, without repeating one exact history.",
     },
     historical: {
       definition:
-        "Replays real history once for each possible start year, such as a retiree who began in 1966 or 2000. Shows how the plan would have fared in each actual past.",
+        "Historical replay: runs real history once for each possible start year, such as a retiree who began in 1966 or 2000. Shows how the plan would have fared in each actual past.",
     },
     stress: {
       definition:

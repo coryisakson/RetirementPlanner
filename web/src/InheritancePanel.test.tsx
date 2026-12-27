@@ -97,12 +97,12 @@ test("inheritance panel shows the waterfall, the schedule and the math", () => {
   const result: ProjectionResult = { ...RESULT, inheritance: INHERITANCE };
   render(<InheritancePanel result={result} real={false} />);
   const table = screen.getByRole("table", { name: "Inheritance waterfall" });
-  expect(within(table).getByText("= Net to heirs").closest("tr")?.textContent).toContain(
+  expect(within(table).getByText("= Left to heirs").closest("tr")?.textContent).toContain(
     "$960,000",
   );
   expect(
     within(table)
-      .getByText(/Heirs' income tax/)
+      .getByText(/Income tax heirs pay/)
       .closest("tr")?.textContent,
   ).toContain("$40,000");
   expect(screen.getByText(/10-year rule: empty by the end of 2065/)).toBeTruthy();

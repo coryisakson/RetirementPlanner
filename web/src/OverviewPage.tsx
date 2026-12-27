@@ -5,11 +5,10 @@ import BalanceChart from "./BalanceChart";
 import { money } from "./format";
 import { sourceUrl, WHY } from "./help";
 import { INCOME_TAX_LABEL, incomeTaxParts, lifetimeIncomeTax } from "./incomeTax";
-import { leftoverLines } from "./leftoverNote";
-import { overviewSummary } from "./overviewSummary";
+import { LEFTOVER_HOW, leftoverLine } from "./leftoverNote";
+import { balanceLine, overviewAnswer } from "./overviewSummary";
 import ProjectionStatus from "./ProjectionStatus";
 import { whyTrace } from "./why";
-import { shortfallLabel } from "./shortfall";
 import WhereMoneyGoes from "./WhereMoneyGoes";
 
 export interface OverviewPageProps {
@@ -188,6 +187,67 @@ function Kpi({
   );
 }
 
+/** One item of the Milestones line: plain text with the same Details and Why? links as a KPI. */
+function Milestone({
+  name,
+  onDetails,
+  whyOpen,
+  onWhy,
+  children,
+}: {
+  name: string;
+  onDetails: () => void;
+  /** The WHY key (spread in by whyProps); the shared panel opens through onWhy. */
+  why?: string;
+  whyOpen: boolean;
+  onWhy: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <li role="group" aria-label={name}>
+      <span>{children}</span>{" "}
+      <button
+        type="button"
+        className="link kpi-details"
+        aria-label={`Details: ${name}`}
+        onClick={onDetails}
+      >
+        Details
+      </button>{" "}
+      <button
+        type="button"
+        className="link kpi-details"
+        aria-label={`Why? ${name}`}
+        aria-expanded={whyOpen}
+        aria-controls={WHY_PANEL_ID}
+        onClick={onWhy}
+      >
+        Why?
+      </button>
+    </li>
+  );
+}
+
+/** Where leftover income goes, in one line; how to invest it instead opens under it. */
+function LeftoverNote({ text, onOpenTab }: { text: string; onOpenTab: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="ov-leftover" aria-label="Where leftover income goes">
+      <p className="muted">
+        {text}{" "}
+        <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+          How to invest it
+        </button>
+        {" · "}
+        <button type="button" className="link" onClick={() => onOpenTab("projection")}>
+          By year
+        </button>
+      </p>
+      {open && <p className="muted small">{LEFTOVER_HOW}</p>}
+    </div>
+  );
+}
+
 /** The results landing page: is the plan funded, the headline numbers, one chart, what to look at. */
 export default function OverviewPage({
   result,
@@ -244,10 +304,9 @@ export default function OverviewPage({
   const showEnding = balances.some((b) => b.key === "ending");
   const unitNote = real ? "real (start-year) $" : "nominal $";
   const dollars = (v: string | null | undefined) => money(Number(v));
-  const summary = overviewSummary(result, real, issueCount);
-  const shortfall = s.shortfall_years;
-  const funded =
-    shortfall.length > 0 ? shortfallLabel(shortfall) : `Funded through ${result.end_year}`;
+  const answer = overviewAnswer(result, real);
+  const leftover = leftoverLine(result.rows);
+  const chartLine = balanceLine(result, real);
 
   // Social Security: first claim year per person, and the lifetime benefits received.
   const ssStarts = Object.entries(s.social_security_start).filter(
@@ -267,12 +326,7 @@ export default function OverviewPage({
       text: `${plural(issueCount, "input issue")} to fix`,
       open: onOpenIssues,
     });
-  if (shortfall.length > 0)
-    issues.push({
-      key: "shortfall",
-      text: `${shortfallLabel(shortfall)}: spending is not fully covered`,
-      open: () => onOpenTab("projection"),
-    });
+  // The shortfall is not an issue here: the answer at the top of the page states it.
   if (s.over_aca_cliff_years.length > 0)
     issues.push({
       key: "over-cliff",
@@ -317,26 +371,14 @@ export default function OverviewPage({
   return (
     <section className="overview-page" aria-label="Overview">
       <div className="ov-summary" aria-label="Plain-language summary">
-        <p>
-          {summary.coverage} {summary.money}
-          {summary.issues ? ` ${summary.issues}` : ""}
-        </p>
-        <p className="small">
-          <button type="button" className="link" onClick={() => onOpenTab("levers")}>
-            See which inputs move these figures in Levers
-          </button>
-        </p>
-      </div>
-      <div className="ov-banner-row">
-        <div
-          className={`ov-banner ${shortfall.length > 0 ? "bad" : "good"}`}
-          role="status"
-          aria-label="Funded state"
-        >
-          {funded}
-        </div>
-        <div className="ov-banner-side">
-          <h3>{planName}</h3>
+        <div className="ov-banner-row">
+          <p
+            className={`ov-banner ${answer.funded ? "good" : "bad"}`}
+            role="status"
+            aria-label="Funded state"
+          >
+            {answer.text}
+          </p>
           <button
             type="button"
             className="secondary"
@@ -346,6 +388,19 @@ export default function OverviewPage({
             {real ? "Show nominal dollars" : "Show real dollars"}
           </button>
         </div>
+        <p className="small">
+          {!answer.funded && (
+            <>
+              <button type="button" className="link" onClick={() => onOpenTab("projection")}>
+                See the short years
+              </button>
+              {" · "}
+            </>
+          )}
+          <button type="button" className="link" onClick={() => onOpenTab("levers")}>
+            See which inputs move these figures in Levers
+          </button>
+        </p>
       </div>
 
       <div className="kpi-grid kpi-hero">
@@ -390,8 +445,8 @@ export default function OverviewPage({
           {money(tax.total)}
         </Kpi>
       </div>
-      <div className="kpi-groups">
-        {showEnding && (
+      {showEnding && (
+        <div className="kpi-groups">
           <div className="kpi-group" role="group" aria-label="Balance">
             <h4 className="kpi-subhead">Balance</h4>
             <div className="kpi-grid kpi-detail">
@@ -416,43 +471,37 @@ export default function OverviewPage({
               </Kpi>
             </div>
           </div>
-        )}
-        {showTiming && (
-          <div className="kpi-group" role="group" aria-label="Timing">
-            <h4 className="kpi-subhead">Timing</h4>
-            <div className="kpi-grid kpi-detail">
-              {(ssStarts.length > 0 || ssTotal > 0) && (
-                <Kpi
-                  name={`Social Security start and total, ${units}`}
-                  label="Social Security"
-                  unit={`${unitNote}, lifetime`}
-                  {...whyProps("social_security", "Social Security")}
-                  onDetails={() => onOpenInput("income")}
-                >
-                  {ssStarts.length > 0 && (
-                    <span className="kpi-sub">
-                      {ssStarts.map(([role, y]) => `${who(role)} ${y}`).join(", ")}
-                      <br />
-                    </span>
-                  )}
-                  {money(ssTotal)}
-                </Kpi>
-              )}
-              {s.first_rmd_year != null && (
-                <Kpi
-                  name="First RMD year"
-                  label="First RMD year"
-                  unit="calendar year"
-                  {...whyProps("first_rmd", "First RMD year")}
-                  onDetails={() => onOpenTab("waterfall")}
-                >
-                  {s.first_rmd_year}
-                </Kpi>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
+      {showTiming && (
+        <ul className="ov-milestones" aria-label="Milestones">
+          <li className="ov-milestones-head" aria-hidden="true">
+            Milestones
+          </li>
+          {(ssStarts.length > 0 || ssTotal > 0) && (
+            <Milestone
+              name={`Social Security start and total, ${units}`}
+              onDetails={() => onOpenInput("income")}
+              {...whyProps("social_security", "Social Security")}
+            >
+              Social Security
+              {ssStarts.length > 0
+                ? ` starts ${ssStarts.map(([role, y]) => `${who(role)} ${y}`).join(", ")}`
+                : ""}
+              , {money(ssTotal)} in all ({unitNote})
+            </Milestone>
+          )}
+          {s.first_rmd_year != null && (
+            <Milestone
+              name="First RMD year"
+              onDetails={() => onOpenTab("waterfall")}
+              {...whyProps("first_rmd", "First RMD year")}
+            >
+              First required withdrawal (RMD): {s.first_rmd_year}
+            </Milestone>
+          )}
+        </ul>
+      )}
       {whyOpen && (
         <WhyPanel
           result={result}
@@ -470,16 +519,15 @@ export default function OverviewPage({
         onOpenInput={onOpenInput}
       />
 
-      <div className="ov-leftover" aria-label="Where leftover income goes">
-        {leftoverLines(result.rows).map((t) => (
-          <p key={t} className="muted">
-            {t}
-          </p>
-        ))}
-      </div>
+      {leftover && <LeftoverNote text={leftover} onOpenTab={onOpenTab} />}
 
       <div className="ov-lower">
         <div className="ov-chart">
+          {chartLine && (
+            <p className="ov-chart-answer" data-testid="balance-answer">
+              {chartLine}
+            </p>
+          )}
           <BalanceChart
             rows={result.rows}
             accounts={accounts}

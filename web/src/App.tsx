@@ -107,7 +107,7 @@ export default function App() {
             <nav>
               <a href="#/">← All plans</a>
             </nav>
-            <h2 className="page-title">Compare scenarios</h2>
+            <h2 className="page-title">Compare plans and versions</h2>
             <ComparePage />
           </>
         ) : locations ? (
