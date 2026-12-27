@@ -26,6 +26,22 @@ export function notEnteredText(item: string): string {
   return `${who}, ${PHASE_LABELS[phase] ?? phase}: ${what.join(" ")}`;
 }
 
+/** The same items grouped by person, then by phase: one line per person. */
+export function notEnteredByPerson(items: string[]): { who: string; text: string }[] {
+  const people = new Map<string, Map<string, string[]>>();
+  for (const item of items) {
+    const [who, phase, ...what] = item.split(" ");
+    const phases = people.get(who) ?? new Map<string, string[]>();
+    const label = PHASE_LABELS[phase] ?? phase;
+    phases.set(label, [...(phases.get(label) ?? []), what.join(" ")]);
+    people.set(who, phases);
+  }
+  return [...people].map(([who, phases]) => ({
+    who,
+    text: [...phases].map(([phase, what]) => `${phase}: ${what.join(", ")}`).join("; "),
+  }));
+}
+
 export interface BudgetColumn {
   label: string;
   row: YearRow;

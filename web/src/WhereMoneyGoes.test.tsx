@@ -184,6 +184,20 @@ test("missing costs are listed and the total is flagged incomplete", () => {
   expect(screen.queryByTestId("costs-unknown")).toBeNull();
 });
 
+test("not-entered items are grouped by person", () => {
+  const rows = ROWS.map((r, i) => ({
+    ...r,
+    health_not_entered:
+      i === 0
+        ? ["taxpayer working premium", "taxpayer working out_of_pocket", "spouse before_65 premium"]
+        : [],
+  }));
+  view({ result: { ...RES, rows } });
+  const items = within(screen.getByTestId("costs-not-entered")).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveTextContent("taxpayer, while working: premium, out_of_pocket");
+});
+
 test("a location without a timeline flags the card and Taxes", () => {
   const scenario: Scenario = { ...SAMPLE, location: MCCALL, location_timeline: [] };
   view({ scenario });

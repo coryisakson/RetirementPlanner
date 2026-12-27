@@ -101,7 +101,8 @@ export function housingNotices(s: Scenario): CostNotice[] {
     ? [s.location, ...(s.locations ?? [])].find((p) => p?.id === s.home!.location_id)
     : undefined;
   const end = horizonEnd(s);
-  const taxedYears = s.home ? end - s.start_year + 1 - untaxed.length : 0;
+  const ownedEnd = Math.min(end, (s.home?.sold_year ?? Infinity) - 1);
+  const taxedYears = s.home ? Math.max(0, ownedEnd - s.start_year + 1) - untaxed.length : 0;
   if (
     m &&
     Number(m.escrow_property_tax ?? 0) > 0 &&

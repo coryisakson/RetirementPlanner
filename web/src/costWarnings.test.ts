@@ -126,6 +126,14 @@ test("the double-count notice disappears with the inputs that cause it", () => {
   );
 });
 
+test("no double-count notice when the home is sold before any taxed year", () => {
+  const base = { home: HOME, location_timeline: TIMELINE, mortgage: MORTGAGE };
+  const first = plan(base).start_year;
+  expect(keys(plan({ ...base, home: { ...HOME, sold_year: first } }))).not.toContain(
+    "escrow-double-count",
+  );
+});
+
 // --- Ho3a: escrow after the last payment ---------------------------------------------------
 
 test("escrow keeps being charged after the last payment: the notice says from when", () => {

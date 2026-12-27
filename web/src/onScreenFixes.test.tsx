@@ -53,7 +53,8 @@ test("the year table opens on the main columns and can show all of them", () => 
   render(createElement(YearTable, { rows: RESULT.rows, real: false }));
   const table = screen.getByRole("table");
   expect(table).toHaveClass("compact");
-  fireEvent.click(screen.getByRole("button", { name: "Show all 23 columns" }));
+  const headers = screen.getAllByRole("columnheader").length;
+  fireEvent.click(screen.getByRole("button", { name: `Show all ${headers} columns` }));
   expect(table).not.toHaveClass("compact");
   expect(screen.getByRole("button", { name: "Show the main columns only" })).toHaveAttribute(
     "aria-pressed",

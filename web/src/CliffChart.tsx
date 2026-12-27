@@ -63,7 +63,7 @@ export function cliffSeries(rows: YearRow[], real: boolean) {
 }
 
 export default function CliffChart({ rows, real }: { rows: YearRow[]; real: boolean }) {
-  const { data, shown, names } = cliffSeries(rows, real);
+  const { data, top, shown, names } = cliffSeries(rows, real);
   return (
     <figure className="chart" aria-label="Taxable income and MAGI against bracket and cliff lines">
       <figcaption>
@@ -81,7 +81,8 @@ export default function CliffChart({ rows, real }: { rows: YearRow[]; real: bool
             tick={{ fill: "#52514e", fontSize: 12 }}
             stroke="#c3c2b7"
             width={72}
-            domain={[0, (max: number) => max]}
+            domain={[0, Math.ceil(top * RANGE)]}
+            allowDataOverflow
           />
           <Tooltip
             formatter={(value, name) => [money(Number(value)), names[String(name)] ?? name]}

@@ -632,7 +632,7 @@ export default function YearTable({
         aria-pressed={!compact}
         onClick={() => setCompact((c) => !c)}
       >
-        {compact ? "Show all 23 columns" : "Show the main columns only"}
+        {compact ? `Show all ${columns.length} columns` : "Show the main columns only"}
       </button>
       <table className={compact ? "years compact" : "years"}>
         <caption>

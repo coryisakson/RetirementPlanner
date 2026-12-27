@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ProjectionResult, Scenario } from "./api";
-import { notEnteredText } from "./BudgetTotals";
+import { notEnteredByPerson } from "./BudgetTotals";
 import { housingNotices, locationNotice } from "./costWarnings";
 import {
   BUCKET_LABEL,
@@ -84,7 +84,11 @@ export default function WhereMoneyGoes({
   const location = notices.find((n) => n?.key === "location-no-timeline");
   const notEntered = [...new Set(scope.rows.flatMap((r) => r.health_not_entered ?? []))];
   const unknown = [...new Set(scope.rows.flatMap((r) => r.unknown_costs ?? []))];
-  const incomplete = notices.some(Boolean) || notEntered.length > 0 || unknown.length > 0;
+  const doubled = notices.some((n) => n?.key === "escrow-double-count");
+  const incomplete =
+    notices.some((n) => n && n.key !== "escrow-double-count") ||
+    notEntered.length > 0 ||
+    unknown.length > 0;
   const share = (v: number) => (t.total > 0 ? Math.round((v / t.total) * 100) : 0);
 
   return (
@@ -117,6 +121,11 @@ export default function WhereMoneyGoes({
       {incomplete && (
         <p className="muted small" data-testid="costs-incomplete">
           ⚠ Not everything is counted: see the notes below.
+        </p>
+      )}
+      {doubled && !incomplete && (
+        <p className="muted small" data-testid="costs-doubled">
+          ⚠ One cost is counted twice: see the note below.
         </p>
       )}
       <div className="ov-costs-bar" role="img" aria-label="Share of yearly costs by bucket">
@@ -171,7 +180,14 @@ export default function WhereMoneyGoes({
       ))}
       {notEntered.length > 0 && (
         <p className="warn" role="note" data-testid="costs-not-entered">
-          ⚠ Not entered, counted as $0: {notEntered.map(notEnteredText).join("; ")}.{" "}
+          ⚠ Not entered, counted as $0:
+          <ul>
+            {notEnteredByPerson(notEntered).map((p) => (
+              <li key={p.who}>
+                <strong>{p.who}</strong>, {p.text}
+              </li>
+            ))}
+          </ul>
           <button type="button" className="link" onClick={() => onOpenInput("health")}>
             Open Health
           </button>
