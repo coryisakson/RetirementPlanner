@@ -24,6 +24,7 @@ import { monteCarloLead } from "./jobSummaries";
 import HelpTip from "./HelpTip";
 import NumberInput, { BlockedNote, useNumberBlocked } from "./NumberInput";
 import { JobVersionNote, POLL_MS } from "./OptimizerPanel";
+import PageAnswer from "./PageAnswer";
 import YearTable from "./YearTable";
 
 export const SPENDING_LABELS: Record<SpendingKind, string> = {
@@ -573,10 +574,9 @@ function Results({
     : undefined;
   return (
     <section aria-label="Monte Carlo results">
-      <h4 className="job-result-heading" tabIndex={-1} ref={headingRef}>
+      <h3 className="job-result-heading" tabIndex={-1} ref={headingRef}>
         Monte Carlo results
-      </h4>
-      <p data-testid="mc-lead">{lead.paths}</p>
+      </h3>
       <p className="small muted" data-testid="mc-lead-note">
         {lead.contrast}
       </p>
@@ -615,9 +615,9 @@ function Results({
       </p>
       {r.comparison && r.paired && (
         <section aria-label="Strategy comparison">
-          <h4>
+          <h3>
             A: {r.paired.a} vs B: {r.paired.b} (same {r.paths_completed} paths)
-          </h4>
+          </h3>
           <RunSummary run={r.comparison} title={`Results: ${r.comparison.description}`} />
           <ul className="small">
             <li>
@@ -643,7 +643,7 @@ function Results({
       )}
       {r.model === "historical" && (
         <>
-          <h4>Worst historical start years</h4>
+          <h3>Worst historical start years</h3>
           <PathTable
             rows={[...m.path_summaries].sort(worstFirst).slice(0, 10)}
             label="Worst historical start years"
@@ -652,9 +652,9 @@ function Results({
       )}
       {r.stress.length > 0 && (
         <>
-          <h4>
+          <h3>
             Stress tests <HelpTip id="mc.stress_table" label="Stress tests" />
-          </h4>
+          </h3>
           <div className="table-wrap">
             <table aria-label="Stress tests">
               <thead>
@@ -684,10 +684,10 @@ function Results({
       )}
       {m.traced.length > 0 && (
         <>
-          <h4>
+          <h3>
             Show the math for one path{" "}
             <HelpTip id="mc.trace_path" label="Show the math for one path" />
-          </h4>
+          </h3>
           <label className="field">
             <span>Path</span>
             <select value={traced} onChange={(e) => setTraced(e.target.value)}>
@@ -771,7 +771,8 @@ export default function MonteCarloPanel({
   const running =
     start.isPending || (j !== undefined && (j.status === "queued" || j.status === "running"));
   const d = defaults.data;
-  const successRate = j?.status === "done" ? (j.result?.main.success_rate ?? null) : null;
+  const done = j?.status === "done" ? (j.result ?? null) : null;
+  const successRate = done?.main.success_rate ?? null;
   const { headingRef, markStart } = useFocusResultOnFinish(j?.status === "done" && !!j.result);
   useEffect(() => {
     onStatus?.({ running, successRate });
@@ -779,7 +780,21 @@ export default function MonteCarloPanel({
   }, [running, successRate]);
   return (
     <section className="panel" aria-label="Monte Carlo">
-      <h3>Monte Carlo, historical replay and stress tests</h3>
+      {done ? (
+        <PageAnswer live testId="mc-lead">
+          {monteCarloLead(done).paths}
+        </PageAnswer>
+      ) : (
+        <PageAnswer live>
+          Not run yet: Monte Carlo shows how often your savings last when returns vary from year to
+          year.{" "}
+          {saved === null
+            ? ""
+            : market.model === undefined || market.model === "fixed"
+              ? "Choose a random or historical market model below, then save and run paths."
+              : "Run paths below."}
+        </PageAnswer>
+      )}
       <p className="help">
         The spending strategy decides how much to spend each year; the tax engine still decides
         which accounts it comes from. Each path runs the full projection. Return, volatility and

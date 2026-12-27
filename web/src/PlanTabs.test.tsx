@@ -536,6 +536,62 @@ test("each output panel shows only in its own tab", async () => {
   }
 });
 
+/** The first piece of content in a panel, in document order: text, a control, a table or a chart. */
+const FIRST_CONTENT = "p, h3, h4, table, form, fieldset, button, input, select, figure, svg";
+
+test("every results page opens with its answer, above any form or table", async () => {
+  setup();
+  await openPage();
+  openTab("Projection");
+  await screen.findByRole("table", { name: /Year-by-year projection/ });
+  for (const tab of OUTPUT_TABS) {
+    openTab(tab.label);
+    const panel = document.getElementById(`output-panel-${tab.id}`)!;
+    const first = await waitFor(() => {
+      const el = panel.querySelector(FIRST_CONTENT);
+      expect(el, tab.id).not.toBeNull();
+      return el!;
+    });
+    const answer = tab.id === "overview" ? first.closest(".ov-summary") : first;
+    expect(answer?.matches(".page-answer, .ov-summary"), `${tab.id}: ${first.outerHTML}`).toBe(
+      true,
+    );
+    expect(first.textContent?.trim().length, tab.id).toBeGreaterThan(20);
+  }
+});
+
+test("no results panel repeats the page heading", async () => {
+  setup();
+  await openPage();
+  await screen.findByRole("tab", { name: "Inheritance" });
+  const norm = (s: string | null) =>
+    (s ?? "")
+      .toLowerCase()
+      .replace(/[^a-z ]/g, "")
+      .trim();
+  for (const id of [
+    "inheritance",
+    "recommendations",
+    "history",
+    "montecarlo",
+    "locations",
+    "roth",
+  ]) {
+    const tab = OUTPUT_TABS.find((t) => t.id === id)!;
+    openTab(tab.label);
+    const page = norm(screen.getByRole("heading", { level: 2, name: tab.label }).textContent);
+    const panel = document.getElementById(`output-panel-${id}`)!;
+    await waitFor(() => expect(panel.childElementCount, id).toBeGreaterThan(0));
+    for (const h of panel.querySelectorAll("h3, h4")) {
+      const text = norm(h.textContent);
+      if (!text) continue;
+      expect(text === page || text.includes(page) || page.includes(text), `${id}: "${text}"`).toBe(
+        false,
+      );
+    }
+  }
+});
+
 test("switching tabs keeps results and does not run anything again", async () => {
   const server = setup();
   await openPage();

@@ -505,7 +505,7 @@ export default function OptimizerPanel({
   }, [running]);
   return (
     <section className="panel" aria-label="Roth conversion optimizer">
-      <h3>Roth conversion optimizer</h3>
+      <h3>Search for a better conversion schedule</h3>
       <p className="help">
         Searches a conversion amount for each year that lowers lifetime tax and cliff costs under
         your constraints, running the full projection for every candidate. The result is checked

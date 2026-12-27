@@ -21,6 +21,7 @@ import { Check, Field } from "./FormFields";
 import { money } from "./format";
 import HelpTip from "./HelpTip";
 import NumberInput from "./NumberInput";
+import PageAnswer from "./PageAnswer";
 import { ProfileFacts } from "./ProfileFacts";
 import RepeatingList from "./RepeatingList";
 import { Collapsible } from "./Tabs";
@@ -981,7 +982,14 @@ function labelOf(t: LocationSegment[], profiles: LocationProfile[]): string {
 }
 
 /** Run the same plan under several timelines: US tax, local tax, credits, health, balances. */
-export function TimelineComparePanel({ scenario }: { scenario: Scenario }) {
+export function TimelineComparePanel({
+  scenario,
+  onAddTimeline,
+}: {
+  scenario: Scenario;
+  /** Open the Locations input tab (the empty state's one action). */
+  onAddTimeline?: () => void;
+}) {
   const profiles = scenario.locations ?? [];
   const candidates: TimelineCandidate[] = [];
   if (scenario.location_timeline?.length)
@@ -1002,18 +1010,33 @@ export function TimelineComparePanel({ scenario }: { scenario: Scenario }) {
         ],
       });
   const run = useMutation({ mutationFn: () => compareTimelines(scenario, candidates) });
+  // One timeline (the plan's own place) leaves nothing to compare.
+  if (candidates.length < 2)
+    return (
+      <section aria-label="Compare locations">
+        <PageAnswer>
+          You have no location timelines to compare yet. Add places on Inputs › Locations to compare
+          what living in each one costs after tax and health care.
+        </PageAnswer>
+        {onAddTimeline && (
+          <button type="button" onClick={onAddTimeline}>
+            Add a place
+          </button>
+        )}
+      </section>
+    );
   return (
     <section aria-label="Compare locations">
-      <h3>Compare location timelines</h3>
+      <PageAnswer live>
+        {run.data
+          ? run.data.reason
+          : `Not run yet: runs the same plan under ${candidates.length} timelines and compares tax, health costs and what is left at the end.`}
+      </PageAnswer>
       <p className="help">
         The same plan under each timeline. A timeline that needs an unverified value is listed with
         the values to fill in the profile.
       </p>
-      <button
-        type="button"
-        onClick={() => run.mutate()}
-        disabled={run.isPending || !profiles.length}
-      >
+      <button type="button" onClick={() => run.mutate()} disabled={run.isPending}>
         {run.isPending ? "Comparing…" : "Compare timelines"}
       </button>
       {run.error && (
@@ -1023,7 +1046,6 @@ export function TimelineComparePanel({ scenario }: { scenario: Scenario }) {
       )}
       {run.data && (
         <>
-          <p>{run.data.reason}</p>
           <div className="table-wrap">
             <table className="mini">
               <thead>

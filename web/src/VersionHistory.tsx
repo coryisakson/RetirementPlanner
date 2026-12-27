@@ -10,6 +10,8 @@ import {
   type VersionInfo,
 } from "./api";
 import { money, when } from "./format";
+import PageAnswer from "./PageAnswer";
+import { historyAnswer } from "./pageAnswers";
 
 function versionName(v: VersionInfo): string {
   return v.label ? `v${v.number} · ${v.label}` : `v${v.number}`;
@@ -156,7 +158,7 @@ export default function VersionHistory({
 
   return (
     <section aria-label="Version history" className="history">
-      <h3>Version history</h3>
+      <PageAnswer>{historyAnswer(versions, current)}</PageAnswer>
       <div className="table-wrap">
         <table className="stack-table" role="table" aria-label="Versions">
           <thead role="rowgroup">

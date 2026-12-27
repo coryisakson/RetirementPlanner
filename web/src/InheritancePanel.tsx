@@ -1,5 +1,7 @@
 import type { DeathEvent, HeirResult, InheritedAccount, ProjectionResult } from "./api";
 import { money, percent } from "./format";
+import PageAnswer from "./PageAnswer";
+import { inheritanceAnswer } from "./pageAnswers";
 import { Trace } from "./YearTable";
 
 const WHO: Record<string, string> = { taxpayer: "Taxpayer", spouse: "Spouse" };
@@ -198,11 +200,7 @@ export default function InheritancePanel({
   if (!inh) {
     return (
       <section aria-label="Inheritance">
-        <h3>Inheritance</h3>
-        <p className="muted">
-          No heirs entered. Add heirs in the Estate section to see what they receive after estate,
-          inheritance and income tax.
-        </p>
+        <PageAnswer>{inheritanceAnswer(result, real)}</PageAnswer>
       </section>
     );
   }
@@ -223,7 +221,7 @@ export default function InheritancePanel({
   ];
   return (
     <section aria-label="Inheritance">
-      <h3>Inheritance</h3>
+      <PageAnswer>{inheritanceAnswer(result, real)}</PageAnswer>
       {inh.blocked.length > 0 && (
         <p role="alert" className="error">
           Net to heirs is not shown: a needed value is unverified ({inh.blocked.join("; ")}).

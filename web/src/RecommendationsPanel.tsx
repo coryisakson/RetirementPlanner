@@ -22,6 +22,7 @@ import { fromPercent, money, percent, toPercent, when } from "./format";
 import HelpTip from "./HelpTip";
 import NumberInput, { BlockedNote, useNumberBlocked } from "./NumberInput";
 import { POLL_MS } from "./OptimizerPanel";
+import PageAnswer from "./PageAnswer";
 
 export const REC_DISCLAIMER = "Planning estimates, not personalised financial advice.";
 
@@ -155,11 +156,11 @@ function WeightsEditor({
 function DecisionCard({ d }: { d: RecDecision }) {
   return (
     <article className="card" aria-label={d.title}>
-      <h5>
+      <h4>
         {d.title}
         {d.close_call && <span className="badge"> Close call</span>}
         {d.status === "not_searched" && <span className="badge"> Not searched</span>}
-      </h5>
+      </h4>
       {d.status === "not_applicable" ? (
         <p className="muted">Not applicable: {d.not_applicable}</p>
       ) : (
@@ -233,9 +234,9 @@ function DecisionCard({ d }: { d: RecDecision }) {
 function LocationCard({ loc }: { loc: LocationRecommendation }) {
   return (
     <section className="card" aria-label={`Retirement at ${loc.name}`}>
-      <h4>
+      <h3>
         {loc.name} ({loc.first_year}–{loc.last_year}, {loc.currency})
-      </h4>
+      </h3>
       {loc.notes.map((n) => (
         <p className="small" key={n}>
           {n}
@@ -246,7 +247,7 @@ function LocationCard({ loc }: { loc: LocationRecommendation }) {
       ))}
       {loc.spending_settings.length > 0 && (
         <>
-          <h5>Spending settings in {loc.currency}</h5>
+          <h4>Spending settings in {loc.currency}</h4>
           <ul className="small">
             {loc.spending_settings.map((t) => (
               <li key={t.key}>
@@ -259,7 +260,7 @@ function LocationCard({ loc }: { loc: LocationRecommendation }) {
       )}
       {loc.cliff_targets.length > 0 && (
         <>
-          <h5>Cliff targets</h5>
+          <h4>Cliff targets</h4>
           <ul className="small">
             {loc.cliff_targets.map((c) => (
               <li key={c.key}>
@@ -304,14 +305,12 @@ function RunResult({ run, onApplied }: { run: RecommendationRun; onApplied: (n: 
           Search truncated: {r.truncated_reason}
         </p>
       )}
-      {r.changes.length > 0 ? (
+      {r.changes.length > 0 && (
         <ul className="small" aria-label="Recommended changes">
           {r.changes.map((c) => (
             <li key={c}>{c}</li>
           ))}
         </ul>
-      ) : (
-        <p className="small">Every setting as entered is already the best candidate.</p>
       )}
       <div className="actions">
         {run.applied_version ? (
@@ -327,12 +326,12 @@ function RunResult({ run, onApplied }: { run: RecommendationRun; onApplied: (n: 
           {apply.error.message}
         </p>
       )}
-      <h4>While working (accumulation)</h4>
+      <h3>While working (accumulation)</h3>
       {r.working.decisions.map((d) => (
         <DecisionCard key={d.key} d={d} />
       ))}
       <article className="card" aria-label="Early-retirement bridge">
-        <h5>Brokerage needed for the bridge to 59½</h5>
+        <h4>Brokerage needed for the bridge to 59½</h4>
         <p className="small">{b.explanation}</p>
         {b.needed && (
           <details>
@@ -351,7 +350,7 @@ function RunResult({ run, onApplied }: { run: RecommendationRun; onApplied: (n: 
           </details>
         )}
       </article>
-      <h4>While not working (decumulation), per location</h4>
+      <h3>While not working (decumulation), per location</h3>
       {r.retirement.map((loc) => (
         <LocationCard key={loc.location_id ?? "us"} loc={loc} />
       ))}
@@ -506,9 +505,28 @@ export default function RecommendationsPanel({
     onRunning?.(running);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- report changes only
   }, [running]);
+  // The same list (and cache entry) as the History fold below.
+  const stored = useQuery({
+    queryKey: ["recommendations", saved?.planId],
+    queryFn: () => listRecommendations(saved!.planId),
+    enabled: saved !== null,
+  });
+  const changes = r?.status === "done" ? r.result?.changes.length : undefined;
+  const earlier = stored.data?.length ?? 0;
+  const answer = running
+    ? "Searching the candidates…"
+    : r?.status === "failed"
+      ? "The last run failed (see below)."
+      : changes !== undefined
+        ? changes === 0
+          ? "Every setting as entered is already the best candidate."
+          : `The best-ranked plan changes ${changes} setting${changes === 1 ? "" : "s"} from what you entered (listed below); you can apply it as a new version.`
+        : earlier > 0
+          ? `${earlier} earlier run${earlier === 1 ? " is" : "s are"} stored: open one from History below, or run again.`
+          : `Not run yet: ranks whole candidate plans, for the working years and each place you retire, by what matters to you.`;
   return (
     <section className="panel" aria-label="Recommendations panel">
-      <h3>Recommendations</h3>
+      <PageAnswer live>{answer}</PageAnswer>
       <p className="help">
         Two recommendations per scenario: one for the working years and one for each location in
         retirement. Every candidate runs the full projection on the same return paths (one seed),

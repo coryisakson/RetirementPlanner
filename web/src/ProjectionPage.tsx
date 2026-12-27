@@ -52,6 +52,14 @@ import { FeieResults } from "./FeiePanel";
 import { TimelineComparePanel } from "./LocationPanel";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
+import PageAnswer from "./PageAnswer";
+import {
+  cliffsAnswer,
+  projectionAnswer,
+  rothAnswer,
+  waterfallAnswer,
+  withdrawalsAnswer,
+} from "./pageAnswers";
 import RecommendationsPanel from "./RecommendationsPanel";
 import ScenarioForm, {
   INPUT_TAB_IDS,
@@ -1142,6 +1150,7 @@ function Editor({
               "projection",
               result ? (
                 <section aria-label="Results">
+                  <PageAnswer>{projectionAnswer(result)}</PageAnswer>
                   <h3>{result.scenario_name || "Projection"}</h3>
                   <p className="muted">
                     {result.start_year}–{result.end_year}, {describeReturnPath(result.return_path)},
@@ -1176,6 +1185,9 @@ function Editor({
               "strategy",
               <>
                 {needsRun("the withdrawal summary and the strategy search")}
+                {result && (
+                  <PageAnswer>{withdrawalsAnswer(result, withdrawalAccounts, real)}</PageAnswer>
+                )}
                 <StrategyPanel
                   scenario={scenario}
                   presets={catalog.data?.presets}
@@ -1192,6 +1204,7 @@ function Editor({
               "waterfall",
               result ? (
                 <>
+                  <PageAnswer>{waterfallAnswer(result)}</PageAnswer>
                   <RmdCard rmd={result.rmd_outlook} tax={result.tax_outlook} />
                   <WaterfallView rows={result.rows} />
                 </>
@@ -1203,6 +1216,8 @@ function Editor({
             {out(
               "roth",
               <>
+                {needsRun("what this plan converts to Roth")}
+                {result && <PageAnswer>{rothAnswer(result, real)}</PageAnswer>}
                 {result && (
                   <ConversionChart
                     real={real}
@@ -1235,6 +1250,11 @@ function Editor({
             {out(
               "compare",
               <>
+                <PageAnswer>
+                  {pins.length > 0
+                    ? `${pins.length} pinned option${pins.length === 1 ? "" : "s"} side by side below.`
+                    : "Nothing compared yet: compare this plan with another strategy or an ACA income limit below, or pin saved versions from the strategy bar to see them side by side."}
+                </PageAnswer>
                 <PinnedComparison pins={pins} />
                 {catalog.data && (
                   <CapStrategyCompare scenario={scenario} presets={catalog.data.presets} />
@@ -1262,7 +1282,10 @@ function Editor({
             {out(
               "locations",
               <>
-                <TimelineComparePanel scenario={scenario} />
+                <TimelineComparePanel
+                  scenario={scenario}
+                  onAddTimeline={() => openInput("locations")}
+                />
                 {result && <FeieResults result={result} names={names} />}
               </>,
             )}
@@ -1271,6 +1294,7 @@ function Editor({
               "cliffs",
               result ? (
                 <>
+                  <PageAnswer>{cliffsAnswer(result, margin)}</PageAnswer>
                   <CliffChart rows={result.rows} real={real} />
                   <div className="actions">
                     <label className="field">

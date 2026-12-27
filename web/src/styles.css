@@ -1988,6 +1988,14 @@ html {
   margin: 0 0 var(--space-1);
 }
 
+/* The sentence that opens a results page and answers its question. */
+.page-answer {
+  margin: 0 0 var(--space-3);
+  max-width: 72ch;
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
 .ov-banner-row {
   display: flex;
   flex-wrap: wrap;

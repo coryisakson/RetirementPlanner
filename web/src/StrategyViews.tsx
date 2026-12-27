@@ -19,6 +19,7 @@ import {
 } from "./api";
 import EarlyClaimChart from "./EarlyClaimChart";
 import { money } from "./format";
+import PageAnswer from "./PageAnswer";
 import { SAME_STRATEGY_REASON, stableText } from "./sameStrategy";
 import { CEILING_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
 
@@ -461,6 +462,19 @@ export function LeverPanel({
   const c = claiming.data;
   return (
     <section aria-label="Lever analysis">
+      {a ? (
+        <PageAnswer live testId="lever-recommendation">
+          <strong>{a.recommendation ? "Recommendation: " : ""}</strong>
+          {a.reason}
+          {a.recommendation?.runner_up &&
+            ` Runner-up: ${a.recommendation.runner_up} (${m(a.recommendation.score_gap)} less saved).`}
+        </PageAnswer>
+      ) : (
+        <PageAnswer live>
+          Not run yet: Analyze levers tries one change at a time and ranks the changes by how much
+          each lowers lifetime tax and cliff costs.
+        </PageAnswer>
+      )}
       <h3>Minimize it: lever analysis</h3>
       <div className="actions">
         <button type="button" onClick={() => levers.mutate()} disabled={levers.isPending}>
@@ -487,12 +501,6 @@ export function LeverPanel({
       )}
       {a && (
         <>
-          <p data-testid="lever-recommendation">
-            <strong>{a.recommendation ? "Recommendation: " : ""}</strong>
-            {a.reason}
-            {a.recommendation?.runner_up &&
-              ` Runner-up: ${a.recommendation.runner_up} (${m(a.recommendation.score_gap)} less saved).`}
-          </p>
           <p className="muted">
             Against: {a.baseline_label} (score {m(a.baseline_score)}). Objective: {a.objective}.
             Input snapshot {a.input_hash.slice(0, 12)}.
