@@ -2742,7 +2742,6 @@ html {
     min-height: 2.25rem;
   }
 
-  .resume-actions button,
   .list-controls a.button,
   .home-list > a.button,
   .empty-state-actions button,
@@ -2753,6 +2752,30 @@ html {
 
   .empty-state-actions {
     flex-direction: column;
+  }
+
+  /* Footer on its own lines: disclaimer, server and version, then each toggle. */
+  footer {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+
+  .health-line,
+  .update-toggle {
+    margin-left: 0;
+  }
+
+  #chat-autosave-note {
+    display: block;
+  }
+
+  .update-toggle label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.75rem;
   }
 }
 
@@ -3468,15 +3491,60 @@ button.resume-continue {
 
   .home .resume-card {
     flex-direction: column;
-    align-items: stretch;
+    align-items: flex-start;
   }
 
   .resume-body {
     flex-basis: auto;
+    align-self: stretch;
+  }
+
+  /* Continue and Try a what-if at their natural widths on one row; at 320px the second wraps. */
+  .resume-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    align-self: stretch;
+    gap: 0.5rem;
+  }
+
+  .resume-actions > button {
+    flex: 0 0 auto;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding: 0 1.25rem;
   }
 
   .resume-actions .copy-form {
     max-width: none;
+  }
+
+  /* An open copy form: the name gets a full row, Create copy and Cancel sit beneath it. */
+  .home .copy-form input {
+    flex: 1 1 100%;
+  }
+
+  .home .copy-form button {
+    flex: 0 0 auto;
+    min-height: 2.75rem;
+  }
+
+  .home .plan-link {
+    display: inline-block;
+    min-height: 2.75rem;
+    padding-block: 0.6rem;
+    box-sizing: border-box;
+  }
+
+  .home input[type="checkbox"],
+  footer input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+  }
+
+  .home .archived-toggle {
+    align-self: start;
   }
 
   .home-list {
@@ -3484,6 +3552,9 @@ button.resume-continue {
   }
 
   .home-list > a.button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     grid-row: auto;
     grid-column: 1;
     text-align: center;
@@ -3507,11 +3578,27 @@ button.resume-continue {
   }
 
   .home .plans-table tr.recent {
-    box-shadow: inset 3px 0 0 var(--home-accent-soft);
+    border-left: 3px solid var(--home-accent-soft);
   }
 
   .home .plans-table tr.recent > th {
     box-shadow: none;
+  }
+
+  /* The resume card already marks the most recent plan; a status line with only that badge
+     repeats it. */
+  .home .plans-table td.plan-status:not(:has(.badge:not(.recent))) {
+    display: none;
+  }
+
+  .home .plans-table td.row-actions {
+    justify-content: flex-start;
+    gap: 0.5rem;
+  }
+
+  /* The gap spaces the buttons; the desktop margin would indent them from the row text. */
+  .home .plans-table td.row-actions button {
+    margin-left: 0;
   }
 
   .home .plans-table td.row-actions button,
@@ -3520,10 +3607,6 @@ button.resume-continue {
   .home .other-ways summary,
   .home-prompts a {
     min-height: 2.75rem;
-  }
-
-  .home .plans-table td.row-actions > button {
-    flex: 1;
   }
 
   .home-prompts {
