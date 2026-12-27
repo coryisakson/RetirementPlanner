@@ -202,8 +202,9 @@ def sample_scenario(start_year: int = 2026) -> dict[str, Any]:
         "location": MCCALL_IDAHO,
         "law": {"aca_subsidy_cliff": None},
         # Step 9b: the seeded profiles are copied in (editable, versioned with the plan). With no
-        # timeline every year uses `location` above, so the sample numbers are those of 9a. Add
-        # segments on the Projection page to move (e.g. McCall to 2035, then Sulmona).
+        # timeline, `location` is one entry with no end from the start year, run with the plan's
+        # own copy of that profile below (so Idaho income tax is charged). Add segments on the
+        # Locations tab to move (e.g. McCall to 2035, then Sulmona).
         "locations": seed_locations(),
         "location_timeline": [],
         "mortgage": None,

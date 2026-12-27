@@ -2,43 +2,11 @@ import { useState } from "react";
 import type { ProjectionResult, Scenario } from "./api";
 import { notEnteredByPerson } from "./BudgetTotals";
 import { housingNotices, locationNotice } from "./costWarnings";
-import {
-  BUCKET_LABEL,
-  BUCKETS,
-  costScopes,
-  sumCosts,
-  type Bucket,
-  type CostTotals,
-} from "./costBuckets";
+import { BUCKET_LABEL, BUCKETS, costScopes, subLines, sumCosts } from "./costBuckets";
 import { money } from "./format";
+import { personNames } from "./labels";
 
 const dollars = (cents: number) => money(cents / 100);
-
-/** Sub-lines of a bucket (↳), skipping zero ones except the first of each bucket. */
-function subLines(b: Bucket, t: CostTotals): [string, number][] {
-  const l = t.lines;
-  const all: Record<Bucket, [string, number][]> = {
-    living: [],
-    health: [
-      ["premiums the planner calculates", l.premiumsCalculated],
-      ["premiums you entered", l.premiumsEntered],
-      ["out-of-pocket", l.outOfPocket],
-      ["health care abroad", l.healthAbroad],
-    ],
-    housing: [
-      ["mortgage payments", l.mortgage],
-      ["escrow", l.escrow],
-      ["property tax", l.propertyTax],
-    ],
-    taxes: [
-      ["federal", l.federal],
-      ["state / local, after foreign credit", l.stateLocal],
-      ["asset taxes", l.assetTaxes],
-    ],
-    other: [],
-  };
-  return all[b].filter(([, v], i) => v !== 0 || (b === "taxes" && i === 0));
-}
 
 const MATH: [string, string][] = [
   ["Living", "spending strategy or indexed spending, plus a location living-cost change"],
@@ -52,7 +20,7 @@ const MATH: [string, string][] = [
   ],
   [
     "Taxes",
-    "federal tax (with NIIT and early-withdrawal tax) + state/local tax − foreign tax credit + asset taxes",
+    "federal tax (with NIIT and early-withdrawal tax) + state/local tax − foreign tax credit + other property and wealth taxes",
   ],
   ["Other", "one-time items + inheritance tax the survivor owes"],
 ];
@@ -80,15 +48,13 @@ export default function WhereMoneyGoes({
   const t = sumCosts(scope.rows, real);
   const unit = real ? "today's $" : "nominal $";
 
-  const notices = scenario ? [locationNotice(scenario), ...housingNotices(scenario)] : [];
-  const location = notices.find((n) => n?.key === "location-no-timeline");
+  const notices = scenario
+    ? [locationNotice(scenario), ...housingNotices(scenario)].filter((n) => n !== null)
+    : [];
   const notEntered = [...new Set(scope.rows.flatMap((r) => r.health_not_entered ?? []))];
   const unknown = [...new Set(scope.rows.flatMap((r) => r.unknown_costs ?? []))];
-  const doubled = notices.some((n) => n?.key === "escrow-double-count");
   const incomplete =
-    notices.some((n) => n && n.key !== "escrow-double-count") ||
-    notEntered.length > 0 ||
-    unknown.length > 0;
+    notices.some((n) => n.level === "warn") || notEntered.length > 0 || unknown.length > 0;
   const share = (v: number) => (t.total > 0 ? Math.round((v / t.total) * 100) : 0);
 
   return (
@@ -123,11 +89,6 @@ export default function WhereMoneyGoes({
           ⚠ Not everything is counted: see the notes below.
         </p>
       )}
-      {doubled && !incomplete && (
-        <p className="muted small" data-testid="costs-doubled">
-          ⚠ One cost is counted twice: see the note below.
-        </p>
-      )}
       <div className="ov-costs-bar" role="img" aria-label="Share of yearly costs by bucket">
         {BUCKETS.filter((b) => t.buckets[b] > 0).map((b) => (
           <span
@@ -147,15 +108,9 @@ export default function WhereMoneyGoes({
               <span className="ov-costs-name">{BUCKET_LABEL[b]}</span>
               <span className="ov-costs-amt">{dollars(t.buckets[b])}</span>
               <span className="ov-costs-pct">{share(t.buckets[b])}%</span>
-              {(subs.length > 0 || (b === "taxes" && location)) && (
+              {subs.length > 0 && (
                 <span className="ov-costs-sub muted small">
                   {subs.map(([k, v]) => `${k} ${dollars(v)}`).join(" · ")}
-                  {b === "taxes" && location && (
-                    <>
-                      {subs.length > 0 ? " · " : ""}
-                      {scenario?.location?.name || "Local"} income tax not calculated ⚠
-                    </>
-                  )}
                 </span>
               )}
             </li>
@@ -170,10 +125,16 @@ export default function WhereMoneyGoes({
           Details
         </button>
       </p>
-      {notices.filter(Boolean).map((n) => (
-        <p key={n!.key} className="warn" role="note" aria-label={`Costs note: ${n!.key}`}>
-          ⚠ {n!.text}{" "}
-          <button type="button" className="link" onClick={() => onOpenInput(n!.tab)}>
+      {notices.map((n) => (
+        <p
+          key={n.key}
+          className={n.level === "warn" ? "warn" : "muted small"}
+          role="note"
+          aria-label={`Costs note: ${n.key}`}
+        >
+          {n.level === "warn" ? "⚠ " : ""}
+          {n.text}{" "}
+          <button type="button" className="link" onClick={() => onOpenInput(n.tab)}>
             Open
           </button>
         </p>
@@ -182,7 +143,7 @@ export default function WhereMoneyGoes({
         <p className="warn" role="note" data-testid="costs-not-entered">
           ⚠ Not entered, counted as $0:
           <ul>
-            {notEnteredByPerson(notEntered).map((p) => (
+            {notEnteredByPerson(notEntered, scenario && personNames(scenario)).map((p) => (
               <li key={p.who}>
                 <strong>{p.who}</strong>, {p.text}
               </li>
@@ -203,7 +164,7 @@ export default function WhereMoneyGoes({
         <p className="small">
           Yearly costs = Living + Health care + Housing + Taxes + Other, added up over{" "}
           {scope.rows.length} year{scope.rows.length === 1 ? "" : "s"} ({scope.span}) from each
-          year&apos;s own result row (its total budget).
+          year&apos;s own result row (its yearly costs).
           {real
             ? " Each year is divided by its inflation factor to give today's dollars."
             : ""}{" "}

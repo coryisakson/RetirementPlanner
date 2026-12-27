@@ -1,5 +1,6 @@
 import type { ProjectionResult } from "./api";
 import { money } from "./format";
+import { lifetimeIncomeTax } from "./incomeTax";
 import { shortfallLabel } from "./shortfall";
 
 /** The Overview's plain-language summary: what the projection on screen says, in sentences built
@@ -10,7 +11,7 @@ export interface OverviewSummary {
   funded: boolean;
   /** Sentence 1: funded or not, with the same wording as the header's funded text. */
   coverage: string;
-  /** Sentence 2: where the projection ends and what the lifetime federal tax is. */
+  /** Sentence 2: where the projection ends and what the lifetime income tax is. */
   money: string;
   /** Sentence 3, when input issues are open: they may change the figures. Null otherwise. */
   issues: string | null;
@@ -33,7 +34,7 @@ export function overviewSummary(
   const heirs = real ? s.net_to_heirs_real : s.net_to_heirs;
   const units = real ? "real (start-year) dollars" : "nominal dollars";
   const ending = real ? s.ending_balance_real : s.ending_balance;
-  const tax = `${dollars(s.lifetime_federal_tax)} of lifetime federal tax (nominal dollars)`;
+  const tax = `${money(lifetimeIncomeTax(s).total)} of lifetime income tax, federal and state (nominal dollars)`;
   const moneyLine =
     heirs != null
       ? `By ${result.end_year} it leaves ${dollars(heirs)} net to heirs in ${units}, with ${tax}.`

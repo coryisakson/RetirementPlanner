@@ -32,6 +32,7 @@ from planner_engine.projection.social_security import benefit_for_year
 from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
 from planner_engine.rules.projection import project_rules
 from premium_off import premiums_excluded
+from regression_fixture import untaxed_sample
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
@@ -214,15 +215,16 @@ def _fingerprint(data: dict[str, Any], rules: list[TaxRules]) -> dict[str, Any]:
 def test_no_death_plans_reproduce_pre_step_11_results(rules: list[TaxRules]) -> None:
     """`pre11_sample.json` was written by the engine at commit c6103b6 (before step 11) for the
     sample, the sample with conversions to 22%, and the sample in Stuttgart from 2031. The
-    sample now has heirs but no death years: every number is unchanged."""
+    sample now has heirs but no death years: every number is unchanged. `untaxed_sample` keeps
+    the years before a timeline entry untaxed, as they were when the fixture was written."""
     expected = json.loads(FIXTURE.read_text())
-    conv = sample_scenario()
+    conv = untaxed_sample()
     conv["strategy"]["roth_conversion"] = {"kind": "fill_to_bracket", "ceiling": "bracket_22"}
-    stuttgart = sample_scenario()
+    stuttgart = untaxed_sample()
     stuttgart["location_timeline"] = [{"location_id": "de-stuttgart", "start_year": 2031}]
     with premiums_excluded():  # pinned before premiums were charged to cash (schema 26)
         got = {
-            "sample": _fingerprint(sample_scenario(), rules),
+            "sample": _fingerprint(untaxed_sample(), rules),
             "sample_conversions_22": _fingerprint(conv, rules),
             "sample_stuttgart_2031": _fingerprint(stuttgart, rules),
         }

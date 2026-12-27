@@ -2,11 +2,16 @@ import type { ProjectionResult, TraceEntry, YearRow } from "./api";
 
 const MAX_ENTRIES = 4;
 
+/** A row's income tax: federal − foreign tax credit + state/local. */
+const incomeTax = (r: YearRow) =>
+  Number(r.federal_tax) - Number(r.foreign_tax_credit ?? 0) + Number(r.local_tax ?? 0);
+
 /** The year of the plan most relevant to an Overview KPI, and up to four of that year's trace
  * entries (in the order the engine emitted them). The year is picked by a simple rule per KPI:
  *  - first_rmd_year (or first_rmd): the row for `summary.first_rmd_year`; null when there is none.
  *  - social_security: the first row with Social Security income, else the first claim year.
- *  - lifetime_tax: the row with the highest federal tax (the earliest on a tie).
+ *  - lifetime_tax: the row with the highest income tax, federal − foreign credit + local (the
+ *    earliest on a tie).
  *  - cliff_costs: the first row with an ACA cliff loss or an IRMAA surcharge, else the last row.
  *  - ending_balance, net_to_heirs: the last row.
  * Null for an unknown KPI or when no row is found. */
@@ -36,7 +41,7 @@ export function whyTrace(
       break;
     }
     case "lifetime_tax":
-      for (const r of rows) if (!row || Number(r.federal_tax) > Number(row.federal_tax)) row = r;
+      for (const r of rows) if (!row || incomeTax(r) > incomeTax(row)) row = r;
       break;
     case "cliff_costs":
       row =

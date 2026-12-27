@@ -28,7 +28,7 @@ test("funded: says so through the end year, with the header's formatted figures"
   expect(out.funded).toBe(true);
   expect(out.coverage).toBe("Funded through 2060: this projection covers spending in every year.");
   expect(out.money).toBe(
-    "By 2060 it leaves $1,500,000 net to heirs in nominal dollars, with $250,000 of lifetime federal tax (nominal dollars).",
+    "By 2060 it leaves $1,500,000 net to heirs in nominal dollars, with $250,000 of lifetime income tax, federal and state (nominal dollars).",
   );
   expect(out.issues).toBeNull();
 });
@@ -44,7 +44,9 @@ test("shortfall: uses the header's shortfall label, including a gap in the years
 test("real dollars: heirs figure switches to the real value and says so; tax stays nominal", () => {
   const out = overviewSummary(BASE, true, 0);
   expect(out.money).toContain("$1,100,000 net to heirs in real (start-year) dollars");
-  expect(out.money).toContain("$250,000 of lifetime federal tax (nominal dollars)");
+  expect(out.money).toContain(
+    "$250,000 of lifetime income tax, federal and state (nominal dollars)",
+  );
 });
 
 test("no inheritance result: falls back to the ending balance, real or nominal", () => {

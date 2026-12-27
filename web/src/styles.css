@@ -826,35 +826,10 @@ button.danger {
   vertical-align: middle;
 }
 
-.plans-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-4);
-}
-
-.plans-head .page-title {
-  margin: 0.5rem 0;
-}
-
-.plans-head nav {
-  margin: 0;
-}
-
-.resume-card {
-  margin: var(--space-3) 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-strong);
-  border-left: 3px solid var(--color-action);
-  border-radius: var(--radius);
-  background: var(--bg-subtle);
-}
-
 .resume-card h3 {
   margin: 0;
   font-size: 0.85rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .resume-card p {
@@ -875,10 +850,6 @@ button.danger {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.resume-card button {
-  margin-top: var(--space-2);
 }
 
 .list-controls {
@@ -2715,12 +2686,9 @@ html {
     min-height: 2.25rem;
   }
 
-  .plans-head nav {
-    flex-basis: 100%;
-  }
-
-  .resume-card button,
+  .resume-actions button,
   .list-controls a.button,
+  .home-list > a.button,
   .empty-state-actions button,
   .empty-state > button {
     width: 100%;
@@ -3131,3 +3099,382 @@ html {
     grid-column: 2 / -1;
   }
 }
+
+/* --- home page (#/): "Sunrise" ---------------------------------------------------------
+   One warm band at the top; everything below stays white. The tokens are scoped to .home, so
+   plan pages, Compare and Locations keep the app-wide look. Buttons, links and focus rings keep
+   --color-action. No images, web fonts or external files: the drawing is inline SVG in WelcomeBand.tsx.
+
+   Dark values for a future app-wide theme (not shipped; the app has no dark mode yet):
+   page #0d1117, cards #161b22, band #2a1a12 to #0d1117, text #e6edf3, muted #9198a1,
+   accent text #fdba74, pill #431407, sun #f59e0b, hills #7c2d12 / #134e4a, table header #1c1410,
+   teal #5eead4, primary button #1f6feb with white text, links #4493f8. */
+.home {
+  --home-hero-bg: #fff7ed;
+  --home-accent: #c2410c;
+  --home-accent-soft: #ea580c;
+  --home-pill: #ffedd5;
+  --home-teal: #0f766e;
+  --home-sun: #fbbf24;
+  --home-hill-1: #fed7aa;
+  --home-hill-2: #99f6e4;
+  --home-head-bg: #fff7ed;
+  --home-radius: 12px;
+  --home-shadow: 0 1px 2px rgb(31 35 40 / 8%), 0 4px 14px rgb(194 65 12 / 7%);
+  max-width: 64rem;
+  margin: 0 auto;
+  background: #fff;
+}
+
+.welcome-band {
+  position: relative;
+  overflow: hidden;
+  min-height: 9.5rem;
+  margin: var(--space-2) 0 0;
+  padding: 1.5rem 1.75rem 1.75rem;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--home-hero-bg) 0%, var(--home-hero-bg) 55%, #fff 100%);
+}
+
+.welcome-text {
+  position: relative;
+  z-index: 1;
+  max-width: 38rem;
+}
+
+.welcome-eyebrow {
+  margin: 0;
+  color: var(--home-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.welcome-band h2 {
+  margin: 0.35rem 0 0.4rem;
+  font-size: 1.6rem;
+  line-height: 1.25;
+}
+
+.welcome-sub {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
+.welcome-sun {
+  position: absolute;
+  top: 0.5rem;
+  right: 3rem;
+  width: 9.25rem;
+  height: auto;
+}
+
+.welcome-hills {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 22rem;
+  height: 4.4rem;
+}
+
+.home .resume-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  margin: 1.25rem 0;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--home-accent-soft);
+  border-radius: var(--home-radius);
+  background: #fff;
+  box-shadow: var(--home-shadow);
+}
+
+.resume-body {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.home .resume-card h3 {
+  color: var(--home-accent);
+}
+
+.home .resume-title {
+  font-size: 1.25rem;
+}
+
+.resume-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.resume-actions .copy-form {
+  max-width: 22rem;
+}
+
+button.resume-continue {
+  min-height: 2.75rem;
+  padding: 0 1.5rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.archived-card,
+.home .empty-state {
+  margin: 1.25rem 0;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--home-radius);
+  background: #fff;
+  box-shadow: var(--home-shadow);
+}
+
+.home .empty-state {
+  max-width: 44rem;
+}
+
+.home .empty-state h3 {
+  margin-top: 0;
+}
+
+.archived-card p {
+  margin-top: 0;
+}
+
+/* The list: heading, Show archived and New plan on one row; the table spans below. On a phone
+   the New plan link is last (its DOM place, under the list). */
+.home-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 1.75rem 0 var(--space-2);
+}
+
+.home-list > h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.home-list > a.button {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+.home-list > :not(h3, .archived-toggle, a.button) {
+  grid-column: 1 / -1;
+}
+
+.home-list > .plan-filter,
+.home-list > p {
+  margin: 0;
+}
+
+.home .table-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--home-radius);
+  background-color: #fff;
+}
+
+.home .plans-table {
+  margin: 0;
+  font-size: var(--font-md);
+}
+
+.home .plans-table th,
+.home .plans-table td {
+  padding: 0.7rem 0.9rem;
+}
+
+.home .plans-table thead th {
+  background: var(--home-head-bg);
+  color: var(--fg-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.home .plans-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.home .plans-table tbody tr:hover {
+  background: #fffbf5;
+}
+
+.home .plans-table tr.recent > th {
+  box-shadow: inset 3px 0 0 var(--home-accent-soft);
+}
+
+.home .row-menu summary {
+  box-sizing: border-box;
+  min-height: var(--control-h);
+}
+
+.home .plans-table .plan-version {
+  font-size: var(--font-sm);
+}
+
+.home .badge {
+  padding: 0.1rem 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.home .badge.recent {
+  background: var(--home-pill);
+  color: var(--home-accent);
+}
+
+.home .badge.warn {
+  border: 0;
+  color: #7d4e00;
+  background: var(--bg-warn);
+}
+
+.home .other-ways {
+  margin: 1.25rem 0 0.5rem;
+}
+
+.home .other-ways summary {
+  font-weight: 600;
+}
+
+.home-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) 2rem;
+  margin: var(--space-4) 0 2rem;
+}
+
+.home-prompts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.home-prompts a:hover {
+  text-decoration: underline;
+}
+
+.home-prompts svg {
+  flex: none;
+  color: var(--home-teal);
+}
+
+@media (max-width: 640px) {
+  .welcome-band {
+    min-height: 0;
+    padding: 0.85rem 1rem 0.9rem;
+    border-radius: var(--home-radius);
+  }
+
+  /* Only the lines beside the sun make room for it; later lines use the full width. */
+  .welcome-text::before {
+    content: "";
+    float: right;
+    width: 3.25rem;
+    height: 2.75rem;
+  }
+
+  .welcome-band h2 {
+    margin: 0.25rem 0 0.3rem;
+    font-size: 1.25rem;
+  }
+
+  .welcome-sub {
+    font-size: 0.9rem;
+  }
+
+  .welcome-sun {
+    top: 0.5rem;
+    right: 0.5rem;
+    width: 3.5rem;
+  }
+
+  .welcome-hills {
+    width: 10rem;
+    height: 2rem;
+  }
+
+  .home .resume-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .resume-body {
+    flex-basis: auto;
+  }
+
+  .resume-actions .copy-form {
+    max-width: none;
+  }
+
+  .home-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-list > a.button {
+    grid-row: auto;
+    grid-column: 1;
+    text-align: center;
+  }
+
+  .home .table-wrap {
+    border: 0;
+    background: none;
+  }
+
+  .home .plans-table tr {
+    margin-bottom: 0.6rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--home-radius);
+    background: #fff;
+  }
+
+  .home .plans-table th,
+  .home .plans-table td {
+    padding: 0.2rem 0;
+  }
+
+  .home .plans-table tr.recent {
+    box-shadow: inset 3px 0 0 var(--home-accent-soft);
+  }
+
+  .home .plans-table tr.recent > th {
+    box-shadow: none;
+  }
+
+  .home .plans-table td.row-actions button,
+  .home .plans-table td.row-actions summary,
+  .home .archived-toggle,
+  .home .other-ways summary,
+  .home-prompts a {
+    min-height: 2.75rem;
+  }
+
+  .home .plans-table td.row-actions > button {
+    flex: 1;
+  }
+
+  .home-prompts {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .welcome-hills {
+    display: none;
+  }
+}
+
+/* --- end home page ------------------------------------------------------------------ */

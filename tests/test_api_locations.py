@@ -105,7 +105,9 @@ def test_create_edit_delete_a_profile_from_scratch(client: TestClient) -> None:
     run = client.post("/api/projection/run", json=s)
     assert run.status_code == 200, run.text
     rows = {x["year"]: x for x in run.json()["rows"]}
-    assert float(rows[2030]["local_tax"]) == 0 and float(rows[2032]["local_tax"]) > 0
+    assert float(rows[2032]["local_tax"]) > 0 and rows[2032]["location_id"] == "pt-lisbon"
+    # Before the first entry the plan's location (McCall) is the tax home, not "nowhere".
+    assert rows[2030]["location_id"] == "us-id-mccall" and float(rows[2030]["local_tax"]) > 0
     assert rows[2032]["currency"] == "EUR"
     assert client.delete("/api/locations/pt-lisbon").status_code == 204
     assert client.get("/api/locations/pt-lisbon").status_code == 404

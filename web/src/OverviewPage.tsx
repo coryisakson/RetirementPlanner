@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
 import type { AccountPlan, ProjectionResult, Scenario } from "./api";
-import { locationNotice } from "./costWarnings";
 import { distinctBalances } from "./balanceFigures";
 import BalanceChart from "./BalanceChart";
 import { money } from "./format";
 import { sourceUrl, WHY } from "./help";
+import { INCOME_TAX_LABEL, incomeTaxParts, lifetimeIncomeTax } from "./incomeTax";
 import { leftoverLines } from "./leftoverNote";
 import { overviewSummary } from "./overviewSummary";
 import ProjectionStatus from "./ProjectionStatus";
@@ -224,6 +224,7 @@ export default function OverviewPage({
   }
   const s = result.summary;
   const before = saved?.summary;
+  const tax = lifetimeIncomeTax(s);
   const units = real ? "real dollars" : "nominal dollars";
   const balances = distinctBalances([
     {
@@ -306,14 +307,6 @@ export default function OverviewPage({
       text: `Some costs are left out (an input is blank) in ${years(unknownYears)}`,
       open: () => onOpenTab("projection"),
     });
-  // Not in the engine's output, so it can't wait behind the cliff items: third at the latest.
-  const location = scenario ? locationNotice(scenario) : null;
-  if (location)
-    issues.splice(Math.min(2, issues.length), 0, {
-      key: location.key,
-      text: location.text,
-      open: () => onOpenInput(location.tab),
-    });
   const top = issues.slice(0, 3);
   const whyProps = (key: string, title: string) => ({
     why: key,
@@ -378,23 +371,23 @@ export default function OverviewPage({
           </Kpi>
         )}
         <Kpi
-          name="Lifetime federal tax, nominal dollars"
-          label="Lifetime federal tax"
-          unit="nominal $"
-          {...whyProps("lifetime_tax", "Lifetime federal tax")}
+          name={`${INCOME_TAX_LABEL}, nominal dollars`}
+          label={INCOME_TAX_LABEL}
+          unit={`${incomeTaxParts(tax)}; nominal $`}
+          {...whyProps("lifetime_tax", INCOME_TAX_LABEL)}
           onDetails={() => onOpenTab("projection")}
           delta={
             before && (
               <Delta
-                id="lifetime_federal_tax"
-                now={s.lifetime_federal_tax}
-                before={before.lifetime_federal_tax}
+                id="lifetime_income_tax"
+                now={String(tax.total)}
+                before={String(lifetimeIncomeTax(before).total)}
                 goodWhen="down"
               />
             )
           }
         >
-          {dollars(s.lifetime_federal_tax)}
+          {money(tax.total)}
         </Kpi>
       </div>
       <div className="kpi-groups">

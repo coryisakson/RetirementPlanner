@@ -12,7 +12,7 @@ import {
   type Scenario,
 } from "./api";
 import { MoneyInput } from "./FormFields";
-import { HEALTH_COSTS_NOT_IN_SPENDING } from "./help";
+import { SPENDING_NOTE } from "./help";
 import {
   PHASE_ORDER,
   PHASE_TITLE,
@@ -318,7 +318,8 @@ function OutOfPocketSection({
       <h3>Out-of-pocket medical</h3>
       <p className="muted">
         Deductibles, copays, prescriptions, dental and vision. Not premiums. Today&apos;s dollars,
-        rising with spending.
+        rising with health inflation (general inflation when that is blank); flat when spending is
+        not indexed.
       </p>
       <div role="radiogroup" aria-label="How to enter out-of-pocket medical" className="oop-mode">
         {choice("One amount for the household", mode === "household", () => {
@@ -524,7 +525,7 @@ export default function HealthCostsFields({
     <fieldset id={HEALTH_COSTS_ID} className="health-costs">
       <legend>Health costs</legend>
       <p className="muted" data-testid="health-costs-note">
-        {HEALTH_COSTS_NOT_IN_SPENDING}
+        {SPENDING_NOTE}
       </p>
       <OutOfPocketSection scenario={scenario} set={set} people={shown} library={library} />
       {collapsePremiums ? (

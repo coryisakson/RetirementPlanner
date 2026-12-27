@@ -6,7 +6,6 @@ import type { LocationEntry, LocationProfile, ProjectionResult, Scenario, YearRo
 import BudgetMarketBar from "./BudgetMarketBar";
 import BudgetTotals, { budgetColumns, budgetTotalSummary } from "./BudgetTotals";
 import HealthCostsFields, { HealthPremiumsNotice } from "./HealthCosts";
-import { HEALTH_COSTS_NOT_IN_SPENDING } from "./help";
 import { MCCALL, RESULT, SAMPLE } from "./testFixtures";
 import { fakeServer } from "./testServer";
 
@@ -422,26 +421,13 @@ test("a year that is two of the three columns is shown once under both names", (
   expect(cols[0].label).toBe("This year / first retired year");
 });
 
-test("the total table lists every line, income taxes apart, and the grand total", () => {
+test("the yearly costs table lists the five buckets and the total", () => {
   render(<BudgetTotals result={WITH_BUDGET} real={false} />);
   const table = screen.getByRole("table");
-  for (const line of [
-    "Living spending",
-    "One-off items",
-    "Health premiums",
-    "Out-of-pocket medical",
-    "Housing (mortgage, property tax)",
-    "Local costs (asset taxes, health abroad)",
-    "Income taxes",
-    "Total budget",
-  ]) {
+  for (const line of ["Living", "Health care", "Housing", "Taxes", "Other", "Yearly costs"]) {
     expect(within(table).getByRole("rowheader", { name: line })).toBeInTheDocument();
   }
   expect(screen.getByTestId("budget-total-2027")).toHaveTextContent("$92,500");
-  expect(screen.getByTestId("budget-totals")).toHaveTextContent(HEALTH_COSTS_NOT_IN_SPENDING);
-  // The lines above income taxes add up to spending_lines, and with income taxes to the total.
-  expect(60000 + 1000 + 0 + 8000 + 2000 + 12000 + 500).toBe(83500);
-  expect(83500 + 9000).toBe(92500);
 });
 
 test("real dollars divide each row by its own deflator", () => {
@@ -451,7 +437,7 @@ test("real dollars divide each row by its own deflator", () => {
 });
 
 test("the collapsed summary carries the total", () => {
-  expect(budgetTotalSummary(WITH_BUDGET, false)).toMatch(/^Total budget \$\d[\d,]*\/yr in \d{4}$/);
+  expect(budgetTotalSummary(WITH_BUDGET, false)).toMatch(/^Yearly costs \$\d[\d,]*\/yr in \d{4}$/);
   expect(budgetTotalSummary(null, false)).toBe("");
 });
 
@@ -487,7 +473,7 @@ test("the Budget panel shows the total and links to Health costs", () => {
       />
     </QueryClientProvider>,
   );
-  expect(screen.getByTestId("budget-market-summary")).toHaveTextContent(/Total budget/);
+  expect(screen.getByTestId("budget-market-summary")).toHaveTextContent(/Yearly costs/);
   fireEvent.click(screen.getByRole("button", { name: "Budget and Market" }));
   expect(screen.getByTestId("spending-note")).toHaveTextContent(/does NOT include health premiums/);
   fireEvent.click(screen.getAllByRole("button", { name: /Health costs/ })[0]);

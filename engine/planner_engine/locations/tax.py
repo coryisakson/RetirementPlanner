@@ -353,6 +353,75 @@ def property_tax_year(
     )
 
 
+def home_tax_away(
+    profile: LocationProfile,
+    value: Decimal,
+    assessed_ratio: Decimal,
+    year: int,
+    usd_per_unit: Decimal,
+) -> PropertyTaxResult:
+    """The home's property tax in a year the household lives elsewhere, at the home's OWN
+    location profile: the owner still pays it. The home is not the primary residence then, so
+    no homeowner exemption (Idaho: primary residence only). A Grundsteuer (Messbetrag x
+    Hebesatz) does not depend on residence and is charged as at home. A profile with neither
+    leaves the tax unknown, never zero. `property_id` is "home"."""
+    step = "home_property_away"
+    at = profile.asset_taxes
+    where = profile.name or profile.id
+    if at.home_property_rate is not None:
+        r = need(at.home_property_rate, profile, "asset_taxes.home_property_rate", year, "")
+        assessed = cents(value * assessed_ratio)
+        tax = cents(assessed * r)
+        return PropertyTaxResult(
+            property_id="home",
+            tax=tax,
+            trace=TraceEntry(
+                step=step,
+                description=f"Home in {where} while living elsewhere: property tax = rate x "
+                "assessed value, USD, no homeowner exemption (not the primary residence)",
+                rules={f"location:{profile.id}.asset_taxes.home_property_rate": show(r)},
+                lines={
+                    "home_value": value,
+                    "assessed_ratio": assessed_ratio,
+                    "assessed_value": assessed,
+                    "property_tax": tax,
+                },
+            ),
+        )
+    if at.home_multiplier is not None and at.home_base_amount is not None:
+        hebesatz = need(at.home_multiplier, profile, "asset_taxes.home_multiplier", year, "")
+        local_amt = cents(at.home_base_amount * hebesatz)
+        tax = cents(local_amt * usd_per_unit)
+        return PropertyTaxResult(
+            property_id="home",
+            tax=tax,
+            trace=TraceEntry(
+                step=step,
+                description=f"Home in {where} while living elsewhere: property tax "
+                "(Grundsteuer) = Messbetrag x Hebesatz, local currency, then at the year's FX rate",
+                rules={f"location:{profile.id}.asset_taxes.home_multiplier": show(hebesatz)},
+                lines={
+                    "messbetrag": at.home_base_amount,
+                    "property_tax_local": local_amt,
+                    "usd_per_unit": usd_per_unit,
+                    "property_tax": tax,
+                },
+            ),
+        )
+    blank = (
+        "the Grundsteuermessbetrag (asset_taxes.home_base_amount) is blank"
+        if at.home_multiplier is not None
+        else "it has no asset_taxes.home_property_rate"
+    )
+    msg = (
+        f"home_property: the home is in {profile.id}, and {blank}; its property tax while you "
+        "live elsewhere is UNKNOWN and not counted (not treated as zero tax)"
+    )
+    return PropertyTaxResult(
+        property_id="home", tax=ZERO, trace=TraceEntry(step=step, description=msg), unknown=msg
+    )
+
+
 class DomicileTaxResult(Frozen):
     profile_id: str
     tax: Decimal  # USD

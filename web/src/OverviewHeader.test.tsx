@@ -35,7 +35,9 @@ test("shows the headline figures of the live projection with full names", () => 
   const b = within(banner());
   expect(b.getByLabelText("Net to heirs, nominal dollars")).toHaveTextContent("$900,000");
   expect(b.getByLabelText("Ending balance, nominal dollars")).toHaveTextContent("$420,500");
-  expect(b.getByLabelText("Lifetime federal tax, nominal dollars")).toHaveTextContent("$24,580");
+  expect(
+    b.getByLabelText(/^Lifetime income tax \(federal \+ state\), nominal dollars/),
+  ).toHaveTextContent("$24,580");
   expect(b.getByLabelText("Funded state")).toHaveTextContent("Funded through 2027");
   expect(b.getByText("Updated")).toBeInTheDocument();
   expect(b.getByText("Saved")).toBeInTheDocument();
@@ -68,7 +70,9 @@ test("placeholders without a result", () => {
   render(<OverviewHeader {...props({ result: null })} />);
   const b = within(banner());
   expect(b.getByLabelText("Net to heirs, nominal dollars")).toHaveTextContent("-");
-  expect(b.getByLabelText("Lifetime federal tax, nominal dollars")).toHaveTextContent("-");
+  expect(
+    b.getByLabelText("Lifetime income tax (federal + state), nominal dollars"),
+  ).toHaveTextContent("-");
   expect(b.getByLabelText("Funded state")).toHaveTextContent("-");
 });
 

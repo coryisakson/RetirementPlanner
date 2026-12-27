@@ -14,6 +14,7 @@ import {
 import CopyToNewPlan from "./CopyToNewPlan";
 import EmptyState from "./EmptyState";
 import { relativeTime, when } from "./format";
+import WelcomeBand, { type BandState } from "./WelcomeBand";
 
 /** Beyond this many listed plans a name filter appears. */
 const FILTER_FROM = 9;
@@ -155,7 +156,7 @@ function PlanRow({
   };
 
   return (
-    <tr role="row">
+    <tr role="row" className={isResume ? "recent" : undefined}>
       <th scope="row" role="rowheader">
         {renaming ? (
           <form
@@ -205,8 +206,13 @@ function PlanRow({
         <Time iso={plan.updated_at} />
       </td>
       <td role="cell" data-label="Status" className="plan-status">
-        {isResume && <span className="badge">Most recent</span>}
-        {plan.has_draft && <span className="badge warn">Unsaved changes</span>}
+        {isResume && <span className="badge recent">Most recent</span>}
+        {plan.has_draft && (
+          <span className="badge warn">
+            <span aria-hidden="true">⚠ </span>
+            <span>Unsaved changes</span>
+          </span>
+        )}
         {plan.archived && <span className="badge">Archived</span>}
       </td>
       <td role="cell" data-label="Actions" className="row-actions">
@@ -363,6 +369,14 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
   const allArchived = all !== null && all.length > 0 && active.length === 0;
   const loadFailed = plans.error !== null && !plans.data;
 
+  const band: BandState = confirmedEmpty
+    ? "first"
+    : allArchived
+      ? "archived"
+      : all
+        ? "returning"
+        : "loading";
+
   const afterChange = () => (listHeading.current ?? document.getElementById("app-main"))?.focus();
 
   const newPlanLink = (
@@ -382,19 +396,8 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
   );
 
   return (
-    <div className="plans">
-      <div className="plans-head">
-        <h2 className="page-title">Plans</h2>
-        <nav>
-          <a href="#/locations">Location profiles</a>
-          {all && all.length > 0 && (
-            <>
-              {" "}
-              · <a href="#/compare">Compare scenarios</a>
-            </>
-          )}
-        </nav>
-      </div>
+    <div className="plans home">
+      <WelcomeBand state={band} />
       {(create.error ?? doImport.error) && (
         <p role="alert" className="error">
           {doImport.error ? `Import failed: ${doImport.error.message}` : create.error?.message}
@@ -448,45 +451,60 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
           <>
             {resume && (
               <section className="resume-card" aria-labelledby="resume-caption">
-                <h3 id="resume-caption" className="muted">
-                  Pick up where you left off
-                </h3>
-                <p className="resume-title" title={resume.name}>
-                  {resume.name}
-                </p>
-                <p className="muted">
-                  {resume.latest_version === null ? (
-                    "No saved version yet"
-                  ) : (
-                    <>
-                      Saved <Time iso={resume.updated_at} />
-                      <span className="visually-hidden"> ({when(resume.updated_at)})</span>
-                      {" · "}Version {resume.latest_version}
-                    </>
-                  )}
-                </p>
-                {resume.has_draft && (
-                  <p className="notice">
-                    <span aria-hidden="true">⚠ </span>Unsaved changes — open to review or discard
+                <div className="resume-body">
+                  <h3 id="resume-caption">Pick up where you left off</h3>
+                  <p className="resume-title" title={resume.name}>
+                    {resume.name}
                   </p>
-                )}
-                {resume.copied_from?.name && (
-                  <p className="muted">Copied from “{resume.copied_from.name}”</p>
-                )}
-                {resume.notes.trim() && (
-                  <p className="muted resume-notes">{resume.notes.trim().split("\n")[0]}</p>
-                )}
-                <button
-                  type="button"
-                  aria-label={`Continue ${resume.name}`}
-                  onClick={() => onOpen(resume.id)}
-                >
-                  Continue
-                </button>
+                  <p className="muted">
+                    {resume.latest_version === null ? (
+                      "No saved version yet"
+                    ) : (
+                      <>
+                        Saved <Time iso={resume.updated_at} />
+                        <span className="visually-hidden"> ({when(resume.updated_at)})</span>
+                        {" · "}Version {resume.latest_version}
+                      </>
+                    )}
+                  </p>
+                  {resume.has_draft && (
+                    <p className="notice">
+                      <span aria-hidden="true">⚠ </span>Unsaved changes — open to review or discard
+                    </p>
+                  )}
+                  {resume.copied_from?.name && (
+                    <p className="muted">Copied from “{resume.copied_from.name}”</p>
+                  )}
+                  {resume.notes.trim() && (
+                    <p className="muted resume-notes">{resume.notes.trim().split("\n")[0]}</p>
+                  )}
+                </div>
+                <div className="resume-actions">
+                  <button
+                    type="button"
+                    className="resume-continue"
+                    aria-label={`Continue ${resume.name}`}
+                    onClick={() => onOpen(resume.id)}
+                  >
+                    Continue
+                  </button>
+                  {resume.latest_version !== null && (
+                    <CopyToNewPlan
+                      label="Try a what-if"
+                      ariaLabel={`Try a what-if: copy ${labels.get(resume.id) ?? resume.name}`}
+                      defaultName={`Copy of ${resume.name}`}
+                      getScenario={async () =>
+                        (await getVersion(resume.id, resume.latest_version as number)).scenario
+                      }
+                      copiedFrom={{ plan_id: resume.id, version: resume.latest_version }}
+                      onCreated={onOpen}
+                    />
+                  )}
+                </div>
               </section>
             )}
             {allArchived && !showArchived && (
-              <section className="resume-card" aria-label="All plans archived">
+              <section className="archived-card" aria-label="All plans archived">
                 <p>All your plans are archived. Show archived or start a new plan.</p>
                 <div className="list-controls">
                   {archivedToggle}
@@ -495,53 +513,55 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
               </section>
             )}
             {(!allArchived || showArchived) && (
-              <div className="list-controls">
+              // A grid: on a phone the New plan link stays below the list (its DOM place); on
+              // wider screens it moves up beside the heading.
+              <div className="home-list">
                 <h3 ref={listHeading} tabIndex={-1}>
-                  All plans ({listed.length})
+                  Your plans ({listed.length})
                 </h3>
                 {archivedToggle}
+                {filtering && (
+                  <label className="plan-filter">
+                    Filter plans
+                    <input type="text" value={filter} onChange={(e) => setFilter(e.target.value)} />
+                  </label>
+                )}
+                {needle && rows.length === 0 && <p>No plans match “{filter.trim()}”.</p>}
+                {rows.length > 0 && (
+                  <div className="table-wrap">
+                    <table className="plans-table" role="table" aria-label="Plans">
+                      <thead role="rowgroup">
+                        <tr role="row">
+                          <th scope="col" role="columnheader">
+                            Plan
+                          </th>
+                          <th scope="col" role="columnheader">
+                            Last saved
+                          </th>
+                          <th scope="col" role="columnheader">
+                            Status
+                          </th>
+                          <th scope="col" role="columnheader">
+                            <span className="visually-hidden">Actions</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody role="rowgroup">
+                        {rows.map((p) => (
+                          <PlanRow
+                            key={p.id}
+                            plan={p}
+                            label={labels.get(p.id) ?? p.name}
+                            isResume={p.id === resume?.id}
+                            onOpen={onOpen}
+                            onChanged={afterChange}
+                          />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
                 {newPlanLink}
-              </div>
-            )}
-            {filtering && (
-              <label className="plan-filter">
-                Filter plans
-                <input type="text" value={filter} onChange={(e) => setFilter(e.target.value)} />
-              </label>
-            )}
-            {needle && rows.length === 0 && <p>No plans match “{filter.trim()}”.</p>}
-            {rows.length > 0 && (
-              <div className="table-wrap">
-                <table className="plans-table" role="table" aria-label="Plans">
-                  <thead role="rowgroup">
-                    <tr role="row">
-                      <th scope="col" role="columnheader">
-                        Plan
-                      </th>
-                      <th scope="col" role="columnheader">
-                        Last saved
-                      </th>
-                      <th scope="col" role="columnheader">
-                        Status
-                      </th>
-                      <th scope="col" role="columnheader">
-                        <span className="visually-hidden">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody role="rowgroup">
-                    {rows.map((p) => (
-                      <PlanRow
-                        key={p.id}
-                        plan={p}
-                        label={labels.get(p.id) ?? p.name}
-                        isResume={p.id === resume?.id}
-                        onOpen={onOpen}
-                        onChanged={afterChange}
-                      />
-                    ))}
-                  </tbody>
-                </table>
               </div>
             )}
             <details className="other-ways">
@@ -579,6 +599,44 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
           </>
         )}
       </div>
+      {!plans.isPending && (
+        <nav className="home-prompts" aria-label="More to explore">
+          {active.length >= 2 && (
+            <a href="#/compare">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <rect x="2" y="4" width="7" height="12" rx="1.5" />
+                <rect x="11" y="4" width="7" height="12" rx="1.5" />
+              </svg>
+              Compare plans side by side<span aria-hidden="true"> →</span>
+            </a>
+          )}
+          <a href="#/locations">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M10 18s6-5.5 6-10a6 6 0 1 0-12 0c0 4.5 6 10 6 10z" />
+              <circle cx="10" cy="8" r="2" />
+            </svg>
+            Places you might live<span aria-hidden="true"> →</span>
+          </a>
+        </nav>
+      )}
     </div>
   );
 }

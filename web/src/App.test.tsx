@@ -68,7 +68,7 @@ function goto(hash: string) {
 }
 
 test.each([
-  ["the plans list", "#/", "Plans"],
+  ["the plans list", "#/", "Let’s sketch your retirement, one year at a time."],
   ["compare", "#/compare", "Compare scenarios"],
   ["locations", "#/locations", "Location profiles"],
   ["the wizard", "#/new", "About you"],

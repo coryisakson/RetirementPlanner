@@ -1,5 +1,21 @@
 /** Plain-English labels for engine codes. Unknown values humanize instead of crashing. */
 
+/** People by owner id ("taxpayer", "spouse"), by the names entered; "Taxpayer" / "Spouse" only
+ * for a blank name. Results and inputs name people, never their roles. */
+export function personNames(s: {
+  taxpayer: { name?: string };
+  spouse?: { name?: string } | null;
+}): Record<string, string> {
+  const out: Record<string, string> = { taxpayer: s.taxpayer.name || "Taxpayer" };
+  if (s.spouse) out.spouse = s.spouse.name || "Spouse";
+  return out;
+}
+
+/** An owner id as a person's name, from `personNames`; an unknown id is shown as it is. */
+export function personName(names: Record<string, string> | undefined, owner: string): string {
+  return (names && Object.hasOwn(names, owner) ? names[owner] : undefined) || owner;
+}
+
 // Own-property lookup so odd strings like "constructor" never hit Object.prototype.
 const lookup = (map: Record<string, string>, key: string) =>
   Object.hasOwn(map, key) ? map[key] : undefined;

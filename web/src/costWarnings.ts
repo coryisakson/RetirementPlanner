@@ -1,14 +1,16 @@
-import type { LocationProfile, Scenario } from "./api";
+import type { LocationProfile, LocationSegment, Scenario } from "./api";
+import { money } from "./format";
 
-/** Notices about costs the engine leaves out or counts twice. They only read the inputs, and each
- * disappears when the input that causes it changes. The engine behaviour behind them is listed in
- * `_bmad-output/ux-audit/major-costs.md` (T3, Ho1, Ho2, Ho3). */
+/** Notes about how the planner counts housing and where you live. They only read the inputs,
+ * and each disappears when the input that causes it changes. A "warn" note means a cost is left
+ * out; an "info" note says how an input is used. */
 export interface CostNotice {
   key:
-    | "location-no-timeline"
+    | "timeline-from-location"
     | "home-tax-not-calculated"
-    | "escrow-double-count"
-    | "escrow-after-payoff";
+    | "escrow-replaces-home-tax"
+    | "ownership-after-payoff";
+  level: "warn" | "info";
   text: string;
   /** A second sentence: what to do about it. */
   detail?: string;
@@ -19,27 +21,39 @@ export interface CostNotice {
 const placeName = (p: LocationProfile | null | undefined, fallback: string) =>
   p ? p.name || p.id : fallback;
 
-/** "2026–2027, 2035–2039" from a sorted list of years. */
-function yearRanges(years: number[]): string {
-  const out: string[] = [];
-  for (let i = 0; i < years.length;) {
-    let j = i;
-    while (j + 1 < years.length && years[j + 1] === years[j] + 1) j++;
-    out.push(j > i ? `${years[i]}–${years[j]}` : `${years[i]}`);
-    i = j + 1;
-  }
-  return out.join(", ");
+/** The timeline the engine projects (`Scenario.with_tax_home`): the plan's location covers the
+ * years before the first entry, so with no entries it is one entry with no end. */
+export function effectiveTimeline(s: Scenario): LocationSegment[] {
+  const t = [...(s.location_timeline ?? [])].sort((a, b) => a.start_year - b.start_year);
+  if (!s.location || (t.length > 0 && t[0].start_year <= s.start_year)) return t;
+  return [{ location_id: s.location.id, start_year: s.start_year }, ...t];
 }
 
-/** The engine runs local income tax and the home's property tax only in years when a timeline
- * segment is in force, and the property tax only when that segment is at the home's location. */
+/** Start years used by more than one entry (entries run until the next one starts, so these
+ * are the overlaps). */
+export function overlappingYears(t: LocationSegment[]): number[] {
+  const seen = new Set<number>();
+  const twice = new Set<number>();
+  for (const seg of t) (seen.has(seg.start_year) ? twice : seen).add(seg.start_year);
+  return [...twice].sort((a, b) => a - b);
+}
+
+export const OVERLAP_TEXT = (year: number) =>
+  `Two entries start in ${year}. Entries cannot overlap: change one start year or remove one.`;
+
+/** How the plan's location fills the years the timeline leaves open (null: it leaves none). */
 export function locationNotice(s: Scenario): CostNotice | null {
-  if (!s.location || (s.location_timeline ?? []).length > 0 || s.domicile_state_id) return null;
+  const t = s.location_timeline ?? [];
+  const first = Math.min(...t.map((x) => x.start_year));
+  if (!s.location || (t.length > 0 && first <= s.start_year)) return null;
+  const where = placeName(s.location, "Your location");
   return {
-    key: "location-no-timeline",
-    text: `${placeName(s.location, "Your location")} is your location for Medicaid and inheritance rules, but local income tax and home property tax are not calculated without a location timeline.`,
-    detail:
-      "Add it to the timeline from the start year. Setting “State of domicile” also charges that state’s income tax, but it is meant for people living abroad.",
+    key: "timeline-from-location",
+    level: "info",
+    text:
+      t.length === 0
+        ? `No timeline entered: ${where} counts as where you live from ${s.start_year}, with no end date. Its state income tax and home property tax are included.`
+        : `Before ${first}, ${where} counts as where you live (from ${s.start_year}). Its state income tax and home property tax are included in those years.`,
     tab: "locations",
   };
 }
@@ -55,20 +69,6 @@ function horizonEnd(s: Scenario): number {
   return people.every((p) => p.death_year != null) ? Math.min(s.end_year, last) : s.end_year;
 }
 
-/** Years the home is owned and the household is not at its location (no property tax charged). */
-function homeUntaxedYears(s: Scenario): number[] {
-  const home = s.home;
-  if (!home) return [];
-  const timeline = [...(s.location_timeline ?? [])].sort((a, b) => a.start_year - b.start_year);
-  const years: number[] = [];
-  const last = Math.min(horizonEnd(s), (home.sold_year ?? Infinity) - 1);
-  for (let y = s.start_year; y <= last; y++) {
-    const seg = timeline.filter((t) => t.start_year <= y).at(-1);
-    if (seg?.location_id !== home.location_id) years.push(y);
-  }
-  return years;
-}
-
 /** The last calendar year with a mortgage payment (the schedule starts in the plan's first year). */
 function lastPaymentYear(s: Scenario): number | null {
   const m = s.mortgage;
@@ -79,51 +79,47 @@ function lastPaymentYear(s: Scenario): number | null {
     : scheduled;
 }
 
-const hasRate = (p: LocationProfile | undefined) => {
+/** Whether the profile can price a home's property tax (a rate, or a Grundsteuer with its
+ * Messbetrag). */
+const canTax = (p: LocationProfile | undefined) => {
   const at = p?.asset_taxes ?? {};
-  return at.home_property_rate != null || at.home_multiplier != null;
+  return (
+    at.home_property_rate != null || (at.home_multiplier != null && at.home_base_amount != null)
+  );
 };
 
 export function housingNotices(s: Scenario): CostNotice[] {
   const out: CostNotice[] = [];
-  const untaxed = homeUntaxedYears(s);
-  if (s.home && untaxed.length > 0)
-    out.push({
-      key: "home-tax-not-calculated",
-      text: `Property tax is not calculated in these years: ${yearRanges(untaxed)}.`,
-      detail:
-        "The home’s property tax is charged only in years when your Locations timeline puts you at the home’s location.",
-      tab: "locations",
-    });
-
   const m = s.mortgage;
+  const escrowTax = Number(m?.escrow_property_tax ?? 0);
   const homeProfile = s.home
     ? [s.location, ...(s.locations ?? [])].find((p) => p?.id === s.home!.location_id)
     : undefined;
-  const end = horizonEnd(s);
-  const ownedEnd = Math.min(end, (s.home?.sold_year ?? Infinity) - 1);
-  const taxedYears = s.home ? Math.max(0, ownedEnd - s.start_year + 1) - untaxed.length : 0;
-  if (
-    m &&
-    Number(m.escrow_property_tax ?? 0) > 0 &&
-    s.home &&
-    hasRate(homeProfile ?? undefined) &&
-    taxedYears > 0
-  )
+
+  if (s.home && escrowTax > 0)
     out.push({
-      key: "escrow-double-count",
-      text: `Your mortgage escrow includes property tax, and the planner also calculates property tax on your home in ${placeName(homeProfile, "its location")}, so both are charged.`,
+      key: "escrow-replaces-home-tax",
+      level: "info",
+      text: `Property tax is counted once: your escrow’s property tax (${money(escrowTax)} a year) is used as the home’s property tax, so the planner does not add its own calculation.`,
+      tab: "mortgage",
+    });
+  else if (s.home && !canTax(homeProfile ?? undefined))
+    out.push({
+      key: "home-tax-not-calculated",
+      level: "warn",
+      text: `Property tax on your home is not calculated: ${placeName(homeProfile, s.home.location_id)} has no property tax rate.`,
       detail:
-        "To count it once, set “of which property tax” to 0 (the escrow then covers insurance only) or remove the home.",
+        "Enter the rate in that location’s profile, or enter your yearly bill as the escrow’s property tax.",
       tab: "mortgage",
     });
 
   const last = lastPaymentYear(s);
+  const end = horizonEnd(s);
   if (m && last !== null && Number(m.escrow_annual ?? 0) > 0 && last < end)
     out.push({
-      key: "escrow-after-payoff",
-      text: `The mortgage’s last payment is in ${last}, but escrow keeps being charged from ${last + 1} to ${end}. The planner does not end it at payoff yet.`,
-      detail: "Check whether you still pay property tax and insurance through escrow after that.",
+      key: "ownership-after-payoff",
+      level: "info",
+      text: `After the last mortgage payment in ${last}, the property tax and insurance in the escrow are still charged, from ${last + 1} on, as ownership costs.`,
       tab: "mortgage",
     });
   return out;

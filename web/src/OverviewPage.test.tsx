@@ -64,7 +64,9 @@ test("renders the KPI numbers from the result summary, each with a full name and
   const card = (name: string) => screen.getByRole("group", { name });
   expect(card("Net to heirs, nominal dollars")).toHaveTextContent("$1,500,000");
   expect(card("Ending balance, nominal dollars")).toHaveTextContent("$420,500");
-  expect(card("Lifetime federal tax, nominal dollars")).toHaveTextContent("$24,580");
+  expect(card("Lifetime income tax (federal + state), nominal dollars")).toHaveTextContent(
+    "$24,580",
+  );
   expect(card("Social Security start and total, nominal dollars")).toHaveTextContent("Pat 2035");
   expect(card("Social Security start and total, nominal dollars")).toHaveTextContent("$60,000");
   expect(card("First RMD year")).toHaveTextContent("2043");
@@ -87,11 +89,11 @@ test("Ending balance is not repeated when it equals Net to heirs; the tile says 
   );
 });
 
-test("the hero row holds Net to heirs and Lifetime federal tax; the rest sit under subheads", () => {
+test("the hero row holds Net to heirs and Lifetime income tax; the rest sit under subheads", () => {
   view(props());
   const hero = document.querySelector(".kpi-hero") as HTMLElement;
   expect(hero.querySelectorAll(".kpi")).toHaveLength(2);
-  expect(hero).toHaveTextContent("Lifetime federal tax");
+  expect(hero).toHaveTextContent("Lifetime income tax (federal + state)");
   expect(screen.queryByRole("group", { name: "Cliffs" })).toBeNull(); // now in the cost card
   expect(screen.getByRole("group", { name: "Timing" })).toHaveTextContent("First RMD year");
 });
@@ -218,7 +220,7 @@ test("unsaved edits: each delta equals the difference to the saved result", () =
   expect(ending).toHaveTextContent("▲ $20,500"); // 420,500 - 400,000
   expect(ending).toHaveClass("good");
   // More tax is the unfavourable direction: up, in red.
-  const tax = screen.getByTestId("delta-lifetime_federal_tax");
+  const tax = screen.getByTestId("delta-lifetime_income_tax");
   expect(tax).toHaveTextContent("▲ $4,580"); // 24,580 - 20,000
   expect(tax).toHaveClass("bad");
 });
@@ -238,7 +240,7 @@ test("deltas follow the real/nominal switch and show down arrows in red", () => 
 test("clean inputs (no saved result passed) show no deltas, and an unchanged number none either", () => {
   view(props());
   expect(screen.queryByTestId("delta-net_to_heirs")).toBeNull();
-  expect(screen.queryByTestId("delta-lifetime_federal_tax")).toBeNull();
+  expect(screen.queryByTestId("delta-lifetime_income_tax")).toBeNull();
   view(props({ saved: FUNDED }));
   expect(screen.queryByTestId("delta-ending_balance")).toBeNull();
 });
@@ -339,7 +341,7 @@ test("page: an edit shows deltas against the saved version without another saved
     target: { value: "91000" },
   });
   fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
-  const tax = await screen.findByTestId("delta-lifetime_federal_tax");
+  const tax = await screen.findByTestId("delta-lifetime_income_tax");
   expect(tax).toHaveTextContent("▲ $6,000"); // 30,580 - 24,580
   expect(screen.getByTestId("delta-net_to_heirs")).toHaveTextContent("▼ $50,000");
   // The clean run on open was reused as the saved result: still exactly one saved-version run.
@@ -357,7 +359,7 @@ test("page: reopening unsaved edits fetches the saved version's result once", as
   };
   plan.detail.has_draft = true;
   openPage();
-  const tax = await screen.findByTestId("delta-lifetime_federal_tax");
+  const tax = await screen.findByTestId("delta-lifetime_income_tax");
   expect(tax).toHaveTextContent("▲ $6,000");
   expect(calls(server, /\/versions\/1\/run$/)).toHaveLength(1);
   expect(calls(server, /\/api\/projection\/run/)).toHaveLength(1);

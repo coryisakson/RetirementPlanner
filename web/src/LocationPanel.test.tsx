@@ -41,7 +41,8 @@ test("timeline editor adds segments, ticks the regime checklist and sets the mor
   fakeServer();
   let last: Scenario = PLAN;
   wrap(<Harness onScenario={(s) => (last = s)} />);
-  expect(screen.getByText(/No timeline: US location every year/)).toBeTruthy();
+  // The fixture has no plan location: with no entry, federal tax only.
+  expect(screen.getByText(/No timeline: US federal tax only/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
   fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
   fireEvent.change(screen.getByLabelText("Segment 2 location"), {

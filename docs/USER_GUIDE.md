@@ -83,7 +83,7 @@ personalised financial or tax advice.
     each location in the timeline (see below).
 
 **Page layout.** A plan page has a fixed overview header at the very top (net to heirs, ending
-balance and lifetime federal tax flush left, the funded state or shortfall years centered in the
+balance and lifetime income tax (federal + state, nominal; the federal part is in its tooltip) flush left, the funded state or shortfall years centered in the
 space between, and an issues button, a Calculating/Updated/Error chip and Saved/Unsaved changes
 flush right; it reads the page's live projection and stays on one line). The issues button opens
 the **Issues** fly-out: a right-side, non-modal panel listing every problem in plain words, under
@@ -98,10 +98,10 @@ result, and *Run projection* switches to the results. The strategy bar stays abo
 spending and assumptions are edited (yearly spending, rises with inflation, the one-off spending
 items, inflation and the four fixed returns, plus their "How this works" notes; there are no
 Spending or Assumptions input tabs, and the panel opens itself when one of its fields is invalid),
-shows the **Total budget** (living spending, one-offs, health premiums, out-of-pocket medical,
-housing, local costs, income taxes on their own line, and the grand total) for this year, the first
-retired year and the first year everyone is 65 or over, each read from that year's result row (the
-collapsed summary carries the first total), links to the Health costs area, and
+shows the **Yearly costs** in the same five buckets as the Overview's *Where the money goes* card
+(Living, Health care, Housing, Taxes, Other, each with its ↳ sub-lines, and the total) for this
+year, the first retired year and the first year everyone is 65 or over, each regrouped from that
+year's result row (the collapsed summary carries the first total), links to the Health costs area, and
 has -10%/+10% spending, -1/+1 point
 returns and -0.5/+0.5 point inflation buttons, a *Reset to saved* button (shown only when changed)
 and a "Net to heirs +$X vs saved" line. It starts collapsed to a one-line summary when the plan has
@@ -149,16 +149,18 @@ once); an open item lists its own fields.
 
 **Overview and Plan summary.** A plan opens on *Overview* (first RESULTS item): under the heading, a
 short plain-language summary (two or three sentences: funded through the end year or the first
-shortfall year, the net to heirs and lifetime federal tax figures as the header shows them, and
+shortfall year, the net to heirs and lifetime income tax figures as the header shows them, and
 the number of open input issues when there are any) with a link to *Levers*. It is built only from
-the projection already on screen and describes it; it runs nothing, and lifetime federal tax is
-always in nominal dollars even when real dollars are on. Then a one-sentence
-funded/shortfall banner, a larger "hero" row (net to heirs and lifetime federal tax), smaller
+the projection already on screen and describes it; it runs nothing, and lifetime income tax is
+always in nominal dollars even when real dollars are on. Lifetime income tax is federal tax (with
+NIIT and the 10% additional tax) plus state and local income tax, less the foreign tax credit; the
+federal part is shown beneath it. Then a one-sentence
+funded/shortfall banner, a larger "hero" row (net to heirs and lifetime income tax), smaller
 cards grouped under *Balance*, *Cliffs* and *Timing* subheads (ending balance, ACA/IRMAA cliff
 costs, Social Security, first RMD year; each with a *Details* link), one balance chart, up to three
 top issues, and a "how these numbers are calculated" note. A balance that equals net to heirs is
 not repeated: the net-to-heirs card says "(= ending balance)". The Projection tab follows the same
-pattern: hero tiles (net to heirs, lifetime federal tax, shortfall years), then *Strategy*,
+pattern: hero tiles (net to heirs, lifetime income tax, shortfall years), then *Strategy*,
 *Balances* (only figures that differ), *Tax*, *Cliffs* and *Timing* groups. While the inputs are unsaved,
 the first three cards show the change versus the last saved version (the saved version's result is
 fetched once and cached). *Plan summary* is a read-only, printable page of every input (the *Print*

@@ -29,11 +29,20 @@ export interface YearCosts {
 
 const cents = (v: string | number | null | undefined): number => Math.round(Number(v ?? 0) * 100);
 
-/** Property tax on the home and on a foreign home, from the `asset_taxes` trace entry. The
- * per-property taxes of other properties have no client-readable split yet and stay in Taxes. */
+/** Property tax on the home and on a foreign home, as charged: the `asset_taxes` trace entry
+ * (living at the home) plus `home_property_away` (living elsewhere), less what
+ * `home_property_in_escrow` dropped because the escrow's tax replaces it (that one is already in
+ * Housing with the escrow). The per-property taxes of other properties have no client-readable
+ * split yet and stay in Taxes. */
 function homePropertyTax(row: YearRow): number {
-  const lines = row.trace.find((t) => t.step === "asset_taxes")?.lines ?? {};
-  return cents(lines.home_property) + cents(lines.foreign_property);
+  const line = (step: string, key: string) =>
+    cents(row.trace.find((t) => t.step === step)?.lines?.[key]);
+  return (
+    line("asset_taxes", "home_property") +
+    line("asset_taxes", "foreign_property") +
+    line("home_property_away", "property_tax") -
+    line("home_property_in_escrow", "calculated_property_tax")
+  );
 }
 
 /** Regroup a result row's budget into the five buckets. Null for a result without a budget. */
@@ -120,6 +129,33 @@ export interface CostTotals {
   total: number;
   cliffAca: number;
   cliffIrmaa: number;
+}
+
+/** The ↳ sub-lines of a bucket, by their §6.1 names. Zero lines are skipped (except Taxes'
+ * federal line) unless `all` is set. */
+export function subLines(b: Bucket, t: CostTotals, all = false): [string, number][] {
+  const l = t.lines;
+  const lines: Record<Bucket, [string, number][]> = {
+    living: [],
+    health: [
+      ["premiums the planner calculates", l.premiumsCalculated ?? 0],
+      ["premiums you entered", l.premiumsEntered ?? 0],
+      ["out-of-pocket medical", l.outOfPocket ?? 0],
+      ["health care abroad", l.healthAbroad ?? 0],
+    ],
+    housing: [
+      ["mortgage payments", l.mortgage ?? 0],
+      ["escrow", l.escrow ?? 0],
+      ["property tax", l.propertyTax ?? 0],
+    ],
+    taxes: [
+      ["federal income tax", l.federal ?? 0],
+      ["state / local income tax, after foreign credit", l.stateLocal ?? 0],
+      ["other property and wealth taxes", l.assetTaxes ?? 0],
+    ],
+    other: [],
+  };
+  return lines[b].filter(([, v], i) => all || v !== 0 || (b === "taxes" && i === 0));
 }
 
 /** Sum the rows' costs in cents. `real` converts each year to start-year dollars first (rounded

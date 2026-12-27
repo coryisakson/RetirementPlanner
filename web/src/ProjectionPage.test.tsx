@@ -311,7 +311,7 @@ test("health coverage inputs go into the run request", async () => {
   const form = await screen.findByRole("form", { name: "Scenario" });
   openTab("Health and cliffs");
   fireEvent.click(within(form).getByRole("button", { name: "Add coverage" }));
-  const group = within(form).getByRole("group", { name: "Coverage taxpayer from 2026" });
+  const group = within(form).getByRole("group", { name: /^Coverage \S+ from 2026$/ });
   fireEvent.change(within(group).getByLabelText("To year (blank: end)"), {
     target: { value: "2027" },
   });

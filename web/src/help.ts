@@ -52,12 +52,10 @@ export const HELP_SOURCES: Record<string, string> = {
  * payoff; property tax and rental expenses of the properties; a location's local health cost;
  * one-time items (their own field); and the federal, state and local income taxes (paid by the
  * withdrawals). */
+/** The one note on what spending leaves out: beside every spending field, at the top of the
+ * Health costs area and in the Plan summary. */
 export const SPENDING_NOTE =
-  "Spending does NOT include health premiums or out-of-pocket medical costs, your mortgage, property tax, or income tax: the plan calculates or takes them from their own fields (Health costs, Mortgage and housing, Locations) and adds them on top. Don't include any other cost the plan already calculates either (rental expenses, a location's local health cost, one-time items entered in their own fields). Enter only everyday living costs.";
-
-/** Stated at the top of the Health costs area and beside the Budget totals. */
-export const HEALTH_COSTS_NOT_IN_SPENDING =
-  "Yearly spending does not include health premiums or out-of-pocket medical costs: enter them here, by phase. The planner charges the ACA premium (less the premium tax credit), Medicare Part B and IRMAA itself, from the tax rules; the amounts you enter are added to them.";
+  "Spending does NOT include health premiums or out-of-pocket medical costs, your mortgage, property tax, or income tax: the plan calculates or takes them from their own fields (Health costs, Housing, Locations) and adds them on top. It calculates the ACA premium (less the premium tax credit), Medicare Part B and IRMAA itself; enter only the premiums it does not calculate, and out-of-pocket medical, under Health costs. Don't include any other cost the plan already calculates either (rental expenses, health care abroad at a location, one-time items entered in their own fields). Enter only everyday living costs.";
 
 /** Planned spending is a floor: stated beside every spending field. */
 export const SPENDING_FLOOR_NOTE =
@@ -555,7 +553,8 @@ export const HELP: Record<string, HelpEntry> = {
       "Yearly German property-tax base in EUR, from your Grundsteuermessbescheid. It is not a percentage of the home's value.",
   },
   "timeline.start_year": {
-    short: "First calendar year you live in this place. A segment lasts until the next one starts.",
+    short:
+      "First calendar year you live in this place. A segment lasts until the next one starts; the last has no end. Two segments cannot start in the same year.",
   },
   "timeline.location": {
     short: "The profile that applies from that year: it sets local tax, health and living costs.",
@@ -606,11 +605,12 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "mortgage.escrow_property_tax": {
     short: "The part of the escrow that is property tax, per year in dollars.",
+    long: "With a home entered, this is its real property-tax bill: it replaces the planner's own calculation, so the tax is counted once. 0: the planner calculates it from the home's location.",
   },
   "mortgage.remaining_months": { short: "Months of payments left on the loan." },
   "mortgage.policy": {
     short: "Keep paying as scheduled, pay extra principal each month, or pay it off in one sum.",
-    long: "Payments, escrow and any payoff are added to spending, so keep them out of the spending plan. Interest goes on Schedule A when itemizing beats the standard deduction.",
+    long: "Payments, escrow and any payoff are added to spending, so keep them out of the spending plan. After the last payment the escrow's property tax and insurance are still paid, as ownership costs. Interest goes on Schedule A when itemizing beats the standard deduction.",
   },
   "mortgage.extra_monthly": { short: "Extra principal paid each month, in dollars." },
   "mortgage.payoff_year": { short: "Calendar year the loan is paid off in one sum." },
@@ -891,7 +891,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "Medicare premiums can rise by tiers (IRMAA), set by your income two years earlier.",
       "The projection flags years that land near a cliff so you can see them before choosing withdrawals or conversions.",
       "The ACA premium (less the credit), Medicare Part B and IRMAA are charged to each year's cash need together with the tax: withdrawals change income, income changes the credit, so the two are solved together.",
-      "Health costs are entered by phase for each person (working, retired before 65, 65 and over): premiums for coverage the planner does not calculate and out-of-pocket costs, in today's dollars. A blank box counts as 0. Out-of-pocket is one amount for the household or, if you choose, an amount by person and phase; in a year with a by-person amount, the household figure is not used.",
+      "Out-of-pocket medical is one yearly amount for the household, in today's dollars; if you choose, you can enter it by person and phase instead (working, retired before 65, 65 and over), and in a year with a by-person amount the household figure is not used. Premiums for coverage the planner does not calculate are entered for each person and phase. A blank box counts as 0.",
     ],
     sourceKey: "aca_credit",
     simplifications: [
@@ -903,9 +903,10 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
   },
   locations: {
     body: [
-      "The timeline says where you live each year; US federal tax is always computed.",
+      "The timeline says where you live each year (your tax home); US federal tax is always computed. Each entry lasts until the next one starts; the last has no end.",
+      "With no entry, or before the first one, the plan's location counts as where you live, from the start year.",
       "The place you live adds its local tax, any special regime, health and living costs from its profile.",
-      "Choose a state of domicile if a state keeps taxing you as a resident while you live abroad.",
+      "Choose a state of domicile if a state keeps taxing you as a resident while you live abroad. In years you live in that state it is taxed once, as where you live.",
       "Profiles are copied into the plan, so editing one here does not change the library.",
     ],
     simplifications: [
@@ -915,8 +916,9 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
   },
   housing: {
     body: [
-      "A mortgage adds its payments, escrow and any payoff to spending, and its interest can be itemized.",
-      "The home and each other property are taxed at their own place's property-tax rate every year you own them, on the assessed value (market value times the assessed ratio).",
+      "A mortgage adds its payments, escrow and any payoff to spending, and its interest can be itemized. After payoff the escrow's property tax and insurance continue as ownership costs.",
+      "The home and each other property are taxed at their own place's property-tax rate every year you own them, wherever you live, on the assessed value (market value times the assessed ratio). The homeowner exemption applies only in years you live at the home.",
+      "Property tax is counted once: an escrow property tax you enter is the home's bill and replaces the calculated one.",
       "A “sold in” year sells the property at its then value; the gain is taxed with your other income, and the net proceeds go into an account.",
       "A rented property adds net rental income, taxed as ordinary income.",
       "At death an unsold property passes to the heirs at market value.",
@@ -993,7 +995,7 @@ export const WHY: Record<string, WhyEntry> = {
   },
   lifetime_tax: {
     body: [
-      "This adds up the federal tax the plan pays in every projected year, in the dollars of each year.",
+      "This adds up the income tax the plan pays in every projected year, in the dollars of each year: federal tax (with the net investment income tax and the 10% additional tax), plus state and local income tax, less the foreign tax credit. The federal part is shown beneath.",
       "Each year's tax comes from the income the plan creates: wages, Social Security, required withdrawals, and what is taken out of pre-tax and taxable accounts.",
       "Strategies such as Roth conversions move tax from later years to earlier ones, so compare this number across strategies rather than reading it alone.",
     ],

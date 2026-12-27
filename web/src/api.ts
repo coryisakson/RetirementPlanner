@@ -934,7 +934,7 @@ export interface HealthPremiums {
   total: Dec;
 }
 
-/** The year's total budget from the row's own numbers (nominal dollars). */
+/** The year's costs (the engine's budget) from the row's own numbers (nominal dollars). */
 export interface BudgetYear {
   living: Dec;
   one_off: Dec;

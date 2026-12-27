@@ -253,7 +253,7 @@ test("Show math panel shows the spending split for a year with a one-time item",
   expect(dl).toHaveTextContent(/base\$105,000/);
   expect(dl).toHaveTextContent(/one-time items\$30,000/);
   expect(dl).toHaveTextContent(/living costs \(location\)\$2,500/);
-  expect(dl).toHaveTextContent(/housing \(mortgage, escrow\)\$12,000/);
+  expect(dl).toHaveTextContent(/Housing\$12,000/);
   expect(dl).toHaveTextContent(/total spending need\$149,500/);
 });
 

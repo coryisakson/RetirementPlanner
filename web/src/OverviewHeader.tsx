@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { ProjectionResult } from "./api";
 import { money } from "./format";
+import { INCOME_TAX_LABEL, incomeTaxParts, lifetimeIncomeTax } from "./incomeTax";
 import { shortfallLabel } from "./shortfall";
 
 export type RunStatus = "calculating" | "updated" | "error";
@@ -72,6 +73,8 @@ export default function OverviewHeader({
   jobs = [],
 }: OverviewHeaderProps) {
   const s = result?.summary;
+  // Income tax is nominal whatever the toggle says (the summary has no real figure for it).
+  const tax = s ? lifetimeIncomeTax(s) : null;
   const units = real ? "real (start-year) dollars" : "nominal dollars";
   const dollars = (v: string | null | undefined) => (v == null ? "-" : money(Number(v)));
   const shortfall = s?.shortfall_years.length ?? 0;
@@ -107,8 +110,11 @@ export default function OverviewHeader({
             {endingBalance}
           </Metric>
         )}
-        <Metric name={`Lifetime federal tax, ${units}`} label="Lifetime federal tax">
-          {dollars(s?.lifetime_federal_tax)}
+        <Metric
+          name={`${INCOME_TAX_LABEL}, nominal dollars${tax ? `: ${incomeTaxParts(tax)}` : ""}`}
+          label="Lifetime income tax (nominal)"
+        >
+          {tax ? money(tax.total) : "-"}
         </Metric>
       </div>
       <div

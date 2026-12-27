@@ -71,7 +71,7 @@ test("AC-3/4: sorted by updated_at, ties by name then id, archived last and neve
   renderPage();
   await table();
   expect(rowNames()).toEqual(["Alpha", "Zed", "Beta"]);
-  expect(screen.getByRole("heading", { name: "All plans (3)" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Your plans (3)" })).toBeInTheDocument();
   const card = screen.getByRole("region", { name: "Pick up where you left off" });
   expect(within(card).getByText("Alpha")).toBeInTheDocument();
 
@@ -150,10 +150,10 @@ test("AC-11: with no plans only the first-run screen shows; Compare is hidden, L
   await screen.findByRole("heading", { name: /build your first retirement plan/i });
   expect(screen.getByRole("button", { name: "Explore with a sample household" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Import a plan file (JSON)" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Location profiles" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Compare scenarios" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Places you might live" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /compare/i })).toBeNull();
   expect(screen.queryByText("Pick up where you left off")).toBeNull();
-  expect(screen.queryByText(/All plans/)).toBeNull();
+  expect(screen.queryByText(/Your plans \(/)).toBeNull();
 });
 
 test("AC-12: only archived plans: a notice, not the first-run screen", async () => {
@@ -228,7 +228,9 @@ test("AC-15: a failed list shows a retryable alert and no create or import contr
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("We couldn't load your plans.");
   expect(alert).toHaveTextContent("database is locked");
-  expect(screen.getByRole("heading", { name: "Plans" })).toBeInTheDocument();
+  expect(
+    screen.getByRole("heading", { level: 2, name: "Welcome to your retirement plans." }),
+  ).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "New plan (guided)" })).toBeNull();
   expect(screen.queryByLabelText("Import plan file")).toBeNull();
   expect(screen.queryByLabelText("New plan name")).toBeNull();

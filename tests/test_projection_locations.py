@@ -62,18 +62,24 @@ def test_single_legacy_mccall_segment_reproduces_pre_9b_sample() -> None:
     """The PRE_9B numbers were pinned before health premiums were charged to cash (schema 26), so
     they hold with the charge excluded; with it the sample pays its ACA and Medicare premiums too
     (ending balance 0 with one shortfall year, 2065), and a plain sample and a one-segment McCall
-    timeline still agree year by year."""
+    timeline still agree year by year.
+
+    "Plain" is the sample with only the stub McCall copy (no tax tables). Since a location with no
+    timeline is one open entry (owner's ruling, AMELIA_HOUSING), the unedited sample uses its seeded
+    McCall copy from `locations` and pays Idaho tax, so it no longer matches the pre-9b numbers;
+    the pinned values themselves are unchanged."""
+    stub: dict[str, Any] = {"locations": [MCCALL_IDAHO]}
     one_args: dict[str, Any] = {
-        "locations": [MCCALL_IDAHO],
+        **stub,
         "location_timeline": [{"location_id": "us-id-mccall", "start_year": 2026}],
     }
     with premiums_excluded():
-        for r in (project(scenario(), RULES), project(scenario(**one_args), RULES)):
+        for r in (project(scenario(**stub), RULES), project(scenario(**one_args), RULES)):
             assert r.summary.lifetime_federal_tax == PRE_9B_LIFETIME_FEDERAL_TAX
             assert r.summary.score == PRE_9B_SCORE
             assert r.summary.ending_balance == PRE_9B_ENDING_BALANCE
             assert r.summary.lifetime_local_tax == 0
-    plain = project(scenario(), RULES)
+    plain = project(scenario(**stub), RULES)
     one = project(scenario(**one_args), RULES)
     assert plain.summary.lifetime_health_premiums > 0
     assert plain.summary.lifetime_federal_tax < PRE_9B_LIFETIME_FEDERAL_TAX  # savings run out
@@ -94,9 +100,12 @@ def test_mccall_seed_adds_idaho_tax_and_grosses_up() -> None:
     # Idaho tax is paid from savings. With premiums charged the sample's savings run out either
     # way (ending balance 0), so the comparison is made without the premium charge (the old test).
     with premiums_excluded():
-        plain = project(scenario(), RULES)
+        # Untaxed baseline: only the stub McCall copy (the plain sample now has the seed's tax).
+        plain = project(scenario(locations=[MCCALL_IDAHO]), RULES)
         taxed = project(scenario(**args), RULES)
     assert taxed.summary.ending_balance < plain.summary.ending_balance
+    # The unedited sample (no timeline) is the same as the explicit seed entry from 2026.
+    assert project(scenario(locations=args["locations"]), RULES).summary == s
     row = r.rows[0]
     assert row.location_id == "us-id-mccall" and row.currency == "USD"
     assert row.local is not None and row.local.table_status == "projected"  # 2025 table
@@ -290,7 +299,9 @@ def _null_salt_limit(rules: Any) -> Any:
 def test_null_salt_limit_blocks_only_itemizers_over_the_floor() -> None:
     blocked_rules = [_null_salt_limit(r) for r in RULES]
     # Property tax 9,000 + interest: SALT <= $10,000 floor, the null limit is not needed.
-    small = scenario(mortgage=mortgage(escrow_property_tax="6000.00"))
+    # The stub McCall copy keeps Idaho income tax out of SALT (the seeded copy would add it
+    # since a location with no timeline is one open entry).
+    small = scenario(locations=[MCCALL_IDAHO], mortgage=mortgage(escrow_property_tax="6000.00"))
     assert project(small, blocked_rules) == project(small, RULES)
     big = mortgage(escrow_annual="20000.00", escrow_property_tax="15000.00")
     with pytest.raises(RulesBlockedError, match=r"federal\.itemized\.salt\.limit"):

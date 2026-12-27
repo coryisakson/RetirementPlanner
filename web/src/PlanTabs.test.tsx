@@ -392,11 +392,8 @@ test("the overview header stays on every plan page and shows the live result", a
   // The projection runs when the page opens, so the header fills without a click.
   await waitFor(() =>
     expect(
-      within(header).getByLabelText("Lifetime federal tax, nominal dollars"),
+      within(header).getByLabelText(/^Lifetime income tax \(federal \+ state\), nominal dollars/),
     ).toHaveTextContent("$"),
-  );
-  expect(within(header).getByLabelText("Lifetime federal tax, nominal dollars")).toHaveTextContent(
-    "$",
   );
   // Same header on the inputs and on every results tab (it is not part of a panel).
   for (const label of ["Household", "Cliffs", "Levers"]) {

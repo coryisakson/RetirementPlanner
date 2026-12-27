@@ -31,6 +31,17 @@ trace, blocked by a null, or listed here.
   the MEF tables (kept, marked TODO(verify)); Sulmona's population vs the 7% regime limit, Roth
   treatment abroad and the 2027 TUIR recodification are open; the Italian succession tax is null;
   the foreign tax credit is one pro-rata limit.
+- **Tax home and housing costs:** a plan's `location` covers the years before the first timeline
+  entry (with no timeline it is one entry with no end), so its state income tax and the home's
+  property tax are charged there. Two entries starting in the same year are rejected (entries run
+  until the next one starts, so that is the only possible overlap). This was already rejected
+  before (only the message is new), so no saved plan can hold an overlap. The home's property tax is charged every
+  owned year at its own location; while living elsewhere there is no homeowner exemption, and a
+  profile with no rate leaves it unknown, not zero. An escrow property tax (with a home) replaces
+  the calculated one. After payoff the escrow's tax and insurance continue as ownership costs
+  (nothing new: they never stopped). Still open: escrow and payments after a home sale are
+  unchanged (Ho3b), insurance outside escrow, HOA and upkeep have no field, and an escrow without
+  a home is not tied to any location.
 - **Properties at death:** every property owned at a death (not sold on or before that year;
   rented ones count) is in the estate at its indexed MARKET value (never the assessed value), like
   the home: half to the surviving spouse at a first death (marital deduction), all to the heirs at

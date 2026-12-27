@@ -14,13 +14,11 @@ import PhoneFold from "./PhoneFold";
 import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
 import NumberInput from "./NumberInput";
 import Advanced from "./Advanced";
-import CostNotices from "./CostNotices";
-import { locationNotice } from "./costWarnings";
 import Explainer from "./Explainer";
 import HealthCostsFields, { HEALTH_COVERAGE_ID, OOP_MEDICAL_ID } from "./HealthCosts";
 import { healthWithoutSpouse, workingMedical } from "./medical";
 import { money } from "./format";
-import { capitalize } from "./labels";
+import { capitalize, personName, personNames } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
 import AlternativeFields from "./AlternativeFields";
@@ -546,6 +544,7 @@ function PlanAfterTaxFields({
 function AccountFields({
   plan,
   owners,
+  names,
   startYear,
   onChange,
   onRemove,
@@ -554,6 +553,8 @@ function AccountFields({
 }: {
   plan: AccountPlan;
   owners: Owner[];
+  /** People's names by owner id (`personNames`). */
+  names: Record<string, string>;
   startYear: number;
   onChange: (p: AccountPlan) => void;
   onRemove: () => void;
@@ -590,7 +591,7 @@ function AccountFields({
         <select value={a.owner} onChange={(e) => setAccount({ owner: e.target.value })}>
           {owners.map((o) => (
             <option key={o} value={o}>
-              {o}
+              {personName(names, o)}
             </option>
           ))}
         </select>
@@ -720,11 +721,14 @@ const EMPTY_HEALTH: HealthPlan = {
 function CoverageFields({
   period,
   owners,
+  names,
   onChange,
   onRemove,
 }: {
   period: CoveragePeriod;
   owners: Owner[];
+  /** People's names by owner id (`personNames`). */
+  names: Record<string, string>;
   onChange: (p: CoveragePeriod) => void;
   onRemove: () => void;
 }) {
@@ -733,13 +737,13 @@ function CoverageFields({
     <div
       className="health-row"
       role="group"
-      aria-label={`Coverage ${period.person} from ${period.start_year}`}
+      aria-label={`Coverage ${personName(names, period.person)} from ${period.start_year}`}
     >
       <Field label="Person">
         <select value={period.person} onChange={(e) => set({ person: e.target.value })}>
           {owners.map((o) => (
             <option key={o} value={o}>
-              {o}
+              {personName(names, o)}
             </option>
           ))}
         </select>
@@ -933,6 +937,7 @@ function HealthFields({
           key={i}
           period={c}
           owners={owners}
+          names={personNames(scenario)}
           onChange={(p) =>
             setHealth({ coverage: health.coverage.map((x, j) => (j === i ? p : x)) })
           }
@@ -971,7 +976,6 @@ function HealthFields({
           ` (source: ${loc.medicaid_expansion.source}, verified ${loc.medicaid_expansion.verified})`}
         .
       </p>
-      <CostNotices notices={[locationNotice(scenario)].filter((n) => n !== null)} />
     </fieldset>
   );
 }
@@ -1331,6 +1335,7 @@ export function AccountsFields({
           <AccountFields
             plan={plan}
             owners={owners}
+            names={personNames(scenario)}
             startYear={scenario.start_year}
             onChange={update}
             onRemove={remove}

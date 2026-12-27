@@ -1,18 +1,19 @@
-import type { BudgetYear, ProjectionResult, YearRow } from "./api";
+import { Fragment } from "react";
+import type { ProjectionResult, YearRow } from "./api";
+import {
+  BUCKET_LABEL,
+  BUCKETS,
+  subLines,
+  sumCosts,
+  type Bucket,
+  type CostTotals,
+} from "./costBuckets";
 import { money } from "./format";
-import { HEALTH_COSTS_NOT_IN_SPENDING } from "./help";
+import { personName } from "./labels";
 
-/** The total-budget lines, in the order they are added (income taxes come last, on their own). */
-const LINES: [keyof BudgetYear, string][] = [
-  ["living", "Living spending"],
-  ["one_off", "One-off items"],
-  ["inheritance_tax", "Inheritance tax (survivor)"],
-  ["health_premiums", "Health premiums"],
-  ["out_of_pocket", "Out-of-pocket medical"],
-  ["housing", "Housing (mortgage, property tax)"],
-  ["local_costs", "Local costs (asset taxes, health abroad)"],
-  ["income_taxes", "Income taxes"],
-];
+/** Beside the Spending note in the same bar, so it does not repeat it. */
+export const YEARLY_COSTS_NOTE =
+  "Living is the spending you entered. Health care, Housing, Taxes and Other come from their own inputs and the tax rules, and are added on top.";
 
 const PHASE_LABELS: Record<string, string> = {
   working: "while working",
@@ -20,17 +21,22 @@ const PHASE_LABELS: Record<string, string> = {
   age_65_plus: "65 and over",
 };
 
-/** "taxpayer before_65 premium" (the engine's wording) as "taxpayer, retired before 65: premium". */
-export function notEnteredText(item: string): string {
+/** "taxpayer before_65 premium" (the engine's wording) as "Alex, retired before 65: premium",
+ * by the names in `names` (from `personNames`; the owner id without one). */
+export function notEnteredText(item: string, names?: Record<string, string>): string {
   const [who, phase, ...what] = item.split(" ");
-  return `${who}, ${PHASE_LABELS[phase] ?? phase}: ${what.join(" ")}`;
+  return `${personName(names, who)}, ${PHASE_LABELS[phase] ?? phase}: ${what.join(" ")}`;
 }
 
 /** The same items grouped by person, then by phase: one line per person. */
-export function notEnteredByPerson(items: string[]): { who: string; text: string }[] {
+export function notEnteredByPerson(
+  items: string[],
+  names?: Record<string, string>,
+): { who: string; text: string }[] {
   const people = new Map<string, Map<string, string[]>>();
   for (const item of items) {
-    const [who, phase, ...what] = item.split(" ");
+    const [owner, phase, ...what] = item.split(" ");
+    const who = personName(names, owner);
     const phases = people.get(who) ?? new Map<string, string[]>();
     const label = PHASE_LABELS[phase] ?? phase;
     phases.set(label, [...(phases.get(label) ?? []), what.join(" ")]);
@@ -47,9 +53,9 @@ export interface BudgetColumn {
   row: YearRow;
 }
 
-/** The years the Budget total shows, from the result's own rows: this year, the first retired year
- * (nobody working) and the first year everyone is 65 or older. A year that does not exist is left
- * out, and a year that is two of these shows once, under both names. */
+/** The years the Yearly costs table shows, from the result's own rows: this year, the first
+ * retired year (nobody working) and the first year everyone is 65 or older. A year that does
+ * not exist is left out, and a year that is two of these shows once, under both names. */
 export function budgetColumns(
   result: ProjectionResult,
   today = new Date().getFullYear(),
@@ -70,37 +76,48 @@ export function budgetColumns(
   return out;
 }
 
-/** The total of the first column, for the collapsed summary ("" without a result). */
+const dollars = (cents: number) => money(cents / 100);
+
+/** The first column's yearly costs, for the collapsed summary ("" without a result). */
 export function budgetTotalSummary(result: ProjectionResult | null, real: boolean): string {
   if (!result) return "";
   const [first] = budgetColumns(result);
   if (!first?.row.budget) return "";
-  return `Total budget ${money(amount(first.row, first.row.budget.total, real))}/yr in ${first.row.year}`;
+  return `Yearly costs ${dollars(sumCosts([first.row], real).total)}/yr in ${first.row.year}`;
 }
 
-function amount(row: YearRow, value: string, real: boolean): number {
-  const n = Number(value);
-  return real ? n / Number(row.deflator) : n;
+/** The sub-lines of bucket `b` that are non-zero in any column, in their own order. */
+function subLineNames(b: Bucket, columns: { costs: CostTotals }[]): string[] {
+  const shown = new Set(columns.flatMap((c) => subLines(b, c.costs).map(([k]) => k)));
+  return subLines(b, columns[0].costs, true)
+    .map(([k]) => k)
+    .filter((k) => shown.has(k));
 }
 
-/** The Budget area's total: living spending, one-offs, health premiums, out-of-pocket, housing and
- * local costs, with income taxes on their own line, and the grand total. Every figure is read
- * from the result row, so the lines add up to the total exactly. */
+/** The Budget area's yearly costs: the five buckets of the Overview card (Living, Health care,
+ * Housing, Taxes, Other) with their sub-lines, and the total. Every figure is regrouped from
+ * the result row, so the buckets add up to the row's total exactly. */
 export default function BudgetTotals({
   result,
   real,
   onOpenHealthCosts,
+  names,
 }: {
   result: ProjectionResult | null;
   real: boolean;
   onOpenHealthCosts?: () => void;
+  /** People by owner id, for the not-entered note. */
+  names?: Record<string, string>;
 }) {
-  const columns = result ? budgetColumns(result) : [];
+  const columns = (result ? budgetColumns(result) : []).map((c) => ({
+    ...c,
+    costs: sumCosts([c.row], real),
+  }));
   return (
     <fieldset className="budget-market-group budget-totals" data-testid="budget-totals">
-      <legend>Total budget</legend>
+      <legend>Yearly costs</legend>
       <p className="muted small">
-        {HEALTH_COSTS_NOT_IN_SPENDING}{" "}
+        {YEARLY_COSTS_NOTE}{" "}
         {onOpenHealthCosts && (
           <button type="button" className="link" onClick={onOpenHealthCosts}>
             Open Health costs
@@ -108,7 +125,7 @@ export default function BudgetTotals({
         )}
       </p>
       {columns.length === 0 ? (
-        <p className="muted small">The total shows after the next run.</p>
+        <p className="muted small">The yearly costs show after the next run.</p>
       ) : (
         <div className="table-wrap">
           <table className="budget-total-table">
@@ -118,7 +135,7 @@ export default function BudgetTotals({
             </caption>
             <thead>
               <tr>
-                <th scope="col">Line</th>
+                <th scope="col">Cost</th>
                 {columns.map((c) => (
                   <th key={c.row.year} scope="col" className="num">
                     {c.label}
@@ -129,25 +146,35 @@ export default function BudgetTotals({
               </tr>
             </thead>
             <tbody>
-              {LINES.map(([key, label]) => (
-                <tr key={key}>
-                  <th scope="row">{label}</th>
-                  {columns.map((c) => (
-                    <td key={c.row.year} className="num">
-                      {c.row.budget ? money(amount(c.row, c.row.budget[key], real)) : ""}
-                    </td>
+              {BUCKETS.map((b) => (
+                <Fragment key={b}>
+                  <tr>
+                    <th scope="row">{BUCKET_LABEL[b]}</th>
+                    {columns.map((c) => (
+                      <td key={c.row.year} className="num">
+                        {dollars(c.costs.buckets[b])}
+                      </td>
+                    ))}
+                  </tr>
+                  {subLineNames(b, columns).map((name) => (
+                    <tr key={name} className="muted small">
+                      <th scope="row">↳ {name}</th>
+                      {columns.map((c) => (
+                        <td key={c.row.year} className="num">
+                          {dollars(subLines(b, c.costs, true).find(([k]) => k === name)?.[1] ?? 0)}
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
+                </Fragment>
               ))}
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row">Total budget</th>
+                <th scope="row">Yearly costs</th>
                 {columns.map((c) => (
                   <td key={c.row.year} className="num" data-testid={`budget-total-${c.row.year}`}>
-                    <strong>
-                      {c.row.budget ? money(amount(c.row, c.row.budget.total, real)) : ""}
-                    </strong>
+                    <strong>{dollars(c.costs.total)}</strong>
                   </td>
                 ))}
               </tr>
@@ -159,7 +186,7 @@ export default function BudgetTotals({
         <p className="muted small" data-testid="budget-not-entered">
           Not entered (counted as 0):{" "}
           {[...new Set(columns.flatMap((c) => c.row.health_not_entered ?? []))]
-            .map(notEnteredText)
+            .map((item) => notEnteredText(item, names))
             .join("; ")}
           .
         </p>

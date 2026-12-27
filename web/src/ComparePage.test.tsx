@@ -76,7 +76,7 @@ test("two chosen strategies go to the compare endpoint and the ACA metrics show 
   expect(row("Credit lost to the subsidy cliff (lifetime)")).toHaveTextContent("$12,036$0");
   expect(row("Years over the subsidy cliff")).toHaveTextContent("2027None");
   expect(row("Years over your cap")).toHaveTextContent("None2028");
-  expect(row("Lifetime tax")).toHaveTextContent("$250,000$240,000-$10,000");
+  expect(row("Lifetime federal tax")).toHaveTextContent("$250,000$240,000-$10,000");
   expect(row("Ending balance")).toHaveTextContent("$900,000$950,000+$50,000");
   expect(row("Roth conversions while working")).toHaveTextContent("$0$60,000");
   expect(row("Roth conversions while retired")).toHaveTextContent("$0$120,000");

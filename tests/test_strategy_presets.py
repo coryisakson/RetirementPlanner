@@ -74,12 +74,14 @@ def test_only_the_250_preset_turns_on_cost_sharing() -> None:
 
 # Shortfall years of each preset on the sample once premiums are charged (the baseline pays about
 # 313,600 of ACA and Medicare premiums over the run, and the growth those dollars would have earned,
-# on a plan that ended 766,515 ahead without them).
+# on a plan that ended 766,515 ahead without them). Re-recorded when a location with no timeline
+# became one open entry (the sample now pays Idaho income tax): was (2065,), (2065,), (2035,) and
+# (2063, 2064, 2065).
 CHARGED_SHORTFALL_YEARS: dict[str, tuple[int, ...]] = {
-    "no_cap_baseline": (2065,),
-    "aca_400": (2065,),
+    "no_cap_baseline": (2064, 2065),
+    "aca_400": (2064, 2065),
     "aca_250_csr": (2035,),
-    "convert_early_shift": (2063, 2064, 2065),
+    "convert_early_shift": (2060, 2061, 2062, 2063, 2064, 2065),
 }
 
 
