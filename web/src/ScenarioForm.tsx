@@ -14,6 +14,8 @@ import PhoneFold from "./PhoneFold";
 import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
 import NumberInput from "./NumberInput";
 import Advanced from "./Advanced";
+import CostNotices from "./CostNotices";
+import { locationNotice } from "./costWarnings";
 import Explainer from "./Explainer";
 import HealthCostsFields, { HEALTH_COVERAGE_ID, OOP_MEDICAL_ID } from "./HealthCosts";
 import { healthWithoutSpouse, workingMedical } from "./medical";
@@ -969,6 +971,7 @@ function HealthFields({
           ` (source: ${loc.medicaid_expansion.source}, verified ${loc.medicaid_expansion.verified})`}
         .
       </p>
+      <CostNotices notices={[locationNotice(scenario)].filter((n) => n !== null)} />
     </fieldset>
   );
 }

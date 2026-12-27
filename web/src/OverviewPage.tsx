@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { AccountPlan, ProjectionResult } from "./api";
+import type { AccountPlan, ProjectionResult, Scenario } from "./api";
+import { locationNotice } from "./costWarnings";
 import { distinctBalances } from "./balanceFigures";
 import BalanceChart from "./BalanceChart";
 import { money } from "./format";
@@ -32,6 +33,8 @@ export interface OverviewPageProps {
   onOpenInput: (id: string) => void;
   /** The last SAVED version's result, passed only while the inputs are unsaved: the deltas. */
   saved?: ProjectionResult | null;
+  /** The plan's inputs, for notices about costs the planner leaves out. */
+  scenario?: Scenario;
 }
 
 interface Issue {
@@ -200,6 +203,7 @@ export default function OverviewPage({
   onOpenTab,
   onOpenInput,
   saved,
+  scenario,
 }: OverviewPageProps) {
   // The KPI whose "Why?" panel is open: its WHY key and heading.
   const [whyOpen, setWhyOpen] = useState<{ key: string; title: string } | null>(null);
@@ -300,6 +304,14 @@ export default function OverviewPage({
       key: "unknown-costs",
       text: `Some costs are left out (an input is blank) in ${years(unknownYears)}`,
       open: () => onOpenTab("projection"),
+    });
+  // Not in the engine's output, so it can't wait behind the cliff items: third at the latest.
+  const location = scenario ? locationNotice(scenario) : null;
+  if (location)
+    issues.splice(Math.min(2, issues.length), 0, {
+      key: location.key,
+      text: location.text,
+      open: () => onOpenInput(location.tab),
     });
   const top = issues.slice(0, 3);
   const whyProps = (key: string, title: string) => ({

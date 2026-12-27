@@ -1103,6 +1103,7 @@ function Editor({
                 onOpenTab={setTab}
                 onOpenInput={openInput}
                 saved={dirty ? savedRun.data : null}
+                scenario={scenario}
               />,
             )}
 

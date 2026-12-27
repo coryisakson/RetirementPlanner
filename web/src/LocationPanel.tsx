@@ -13,6 +13,8 @@ import {
   type TimelineCandidate,
 } from "./api";
 import Advanced from "./Advanced";
+import CostNotices from "./CostNotices";
+import { housingNotices, locationNotice } from "./costWarnings";
 import Explainer from "./Explainer";
 import { FeieSegmentFields } from "./FeiePanel";
 import { Check, Field } from "./FormFields";
@@ -113,6 +115,7 @@ export function LocationsSection({
   return (
     <Collapsible id="locations" title="Locations and timeline" summary={locationsSummary(scenario)}>
       <Explainer id="locations" />
+      <CostNotices notices={[locationNotice(scenario)].filter((n) => n !== null)} />
       <Field label="State of domicile" help="domicile_state">
         <select
           value={scenario.domicile_state_id ?? ""}
@@ -130,7 +133,8 @@ export function LocationsSection({
       </Field>
       <p className="muted help">The state that keeps taxing you as a resident, even abroad.</p>
       <p className="help">
-        Where you live each year. With no timeline every year uses the plan&apos;s US location.
+        Where you live each year. With no timeline, Medicaid and inheritance rules use the
+        plan&apos;s US location, and local income tax and home property tax are not calculated.
       </p>
       <h3>Profiles in this plan</h3>
       <ul className="profiles">
@@ -342,6 +346,7 @@ export function MortgageSection({
   return (
     <>
       <Explainer id="housing" />
+      <CostNotices notices={housingNotices(scenario)} />
       <Collapsible id="mortgage" title="Mortgage" summary={mortgageSummary(m)}>
         {m === null ? (
           <button type="button" onClick={() => setM({})}>

@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import type { CliffYear, Headroom, TraceEntry, YearRow } from "./api";
+import { notEnteredText } from "./BudgetTotals";
 import { money, percent, traceValue } from "./format";
 import { capitalize, humanize, purposeLabel, treatmentLabel } from "./labels";
 import { SpendingDetail } from "./SpendingSplit";
@@ -235,7 +236,7 @@ function HealthDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
         </dl>
         {(row.health_not_entered?.length ?? 0) > 0 && (
           <p className="muted help">
-            Not entered, counted as $0: {row.health_not_entered!.join(", ")}.
+            Not entered, counted as $0: {row.health_not_entered!.map(notEnteredText).join("; ")}.
           </p>
         )}
       </details>

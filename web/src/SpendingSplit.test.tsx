@@ -127,3 +127,15 @@ test("the Housing fold shows mortgage and escrow from row fields", () => {
   expect(dl).toHaveTextContent(/Escrow\$5,000/);
   expect(dl).toHaveTextContent(/Housing total\$20,000/);
 });
+
+test("the Health care fold's Not entered note uses plain phase labels, not engine keys", () => {
+  const row = healthRow({
+    health_not_entered: ["taxpayer working premium", "spouse before_65 premium"],
+  });
+  render(<YearTable rows={[row]} real={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "Show math for 2026" }));
+  const note = screen.getByText(/Not entered, counted as \$0/);
+  expect(note).toHaveTextContent("taxpayer, while working: premium");
+  expect(note).toHaveTextContent("spouse, retired before 65: premium");
+  expect(note).not.toHaveTextContent("before_65");
+});
