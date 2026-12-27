@@ -222,6 +222,12 @@ function spendingRow(oneOff: string): YearRow {
         rules: {},
         lines: { indexed_spending: "105000.00", one_off: oneOff, spending: "" },
       },
+      {
+        step: "living_cost",
+        description: "Living costs",
+        rules: {},
+        lines: { multiplier: "1.02", baseline_change: "2100", extra: "400", spending: "" },
+      },
     ],
   };
 }
@@ -232,6 +238,8 @@ test("spendingSplit reads base, one-time, housing and leaves living costs as the
     oneTime: 30000,
     inheritanceTax: 0,
     housing: 12000,
+    outOfPocket: 0,
+    enteredPremiums: 0,
     living: 2500,
     total: 149500,
   });
