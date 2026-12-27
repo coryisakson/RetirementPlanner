@@ -509,7 +509,7 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "health.near_cliff_margin": {
     short:
-      "A year is flagged as near a cliff when its income (MAGI for the ACA, Medicaid and IRMAA tests) is this many dollars or less below a line. It changes only the warnings, not the projection.",
+      "A year is flagged as near a cliff when its income (MAGI for the ACA, Medicaid and IRMAA tests) is this many dollars or less below a line. It changes the warnings and the safety buffer of the suggested ACA-cap levers, not the projection.",
   },
   "health.medical": {
     short:

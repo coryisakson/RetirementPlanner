@@ -59,9 +59,11 @@ export function useTabState(
   aliases: Readonly<Record<string, string>> = {},
   onAlias?: (old: string) => void,
 ): [string, (id: string) => void] {
+  // Own keys only: a URL like ?out=toString must not match Object.prototype.
+  const alias = (id: string) => (Object.hasOwn(aliases, id) ? aliases[id] : undefined);
   const read = () => {
     const raw = hashParams().get(param) ?? (remember ? load(`tab.${param}`) : null);
-    const v = raw !== null ? (aliases[raw] ?? raw) : null;
+    const v = raw !== null ? (alias(raw) ?? raw) : null;
     return v !== null && ids.includes(v) ? v : fallback;
   };
   const [tab, setTab] = useState(read);
@@ -75,8 +77,9 @@ export function useTabState(
   useEffect(() => {
     const redirect = () => {
       const raw = hashParams().get(param);
-      if (raw === null || !(raw in aliases)) return;
-      writeHash(aliases[raw]);
+      const to = raw === null ? undefined : alias(raw);
+      if (raw === null || to === undefined) return;
+      writeHash(to);
       onAlias?.(raw);
     };
     redirect();
@@ -89,7 +92,7 @@ export function useTabState(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read() only depends on the URL
   }, []);
   const select = (id: string) => {
-    const to = aliases[id] ?? id;
+    const to = alias(id) ?? id;
     setTab(to);
     if (remember) store(`tab.${param}`, to);
     writeHash(to);

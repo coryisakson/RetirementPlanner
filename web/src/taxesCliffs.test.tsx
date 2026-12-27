@@ -85,6 +85,14 @@ test.each([
   await waitFor(() => expect(scrolled).toContain(section));
 });
 
+test("a tab id named like an Object method is not treated as a retired id", async () => {
+  fakeServer().addPlan("Our plan", SAMPLE);
+  openPage("?out=toString");
+  await screen.findByRole("tablist", { name: "Results" });
+  expect(selected()).toEqual(["output-panel-overview"]);
+  expect(window.location.hash).toBe("#/plans/1?out=toString");
+});
+
 test("the chat's show_tab with an old id (a hash change) opens the new tab at its section", async () => {
   fakeServer().addPlan("Our plan", SAMPLE);
   openPage("?out=projection");
