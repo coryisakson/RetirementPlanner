@@ -101,7 +101,7 @@ Full details, the release steps and what is still manual are in [docs/UPGRADES.m
 ## Quick start
 
 1. Open the app and choose **New plan (guided)** for a six-step wizard, or **New plan from sample**
-   to start from an example couple and edit it.
+   to start from an example couple and edit it (with plans already saved, the sample and import options are under **Other ways to start**).
 2. Fill in household, accounts, income, health and locations on the **Inputs** tabs. Every field
    has a **?** with a plain-English explanation and a source link.
 3. Read the **Overview**: net to heirs, ending balance, lifetime federal tax, and whether the plan

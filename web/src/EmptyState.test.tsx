@@ -11,7 +11,7 @@ test("explains the app and offers both creation paths", () => {
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /create your first plan \(guided\)/i }));
   expect(onGuided).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByRole("button", { name: /open a sample plan/i }));
+  fireEvent.click(screen.getByRole("button", { name: /explore with a sample household/i }));
   expect(onSample).toHaveBeenCalledOnce();
 });
 
@@ -19,7 +19,9 @@ test("guided is primary; sample is secondary", () => {
   render(<EmptyState onGuided={vi.fn()} onSample={vi.fn()} onImport={vi.fn()} />);
   const guided = screen.getByRole("button", { name: /create your first plan/i });
   expect(guided).not.toHaveClass("secondary");
-  expect(screen.getByRole("button", { name: /open a sample plan/i })).toHaveClass("secondary");
+  expect(screen.getByRole("button", { name: /explore with a sample household/i })).toHaveClass(
+    "secondary",
+  );
 });
 
 test("lists what you'll need with a why for each item", () => {
@@ -44,6 +46,8 @@ test("carries the privacy reassurance and an import path", () => {
   expect(
     screen.getByText(/no bank links, no accounts, no data sent anywhere/i),
   ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /import a plan/i }));
+  const button = screen.getByRole("button", { name: /import a plan file/i });
+  expect(button).toHaveClass("secondary"); // a real button, not the old inline link
+  fireEvent.click(button);
   expect(onImport).toHaveBeenCalledOnce();
 });

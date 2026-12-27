@@ -39,7 +39,7 @@ test("Plans list: Duplicate asks for a name, copies the latest version, opens th
   server.saveVersion(1, withHidden("Old", "95000"), "second");
   const onOpen = vi.fn();
   wrap(<PlansPage onOpen={onOpen} />);
-  const row = (await screen.findByRole("button", { name: "Old" })).closest("tr")!;
+  const row = (await screen.findByRole("link", { name: "Old" })).closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Duplicate Old" }));
   const input = screen.getByLabelText("Name for the new plan");
   expect(input).toHaveValue("Copy of Old"); // default

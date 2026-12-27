@@ -1,5 +1,5 @@
-/** First-run hero for the Plans page: what the app does, the two creation paths, and what to
- * gather. Shown only when the user has no plans (PlansPage swaps the actions row for it). */
+/** First-run hero for the Plans page: what the app does, the creation paths, and what to
+ * gather. Shown only when the user has no plans (PlansPage shows it instead of the list). */
 const NEEDS: { item: string; why: string }[] = [
   {
     item: "Birth dates for both partners",
@@ -34,7 +34,7 @@ export default function EmptyState({
           Create your first plan (guided)
         </button>
         <button type="button" className="secondary" onClick={onSample}>
-          Skip ahead: open a sample plan
+          Explore with a sample household
         </button>
       </div>
       <details>
@@ -53,12 +53,9 @@ export default function EmptyState({
         </p>
       </details>
       {onImport && (
-        <p className="muted">
-          Have a plan file already?{" "}
-          <button type="button" className="link" onClick={onImport}>
-            Import a plan (JSON)
-          </button>
-        </p>
+        <button type="button" className="secondary" onClick={onImport}>
+          Import a plan file (JSON)
+        </button>
       )}
     </section>
   );
