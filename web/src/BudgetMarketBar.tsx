@@ -6,6 +6,7 @@ import { Check, MoneyInput, PercentInput } from "./FormFields";
 import { money, percent } from "./format";
 import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
 import { Icon } from "./icons";
+import { personNames } from "./labels";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
 import { SPENDING_LABELS } from "./MonteCarloPanel";
 import OneOffSpendingFields from "./OneOffSpending";
@@ -290,7 +291,12 @@ export default function BudgetMarketBar({
             ))}
           </fieldset>
         </div>
-        <BudgetTotals result={result} real={real} onOpenHealthCosts={onOpenHealthCosts} />
+        <BudgetTotals
+          result={result}
+          real={real}
+          onOpenHealthCosts={onOpenHealthCosts}
+          names={personNames(scenario)}
+        />
         <div className="budget-market-nudges" role="group" aria-label="Quick changes">
           <button type="button" className="secondary" onClick={() => nudgeSpending(0.9)}>
             Spending -10%

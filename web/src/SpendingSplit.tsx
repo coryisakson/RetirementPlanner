@@ -48,7 +48,7 @@ export function SpendingDetail({ row, m }: { row: YearRow; m: (v: string) => str
   if (s.outOfPocket) lines.push(["Out-of-pocket medical", s.outOfPocket]);
   if (s.enteredPremiums) lines.push(["Health premiums you entered", s.enteredPremiums]);
   if (s.living) lines.push(["living costs (location)", s.living]);
-  if (s.housing) lines.push(["housing (mortgage, escrow)", s.housing]);
+  if (s.housing) lines.push(["Housing", s.housing]);
   lines.push(["total spending need", s.total]);
   return (
     <section>

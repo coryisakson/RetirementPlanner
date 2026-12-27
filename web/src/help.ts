@@ -52,12 +52,10 @@ export const HELP_SOURCES: Record<string, string> = {
  * payoff; property tax and rental expenses of the properties; a location's local health cost;
  * one-time items (their own field); and the federal, state and local income taxes (paid by the
  * withdrawals). */
+/** The one note on what spending leaves out: beside every spending field, at the top of the
+ * Health costs area and in the Plan summary. */
 export const SPENDING_NOTE =
-  "Spending does NOT include health premiums or out-of-pocket medical costs, your mortgage, property tax, or income tax: the plan calculates or takes them from their own fields (Health costs, Mortgage and housing, Locations) and adds them on top. Don't include any other cost the plan already calculates either (rental expenses, a location's local health cost, one-time items entered in their own fields). Enter only everyday living costs.";
-
-/** Stated at the top of the Health costs area and beside the Budget totals. */
-export const HEALTH_COSTS_NOT_IN_SPENDING =
-  "Yearly spending does not include health premiums or out-of-pocket medical costs: enter them here, by phase. The planner charges the ACA premium (less the premium tax credit), Medicare Part B and IRMAA itself, from the tax rules; the amounts you enter are added to them.";
+  "Spending does NOT include health premiums or out-of-pocket medical costs, your mortgage, property tax, or income tax: the plan calculates or takes them from their own fields (Health costs, Housing, Locations) and adds them on top. It calculates the ACA premium (less the premium tax credit), Medicare Part B and IRMAA itself; enter only the premiums it does not calculate, and out-of-pocket medical, under Health costs. Don't include any other cost the plan already calculates either (rental expenses, health care abroad at a location, one-time items entered in their own fields). Enter only everyday living costs.";
 
 /** Planned spending is a floor: stated beside every spending field. */
 export const SPENDING_FLOOR_NOTE =
@@ -893,7 +891,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "Medicare premiums can rise by tiers (IRMAA), set by your income two years earlier.",
       "The projection flags years that land near a cliff so you can see them before choosing withdrawals or conversions.",
       "The ACA premium (less the credit), Medicare Part B and IRMAA are charged to each year's cash need together with the tax: withdrawals change income, income changes the credit, so the two are solved together.",
-      "Health costs are entered by phase for each person (working, retired before 65, 65 and over): premiums for coverage the planner does not calculate and out-of-pocket costs, in today's dollars. A blank box counts as 0. Out-of-pocket is one amount for the household or, if you choose, an amount by person and phase; in a year with a by-person amount, the household figure is not used.",
+      "Out-of-pocket medical is one yearly amount for the household, in today's dollars; if you choose, you can enter it by person and phase instead (working, retired before 65, 65 and over), and in a year with a by-person amount the household figure is not used. Premiums for coverage the planner does not calculate are entered for each person and phase. A blank box counts as 0.",
     ],
     sourceKey: "aca_credit",
     simplifications: [
@@ -997,7 +995,7 @@ export const WHY: Record<string, WhyEntry> = {
   },
   lifetime_tax: {
     body: [
-      "This adds up the federal tax the plan pays in every projected year, in the dollars of each year.",
+      "This adds up the income tax the plan pays in every projected year, in the dollars of each year: federal tax (with the net investment income tax and the 10% additional tax), plus state and local income tax, less the foreign tax credit. The federal part is shown beneath.",
       "Each year's tax comes from the income the plan creates: wages, Social Security, required withdrawals, and what is taken out of pre-tax and taxable accounts.",
       "Strategies such as Roth conversions move tax from later years to earlier ones, so compare this number across strategies rather than reading it alone.",
     ],

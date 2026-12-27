@@ -172,7 +172,7 @@ function LocationDetail({ row, m }: { row: YearRow; m: (v: string) => string }) 
       lines.push([`local income tax (${row.currency})`, String(row.local_tax_local)]);
     lines.push(["foreign tax credit (simplified)", m(row.foreign_tax_credit ?? "0")]);
     lines.push(["US tax after credit", m(row.us_tax ?? row.federal_tax)]);
-    lines.push(["asset taxes", m(row.asset_tax ?? "0")]);
+    lines.push(["property and wealth taxes", m(row.asset_tax ?? "0")]);
     for (const u of row.unknown_costs ?? []) lines.push(["NOT COUNTED (unknown)", u]);
   }
   if (row.itemized_deductions)
@@ -200,7 +200,15 @@ const cents = (n: number) => String(Math.round(n * 100) / 100);
 
 /** The year's health costs from the row's own fields: computed premiums (charged with the tax),
  * entered premiums and out-of-pocket (in spending), and health care abroad. Nominal. */
-function HealthDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
+function HealthDetail({
+  row,
+  m,
+  people,
+}: {
+  row: YearRow;
+  m: (v: string) => string;
+  people?: Record<string, string>;
+}) {
   const hp = row.health_premiums;
   const lines: [string, string][] = [];
   if (hp) {
@@ -236,7 +244,8 @@ function HealthDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
         </dl>
         {(row.health_not_entered?.length ?? 0) > 0 && (
           <p className="muted help">
-            Not entered, counted as $0: {row.health_not_entered!.map(notEnteredText).join("; ")}.
+            Not entered, counted as $0:{" "}
+            {row.health_not_entered!.map((item) => notEnteredText(item, people)).join("; ")}.
           </p>
         )}
       </details>
@@ -402,12 +411,15 @@ export function Detail({
   real,
   policy,
   labels = {},
+  people,
 }: {
   row: YearRow;
   real: boolean;
   policy?: string;
   /** Entered account names by internal account id; the id shows only if it has no entry. */
   labels?: Record<string, string>;
+  /** People's names by owner id (`personNames`). */
+  people?: Record<string, string>;
 }) {
   const acct = (id: string) => (Object.hasOwn(labels, id) ? labels[id] : id);
   const m = (v: string) => money(display(row, v, real));
@@ -511,7 +523,7 @@ export function Detail({
         <ContributionDetail row={row} m={m} />
         <CliffDetail row={row} m={m} />
         <LocationDetail row={row} m={m} />
-        <HealthDetail row={row} m={m} />
+        <HealthDetail row={row} m={m} people={people} />
         <HousingDetail row={row} m={m} />
         {/* Last, so no row holds a fourth section: auto-fit would then keep a fourth track
             and squeeze the withdrawals table into the balances. */}
@@ -563,6 +575,12 @@ const COLUMNS = [
 
 /** Plain tooltips for the columns that say where money went. */
 const COLUMN_TIPS: Record<string, string> = {
+  "Federal tax":
+    "Federal income tax, with the net investment income tax and the 10% additional tax on early withdrawals.",
+  "Local tax":
+    "State and local income tax, at home or abroad, for the location in force that year.",
+  Penalties:
+    "The 10% additional tax on early withdrawals. It is already inside Federal tax and is not added again.",
   "Leftover spent":
     "Working years: the income left after tax, contributions and planned spending. It is spent (extra spending), not invested. To invest more, enter a yearly contribution on an account.",
   "Surplus spent":
@@ -602,12 +620,15 @@ export default function YearTable({
   margin = 0,
   policy,
   labels,
+  people,
 }: {
   rows: YearRow[];
   real: boolean;
   margin?: number;
   /** Entered account names by internal account id. */
   labels?: Record<string, string>;
+  /** People's names by owner id (`personNames`). */
+  people?: Record<string, string>;
   /** The tax-minimizing search's chosen policy, when the projection ran one. */
   policy?: string;
 }) {
@@ -773,7 +794,13 @@ export default function YearTable({
                 {isOpen && (
                   <tr id={`detail-${row.year}`}>
                     <td colSpan={columns.length}>
-                      <Detail row={row} real={real} policy={policy} labels={labels} />
+                      <Detail
+                        row={row}
+                        real={real}
+                        policy={policy}
+                        labels={labels}
+                        people={people}
+                      />
                     </td>
                   </tr>
                 )}

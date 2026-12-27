@@ -3,6 +3,7 @@ import type { AccountPlan, PersonPlan, Scenario } from "./api";
 import CostNotices from "./CostNotices";
 import { effectiveTimeline, housingNotices, locationNotice } from "./costWarnings";
 import { money, percent } from "./format";
+import { SPENDING_NOTE } from "./help";
 import { KIND_LABELS, capitalize, humanize } from "./labels";
 import {
   PHASE_TITLE,
@@ -274,9 +275,8 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
         </p>
         <p>
           Spending: {money(num(s.spending.annual))} a year in today&apos;s dollars,{" "}
-          {s.spending.indexed ? "rising with inflation" : "not indexed to inflation"}. This does not
-          include health premiums, out-of-pocket medical, mortgage, property tax or income tax.{" "}
-          {oopLine}
+          {s.spending.indexed ? "rising with inflation" : "not indexed to inflation"}.{" "}
+          {SPENDING_NOTE} {oopLine}
         </p>
         {oneOff.length > 0 && (
           <Table

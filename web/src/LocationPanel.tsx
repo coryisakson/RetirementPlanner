@@ -1032,8 +1032,8 @@ export function TimelineComparePanel({ scenario }: { scenario: Scenario }) {
                   <th scope="col">US tax</th>
                   <th scope="col">Local tax</th>
                   <th scope="col">Credits</th>
-                  <th scope="col">Health abroad</th>
-                  <th scope="col">Asset taxes</th>
+                  <th scope="col">Health care abroad</th>
+                  <th scope="col">Property and wealth taxes</th>
                   <th scope="col">Spending</th>
                   <th scope="col">ACA credit</th>
                   <th scope="col">IRMAA</th>

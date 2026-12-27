@@ -122,6 +122,33 @@ export interface CostTotals {
   cliffIrmaa: number;
 }
 
+/** The ↳ sub-lines of a bucket, by their §6.1 names. Zero lines are skipped (except Taxes'
+ * federal line) unless `all` is set. */
+export function subLines(b: Bucket, t: CostTotals, all = false): [string, number][] {
+  const l = t.lines;
+  const lines: Record<Bucket, [string, number][]> = {
+    living: [],
+    health: [
+      ["premiums the planner calculates", l.premiumsCalculated ?? 0],
+      ["premiums you entered", l.premiumsEntered ?? 0],
+      ["out-of-pocket medical", l.outOfPocket ?? 0],
+      ["health care abroad", l.healthAbroad ?? 0],
+    ],
+    housing: [
+      ["mortgage payments", l.mortgage ?? 0],
+      ["escrow", l.escrow ?? 0],
+      ["property tax", l.propertyTax ?? 0],
+    ],
+    taxes: [
+      ["federal income tax", l.federal ?? 0],
+      ["state / local income tax, after foreign credit", l.stateLocal ?? 0],
+      ["other property and wealth taxes", l.assetTaxes ?? 0],
+    ],
+    other: [],
+  };
+  return lines[b].filter(([, v], i) => all || v !== 0 || (b === "taxes" && i === 0));
+}
+
 /** Sum the rows' costs in cents. `real` converts each year to start-year dollars first (rounded
  * per line and per year), so the buckets still add up to the total exactly. */
 export function sumCosts(rows: YearRow[], real: boolean): CostTotals {

@@ -22,6 +22,8 @@ import {
   type VersionDetail,
 } from "./api";
 import { distinctBalances } from "./balanceFigures";
+import { INCOME_TAX_LABEL, incomeTaxParts, lifetimeIncomeTax } from "./incomeTax";
+import { personName, personNames } from "./labels";
 import BalanceChart, { accountLabel } from "./BalanceChart";
 import CliffChart from "./CliffChart";
 import { Icon } from "./icons";
@@ -166,10 +168,24 @@ function serverErrors(error: Error | null): ServerError[] {
   return parseServerErrors(error.message);
 }
 
-function Summary({ result, real }: { result: ProjectionResult; real: boolean }) {
+/** What `summary.score` adds up (`run.py`, the projection's `score`). */
+const SCORE_TERMS =
+  "federal tax + IRMAA − ACA credit + tax on the pre-tax balance left at the end + local net cost (state/local tax − foreign tax credit + property and wealth taxes + health care abroad)";
+
+export function Summary({
+  result,
+  real,
+  names,
+}: {
+  result: ProjectionResult;
+  real: boolean;
+  /** People's names by owner id (`personNames`). */
+  names?: Record<string, string>;
+}) {
   const s = result.summary;
+  const tax = lifetimeIncomeTax(s);
   const ss = Object.entries(s.social_security_start)
-    .map(([who, y]) => `${who} ${y ?? "—"}`)
+    .map(([who, y]) => `${personName(names, who)} ${y ?? "—"}`)
     .join(", ");
   const list = (years: number[]) => (years.length === 0 ? "None" : years.join(", "));
   const balances = distinctBalances([
@@ -181,7 +197,7 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
     },
     {
       key: "after_tax_ending",
-      label: "After-tax ending balance",
+      label: "After-tax ending balance (nominal $)",
       short: "after-tax ending balance",
       value: s.after_tax_ending_balance,
     },
@@ -209,9 +225,12 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
             <dd>{heroBalance.text}</dd>
           </div>
         )}
-        <div>
-          <dt>Lifetime federal tax</dt>
-          <dd>{money(Number(s.lifetime_federal_tax))}</dd>
+        <div title={`${INCOME_TAX_LABEL}, nominal dollars`}>
+          <dt>{INCOME_TAX_LABEL}</dt>
+          <dd>
+            {money(tax.total)}
+            <span className="tile-sub">{incomeTaxParts(tax)}; nominal $</span>
+          </dd>
         </div>
         <div>
           <dt>Shortfall years</dt>
@@ -222,6 +241,10 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
           </dd>
         </div>
       </dl>
+      <p className="muted small" data-testid="tiles-units">
+        Lifetime sums below are in nominal dollars (the dollars of each year); the real-dollars
+        switch changes only Net to heirs and Ending balance.
+      </p>
       <div className="tile-groups">
         {group(
           "Strategy",
@@ -231,8 +254,11 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
               <dd className="small">{s.strategy}</dd>
             </div>
             <div>
-              <dt>Strategy score (tax + IRMAA − ACA credit)</dt>
-              <dd>{money(Number(s.score))}</dd>
+              <dt>Strategy score (lower is better)</dt>
+              <dd>
+                {money(Number(s.score))}
+                <span className="tile-sub">{SCORE_TERMS}</span>
+              </dd>
             </div>
             <div>
               <dt>Roth conversions</dt>
@@ -254,7 +280,7 @@ function Summary({ result, real }: { result: ProjectionResult; real: boolean }) 
           "Tax",
           <>
             <div>
-              <dt>Lifetime tax + cliff cost</dt>
+              <dt>Lifetime federal tax + cliff costs (no state tax)</dt>
               <dd>{money(Number(s.lifetime_tax_and_cliff_cost))}</dd>
             </div>
             <div>
@@ -1122,7 +1148,7 @@ function Editor({
                     inflation {(Number(result.inflation) * 100).toFixed(1)}%. Years after the last
                     verified tax year use projected (inflation-indexed) rules.
                   </p>
-                  <Summary result={result} real={real} />
+                  <Summary result={result} real={real} names={personNames(scenario)} />
                   <BalanceChart
                     rows={result.rows}
                     accounts={scenario.accounts}
@@ -1138,6 +1164,7 @@ function Editor({
                     margin={margin}
                     policy={result.strategy_search?.chosen}
                     labels={accountNames}
+                    people={personNames(scenario)}
                   />
                 </section>
               ) : (

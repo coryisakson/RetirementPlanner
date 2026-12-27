@@ -23,7 +23,7 @@ import { SAME_STRATEGY_REASON, stableText } from "./sameStrategy";
 import { strategyOf } from "./StrategyPanel";
 
 const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
-  ["tax", "Lifetime tax"],
+  ["tax", "Lifetime federal tax"],
   ["cliff_costs", "Cliff costs"],
   ["after_tax_value", "After-tax value (today's $)"],
   ["ending_net_worth", "Ending net worth (today's $)"],
@@ -219,7 +219,7 @@ const CAP_ROWS: [string, (a: AcaMetrics) => string, ((a: AcaMetrics) => number)?
   ],
   ["Years over the subsidy cliff", (a) => yearList(a.over_aca_cliff_years)],
   ["Years over your cap", (a) => yearList(a.over_aca_target_years)],
-  ["Lifetime tax", (a) => money(Number(a.lifetime_tax)), (a) => Number(a.lifetime_tax)],
+  ["Lifetime federal tax", (a) => money(Number(a.lifetime_tax)), (a) => Number(a.lifetime_tax)],
   ["Ending balance", (a) => money(Number(a.ending_balance)), (a) => Number(a.ending_balance)],
   [
     "Roth conversions, all years",

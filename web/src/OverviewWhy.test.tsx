@@ -88,16 +88,19 @@ test("Why? opens one shared panel with the explainer, a source link and the plan
 
 test("the Why? panel closes, and another KPI's Why? swaps its content", () => {
   view();
-  fireEvent.click(screen.getByRole("button", { name: /^Why\? Lifetime federal tax/ }));
+  fireEvent.click(
+    screen.getByRole("button", { name: /^Why\? Lifetime income tax \(federal \+ state\)/ }),
+  );
   let panel = screen.getByRole("region", PANEL);
-  expect(within(panel).getByRole("heading", { name: "Lifetime federal tax" })).toBeInTheDocument();
+  expect(
+    within(panel).getByRole("heading", { name: "Lifetime income tax (federal + state)" }),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /^Why\? First RMD year/ }));
   panel = screen.getByRole("region", PANEL);
   expect(within(panel).getByRole("heading", { name: "First RMD year" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /^Why\? Lifetime federal tax/ })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+  expect(
+    screen.getByRole("button", { name: /^Why\? Lifetime income tax \(federal \+ state\)/ }),
+  ).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("region", PANEL)).toBeNull();
 });
