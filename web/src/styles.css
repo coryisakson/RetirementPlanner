@@ -251,8 +251,21 @@ legend {
   font-size: 0.85rem;
 }
 
+/* Results-page folds: the Projection totals and the Withdrawals settings. */
+.totals-fold,
+.strategy-fold {
+  margin: var(--space-3) 0;
+}
+
+.totals-fold > summary,
+.strategy-fold > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
 /* A rejected field inside a collapsed fold is still counted; say so on the summary. */
-.advanced:has(:invalid) > summary::after {
+.advanced:has(:invalid) > summary::after,
+.strategy-fold:has(:invalid) > summary::after {
   content: " (a field needs attention)";
   color: #cf222e;
 }

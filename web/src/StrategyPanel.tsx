@@ -130,204 +130,170 @@ export default function StrategyPanel({
     });
   const capKind = (k: WithdrawalKind): WithdrawalKind => (k === "baseline" ? "cap_fill" : k);
 
+  const rule = WITHDRAWAL_OPTIONS.find(([k]) => k === w.kind)?.[1] ?? w.kind;
+
+  // The settings are an input on a results page: folded, with the rule in force on the fold line.
   return (
-    <fieldset className="strategy" aria-label="Strategy">
-      <legend>Strategy</legend>
-      <p className="help">
-        The spending plan decides how much; the withdrawal policy decides from which accounts. Saved
-        with the plan.
-      </p>
-      {presets.length > 0 && (
-        <div className="segmented" role="group" aria-label="Strategy presets">
-          {presets.map((p) => {
-            const applied = applyPreset(scenario, p);
-            const active =
-              stableText({ s: strategyOf(applied), l: applied.law }) ===
-              stableText({ s: st, l: scenario.law });
-            return (
-              <button
-                key={p.key}
-                type="button"
-                className={active ? "active" : "secondary"}
-                aria-pressed={active}
-                title={p.description}
-                onClick={() => {
-                  setCustomCap(false);
-                  onChange(applied);
-                }}
-              >
-                {p.label}
-                {active && <span aria-hidden="true"> ✓</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      <div className="row">
-        <label className="field">
-          <span>Keep income under an ACA line</span>
-          <select
-            value={capMode}
-            onChange={(e) => {
-              const v = e.target.value;
-              setCustomCap(v === "custom");
-              if (v === "off") setCap(null, 0);
-              else if (v !== "custom") setCap(Number(v), buffer || DEFAULT_CAP_BUFFER);
-              else if (cap === null) setCap(300, buffer || DEFAULT_CAP_BUFFER);
-            }}
-          >
-            <option value="off">No cap</option>
-            {CAP_PRESETS.map(([pct, label]) => (
-              <option key={pct} value={pct}>
-                {label}
-              </option>
-            ))}
-            <option value="custom">Custom cap…</option>
-          </select>
-        </label>
-        {capMode === "custom" && (
-          <label className="field">
-            <span>Cap (% of poverty line)</span>
-            <NumberInput
-              nullable
-              min={100}
-              max={800}
-              step={10}
-              value={cap}
-              onValue={(n) => setCap(n, buffer)}
-            />
-          </label>
-        )}
-        {cap !== null && (
-          <label className="field">
-            <span>Safety buffer under the cap ($)</span>
-            <NumberInput min={0} step={500} value={buffer} onValue={(n) => setCap(cap, n)} />
-          </label>
-        )}
-      </div>
-      {cap !== null && (
+    <details className="strategy-fold" data-testid="strategy-fold">
+      <summary>
+        Change the withdrawal rule <span className="muted small">({rule})</span>
+      </summary>
+      <fieldset className="strategy" aria-label="Strategy">
+        <legend>Strategy</legend>
         <p className="help">
-          Keeps ACA income under {cap}% of the poverty line less the buffer, in years on a
-          marketplace plan. Conversions always respect it; withdrawals do when the policy is ACA cap
-          fill. Years without ACA coverage are unaffected.
+          The spending plan decides how much; the withdrawal policy decides from which accounts.
+          Saved with the plan.
         </p>
-      )}
-      <div className="row">
-        <label className="field">
-          <span>Withdrawal policy</span>
-          <select value={w.kind} onChange={(e) => setW({ kind: e.target.value as WithdrawalKind })}>
-            {WITHDRAWAL_OPTIONS.map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {w.kind === "bracket_fill" && (
-          <>
-            <label className="field">
-              <span>Fill pre-tax up to</span>
-              <select
-                value={w.ceiling ?? "bracket_12"}
-                onChange={(e) => setW({ ceiling: e.target.value as BracketCeiling })}
-              >
-                {CEILING_OPTIONS.map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={w.fill_beyond_need ?? false}
-                onChange={(e) => setW({ fill_beyond_need: e.target.checked })}
-              />
-              Fill past the need before RMDs (the extra is invested in your brokerage account)
-            </label>
-          </>
+        {presets.length > 0 && (
+          <div className="segmented" role="group" aria-label="Strategy presets">
+            {presets.map((p) => {
+              const applied = applyPreset(scenario, p);
+              const active =
+                stableText({ s: strategyOf(applied), l: applied.law }) ===
+                stableText({ s: st, l: scenario.law });
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  className={active ? "active" : "secondary"}
+                  aria-pressed={active}
+                  title={p.description}
+                  onClick={() => {
+                    setCustomCap(false);
+                    onChange(applied);
+                  }}
+                >
+                  {p.label}
+                  {active && <span aria-hidden="true"> ✓</span>}
+                </button>
+              );
+            })}
+          </div>
         )}
-      </div>
-      <div className="row">
-        <label className="field">
-          <span>Roth conversions</span>
-          <select
-            value={c.kind}
-            onChange={(e) => {
-              const kind = e.target.value as ConversionKind;
-              setC(kind === "fixed" && !c.amount ? { kind, amount: "25000" } : { kind });
-            }}
-          >
-            {CONVERSION_OPTIONS.map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {c.kind === "fixed" && (
+        <div className="row">
           <label className="field">
-            <span>Amount a year (today&apos;s $)</span>
-            <NumberInput
-              min={0}
-              step={1000}
-              value={c.amount}
-              onValue={(_, text) => setC({ amount: text })}
-            />
-          </label>
-        )}
-        {c.kind === "fill_to_bracket" && (
-          <label className="field">
-            <span>Convert up to</span>
+            <span>Keep income under an ACA line</span>
             <select
-              value={c.ceiling ?? "bracket_22"}
-              onChange={(e) => setC({ ceiling: e.target.value as BracketCeiling })}
+              value={capMode}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCustomCap(v === "custom");
+                if (v === "off") setCap(null, 0);
+                else if (v !== "custom") setCap(Number(v), buffer || DEFAULT_CAP_BUFFER);
+                else if (cap === null) setCap(300, buffer || DEFAULT_CAP_BUFFER);
+              }}
             >
-              {CEILING_OPTIONS.map(([k, label]) => (
+              <option value="off">No cap</option>
+              {CAP_PRESETS.map(([pct, label]) => (
+                <option key={pct} value={pct}>
+                  {label}
+                </option>
+              ))}
+              <option value="custom">Custom cap…</option>
+            </select>
+          </label>
+          {capMode === "custom" && (
+            <label className="field">
+              <span>Cap (% of poverty line)</span>
+              <NumberInput
+                nullable
+                min={100}
+                max={800}
+                step={10}
+                value={cap}
+                onValue={(n) => setCap(n, buffer)}
+              />
+            </label>
+          )}
+          {cap !== null && (
+            <label className="field">
+              <span>Safety buffer under the cap ($)</span>
+              <NumberInput min={0} step={500} value={buffer} onValue={(n) => setCap(cap, n)} />
+            </label>
+          )}
+        </div>
+        {cap !== null && (
+          <p className="help">
+            Keeps ACA income under {cap}% of the poverty line less the buffer, in years on a
+            marketplace plan. Conversions always respect it; withdrawals do when the policy is ACA
+            cap fill. Years without ACA coverage are unaffected.
+          </p>
+        )}
+        <div className="row">
+          <label className="field">
+            <span>Withdrawal policy</span>
+            <select
+              value={w.kind}
+              onChange={(e) => setW({ kind: e.target.value as WithdrawalKind })}
+            >
+              {WITHDRAWAL_OPTIONS.map(([k, label]) => (
                 <option key={k} value={k}>
                   {label}
                 </option>
               ))}
             </select>
           </label>
-        )}
-        {c.kind === "fill_to_threshold" && (
-          <>
-            <label className="field">
-              <span>Threshold</span>
-              <select
-                value={c.threshold ?? "irmaa_tier_1"}
-                onChange={(e) => setC({ threshold: e.target.value as Threshold })}
-              >
-                {THRESHOLD_OPTIONS.map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {c.threshold === "aca_target" && (
+          {w.kind === "bracket_fill" && (
+            <>
               <label className="field">
-                <span>ACA target (% of poverty line)</span>
-                <NumberInput
-                  min={100}
-                  max={800}
-                  step={10}
-                  value={c.aca_target_fpl_pct ?? 400}
-                  onValue={(n) => setC({ aca_target_fpl_pct: n })}
-                />
+                <span>Fill pre-tax up to</span>
+                <select
+                  value={w.ceiling ?? "bracket_12"}
+                  onChange={(e) => setW({ ceiling: e.target.value as BracketCeiling })}
+                >
+                  {CEILING_OPTIONS.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
               </label>
-            )}
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={w.fill_beyond_need ?? false}
+                  onChange={(e) => setW({ fill_beyond_need: e.target.checked })}
+                />
+                Fill past the need before RMDs (the extra is invested in your brokerage account)
+              </label>
+            </>
+          )}
+        </div>
+        <div className="row">
+          <label className="field">
+            <span>Roth conversions</span>
+            <select
+              value={c.kind}
+              onChange={(e) => {
+                const kind = e.target.value as ConversionKind;
+                setC(kind === "fixed" && !c.amount ? { kind, amount: "25000" } : { kind });
+              }}
+            >
+              {CONVERSION_OPTIONS.map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {c.kind === "fixed" && (
             <label className="field">
-              <span>Other years</span>
+              <span>Amount a year (today&apos;s $)</span>
+              <NumberInput
+                min={0}
+                step={1000}
+                value={c.amount}
+                onValue={(_, text) => setC({ amount: text })}
+              />
+            </label>
+          )}
+          {c.kind === "fill_to_bracket" && (
+            <label className="field">
+              <span>Convert up to</span>
               <select
-                value={c.fallback_ceiling ?? ""}
-                onChange={(e) =>
-                  setC({ fallback_ceiling: (e.target.value || null) as BracketCeiling | null })
-                }
+                value={c.ceiling ?? "bracket_22"}
+                onChange={(e) => setC({ ceiling: e.target.value as BracketCeiling })}
               >
-                <option value="">No conversion</option>
                 {CEILING_OPTIONS.map(([k, label]) => (
                   <option key={k} value={k}>
                     {label}
@@ -335,77 +301,131 @@ export default function StrategyPanel({
                 ))}
               </select>
             </label>
-          </>
-        )}
-        {c.kind === "schedule" && <ScheduleSummary c={c} />}
-        {c.kind !== "none" && c.kind !== "schedule" && (
-          <>
+          )}
+          {c.kind === "fill_to_threshold" && (
+            <>
+              <label className="field">
+                <span>Threshold</span>
+                <select
+                  value={c.threshold ?? "irmaa_tier_1"}
+                  onChange={(e) => setC({ threshold: e.target.value as Threshold })}
+                >
+                  {THRESHOLD_OPTIONS.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {c.threshold === "aca_target" && (
+                <label className="field">
+                  <span>ACA target (% of poverty line)</span>
+                  <NumberInput
+                    min={100}
+                    max={800}
+                    step={10}
+                    value={c.aca_target_fpl_pct ?? 400}
+                    onValue={(n) => setC({ aca_target_fpl_pct: n })}
+                  />
+                </label>
+              )}
+              <label className="field">
+                <span>Other years</span>
+                <select
+                  value={c.fallback_ceiling ?? ""}
+                  onChange={(e) =>
+                    setC({ fallback_ceiling: (e.target.value || null) as BracketCeiling | null })
+                  }
+                >
+                  <option value="">No conversion</option>
+                  {CEILING_OPTIONS.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          {c.kind === "schedule" && <ScheduleSummary c={c} />}
+          {c.kind !== "none" && c.kind !== "schedule" && (
+            <>
+              <label className="field">
+                <span>From year</span>
+                <NumberInput
+                  nullable
+                  placeholder={String(scenario.start_year)}
+                  value={c.start_year}
+                  onValue={(n) => setC({ start_year: n })}
+                />
+              </label>
+              <label className="field">
+                <span>To year (blank: before RMDs)</span>
+                <NumberInput nullable value={c.end_year} onValue={(n) => setC({ end_year: n })} />
+              </label>
+              <label className="field">
+                <span>Pay the conversion tax from</span>
+                <select
+                  value={c.tax_paid_from ?? "leftover"}
+                  onChange={(e) =>
+                    setC({ tax_paid_from: e.target.value as "withdrawals" | "leftover" })
+                  }
+                >
+                  <option value="leftover">Spending leftover while working (default)</option>
+                  <option value="withdrawals">Withdrawals (years with no leftover)</option>
+                </select>
+                <HelpTip id="conversion.tax_paid_from" label="Pay the conversion tax from" />
+              </label>
+            </>
+          )}
+        </div>
+        <div className="row">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={st.ltcg_harvest}
+              onChange={(e) => set({ ltcg_harvest: e.target.checked })}
+            />
+            Harvest gains in the 0% bracket
+          </label>
+          <label className="field">
+            <span>Charitable giving inside spending ($/yr, today&apos;s $)</span>
+            <NumberInput
+              min={0}
+              step={500}
+              value={Number(st.charitable_giving)}
+              onValue={(_, text) => set({ charitable_giving: text })}
+            />
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={st.use_qcd}
+              onChange={(e) => set({ use_qcd: e.target.checked })}
+            />
+            Give through QCDs from IRAs (70½+)
+          </label>
+        </div>
+        <details className="advanced">
+          <summary>Advanced</summary>
+          <div className="row">
             <label className="field">
-              <span>From year</span>
+              <span>Tax rate your heirs pay on leftover pre-tax money (%)</span>
               <NumberInput
-                nullable
-                placeholder={String(scenario.start_year)}
-                value={c.start_year}
-                onValue={(n) => setC({ start_year: n })}
+                min={0}
+                max={60}
+                step={1}
+                value={toPercent(st.terminal_tax_rate)}
+                onValue={(_, text) => set({ terminal_tax_rate: fromPercent(text) })}
+              />
+              <HelpTip
+                id="strategy.terminal_tax_rate"
+                label="Tax rate your heirs pay on leftover pre-tax money"
               />
             </label>
-            <label className="field">
-              <span>To year (blank: before RMDs)</span>
-              <NumberInput nullable value={c.end_year} onValue={(n) => setC({ end_year: n })} />
-            </label>
-            <label className="field">
-              <span>Pay the conversion tax from</span>
-              <select
-                value={c.tax_paid_from ?? "leftover"}
-                onChange={(e) =>
-                  setC({ tax_paid_from: e.target.value as "withdrawals" | "leftover" })
-                }
-              >
-                <option value="leftover">Spending leftover while working (default)</option>
-                <option value="withdrawals">Withdrawals (years with no leftover)</option>
-              </select>
-              <HelpTip id="conversion.tax_paid_from" label="Pay the conversion tax from" />
-            </label>
-          </>
-        )}
-      </div>
-      <div className="row">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={st.ltcg_harvest}
-            onChange={(e) => set({ ltcg_harvest: e.target.checked })}
-          />
-          Harvest gains in the 0% bracket
-        </label>
-        <label className="field">
-          <span>Charitable giving inside spending ($/yr, today&apos;s $)</span>
-          <NumberInput
-            min={0}
-            step={500}
-            value={Number(st.charitable_giving)}
-            onValue={(_, text) => set({ charitable_giving: text })}
-          />
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={st.use_qcd}
-            onChange={(e) => set({ use_qcd: e.target.checked })}
-          />
-          Give through QCDs from IRAs (70½+)
-        </label>
-        <label className="field">
-          <span>Tax rate your heirs pay on leftover pre-tax money (%)</span>
-          <NumberInput
-            min={0}
-            max={60}
-            step={1}
-            value={toPercent(st.terminal_tax_rate)}
-            onValue={(_, text) => set({ terminal_tax_rate: fromPercent(text) })}
-          />
-        </label>
-      </div>
-    </fieldset>
+          </div>
+        </details>
+      </fieldset>
+    </details>
   );
 }

@@ -694,6 +694,11 @@ export const HELP: Record<string, HelpEntry> = {
     short:
       "Leftover (default): while someone works, the spending leftover pays the conversion tax first (less is spent). Withdrawals: extra withdrawals pay it, for years with no leftover. Years nobody works use withdrawals.",
   },
+  "strategy.terminal_tax_rate": {
+    short:
+      "Terminal tax rate: a tax assumed on the pre-tax (401(k), IRA) money left at the end of the plan, for comparing strategies by their score. 0 counts only the tax paid inside the plan's years.",
+    long: 'It changes the strategy score and "Left at the end, after tax" only; the year-by-year results and the heirs\' tax on the Inheritance page do not use it.',
+  },
   "sale.sold_year": {
     short: "Calendar year the home is sold. Blank: never.",
     sourceKey: "home_sale",

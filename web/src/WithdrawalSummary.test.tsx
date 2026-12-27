@@ -35,9 +35,9 @@ const accounts = new Map([
   ["a2", { name: "Joint Roth", kind: "roth_ira" }],
 ]);
 
-test("starts collapsed and totals withdrawals by account, largest first", () => {
+test("starts open (Withdrawals' main content) and totals withdrawals by account, largest first", () => {
   const { container } = render(<WithdrawalSummary result={result} accounts={accounts} />);
-  expect(container.querySelector("details")!.hasAttribute("open")).toBe(false);
+  expect(container.querySelector("details")!.hasAttribute("open")).toBe(true);
   const table = screen.getByRole("table", { name: "Withdrawals by account", hidden: true });
   const body = within(table).getAllByRole("row", { hidden: true }).slice(1);
   expect(body[0].textContent).toContain("John 401(k)");

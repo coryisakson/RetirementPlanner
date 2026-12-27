@@ -121,7 +121,7 @@ test("the Overview hero and sentence use the income tax, with federal beneath", 
   expect(screen.getByLabelText("Plain-language summary")).not.toHaveTextContent("$356,000");
 });
 
-test("the Projection tiles: income tax headline, true tax + cliff and score names, people by name", () => {
+test("the Projection tiles: income tax, score names, people by name; no federal + cliff sum (P-S4)", () => {
   const named: ProjectionResult = {
     ...TAXED,
     summary: {
@@ -135,7 +135,8 @@ test("the Projection tiles: income tax headline, true tax + cliff and score name
   expect(tiles).toHaveTextContent("Lifetime income tax (federal + state)");
   expect(tiles).toHaveTextContent("$356,000");
   expect(tiles).toHaveTextContent("of which federal $300,000");
-  expect(tiles).toHaveTextContent("Lifetime federal tax + cliff costs (no state tax)$312,036");
+  // The federal + cliff sum repeated federal tax and cliff costs, both shown on their own.
+  expect(tiles).not.toHaveTextContent("Lifetime federal tax + cliff costs");
   expect(tiles).toHaveTextContent("Social Security startsAlex 2035, Sam 2034");
   expect(tiles).not.toHaveTextContent(/taxpayer|spouse/);
   const score = within(tiles)

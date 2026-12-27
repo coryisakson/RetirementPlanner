@@ -97,6 +97,7 @@ export default function SocialSecurityChart({
   if (owners.length === 0) return null;
   return (
     <section aria-label="Social Security cumulative benefits">
+      <h3>Social Security received by claim age</h3>
       {owners.map((o) => (
         <PersonChart key={o} series={data.series.filter((s) => s.owner === o)} real={real} />
       ))}

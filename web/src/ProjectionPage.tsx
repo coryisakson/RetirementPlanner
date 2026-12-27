@@ -216,129 +216,120 @@ export function Summary({
       value: real ? s.ending_balance_real : s.ending_balance,
     },
   ]);
-  // The first balance is the hero; any other distinct balance is a detail tile.
-  const [heroBalance, ...otherBalances] = balances;
   const group = (title: string, tiles: ReactNode) => (
     <section className="tile-group" aria-label={title}>
       <h4 className="kpi-subhead">{title}</h4>
       <dl className="tiles tiles-detail">{tiles}</dl>
     </section>
   );
+  // One closed fold: the headline figures are on the Overview and in the answer above, so the
+  // year table comes next on screen.
   return (
-    <div role="group" aria-label="Projection summary">
-      <dl className="tiles tiles-hero">
-        {heroBalance && (
-          <div>
-            <dt>{heroBalance.label}</dt>
-            <dd>{heroBalance.text}</dd>
-          </div>
-        )}
-        <div title={`${INCOME_TAX_LABEL}, nominal dollars`}>
-          <dt>{INCOME_TAX_LABEL}</dt>
-          <dd>
-            {money(tax.total)}
-            <span className="tile-sub">{incomeTaxParts(tax)}; nominal $</span>
-          </dd>
-        </div>
-        <div>
-          <dt>Shortfall years</dt>
-          <dd>
-            {s.shortfall_years.length === 0
-              ? "None"
-              : `${s.shortfall_years.length} (from ${s.shortfall_years[0]})`}
-          </dd>
-        </div>
-      </dl>
-      <p className="muted small" data-testid="tiles-units">
-        Lifetime sums below are in nominal dollars (the dollars of each year); the real-dollars
-        switch changes only Left to heirs and Ending balance.
-      </p>
-      <div className="tile-groups">
-        {group(
-          "Strategy",
-          <>
-            <div>
-              <dt>Strategy</dt>
-              <dd className="small">{s.strategy}</dd>
-            </div>
-            <div>
-              <dt>Strategy score (lower is better)</dt>
-              <dd>
-                {money(Number(s.score))}
-                <span className="tile-sub">{SCORE_TERMS}</span>
-              </dd>
-            </div>
-            <div>
-              <dt>Roth conversions</dt>
-              <dd>{money(Number(s.lifetime_conversions))}</dd>
-            </div>
-          </>,
-        )}
-        {otherBalances.length > 0 &&
-          group(
-            "Balances",
-            otherBalances.map((b) => (
-              <div key={b.key}>
-                <dt>{b.label}</dt>
-                <dd>{b.text}</dd>
+    <details className="totals-fold" data-testid="totals-fold">
+      <summary>Totals</summary>
+      <div role="group" aria-label="Projection summary">
+        <p className="muted small" data-testid="tiles-units">
+          Lifetime sums are in nominal dollars (the dollars of each year); the real-dollars switch
+          changes only Left to heirs and Ending balance.
+        </p>
+        <div className="tile-groups">
+          {group(
+            "Strategy",
+            <>
+              <div>
+                <dt>Strategy</dt>
+                <dd className="small">{s.strategy}</dd>
               </div>
-            )),
+              <div>
+                <dt>Strategy score (lower is better)</dt>
+                <dd>
+                  {money(Number(s.score))}
+                  <span className="tile-sub">{SCORE_TERMS}</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Roth conversions</dt>
+                <dd>{money(Number(s.lifetime_conversions))}</dd>
+              </div>
+            </>,
           )}
-        {group(
-          "Tax",
-          <>
-            <div>
-              <dt>Lifetime federal tax + cliff costs (no state tax)</dt>
-              <dd>{money(Number(s.lifetime_tax_and_cliff_cost))}</dd>
-            </div>
-            <div>
-              <dt>Total tax on the way to heirs</dt>
-              <dd>{s.tax_on_heirs == null ? "—" : money(Number(s.tax_on_heirs))}</dd>
-            </div>
-          </>,
-        )}
-        {group(
-          "Cliffs",
-          <>
-            <div>
-              <dt>Lifetime cliff costs</dt>
-              <dd>
-                {money(Number(s.lifetime_cliff_costs))}
-                <span className="tile-sub">
-                  lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, Medicare surcharge{" "}
-                  {money(Number(s.lifetime_irmaa_surcharge))}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>ACA credits</dt>
-              <dd>{money(Number(s.lifetime_aca_credit))}</dd>
-            </div>
-            <div>
-              <dt>Years over the ACA cliff</dt>
-              <dd>{list(s.over_aca_cliff_years)}</dd>
-            </div>
-            <div>
-              <dt>Medicaid-eligible years</dt>
-              <dd>{list(s.medicaid_years)}</dd>
-            </div>
-          </>,
-        )}
-        {group(
-          "Timing",
-          <>
-            <div>
-              <dt>First RMD year</dt>
-              <dd>{s.first_rmd_year ?? "None"}</dd>
-            </div>
-            <div>
-              <dt>Social Security starts</dt>
-              <dd>{ss || "—"}</dd>
-            </div>
-          </>,
-        )}
+          {balances.length > 0 &&
+            group(
+              "Balances",
+              balances.map((b) => (
+                <div key={b.key}>
+                  <dt>{b.label}</dt>
+                  <dd>{b.text}</dd>
+                </div>
+              )),
+            )}
+          {group(
+            "Tax",
+            <>
+              <div title={`${INCOME_TAX_LABEL}, nominal dollars`}>
+                <dt>{INCOME_TAX_LABEL}</dt>
+                <dd>
+                  {money(tax.total)}
+                  <span className="tile-sub">{incomeTaxParts(tax)}</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Total tax on the way to heirs</dt>
+                <dd>{s.tax_on_heirs == null ? "—" : money(Number(s.tax_on_heirs))}</dd>
+              </div>
+            </>,
+          )}
+          {group(
+            "Cliffs",
+            <>
+              <div>
+                <dt>Lifetime cliff costs</dt>
+                <dd>
+                  {money(Number(s.lifetime_cliff_costs))}
+                  <span className="tile-sub">
+                    lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, Medicare surcharge{" "}
+                    {money(Number(s.lifetime_irmaa_surcharge))}
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>ACA credits</dt>
+                <dd>{money(Number(s.lifetime_aca_credit))}</dd>
+              </div>
+              <div>
+                <dt>Years over the ACA cliff</dt>
+                <dd>{list(s.over_aca_cliff_years)}</dd>
+              </div>
+              <div>
+                <dt>Medicaid-eligible years</dt>
+                <dd>{list(s.medicaid_years)}</dd>
+              </div>
+            </>,
+          )}
+          {group(
+            "Timing",
+            <>
+              <div>
+                <dt>Shortfall years</dt>
+                <dd>
+                  {s.shortfall_years.length === 0
+                    ? "None"
+                    : `${s.shortfall_years.length} (from ${s.shortfall_years[0]})`}
+                </dd>
+              </div>
+              <div>
+                <dt>First RMD year</dt>
+                <dd>{s.first_rmd_year ?? "None"}</dd>
+              </div>
+              <div>
+                <dt>Social Security starts</dt>
+                <dd>{ss || "—"}</dd>
+              </div>
+            </>,
+          )}
+        </div>
       </div>
-    </div>
+    </details>
   );
 }
 
@@ -1165,8 +1156,6 @@ function Editor({
                     owners={names}
                     real={real}
                   />
-                  {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
-                  <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />
                   <YearTable
                     rows={result.rows}
                     real={real}
@@ -1188,15 +1177,15 @@ function Editor({
                 {result && (
                   <PageAnswer>{withdrawalsAnswer(result, withdrawalAccounts, real)}</PageAnswer>
                 )}
+                {result && (
+                  <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />
+                )}
+                {result?.strategy_search && <SearchTable search={result.strategy_search} />}
                 <StrategyPanel
                   scenario={scenario}
                   presets={catalog.data?.presets}
                   onChange={setScenario}
                 />
-                {result?.strategy_search && <SearchTable search={result.strategy_search} />}
-                {result && (
-                  <WithdrawalSummary result={result} accounts={withdrawalAccounts} real={real} />
-                )}
               </>,
             )}
 
@@ -1243,6 +1232,7 @@ function Editor({
               "levers",
               <>
                 <LeverPanel scenario={scenario} saved={savedRef} />
+                {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
                 <EarlyClaimPanel scenario={scenario} real={real} />
               </>,
             )}
