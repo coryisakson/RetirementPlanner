@@ -1,6 +1,6 @@
 """Pure projection and tax engine. No I/O, no DB, no web framework imports."""
 
-__version__ = "0.0.4"
+__version__ = "0.0.5"
 
 
 def engine_version() -> str:

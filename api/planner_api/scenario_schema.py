@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -412,6 +412,13 @@ def _v25_to_v26(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v26_to_v27(data: ScenarioJson) -> ScenarioJson:
+    """`assumptions.health_inflation` is a new optional field (a separate yearly rate for entered
+    health costs). The change is additive: the JSON is returned untouched and saved plans keep
+    projecting exactly as before because the model defaults it to `None` (general inflation)."""
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -439,6 +446,7 @@ MIGRATIONS: dict[int, Migration] = {
     23: _v23_to_v24,
     24: _v24_to_v25,
     25: _v25_to_v26,
+    26: _v26_to_v27,
 }
 
 

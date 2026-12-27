@@ -290,11 +290,12 @@ def _hsa_medical_caps(
     year: int,
     fractions: Mapping[OwnerId, Decimal],
     medical: Decimal,
-    spend_index: Decimal,
+    health_index: Decimal,
 ) -> dict[str, Decimal]:
     """Per HSA, the most it pays toward the year's `medical` while its owner works.
 
-    The cap is indexed with the spending index. `fraction` is the owner's share of the year worked
+    The cap is indexed with the health index (the health inflation assumption, else the
+    spending index). `fraction` is the owner's share of the year worked
     (the same `_work_fraction` the contributions use), so the cap is `medical - (medical - cap) *
     fraction`: the plain cap while working all year, none after retirement. It does not depend on
     the contribution (which may be zero, ended or not tied to work).
@@ -308,7 +309,7 @@ def _hsa_medical_caps(
         fraction = fractions.get(acct.owner, ZERO)
         if cap is None or not fraction:
             continue
-        cap_now = min(cents(cap * spend_index), medical)
+        cap_now = min(cents(cap * health_index), medical)
         out[acct.id] = max(cents(medical - (medical - cap_now) * fraction), ZERO)
     return out
 
@@ -335,10 +336,12 @@ def _health_costs(
     fractions: Mapping[OwnerId, Decimal],
     person_health: Sequence[PersonHealthYear],
     year: int,
-    spend_index: Decimal,
+    health_index: Decimal,
+    separate_rate: bool = False,
 ) -> _HealthCosts:
     """Premiums and out-of-pocket the household entered for each person's phase this year
-    (working / retired before 65 / 65 and over), indexed like spending.
+    (working / retired before 65 / 65 and over), indexed with the health inflation assumption
+    (the spending index when unset).
 
     Out-of-pocket: when anyone alive has an entry for their phase, the entries are the household's
     out-of-pocket (a blank counts as 0) and `spending.medical_annual` is not added on top, so
@@ -358,7 +361,7 @@ def _health_costs(
         if costs.premium_annual is None:
             missing.append(f"{o} {phase} premium")
         else:
-            amount = cents(costs.premium_annual * spend_index)
+            amount = cents(costs.premium_annual * health_index)
             if phase == "working":
                 if coverage.get(o) == "employer":
                     employer += amount
@@ -370,24 +373,26 @@ def _health_costs(
             missing.append(f"{o} {phase} out-of-pocket")
         else:
             any_oop = True
-            amount = cents(costs.out_of_pocket_annual * spend_index)
+            amount = cents(costs.out_of_pocket_annual * health_index)
             oop += amount
             lines[f"out_of_pocket_{o}"] = amount
     household = scenario.spending.medical_annual
     if not any_oop and household:
-        oop = cents(household * spend_index)
+        oop = cents(household * health_index)
         lines["medical_annual"] = oop
     trace: list[TraceEntry] = []
     if lines:
+        index_line = {"health_index" if separate_rate else "spending_index": health_index}
         trace.append(
             TraceEntry(
                 step="health_costs_entered",
                 description="Health costs you entered, by each person's phase (working, retired "
-                "before 65, 65 and over), start-year dollars x the spending index. Out-of-pocket "
+                "before 65, 65 and over), start-year dollars x the health inflation index when "
+                "that assumption is set, else the spending index. Out-of-pocket "
                 "comes from the phase entries when anyone has one, else from the household "
                 "medical figure (never both). The planner adds the computed premiums "
                 "(ACA, Medicare Part B, IRMAA) separately",
-                lines=lines | {"spending_index": spend_index},
+                lines=lines | index_line,
             )
         )
     return _HealthCosts(oop, employer, extra, tuple(missing), trace)
@@ -1395,6 +1400,11 @@ def project_fixed(
     # it (tax rules stay indexed by the inflation assumption); with fixed returns this is
     # (1 + inflation) ** years exactly as before.
     infl = InflationIndex(path, a.inflation, scenario.start_year)
+    health_infl = (
+        InflationIndex(path, a.health_inflation, scenario.start_year)
+        if a.health_inflation is not None
+        else None
+    )
     book = RuleBook(verified_rules, a.inflation)
     people = scenario.people
     if scenario.never_claim_social_security:
@@ -1726,6 +1736,11 @@ def project_fixed(
             prior_wages[owner] = wages
 
         spend_index = infl(years_in) if scenario.spending.indexed else Decimal(1)
+        health_index = (
+            spend_index
+            if health_infl is None
+            else (health_infl(years_in) if scenario.spending.indexed else Decimal(1))
+        )
         base_spend = cents(scenario.spending.annual * spend_index)
         if deceased and estate.survivor_spending_share != 1:
             base_spend = cents(base_spend * estate.survivor_spending_share)
@@ -1776,7 +1791,14 @@ def project_fixed(
             if o in alive
         )
         health_in = _health_costs(
-            scenario, people, alive, fractions, person_health, year, spend_index
+            scenario,
+            people,
+            alive,
+            fractions,
+            person_health,
+            year,
+            health_index,
+            separate_rate=health_infl is not None,
         )
         medical = health_in.out_of_pocket
         entered_premiums = health_in.employer + health_in.extra
@@ -2017,7 +2039,7 @@ def project_fixed(
             spending=spending,
             medical_expenses=medical,
             hsa_medical_caps=_hsa_medical_caps(
-                plans, accounts, year, fractions, medical, spend_index
+                plans, accounts, year, fractions, medical, health_index
             ),
             contributions=contributions,
             property_sales=property_sales,
