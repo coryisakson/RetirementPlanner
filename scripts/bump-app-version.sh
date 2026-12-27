@@ -14,4 +14,6 @@ fi
 
 printf '%s\n' "$NEW" > "$ROOT/VERSION"
 printf '%s\n' "$NEW" > "$ROOT/desktop/version.txt"
+sed -i.bak "s/^RELEASE_DATE = .*/RELEASE_DATE = \"$(date -u +%F)\"/" "$ROOT/api/planner_api/version.py"
+rm -f "$ROOT/api/planner_api/version.py.bak"
 echo "App version is now $NEW. Commit VERSION and desktop/version.txt, then tag v$NEW."
