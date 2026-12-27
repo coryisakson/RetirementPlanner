@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Iterator
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,8 @@ from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import upgrade_scenario
 from planner_engine.locations import load_location_dir
 from planner_engine.projection import Scenario, project
+from planner_engine.projection.feie import _period
+from planner_engine.projection.run import regime_state
 
 D = Decimal
 RULES = verified_rules(DEFAULT_RULES_DIR)
@@ -298,3 +301,141 @@ def test_schema_3_plan_still_loads_and_gets_the_open_entry() -> None:
     r = project(old, RULES)
     assert old.location_timeline == ()
     assert all(x.location_id == "us-id-mccall" for x in r.rows)
+
+
+# Review fix: the trace lines web/src/costBuckets.ts reads the home's charged tax from (Housing).
+
+
+def charged_home_tax(row: Any) -> Decimal:
+    """The client's formula: asset_taxes.home_property + home_property_away.property_tax -
+    home_property_in_escrow.calculated_property_tax (foreign_property is not the US home's)."""
+
+    def line(step: str, key: str) -> Decimal:
+        t = next((t for t in row.trace if t.step == step), None)
+        return t.lines.get(key, D(0)) if t is not None else D(0)
+
+    return (
+        line("asset_taxes", "home_property")
+        + line("home_property_away", "property_tax")
+        - line("home_property_in_escrow", "calculated_property_tax")
+    )
+
+
+def test_trace_gives_the_charged_home_tax_at_home_away_and_in_escrow() -> None:
+    move = [*MCCALL_2026, {"location_id": "it-sulmona", "start_year": 2028}]
+    cases = {
+        "at home": scenario(home=HOME, location_timeline=MCCALL_2026),
+        "at home, escrow": scenario(home=HOME, location_timeline=MCCALL_2026, mortgage=LOAN),
+        "away": scenario(home=HOME, location_timeline=move),
+        "away, escrow": scenario(home=HOME, location_timeline=move, mortgage=LOAN),
+    }
+    for name, s in cases.items():
+        y = by_year(project(s, RULES))[2029]
+        assert y.local is not None, name
+        assert charged_home_tax(y) == y.local.asset_taxes.get("home_property", D(0)), name
+        assert (charged_home_tax(y) > 0) == ("escrow" not in name), name
+
+
+# Review fix: after the home is sold, the escrow's SALT follows the old residency test again.
+
+ESCROW_LOAN = {**BIG_LOAN, "escrow_annual": "7200.00", "escrow_property_tax": "4800.00"}
+
+
+def salt_paid(row: Any) -> Decimal:
+    return next(t for t in row.trace if t.step == "itemized").lines["salt_paid"]
+
+
+def test_sold_us_home_escrow_tax_is_not_salt_while_abroad() -> None:
+    """McCall home sold in 2030, in Sulmona from 2031. The escrow still runs after the sale
+    (Ho3b, unchanged). Before the home rule the escrow's tax was SALT in US years only, and that
+    is the test again from `sold_year` on: 2031 in Sulmona takes no escrow tax, only 2030's Idaho
+    income tax (the escrow replaced the home's calculated tax, so there is no other)."""
+    home = {**HOME, "sold_year": 2030, "sale_proceeds_to": "brokerage"}
+    move = [*MCCALL_2026, {"location_id": "it-sulmona", "start_year": 2031}]
+    r = by_year(project(scenario(home=home, location_timeline=move, mortgage=ESCROW_LOAN), RULES))
+    prev = r[2030].local
+    assert prev is not None and prev.us_resident
+    assert salt_paid(r[2031]) == prev.income_tax
+    # Control, the home kept: the US home's escrow tax is SALT while abroad.
+    kept = scenario(home=HOME, location_timeline=move, mortgage=ESCROW_LOAN)
+    k = by_year(project(kept, RULES))
+    assert k[2030].local is not None
+    escrow_2031 = c(D(4800) * (1 + INFLATION) ** 5)
+    assert salt_paid(k[2031]) == escrow_2031 + k[2030].local.income_tax
+
+
+def test_sold_foreign_home_escrow_tax_is_salt_again_in_us_years() -> None:
+    """A Sulmona home while living in McCall: its escrow tax is foreign real property tax, never
+    SALT, while owned. Sold in 2030: from then on the old test applies (a US year: deductible),
+    so 2031's SALT is the escrow's 4,800 indexed plus 2030's Idaho income tax."""
+    home = {
+        "value": "300000.00",
+        "location_id": "it-sulmona",
+        "sold_year": 2030,
+        "sale_proceeds_to": "brokerage",
+    }
+    r = by_year(
+        project(scenario(home=home, location_timeline=MCCALL_2026, mortgage=ESCROW_LOAN), RULES)
+    )
+    owned, sold = r[2028].local, r[2030].local
+    assert owned is not None and sold is not None
+    assert salt_paid(r[2029]) == owned.income_tax
+    assert salt_paid(r[2031]) == c(D(4800) * (1 + INFLATION) ** 5) + sold.income_tax
+
+
+# Review fix: the plan-location entry added before the first timeline entry is a run of its own.
+# It does not merge with a first entry at the same place, so the FEIE presence period and the
+# special-regime clock start where they did before: at that entry (and its arrival date).
+
+STUTTGART = SEEDS["de-stuttgart"].model_dump(mode="json")
+SULMONA_TICKED = SEEDS["it-sulmona"].model_dump(mode="json")
+for _item in SULMONA_TICKED["special_regime"]["checklist"]:
+    _item["ticked"] = True
+
+
+def test_tax_home_entry_does_not_move_the_feie_presence_start() -> None:
+    feie = {"taxpayer": {"claim_feie": True, "arrival_date": "2028-08-14"}}
+    s = scenario(
+        location=STUTTGART,
+        locations=[STUTTGART],
+        location_timeline=[{"location_id": "de-stuttgart", "start_year": 2028, "feie": feie}],
+    ).with_tax_home()
+    assert [x.start_year for x in s.location_timeline] == [2026, 2028]
+    assert s.segment_run(2026) == (0, 0)
+    assert s.segment_run(2028) == (1, 1)
+    assert _period(s, "taxpayer", 2028)[0] == date(2028, 8, 14)
+    # The projected Form 2555 presence is the one a plan located elsewhere gets: 140 days from
+    # August 14 in 2028 (a leap year), not the whole year from the plan's start.
+    other = scenario(
+        locations=[STUTTGART, SEEDS["us-id-mccall"].model_dump(mode="json")],
+        location_timeline=s.location_timeline[1:],
+    )
+    got, want = by_year(project(s, RULES))[2028].feie, by_year(project(other, RULES))[2028].feie
+    assert got is not None and want is not None
+    presence = [(p.test, p.qualifying_days, p.days_in_year) for p in got.people]
+    assert presence == [(p.test, p.qualifying_days, p.days_in_year) for p in want.people]
+    assert presence == [("bona_fide_residence", 140, 366)]
+
+
+def test_tax_home_entry_does_not_move_the_regime_clock() -> None:
+    """Sulmona as the plan location and the first entry from 2031: the 7% regime counts its 10
+    years from 2031, as with any other plan location, and the added years before 2031 do not
+    start a regime of their own."""
+
+    def at(location: dict[str, Any]) -> Scenario:
+        return scenario(
+            location=location,
+            locations=[SEEDS["us-id-mccall"].model_dump(mode="json"), SULMONA_TICKED],
+            location_timeline=[{"location_id": "it-sulmona", "start_year": 2031}],
+        ).with_tax_home()
+
+    same = at(SULMONA_TICKED)
+    prof = next(p for p in same.locations if p.id == "it-sulmona")
+    assert regime_state(same, prof, 2031)[:2] == (True, 1)
+    assert regime_state(same, prof, 2040)[:2] == (True, 10)
+    assert regime_state(same, prof, 2041)[0] is False
+    active, _, why = regime_state(same, prof, 2028)
+    assert not active and "starts in 2031" in why
+    # Control: another plan location gives the same clock.
+    other = at(SEEDS["us-id-mccall"].model_dump(mode="json"))
+    assert regime_state(other, prof, 2031)[:2] == (True, 1)

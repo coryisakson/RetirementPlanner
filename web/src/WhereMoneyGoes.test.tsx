@@ -144,6 +144,78 @@ test("the sub-lines place health, housing and taxes where the vocabulary says", 
   expect(y.lines.escrow).toBe(30077);
 });
 
+/** `costRow(2026)` reshaped as the engine builds a year where the home's tax is away from it
+ * and/or replaced by the escrow: `localCosts` is what `budget.local_costs` then holds, and the
+ * trace entries are the engine's (`home_property_away`, `home_property_in_escrow`). The
+ * `asset_taxes` entry keeps its calculated `home_property` line when the household lives there. */
+function homeTaxRow(o: { atHome?: number; away?: number; escrowDrops?: number }): YearRow {
+  const row = costRow(2026, "1", 0);
+  const b = row.budget!;
+  const abroad = 7003;
+  const assets = 4001;
+  const charged = (o.atHome ?? 0) + (o.away ?? 0) - (o.escrowDrops ?? 0);
+  const localCosts = abroad + assets + charged;
+  const total = Math.round(Number(b.total) * 100) - Math.round(Number(b.local_costs) * 100);
+  const trace = row.trace.filter((t) => t.step !== "asset_taxes");
+  const homeLine: Record<string, string> =
+    o.atHome !== undefined ? { home_property: c(o.atHome) } : {};
+  trace.push({
+    step: "asset_taxes",
+    description: "Asset taxes",
+    rules: {},
+    lines: { ...homeLine, financial_assets: c(assets) },
+  });
+  if (o.away !== undefined)
+    trace.push({
+      step: "home_property_away",
+      description: "Home in McCall while living elsewhere",
+      rules: {},
+      lines: { assessed_value: "500000.00", property_tax: c(o.away) },
+    });
+  if (o.escrowDrops !== undefined)
+    trace.push({
+      step: "home_property_in_escrow",
+      description: "Property tax is charged once",
+      rules: {},
+      lines: { calculated_property_tax: c(o.escrowDrops), escrow_property_tax: "4800.00" },
+    });
+  return {
+    ...row,
+    budget: {
+      ...b,
+      local_costs: c(localCosts),
+      spending_lines: c(total + localCosts - Math.round(Number(b.income_taxes) * 100)),
+      total: c(total + localCosts),
+    },
+    trace,
+  };
+}
+
+test("an escrow property tax replaces the calculated one: Housing has it once, Taxes keep theirs", () => {
+  const y = yearCosts(homeTaxRow({ atHome: 120059, escrowDrops: 120059 }))!;
+  expect(y.lines.propertyTax).toBe(0);
+  expect(y.buckets.housing).toBe(90077); // mortgage + escrow (its property tax inside)
+  expect(y.lines.assetTaxes).toBe(4001);
+  expect(y.buckets.taxes).toBe(y.lines.federal + y.lines.stateLocal + 4001);
+  expect(Object.values(y.buckets).reduce((a, v) => a + v, 0)).toBe(y.total);
+});
+
+test("the home's tax in years away from it is in Housing, not Taxes", () => {
+  const y = yearCosts(homeTaxRow({ away: 98765 }))!;
+  expect(y.lines.propertyTax).toBe(98765);
+  expect(y.buckets.housing).toBe(90077 + 98765);
+  expect(y.lines.assetTaxes).toBe(4001);
+  expect(Object.values(y.buckets).reduce((a, v) => a + v, 0)).toBe(y.total);
+});
+
+test("away and with an escrow property tax: the escrow is the only property tax", () => {
+  const y = yearCosts(homeTaxRow({ away: 98765, escrowDrops: 98765 }))!;
+  expect(y.lines.propertyTax).toBe(0);
+  expect(y.buckets.housing).toBe(90077);
+  expect(y.lines.assetTaxes).toBe(4001);
+  expect(Object.values(y.buckets).reduce((a, v) => a + v, 0)).toBe(y.total);
+});
+
 test("the cliff effect is a note inside Health care and is not in any total", () => {
   view();
   expect(text("costs-cliff")).toContain("Income-cliff effect inside Health care");

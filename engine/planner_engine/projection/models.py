@@ -12,7 +12,13 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import (
+    Field,
+    PrivateAttr,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from planner_engine.accounts.models import (
     Account,
@@ -568,6 +574,9 @@ class Scenario(Frozen):
     # own mix, as before), and the recommendation weights and settings.
     allocation: AllocationPlan | None = None
     recommendation: RecommendationSettings = RecommendationSettings()
+    # Set by `with_tax_home`: `location_timeline[0]` is the added plan-location entry, a run of
+    # its own (never merged with a next entry at the same place). Not saved.
+    _tax_home_entry: bool = PrivateAttr(default=False)
 
     @model_validator(mode="after")
     def _hsa_medical_while_working(self) -> Self:
@@ -726,11 +735,27 @@ class Scenario(Frozen):
             return None
         tl = self.location_timeline
         first = last = i
-        while first > 0 and tl[first - 1].location_id == tl[i].location_id:
+        while (
+            first > 0 and self._joined(first - 1) and tl[first - 1].location_id == tl[i].location_id
+        ):
             first -= 1
-        while last + 1 < len(tl) and tl[last + 1].location_id == tl[i].location_id:
+        while (
+            last + 1 < len(tl)
+            and self._joined(last)
+            and tl[last + 1].location_id == tl[i].location_id
+        ):
             last += 1
         return first, last
+
+    def _joined(self, i: int) -> bool:
+        """Whether timeline entry `i` can join entry `i + 1` in one run at the same place: not
+        the plan-location entry `with_tax_home` added before the first saved entry."""
+        return not (i == 0 and self._tax_home_entry)
+
+    def in_tax_home_entry(self, year: int) -> bool:
+        """`year` is in the plan-location entry `with_tax_home` added before the first saved
+        entry (the years before it)."""
+        return self._tax_home_entry and self.segment_index(year) == 0
 
     @property
     def has_feie_claims(self) -> bool:
@@ -765,7 +790,9 @@ class Scenario(Frozen):
         profiles = self.locations
         if all(p.id != loc.id for p in profiles):
             profiles = (*profiles, loc)
-        return self.model_copy(update={"location_timeline": (first, *tl), "locations": profiles})
+        s = self.model_copy(update={"location_timeline": (first, *tl), "locations": profiles})
+        s._tax_home_entry = True  # a run of its own: see `_joined`
+        return s
 
     def location_for(self, year: int) -> LocationProfile | None:
         """The profile in force in `year`."""
@@ -788,7 +815,11 @@ class Scenario(Frozen):
             return None
         pid = self.location_timeline[seg_i].location_id
         start = self.location_timeline[seg_i].start_year
-        while seg_i > 0 and self.location_timeline[seg_i - 1].location_id == pid:
+        while (
+            seg_i > 0
+            and self._joined(seg_i - 1)
+            and self.location_timeline[seg_i - 1].location_id == pid
+        ):
             seg_i -= 1
             start = self.location_timeline[seg_i].start_year
         return start

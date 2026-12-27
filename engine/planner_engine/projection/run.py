@@ -489,6 +489,16 @@ def regime_state(
     if missing:
         return False, None, f"{r.name} not applied: not ticked: " + "; ".join(missing)
     start = r.start_year or scenario.segment_start(year) or scenario.start_year
+    tl = scenario.location_timeline
+    if (
+        r.start_year is None
+        and scenario.in_tax_home_entry(year)
+        and len(tl) > 1
+        and tl[1].location_id == profile.id
+    ):
+        # The years before a first entry at the same place: the move (and the regime's clock)
+        # is that entry's, as before the plan location became an entry.
+        start = tl[1].start_year
     if year < start:
         return False, None, f"{r.name} starts in {start}"
     duration = need(r.duration_years, profile, "special_regime.duration_years", year, r.name)
@@ -1368,12 +1378,16 @@ def _escrow_home_tax(
 ) -> Decimal | None:
     """The escrow's property tax this year when it is the home's bill: a mortgage with an
     entered escrow property tax and a home owned this year (None otherwise)."""
-    m, home = scenario.mortgage, scenario.home
-    if m is None or m.escrow_property_tax <= 0 or home is None:
-        return None
-    if home.sold_year is not None and year >= home.sold_year:
+    m = scenario.mortgage
+    if m is None or m.escrow_property_tax <= 0 or not _home_owned(scenario, year):
         return None
     return cents(m.escrow_property_tax * (infl(years_in) if m.escrow_indexed else 1))
+
+
+def _home_owned(scenario: Scenario, year: int) -> bool:
+    """The plan has a home and it is not sold before or in `year`."""
+    home = scenario.home
+    return home is not None and (home.sold_year is None or year < home.sold_year)
 
 
 def _with_home_tax_away(r: LocalYearResult, t: PropertyTaxResult) -> LocalYearResult:
@@ -2056,12 +2070,12 @@ def project_fixed(
                 )
         itemized: ItemizedFacts | None = None
         if m is not None or in_timeline:
-            # The escrow's property tax is the home's bill when there is a home: deductible when
-            # the home is in the US, wherever the household lives. Without one, as before: in
-            # US years only.
+            # The escrow's property tax is the home's bill while the home is owned: deductible
+            # when the home is in the US, wherever the household lives. Without a home, and from
+            # its sale year on (sale behaviour unchanged), as before: in US years only.
             us_here = (
                 _home_is_us(scenario)
-                if scenario.home is not None
+                if _home_owned(scenario, year)
                 else profile is None or profile.us_resident
             )
             escrow_tax = (
