@@ -20,7 +20,7 @@ function renderPage(onOpen = vi.fn()) {
 
 const rowFor = (name: string) =>
   within(screen.getByRole("table", { name: "Plans" }))
-    .getByRole("button", { name })
+    .getByRole("link", { name })
     .closest("tr")!;
 
 const openMenu = (name: string) => {
@@ -34,15 +34,15 @@ test("lists plans and opens one", async () => {
   server.addPlan("Baseline");
   server.addPlan("Early retirement");
   const onOpen = renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: "Early retirement" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Early retirement" }));
   expect(onOpen).toHaveBeenCalledWith(2);
-  expect(rowFor("Baseline")).toHaveTextContent("1"); // latest version
+  expect(screen.getByRole("link", { name: "Baseline" })).toHaveAttribute("href", "#/plans/1");
 });
 
 test("new plan from sample saves the sample as version 1 and opens it", async () => {
   const server = fakeServer();
   const onOpen = renderPage();
-  fireEvent.click(await screen.findByRole("button", { name: /open a sample plan/i }));
+  fireEvent.click(await screen.findByRole("button", { name: /explore with a sample household/i }));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(1));
   expect(server.plans.get(1)!.detail.name).toBe(SAMPLE.name);
   expect(server.plans.get(1)!.scenarios.get(1)).toEqual(SAMPLE);
@@ -69,14 +69,14 @@ test("rename, archive and delete with confirmation", async () => {
   const input = screen.getByLabelText("New name for Old name");
   fireEvent.change(input, { target: { value: "New name" } });
   fireEvent.click(screen.getByRole("button", { name: "Save name" }));
-  expect(await screen.findByRole("button", { name: "New name" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "New name" })).toBeInTheDocument();
   expect(server.plans.get(1)!.detail.name).toBe("New name");
 
   fireEvent.click(within(openMenu("New name")).getByRole("button", { name: "Archive" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "New name" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("link", { name: "New name" })).toBeNull());
   fireEvent.click(screen.getByLabelText("Show archived"));
-  expect(await screen.findByRole("button", { name: "New name" })).toBeInTheDocument();
-  expect(rowFor("New name")).toHaveTextContent("archived");
+  expect(await screen.findByRole("link", { name: "New name" })).toBeInTheDocument();
+  expect(rowFor("New name")).toHaveTextContent("Archived");
 
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
   fireEvent.click(within(openMenu("Keep")).getByRole("button", { name: "Delete" }));
@@ -85,7 +85,7 @@ test("rename, archive and delete with confirmation", async () => {
 
   confirm.mockReturnValueOnce(true);
   fireEvent.click(within(openMenu("Keep")).getByRole("button", { name: "Delete" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Keep" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Keep" })).toBeNull());
   expect(server.plans.has(2)).toBe(false);
 });
 
@@ -114,12 +114,14 @@ test("export links download from the server; import creates a new plan", async (
   expect(server.plans.get(1)!.detail.name).toBe("Mine"); // never overwritten
 });
 
-test("guided is the primary action; sample and import are secondary", async () => {
+test("with plans, creation is secondary and sample/import sit under Other ways to start", async () => {
   const server = fakeServer();
   server.addPlan("Baseline");
   renderPage();
   await screen.findByRole("table", { name: "Plans" });
-  expect(screen.getByRole("link", { name: "New plan (guided)" })).not.toHaveClass("secondary");
+  // Phase 1: Continue is the one primary control; guided, sample and import are all secondary.
+  expect(screen.getByRole("link", { name: "New plan (guided)" })).toHaveClass("secondary");
+  expect(screen.getByRole("link", { name: "New plan (guided)" })).toHaveAttribute("href", "#/new");
   expect(screen.getByRole("button", { name: "New plan from sample" })).toHaveClass("secondary");
   expect(screen.getByText("Import plan (JSON)").closest("label")).toHaveClass("secondary");
 });
@@ -141,7 +143,7 @@ test("a bad import file shows the reason", async () => {
   );
 });
 
-test("each row keeps Open visible and groups the other actions under a More menu", async () => {
+test("each row shows Duplicate and groups the other actions under a More menu", async () => {
   const server = fakeServer();
   server.addPlan("Baseline");
   const onOpen = renderPage();
@@ -150,13 +152,14 @@ test("each row keeps Open visible and groups the other actions under a More menu
   const menu = row.querySelector("details")!;
   expect(within(row).getByText("More").tagName).toBe("SUMMARY");
   expect(menu).not.toHaveAttribute("open");
-  for (const name of ["Rename", "Archive", "Duplicate Baseline", "Delete"]) {
+  for (const name of ["Rename", "Archive", "Delete"]) {
     expect(menu).toContainElement(within(row).getByRole("button", { name }));
   }
   expect(menu).toContainElement(within(row).getByRole("link", { name: "Export" }));
-  const open = within(row).getByRole("button", { name: "Open Baseline" });
-  expect(menu).not.toContainElement(open);
-  fireEvent.click(open);
+  const dup = within(row).getByRole("button", { name: "Duplicate Baseline" });
+  expect(menu).not.toContainElement(dup);
+  expect(within(row).queryByRole("button", { name: /^Open/ })).toBeNull();
+  fireEvent.click(within(row).getByRole("link", { name: "Baseline" }));
   expect(onOpen).toHaveBeenCalledWith(1);
 });
 
@@ -176,7 +179,7 @@ test("the More menu closes after an action and on Escape", async () => {
   expect(screen.getByLabelText("New name for Baseline")).toBeInTheDocument();
 });
 
-test("the More menu closes on an outside click, and Duplicate name form still opens inside it", async () => {
+test("the More menu closes on an outside click, and the Duplicate name form opens in the row", async () => {
   const server = fakeServer();
   server.addPlan("Baseline");
   renderPage();
@@ -187,12 +190,12 @@ test("the More menu closes on an outside click, and Duplicate name form still op
   expect(list.style.visibility).toBe("");
   expect(list.style.top).not.toBe("");
 
-  fireEvent.click(within(menu).getByRole("button", { name: "Duplicate Baseline" }));
-  expect(screen.getByLabelText("Name for the new plan")).toHaveValue("Copy of Baseline");
-  expect(menu).toHaveAttribute("open");
-
   fireEvent.mouseDown(document.body);
   expect(menu).not.toHaveAttribute("open");
+
+  // Duplicate is a visible row button; its name form opens in the row.
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate Baseline" }));
+  expect(screen.getByLabelText("Name for the new plan")).toHaveValue("Copy of Baseline");
 });
 
 test("the More button toggles the menu", async () => {
@@ -221,8 +224,8 @@ test("phone card layout keeps table semantics and labels every cell", async () =
     within(row)
       .getAllByRole("cell")
       .map((c) => c.getAttribute("data-label")),
-  ).toEqual(["Latest version", "Updated", "Actions"]);
-  expect(within(row).getByRole("button", { name: "Open Baseline" })).toBeVisible();
+  ).toEqual(["Last saved", "Status", "Actions"]);
+  expect(within(row).getByRole("button", { name: "Duplicate Baseline" })).toBeVisible();
   // The cards live in the phone block, after the base .plans rules.
   const phone = css.indexOf(".plans-table thead");
   expect(phone).toBeGreaterThan(css.indexOf(".plans .row-actions {"));

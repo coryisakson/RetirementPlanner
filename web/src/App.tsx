@@ -119,14 +119,7 @@ export default function App() {
             <LocationsPage />
           </>
         ) : planId === null ? (
-          <>
-            <h2 className="page-title">Plans</h2>
-            <nav>
-              <a href="#/locations">Location profiles</a> ·{" "}
-              <a href="#/compare">Compare scenarios</a>
-            </nav>
-            <PlansPage onOpen={go} />
-          </>
+          <PlansPage onOpen={go} />
         ) : (
           <>
             <nav>

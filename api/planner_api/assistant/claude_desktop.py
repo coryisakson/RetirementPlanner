@@ -30,7 +30,7 @@ KEEP_BACKUPS = 3
 
 NOT_DESKTOP = (
     "Connecting Claude Desktop is only available in the desktop app. For Docker or Olares, "
-    "follow the manual steps in docs/CHAT.md."
+    "follow the manual steps in docs/MCP.md."
 )
 
 router = APIRouter(prefix="/api/assistant", tags=["assistant"])

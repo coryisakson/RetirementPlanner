@@ -36,7 +36,7 @@ test("opening a plan puts it in the URL hash, and the hash reopens it", async ()
   const server = fakeServer();
   server.addPlan("Baseline");
   const first = renderApp();
-  fireEvent.click(await screen.findByRole("button", { name: "Baseline" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Baseline" }));
   // The plan opens on the Overview, so the (still mounted) inputs are in the hidden group.
   expect(await screen.findByRole("form", { name: "Scenario", hidden: true })).toBeInTheDocument();
   expect(window.location.hash).toBe("#/plans/1");
@@ -50,7 +50,7 @@ test("opening a plan puts it in the URL hash, and the hash reopens it", async ()
 
 test("New plan (guided) opens the wizard at #/new and Cancel returns to the list", async () => {
   window.sessionStorage.clear();
-  fakeServer();
+  fakeServer().addPlan("Baseline");
   renderApp();
   const entry = await screen.findByRole("link", { name: "New plan (guided)" });
   expect(entry).toHaveAttribute("href", "#/new");

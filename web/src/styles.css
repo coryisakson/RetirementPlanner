@@ -722,7 +722,7 @@ button.danger {
 }
 
 .empty-state {
-  max-width: 60ch;
+  max-width: 40rem;
 }
 
 .empty-state-actions {
@@ -792,8 +792,143 @@ button.danger {
   vertical-align: middle;
 }
 
-.plans tbody th button.link {
-  font-size: 1rem;
+.plans-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.plans-head .page-title {
+  margin: 0.5rem 0;
+}
+
+.plans-head nav {
+  margin: 0;
+}
+
+.resume-card {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--color-action);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+}
+
+.resume-card h3 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.resume-card p {
+  margin: var(--space-1) 0;
+}
+
+.resume-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.resume-notes {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resume-card button {
+  margin-top: var(--space-2);
+}
+
+.list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.list-controls h3 {
+  margin: 0 auto 0 0;
+}
+
+.archived-toggle,
+.plan-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+}
+
+.plan-filter {
+  margin-bottom: var(--space-2);
+}
+
+.plans a.button {
+  min-height: 2rem;
+  box-sizing: border-box;
+}
+
+/* Cells are nowrap by default; a long plan name must wrap or it pushes the actions off screen. */
+.plan-link,
+.plans tbody th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.plans tbody th {
+  min-width: 12rem;
+}
+
+.plan-sub {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.plan-version {
+  font-weight: 400;
+}
+
+.plan-status .badge {
+  margin: 0 var(--space-1) 0 0;
+}
+
+.other-ways {
+  margin: var(--space-4) 0;
+}
+
+.other-ways summary {
+  cursor: pointer;
+  min-height: 2rem;
+}
+
+.other-ways > * + * {
+  margin-top: var(--space-2);
+}
+
+.load-error {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius);
+}
+
+.load-error p {
+  margin: var(--space-1) 0;
+}
+
+.skeleton span {
+  display: block;
+  height: 2.5rem;
+  margin: var(--space-2) 0;
+  border-radius: var(--radius);
+  background: var(--bg-muted);
 }
 
 .row-actions {
@@ -805,6 +940,7 @@ button.danger {
 .plans .row-actions {
   flex-wrap: nowrap;
   align-items: flex-start;
+  gap: 0.5rem;
 }
 
 /* "More" menu: a popover fixed at the button's viewport rect (PlansPage measures it), so the
@@ -2410,6 +2546,31 @@ html {
 
   .plans-table td.row-actions::before {
     content: none;
+  }
+
+  .plans-table td.plan-status:empty {
+    display: none;
+  }
+
+  .plans-table td.row-actions button,
+  .plans-table td.row-actions summary {
+    min-height: 2.25rem;
+  }
+
+  .plans-head nav {
+    flex-basis: 100%;
+  }
+
+  .resume-card button,
+  .list-controls a.button,
+  .empty-state-actions button,
+  .empty-state > button {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+
+  .empty-state-actions {
+    flex-direction: column;
   }
 }
 

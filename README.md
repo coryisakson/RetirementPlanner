@@ -101,7 +101,7 @@ Full details, the release steps and what is still manual are in [docs/UPGRADES.m
 ## Quick start
 
 1. Open the app and choose **New plan (guided)** for a six-step wizard, or **New plan from sample**
-   to start from an example couple and edit it.
+   to start from an example couple and edit it (with plans already saved, the sample and import options are under **Other ways to start**).
 2. Fill in household, accounts, income, health and locations on the **Inputs** tabs. Every field
    has a **?** with a plain-English explanation and a source link.
 3. Read the **Overview**: net to heirs, ending balance, lifetime federal tax, and whether the plan
@@ -112,6 +112,14 @@ Full details, the release steps and what is still manual are in [docs/UPGRADES.m
 New to the app? Read the [First 5 minutes](docs/USER_GUIDE.md#first-5-minutes) guide.
 
 The [user guide](docs/USER_GUIDE.md) walks through every page.
+
+## Ask an AI assistant about your plan (optional)
+
+Off by default. With an access token set, a chat app such as Claude Desktop can read your plan, make
+changes to the draft (always undoable) and answer "what if" questions. The Windows app has a one-click
+**Connect to Claude Desktop** button in the footer. Whatever the assistant reads goes to the provider
+of the model behind it. Setup for every install type, what works and what does not, and privacy:
+[Use an AI assistant with your plan](docs/MCP.md).
 
 ## How the model treats your money
 
@@ -131,6 +139,8 @@ The [user guide](docs/USER_GUIDE.md) walks through every page.
 |---|---|
 | [User guide](docs/USER_GUIDE.md) | Every page, tab and panel, and the full flow |
 | [Leftover income](docs/LEFTOVER_INCOME.md) | Where surplus cash goes and every money movement |
+| [AI assistant (MCP)](docs/MCP.md) | Connect Claude Desktop or another chat app: setup per install type, tools, undo, privacy |
+| [Chat tools reference](docs/CHAT.md) | What each chat tool does and the `what_if` formats |
 | [Adding a place](docs/LOCATIONS.md) | Location profiles, including the AI-chat route |
 | [Claim at 62 and reinvest](docs/SOCIAL_SECURITY_EARLY_CLAIM.md) | The early-claim setting and its comparison |
 | [HSA medical while working](docs/HSA_MEDICAL_WHILE_WORKING.md) | Leaving the HSA invested while working |
