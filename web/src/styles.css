@@ -876,9 +876,15 @@ button.danger {
   box-sizing: border-box;
 }
 
+/* Cells are nowrap by default; a long plan name must wrap or it pushes the actions off screen. */
 .plan-link,
 .plans tbody th {
+  white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.plans tbody th {
+  min-width: 12rem;
 }
 
 .plan-sub {
