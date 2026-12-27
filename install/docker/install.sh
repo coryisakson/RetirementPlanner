@@ -51,7 +51,7 @@ EOF
 
 # Keep the update and uninstall scripts next to the compose file (scheduled updates run from here).
 HERE="$(cd "$(dirname "$0")" && pwd)"
-for f in update.sh uninstall.sh UNINSTALL.md; do
+for f in update.sh uninstall.sh UNINSTALL.md update.command; do
     if [ -f "$HERE/$f" ] && [ "$HERE/$f" != "$DIR/$f" ]; then
         cp "$HERE/$f" "$DIR/$f"
     fi

@@ -242,7 +242,7 @@ def update_check_enabled(env: Mapping[str, str], stored: bool | None) -> bool:
         return False
     if stored is not None:
         return stored
-    return env.get("RP_ENVIRONMENT") == "desktop" or env.get("RP_UPDATE_CHECK") == "1"
+    return env.get("RP_ENVIRONMENT") in ("desktop", "docker") or env.get("RP_UPDATE_CHECK") == "1"
 
 
 router = APIRouter(prefix="/api/update", tags=["update"])
