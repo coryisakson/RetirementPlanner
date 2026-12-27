@@ -39,7 +39,7 @@ export const OOP_MEDICAL_ID = "oop-medical";
 /** Element id of the Health coverage card, where ACA plans are entered. */
 export const HEALTH_COVERAGE_ID = "health-coverage";
 
-/** Element id of the near-cliff warning margin field, where the Cliffs tab sends you. */
+/** Element id of the near-cliff warning margin field, where the Taxes and cliffs tab sends you. */
 export const NEAR_CLIFF_MARGIN_ID = "near-cliff-margin";
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;

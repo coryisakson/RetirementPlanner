@@ -1,6 +1,6 @@
 // Results-pages review slice P-S5: inputs move out of results pages. The spending strategy is
 // edited in Budget and Market only (not the Active strategy bar, not Monte Carlo); the near-cliff
-// warning margin is edited on the Health tab only (the Cliffs tab shows it).
+// warning margin is edited on the Health tab only (the Taxes and cliffs tab shows it).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
@@ -98,7 +98,7 @@ test("the Health tab holds the near-cliff margin, with help; Cliffs only shows i
       hidden: true,
     }),
   ).toBeInTheDocument();
-  openTab("Cliffs");
+  openTab("Taxes and cliffs");
   const margin = await screen.findByTestId("near-cliff-margin");
   expect(margin).toHaveTextContent("Warning margin: $5,000 of income below a line");
   expect(within(margin).queryByRole("spinbutton")).toBeNull();

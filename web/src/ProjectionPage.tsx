@@ -114,19 +114,28 @@ export const OUTPUT_TABS = [
   { id: "summary", label: "Plan summary", short: "Summary" },
   { id: "projection", label: "Projection", short: "Projection" },
   { id: "strategy", label: "Withdrawals and strategy", short: "Withdrawals" },
-  { id: "waterfall", label: "Income waterfall and RMD threshold", short: "Waterfall" },
+  { id: "taxes", label: "Taxes and cliffs", short: "Taxes and cliffs" },
   { id: "roth", label: "Roth conversions and optimizer", short: "Roth" },
   { id: "levers", label: "Levers", short: "Levers" },
   { id: "compare", label: "Comparison", short: "Compare" },
   { id: "montecarlo", label: "Monte Carlo", short: "Monte Carlo" },
   { id: "locations", label: "Locations compare", short: "Compare places" },
-  { id: "cliffs", label: "Cliffs", short: "Cliffs" },
   { id: "inheritance", label: "Inheritance", short: "Inheritance" },
   { id: "recommendations", label: "Recommendations", short: "Recommend" },
   { id: "history", label: "Version history", short: "History" },
 ] as const;
 type OutputTab = (typeof OUTPUT_TABS)[number]["id"];
 const OUTPUT_TAB_IDS: string[] = OUTPUT_TABS.map((t) => t.id);
+
+/** Retired results tab ids and where they open now. Bookmarks, the chat's show_tab and in-page
+ * links may still use them; each lands on its section of the tab that replaced it. */
+const TAB_REDIRECTS: Record<string, { tab: OutputTab; section: string }> = {
+  waterfall: { tab: "taxes", section: "taxes-waterfall" },
+  cliffs: { tab: "taxes", section: "taxes-cliffs" },
+};
+const TAB_ALIASES = Object.fromEntries(
+  Object.entries(TAB_REDIRECTS).map(([old, r]) => [old, r.tab]),
+);
 
 /** Tabs whose panels hold their own state (jobs, analyses): once opened they stay mounted (hidden
  * when not shown) so switching tabs neither reruns nor loses them. The other tabs draw from the
@@ -407,7 +416,22 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setInputsShown is stable enough
   }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [tab, selectTab] = useTabState("out", OUTPUT_TAB_IDS, "overview", false);
+  // A section to bring into view once its tab has drawn it (an old tab id now opens part of a
+  // merged tab); the counter re-runs the scroll even when the tab itself does not change.
+  const pendingSection = useRef<string | null>(null);
+  const [sectionAsked, setSectionAsked] = useState(0);
+  const askSection = (section: string | null) => {
+    pendingSection.current = section;
+    if (section) setSectionAsked((n) => n + 1);
+  };
+  const [tab, selectTab] = useTabState(
+    "out",
+    OUTPUT_TAB_IDS,
+    "overview",
+    false,
+    TAB_ALIASES,
+    (old) => askSection(TAB_REDIRECTS[old].section),
+  );
   const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
   // Fields the browser rejects: in the input tabs, and in the Budget and Market panel (which also
   // opens and scrolls into view on a bumped signal).
@@ -431,11 +455,14 @@ function Editor({
   // A new tab starts at the top, not at the previous tab's scroll offset.
   const toTop = () => window.scrollTo(0, 0);
   const setTab = (id: string) => {
+    const redirect = TAB_REDIRECTS[id];
+    const to = redirect?.tab ?? id;
     toTop();
-    selectTab(id);
+    selectTab(to);
     setInputsShown(false);
     setDrawerOpen(false);
-    setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
+    setVisited((v) => (v.has(to) ? v : new Set(v).add(to)));
+    askSection(redirect?.section ?? null);
   };
   const setInTab = (id: string) => {
     toTop();
@@ -451,7 +478,7 @@ function Editor({
       0,
     );
   };
-  // The margin is edited on the Health tab; the Cliffs tab only shows it.
+  // The margin is edited on the Health tab; the Taxes and cliffs tab only shows it.
   const openNearCliffMargin = () => {
     setInTab("health");
     window.setTimeout(() => {
@@ -753,6 +780,14 @@ function Editor({
         <Badge>{pins.length} pinned</Badge>
       ) : undefined,
   }));
+  useEffect(() => {
+    if (!pendingSection.current) return;
+    // Not drawn yet (the run is pending): tried again when the result arrives.
+    const el = document.getElementById(pendingSection.current);
+    if (!el) return;
+    el.scrollIntoView?.({ block: "start" });
+    pendingSection.current = null;
+  }, [sectionAsked, tab, result]);
   const shown = (id: OutputTab) => tab === id || (KEEP_MOUNTED.has(id) && visited.has(id));
   const out = (id: OutputTab, children: ReactNode) => (
     <TabPanel prefix="output" id={id} active={tab === id}>
@@ -1182,15 +1217,59 @@ function Editor({
             )}
 
             {out(
-              "waterfall",
+              "taxes",
               result ? (
                 <>
-                  <PageAnswer>{waterfallAnswer(result)}</PageAnswer>
-                  <RmdCard rmd={result.rmd_outlook} tax={result.tax_outlook} />
-                  <WaterfallView rows={result.rows} />
+                  <PageAnswer>
+                    {waterfallAnswer(result)} {cliffsAnswer(result, margin)}
+                  </PageAnswer>
+                  <div id="taxes-waterfall">
+                    <RmdCard rmd={result.rmd_outlook} tax={result.tax_outlook} />
+                    <WaterfallView rows={result.rows} />
+                  </div>
+                  <section id="taxes-cliffs" aria-labelledby="taxes-cliffs-heading">
+                    <h3 id="taxes-cliffs-heading">Income against tax and cliff lines, by year</h3>
+                    <CliffChart rows={result.rows} real={real} />
+                    <p className="muted small" data-testid="near-cliff-margin">
+                      Warning margin: {money(margin)} of income below a line (
+                      <button type="button" className="link" onClick={openNearCliffMargin}>
+                        change on the Health tab
+                      </button>
+                      ).
+                    </p>
+                    <div className="actions">
+                      <span className="muted" aria-live="polite" data-testid="near-cliff-count">
+                        {(() => {
+                          const years = result.rows.filter((r) =>
+                            r.cliffs.headroom.some(
+                              (h) => h.headroom !== null && Number(h.headroom) <= margin,
+                            ),
+                          ).length;
+                          return `${years} year${years === 1 ? "" : "s"} within ${money(margin)} of a cliff`;
+                        })()}
+                        {result.summary.irmaa_missing_lookback_years.length > 0 &&
+                          `; IRMAA lookback MAGI missing for ${result.summary.irmaa_missing_lookback_years.join(", ")} (enter prior-year MAGI)`}
+                      </span>
+                    </div>
+                    {result.rows.some((r) =>
+                      r.cliffs.headroom.some((h) => h.cliff === "aca_target"),
+                    ) && (
+                      <p data-testid="cap-years">
+                        {(result.summary.over_aca_target_years ?? []).length === 0
+                          ? "MAGI stays under your ACA cap in every year it applies."
+                          : `MAGI is over your ACA cap in ${result.summary.over_aca_target_years!.join(", ")}. Open a year's math for the reason.`}
+                      </p>
+                    )}
+                    <p className="muted small">
+                      Near-cliff badges per year are in the year table on the Projection tab.
+                    </p>
+                  </section>
+                  <FeieResults result={result} names={names} />
                 </>
               ) : (
-                needsRun("the income waterfall and the RMD tax threshold")
+                needsRun(
+                  "income tax by year, the RMD tax threshold and the ACA, IRMAA and Medicaid cliffs",
+                )
               ),
             )}
 
@@ -1264,58 +1343,10 @@ function Editor({
 
             {out(
               "locations",
-              <>
-                <TimelineComparePanel
-                  scenario={scenario}
-                  onAddTimeline={() => openInput("locations")}
-                />
-                {result && <FeieResults result={result} names={names} />}
-              </>,
-            )}
-
-            {out(
-              "cliffs",
-              result ? (
-                <>
-                  <PageAnswer>{cliffsAnswer(result, margin)}</PageAnswer>
-                  <CliffChart rows={result.rows} real={real} />
-                  <p className="muted small" data-testid="near-cliff-margin">
-                    Warning margin: {money(margin)} of income below a line (
-                    <button type="button" className="link" onClick={openNearCliffMargin}>
-                      change on the Health tab
-                    </button>
-                    ).
-                  </p>
-                  <div className="actions">
-                    <span className="muted" aria-live="polite" data-testid="near-cliff-count">
-                      {(() => {
-                        const years = result.rows.filter((r) =>
-                          r.cliffs.headroom.some(
-                            (h) => h.headroom !== null && Number(h.headroom) <= margin,
-                          ),
-                        ).length;
-                        return `${years} year${years === 1 ? "" : "s"} within ${money(margin)} of a cliff`;
-                      })()}
-                      {result.summary.irmaa_missing_lookback_years.length > 0 &&
-                        `; IRMAA lookback MAGI missing for ${result.summary.irmaa_missing_lookback_years.join(", ")} (enter prior-year MAGI)`}
-                    </span>
-                  </div>
-                  {result.rows.some((r) =>
-                    r.cliffs.headroom.some((h) => h.cliff === "aca_target"),
-                  ) && (
-                    <p data-testid="cap-years">
-                      {(result.summary.over_aca_target_years ?? []).length === 0
-                        ? "MAGI stays under your ACA cap in every year it applies."
-                        : `MAGI is over your ACA cap in ${result.summary.over_aca_target_years!.join(", ")}. Open a year's math for the reason.`}
-                    </p>
-                  )}
-                  <p className="muted small">
-                    Near-cliff badges per year are in the year table on the Projection tab.
-                  </p>
-                </>
-              ) : (
-                needsRun("ACA, IRMAA and Medicaid cliffs")
-              ),
+              <TimelineComparePanel
+                scenario={scenario}
+                onAddTimeline={() => openInput("locations")}
+              />,
             )}
 
             {out(

@@ -271,8 +271,8 @@ test("cliff columns, near-cliff badges follow the margin, and the cliff chart", 
   expect(within(row2026).getByText("Near ACA cliff")).toBeInTheDocument();
   expect(row2027).toHaveTextContent("Over ACA cliff: lost $12,036");
   expect(screen.getByLabelText("Projection summary")).toHaveTextContent("$12,036");
-  // The cliff chart and the margin are on the Cliffs tab.
-  openTab("Cliffs");
+  // The cliff chart and the margin are on the Taxes and cliffs tab.
+  openTab("Taxes and cliffs");
   expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("1 year within $5,000");
   expect(
     screen.getByRole("figure", { name: /Taxable income and MAGI against bracket and cliff/ }),
@@ -287,7 +287,7 @@ test("cliff columns, near-cliff badges follow the margin, and the cliff chart", 
   // A $2,000 margin: 2026 is $2,600 under the cliff, no longer "near". The margin is an input
   // and goes to the server with the draft.
   fireEvent.change(field, { target: { value: "2000" } });
-  openTab("Cliffs");
+  openTab("Taxes and cliffs");
   expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("0 years within $2,000");
   expect(screen.getByTestId("near-cliff-margin")).toHaveTextContent("Warning margin: $2,000");
   openTab("Projection");
@@ -482,7 +482,7 @@ test("compare two versions shows field changes and headline results side by side
   expect(calls(server, "/api/plans/1/diff?a=1&b=2&results=true")).toHaveLength(1);
 });
 
-test("with an ACA cap the Cliffs tab and year detail say where MAGI stands in plain English", async () => {
+test("with an ACA cap the Taxes and cliffs tab and year detail say where MAGI stands in plain English", async () => {
   const server = setup();
   const cap = (over: boolean) => ({
     cliff: "aca_target" as const,
@@ -527,7 +527,7 @@ test("with an ACA cap the Cliffs tab and year detail say where MAGI stands in pl
   expect(document.getElementById("detail-2027")).toHaveTextContent(
     "$3,000 over your 250% cap: RMDs, wages and benefits alone exceed the cap, so it is unavoidable",
   );
-  openTab("Cliffs");
+  openTab("Taxes and cliffs");
   expect(screen.getByTestId("cap-years")).toHaveTextContent("over your ACA cap in 2027");
 });
 

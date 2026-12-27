@@ -334,7 +334,10 @@ test("a Details link on the page switches the tab", async () => {
   const issues = await screen.findByRole("list", { name: "Top issues" });
   const item = within(issues).getAllByText(/cliff/i)[0].closest("li") as HTMLElement;
   fireEvent.click(within(item).getByRole("button", { name: "Open" }));
-  expect(screen.getByRole("tab", { name: "Cliffs" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Taxes and cliffs" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 });
 
 // --- deltas on the plan page -------------------------------------------------------------------

@@ -392,7 +392,9 @@ def test_set_parameter_summary_inputs_and_show_tab(live: Live) -> None:
             )
             out["summary"] = _data(await call(c, "get_summary", {"plan_id": pid}))
             out["inputs"] = await call(c, "get_inputs", {"path": "assumptions"})
+            # "cliffs" is a retired tab id, still accepted (it opens part of "taxes").
             out["tab_none"] = _data(await call(c, "show_tab", {"tab": "cliffs"}))
+            out["taxes"] = _data(await call(c, "show_tab", {"tab": "taxes"}))
             sub = bus.subscribe()
             out["tab"] = _data(await call(c, "show_tab", {"tab": "accounts"}))
             got.append(await sub.get(5))
@@ -410,6 +412,7 @@ def test_set_parameter_summary_inputs_and_show_tab(live: Live) -> None:
     inputs = out["inputs"].get("result", out["inputs"])
     assert inputs["inflation"] == "0.03"
     assert out["tab_none"]["browser_open"] is False and "No browser" in out["tab_none"]["note"]
+    assert out["taxes"]["tab"] == "taxes"
     assert out["tab"]["browser_open"] is True
     assert got[0]["type"] == "ui.navigate"
     assert got[0]["data"] == {"plan_id": pid, "group": "in", "tab": "accounts"}
