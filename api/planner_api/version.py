@@ -18,7 +18,7 @@ _SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEV = "dev"
 # Set by scripts/bump-app-version.sh, so every build (desktop, Docker, Olares) knows its date.
-RELEASE_DATE = "2026-12-26"
+RELEASE_DATE = "2026-12-27"
 
 
 def _read(path: Path) -> str | None:
