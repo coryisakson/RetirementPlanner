@@ -958,7 +958,7 @@ function HealthFields({
       >
         Add coverage
       </button>
-      <p className="muted">
+      <p className="muted wrap-anywhere">
         Location:{" "}
         {loc ? `${loc.name || loc.id}${loc.us_resident ? "" : " (not US-resident)"}` : "none"}.
         Medicaid adult group:{" "}

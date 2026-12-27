@@ -619,13 +619,22 @@ export default function YearTable({
       else next.add(year);
       return next;
     });
+  const [compact, setCompact] = useState(true);
   const hasAlt = rows.some((r) => r.alternatives);
   const columns = hasAlt
     ? COLUMNS.flatMap((c) => (c === "End balance" ? [ALT_COLUMN, c] : [c]))
     : COLUMNS;
   return (
     <div className="table-wrap">
-      <table className="years">
+      <button
+        type="button"
+        className="secondary"
+        aria-pressed={!compact}
+        onClick={() => setCompact((c) => !c)}
+      >
+        {compact ? "Show all 23 columns" : "Show the main columns only"}
+      </button>
+      <table className={compact ? "years compact" : "years"}>
         <caption>
           Year-by-year projection in {real ? "start-year (real)" : "nominal"} dollars
         </caption>

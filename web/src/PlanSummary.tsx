@@ -68,21 +68,26 @@ function Table({
 }) {
   return (
     <div className="table-wrap">
-      <table className="summary-table" aria-label={name}>
-        <thead>
-          <tr>
+      <table className="summary-table stack-table" role="table" aria-label={name}>
+        <thead role="rowgroup">
+          <tr role="row">
             {head.map(([h, right]) => (
-              <th key={h} scope="col" className={right ? "num" : undefined}>
+              <th key={h} scope="col" role="columnheader" className={right ? "num" : undefined}>
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((r, i) => (
-            <tr key={i}>
+            <tr key={i} role="row">
               {r.map((c, j) => (
-                <td key={j} className={head[j][1] ? "num" : undefined}>
+                <td
+                  key={j}
+                  role="cell"
+                  data-label={j === 0 ? undefined : head[j][0]}
+                  className={head[j][1] ? "num" : undefined}
+                >
                   {c}
                 </td>
               ))}

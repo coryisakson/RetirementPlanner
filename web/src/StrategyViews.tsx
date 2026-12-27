@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   compareStrategies,
   runClaiming,
@@ -19,6 +19,7 @@ import {
 } from "./api";
 import EarlyClaimChart from "./EarlyClaimChart";
 import { money } from "./format";
+import { SAME_STRATEGY_REASON, stableText } from "./sameStrategy";
 import { CEILING_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
 
 const m = (v: string | null | undefined) => (v == null ? "—" : money(Number(v)));
@@ -95,37 +96,54 @@ export function WaterfallView({ rows }: { rows: YearRow[] }) {
         </div>
       </dl>
       <div className="table-wrap">
-        <table aria-label="Thresholds near the household">
+        <table className="stack-table" role="table" aria-label="Thresholds near the household">
           <caption>Thresholds near the household ({row.year})</caption>
-          <thead>
-            <tr>
-              <th>Threshold</th>
-              <th>Measured on</th>
-              <th>Household</th>
-              <th>Threshold</th>
-              <th>Room (− = over)</th>
-              <th>Rule</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">Threshold</th>
+              <th role="columnheader">Measured on</th>
+              <th role="columnheader">Household</th>
+              <th role="columnheader">Threshold</th>
+              <th role="columnheader">Room (− = over)</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {w.thresholds.map((t) => (
-              <tr key={t.key} aria-current={t.key === w.nearest ? "true" : undefined}>
-                <th scope="row">
+              <tr key={t.key} role="row" aria-current={t.key === w.nearest ? "true" : undefined}>
+                <th scope="row" role="rowheader">
                   {t.label}
                   {t.key === w.nearest && <span className="badge warn">nearest</span>}
                 </th>
-                <td>{t.measure}</td>
-                <td>{m(t.value)}</td>
-                <td>{m(t.threshold)}</td>
-                <td>{signed(t.distance)}</td>
-                <td>
-                  <code>{t.rule}</code>
+                <td role="cell" data-label="Measured on">
+                  {t.measure}
+                </td>
+                <td role="cell" data-label="Household">
+                  {m(t.value)}
+                </td>
+                <td role="cell" data-label="Threshold">
+                  {m(t.threshold)}
+                </td>
+                <td role="cell" data-label="Room (− = over)">
+                  {signed(t.distance)}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <details>
+        <summary>Show the math: rules behind these thresholds</summary>
+        <dl className="lines">
+          {w.thresholds.map((t) => (
+            <Fragment key={t.key}>
+              <dt>{t.label}</dt>
+              <dd>
+                <code>{t.rule}</code>
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      </details>
     </section>
   );
 }
@@ -614,9 +632,17 @@ function SummaryCells({ s }: { s: ProjectionSummary }) {
 
 /** Two strategies side by side on the same inputs. */
 export function ComparePanel({ scenario }: { scenario: Scenario }) {
-  const [preset, setPreset] = useState(0);
   const current = strategyOf(scenario);
-  const other = { ...current, ...COMPARE_PRESETS[preset][1] };
+  const withPreset = (i: number) => ({ ...current, ...COMPARE_PRESETS[i][1] });
+  const differs = (i: number) => stableText(withPreset(i)) !== stableText(current);
+  // Start on the first preset that is not the current strategy, so the first click compares two
+  // different things.
+  const [preset, setPreset] = useState(() => {
+    const i = COMPARE_PRESETS.findIndex((_, k) => differs(k));
+    return i < 0 ? 0 : i;
+  });
+  const other = withPreset(preset);
+  const same = !differs(preset);
   const cmp = useMutation({ mutationFn: () => compareStrategies(scenario, current, other) });
   const d = cmp.data;
   return (
@@ -633,10 +659,20 @@ export function ComparePanel({ scenario }: { scenario: Scenario }) {
             ))}
           </select>
         </label>
-        <button type="button" onClick={() => cmp.mutate()} disabled={cmp.isPending}>
+        <button
+          type="button"
+          onClick={() => cmp.mutate()}
+          disabled={cmp.isPending || same}
+          aria-describedby={same ? "strategy-same" : undefined}
+        >
           {cmp.isPending ? "Comparing…" : "Compare strategies"}
         </button>
       </div>
+      {same && (
+        <p id="strategy-same" className="muted">
+          {SAME_STRATEGY_REASON}
+        </p>
+      )}
       {cmp.error && (
         <p role="alert" className="error">
           {cmp.error.message}

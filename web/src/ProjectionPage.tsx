@@ -39,7 +39,7 @@ import { CapStrategyCompare } from "./ComparePage";
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { keepMine, mergeDraft, type DraftConflict as FieldConflict } from "./draftMerge";
-import { money, when } from "./format";
+import { describeReturnPath, money, when } from "./format";
 import NumberInput, { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
 import { markChanged, snapshotFields } from "./highlightChanged";
 import OverviewHeader from "./OverviewHeader";
@@ -116,7 +116,7 @@ export const OUTPUT_TABS = [
   { id: "levers", label: "Levers", short: "Levers" },
   { id: "compare", label: "Comparison", short: "Compare" },
   { id: "montecarlo", label: "Monte Carlo", short: "Monte Carlo" },
-  { id: "locations", label: "Locations compare", short: "Locations" },
+  { id: "locations", label: "Locations compare", short: "Compare places" },
   { id: "cliffs", label: "Cliffs", short: "Cliffs" },
   { id: "inheritance", label: "Inheritance", short: "Inheritance" },
   { id: "recommendations", label: "Recommendations", short: "Recommend" },
@@ -1118,9 +1118,9 @@ function Editor({
                 <section aria-label="Results">
                   <h3>{result.scenario_name || "Projection"}</h3>
                   <p className="muted">
-                    {result.start_year}–{result.end_year}, returns {result.return_path}, inflation{" "}
-                    {(Number(result.inflation) * 100).toFixed(1)}%. Years after the last verified
-                    tax year use projected (inflation-indexed) rules.
+                    {result.start_year}–{result.end_year}, {describeReturnPath(result.return_path)},
+                    inflation {(Number(result.inflation) * 100).toFixed(1)}%. Years after the last
+                    verified tax year use projected (inflation-indexed) rules.
                   </p>
                   <Summary result={result} real={real} />
                   <BalanceChart

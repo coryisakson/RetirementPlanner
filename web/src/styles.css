@@ -520,6 +520,40 @@ table.years {
   width: 100%;
 }
 
+/* Main columns only: hides RMD (6) and Location through Surplus/Reinvested (9-20), so End
+   balance and Status stay on screen. Alternative holdings, when present, is shown before End
+   balance. */
+table.years.compact th:nth-child(6),
+table.years.compact td:nth-child(6),
+table.years.compact th:nth-child(n + 9):nth-child(-n + 20),
+table.years.compact td:nth-child(n + 9):nth-child(-n + 20) {
+  display: none;
+}
+
+/* Status and the math button wrap, so they fit beside End balance instead of widening the table. */
+table.years.compact th:nth-last-child(-n + 2),
+table.years.compact td:nth-last-child(-n + 2) {
+  white-space: normal;
+  text-align: left;
+  min-width: 6rem;
+}
+
+/* The year stays visible while the wide table scrolls sideways. */
+table.years:not(.compact) tbody th,
+table.years:not(.compact) thead th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg-subtle);
+}
+
+.table-wrap {
+  background:
+    linear-gradient(to right, Canvas 30%, transparent) left / 2rem 100% local no-repeat,
+    linear-gradient(to left, Canvas 30%, transparent) right / 2rem 100% local no-repeat,
+    linear-gradient(to right, rgb(31 35 40 / 20%), transparent) left / 0.6rem 100% scroll no-repeat,
+    linear-gradient(to left, rgb(31 35 40 / 20%), transparent) right / 0.6rem 100% scroll no-repeat;
+}
+
 caption {
   text-align: left;
   font-weight: 600;
@@ -1605,6 +1639,58 @@ table.years tr.clickable {
   height: calc(100vh - var(--overview-h));
   overflow-y: auto;
   scrollbar-width: thin;
+  /* A shadow at the bottom edge while more items are scrolled out of sight. */
+  background:
+    linear-gradient(Canvas 30%, transparent) top / 100% 2rem local no-repeat,
+    linear-gradient(to top, Canvas 30%, transparent) bottom / 100% 2rem local no-repeat,
+    linear-gradient(rgb(31 35 40 / 20%), transparent) top / 100% 0.6rem scroll no-repeat,
+    linear-gradient(to top, rgb(31 35 40 / 20%), transparent) bottom / 100% 0.6rem scroll no-repeat;
+}
+
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+
+/* A row of presets where one is in force: the active one is filled, the others outlined. */
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+
+.segmented button.active {
+  font-weight: 600;
+}
+
+/* The cliff chart's line list: the chart's own legend on wide screens, a fold on phones, where ten
+   legend lines would squeeze the plot to a strip. */
+.chart-lines {
+  display: none;
+}
+
+.chart-lines ul {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.chart-line-swatch {
+  display: inline-block;
+  width: 1.25rem;
+  height: 3px;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+}
+
+@media (max-width: 640px) {
+  .chart-lines {
+    display: block;
+  }
+
+  .chart .recharts-legend-wrapper {
+    display: none;
+  }
 }
 
 .side-rail-toggle {
@@ -2498,6 +2584,78 @@ html {
   }
 }
 
+/* --- phone: waterfall lines keep their amounts on screen; wide result tables become cards ----
+   The label cell wraps (it was nowrap, which pushed the amount off the right edge). The table
+   parts of .stack-table set their ARIA roles in the markup, as .plans-table does. */
+@media (max-width: 640px) {
+  .waterfall .mini th[scope="row"] {
+    white-space: normal;
+    text-align: left;
+  }
+
+  .waterfall .mini td:first-child {
+    min-width: 0;
+    width: 1.25rem;
+    padding-right: 0;
+  }
+
+  .waterfall .mini td:last-child {
+    white-space: nowrap;
+  }
+
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table th,
+  .stack-table td {
+    display: block;
+  }
+
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .stack-table tr {
+    margin-bottom: 0.5rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .stack-table th,
+  .stack-table td {
+    padding: 0.2rem 0;
+    border-bottom: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .stack-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--fg-muted);
+  }
+
+  .stack-table td.stack-note:empty {
+    display: none;
+  }
+
+  .stack-table td.row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding-top: 0.4rem;
+  }
+
+  .stack-table caption {
+    display: block;
+  }
+}
+
 /* --- phone: each plan row is a stacked card --------------------------------------------
    Table parts become blocks, so PlansPage sets their ARIA roles explicitly (display: block
    would otherwise drop the table semantics) and each cell carries a data-label that is shown
@@ -2743,9 +2901,22 @@ html {
     margin: 0;
   }
 
+  /* The label and chevron share a line; the summary gets its own, wrapped, so the spending
+     figure is never cut to "Spend $1…". */
   .assumption-bar-head {
+    flex-wrap: wrap;
     min-height: 2rem;
-    gap: 0.5rem;
+    gap: 0 0.5rem;
+  }
+
+  .assumption-bar-summary {
+    order: 3;
+    flex: 1 1 100%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    margin-bottom: 0.4rem;
   }
 
   .assumption-bar-toggle {
