@@ -1,84 +1,100 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import type { ProjectionResult } from "./api";
+import type { ProjectionResult, YearRow } from "./api";
 import OverviewPage from "./OverviewPage";
-import { overviewSummary } from "./overviewSummary";
+import { balanceLine, overviewAnswer } from "./overviewSummary";
 import { RESULT, SAMPLE } from "./testFixtures";
 
-const BASE: ProjectionResult = {
+/** A synthetic year: its balance, shortfall and deflator; everything else from the fixture. */
+const yr = (year: number, end: string, shortfall = "0.00", deflator = "1"): YearRow => ({
+  ...RESULT.rows[0],
+  year,
+  deflator,
+  end_total: end,
+  shortfall,
+  shortfall_flag: shortfall !== "0.00",
+});
+
+/** 2026–2030; short in the last two years. Nominal short 1,000 + 3,000; real 1,000/1.25 + 3,000/1.5. */
+const SHORT: ProjectionResult = {
   ...RESULT,
-  end_year: 2060,
+  start_year: 2026,
+  end_year: 2030,
+  rows: [
+    yr(2026, "500000.00"),
+    yr(2027, "800000.00", "0.00", "1.1"),
+    yr(2028, "200000.00", "0.00", "1.2"),
+    yr(2029, "0.00", "1000.00", "1.25"),
+    yr(2030, "0.00", "3000.00", "1.5"),
+  ],
   summary: {
     ...RESULT.summary,
-    shortfall_years: [],
-    net_to_heirs: "1500000.00",
-    net_to_heirs_real: "1100000.00",
-    ending_balance: "1600000.00",
-    ending_balance_real: "1200000.00",
+    shortfall_years: [2030, 2029],
+    net_to_heirs: "0.00",
+    net_to_heirs_real: "0.00",
     lifetime_federal_tax: "250000.00",
   },
 };
-const SHORT: ProjectionResult = {
-  ...BASE,
-  summary: { ...BASE.summary, shortfall_years: [2050, 2051, 2054] },
+const FUNDED: ProjectionResult = {
+  ...SHORT,
+  rows: SHORT.rows.map((r) => ({ ...r, shortfall: "0.00", shortfall_flag: false })),
+  summary: { ...SHORT.summary, shortfall_years: [] },
 };
 
-test("funded: says so through the end year, with the header's formatted figures", () => {
-  const out = overviewSummary(BASE, false, 0);
-  expect(out.funded).toBe(true);
-  expect(out.coverage).toBe("Funded through 2060: this projection covers spending in every year.");
-  expect(out.money).toBe(
-    "By 2060 it leaves $1,500,000 net to heirs in nominal dollars, with $250,000 of lifetime income tax, federal and state (nominal dollars).",
-  );
-  expect(out.issues).toBeNull();
+test("funded: says so through the end year", () => {
+  expect(overviewAnswer(FUNDED, false)).toEqual({
+    funded: true,
+    text: "Funded through 2030: spending is covered in every year.",
+  });
 });
 
-test("shortfall: uses the header's shortfall label, including a gap in the years", () => {
-  const out = overviewSummary(SHORT, false, 0);
-  expect(out.funded).toBe(false);
-  expect(out.coverage).toBe(
-    "Shortfall from 2050 (3 years, not every year): spending is not fully covered in those years.",
-  );
-});
-
-test("real dollars: heirs figure switches to the real value and says so; tax stays nominal", () => {
-  const out = overviewSummary(BASE, true, 0);
-  expect(out.money).toContain("$1,100,000 net to heirs in real (start-year) dollars");
-  expect(out.money).toContain(
-    "$250,000 of lifetime income tax, federal and state (nominal dollars)",
+test("shortfall: when the money lasts to, and how much is short over which years", () => {
+  expect(overviewAnswer(SHORT, false)).toEqual({
+    funded: false,
+    text: "Money lasts to 2028; short $4,000 (nominal $) in 2029–2030.",
+  });
+  // 1000 / 1.25 + 3000 / 1.5 = 800 + 2000
+  expect(overviewAnswer(SHORT, true).text).toBe(
+    "Money lasts to 2028; short $2,800 (start-year $) in 2029–2030.",
   );
 });
 
-test("no inheritance result: falls back to the ending balance, real or nominal", () => {
-  const none = {
-    ...BASE,
-    summary: { ...BASE.summary, net_to_heirs: null, net_to_heirs_real: null },
-  };
-  expect(overviewSummary(none, false, 0).money).toContain(
-    "ends with a balance of $1,600,000 in nominal dollars",
+test("shortfall: one year, a broken run, and short from the start year", () => {
+  const one = { ...SHORT, summary: { ...SHORT.summary, shortfall_years: [2030] } };
+  expect(overviewAnswer(one, false).text).toBe(
+    "Money lasts to 2029; short $3,000 (nominal $) in 2030.",
   );
-  expect(overviewSummary(none, true, 0).money).toContain(
-    "ends with a balance of $1,200,000 in real (start-year) dollars",
+  const gaps = { ...SHORT, summary: { ...SHORT.summary, shortfall_years: [2027, 2029, 2030] } };
+  expect(overviewAnswer(gaps, false).text).toBe(
+    "Money lasts to 2026; short $4,000 (nominal $) in 3 years from 2027 (not every year).",
+  );
+  const first = { ...SHORT, summary: { ...SHORT.summary, shortfall_years: [2026, 2029, 2030] } };
+  expect(overviewAnswer(first, false).text).toBe(
+    "Short from the first year: $4,000 (nominal $) in 3 years from 2026 (not every year).",
   );
 });
 
-test("issue count: singular, plural and none", () => {
-  expect(overviewSummary(BASE, false, 1).issues).toBe(
-    "1 input issue still open, so these figures may change.",
-  );
-  expect(overviewSummary(BASE, false, 3).issues).toBe(
-    "3 input issues still open, so these figures may change.",
-  );
-  expect(overviewSummary(BASE, false, 0).issues).toBeNull();
-});
-
-test("the wording describes; it never advises", () => {
-  for (const r of [BASE, SHORT]) {
-    const out = overviewSummary(r, false, 2);
-    expect(`${out.coverage} ${out.money} ${out.issues}`).not.toMatch(
-      /\byou should\b|\bshould\b|recommend/i,
-    );
+test("the answer does not repeat the hero figures and never advises", () => {
+  for (const r of [FUNDED, SHORT]) {
+    const { text } = overviewAnswer(r, false);
+    expect(text).not.toMatch(/heirs|income tax|\$250,000/);
+    expect(text).not.toMatch(/\bshould\b|recommend/i);
   }
+});
+
+test("balance line: the peak, then when savings run out or what is left", () => {
+  expect(balanceLine(SHORT, false)).toBe(
+    "Savings peak at $800,000 in 2027 and run out in 2029 (nominal $).",
+  );
+  const kept: ProjectionResult = {
+    ...FUNDED,
+    rows: [yr(2026, "900000.00"), yr(2027, "700000.00", "0.00", "1.1")],
+  };
+  // 700,000 / 1.1 = 636,363.6
+  expect(balanceLine(kept, true)).toBe(
+    "Savings are highest at the end of 2026 ($900,000) and end at $636,364 in 2027 (start-year $).",
+  );
+  expect(balanceLine({ ...FUNDED, rows: [] }, false)).toBeNull();
 });
 
 function page(result: ProjectionResult, real = false, onOpenTab = vi.fn()) {
@@ -102,20 +118,41 @@ function page(result: ProjectionResult, real = false, onOpenTab = vi.fn()) {
   return onOpenTab;
 }
 
-test("the Overview shows the summary and only links to Levers (nothing runs)", () => {
+test("the Overview opens with the answer and only links elsewhere (nothing runs)", () => {
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   const onOpenTab = page(SHORT);
   const box = screen.getByLabelText("Plain-language summary");
-  expect(box).toHaveTextContent("Shortfall from 2050");
-  expect(box).toHaveTextContent("$1,500,000 net to heirs");
-  fireEvent.click(screen.getByRole("button", { name: /Levers/ }));
-  expect(onOpenTab).toHaveBeenCalledWith("levers");
+  expect(within(box).getByRole("status", { name: "Funded state" })).toHaveTextContent(
+    "Money lasts to 2028; short $4,000 (nominal $) in 2029–2030.",
+  );
+  expect(box).not.toHaveTextContent("net to heirs");
+  fireEvent.click(within(box).getByRole("button", { name: "See the short years" }));
+  expect(onOpenTab).toHaveBeenLastCalledWith("projection");
+  fireEvent.click(within(box).getByRole("button", { name: /Levers/ }));
+  expect(onOpenTab).toHaveBeenLastCalledWith("levers");
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
-test("the Overview summary follows the real-dollars switch", () => {
-  page(BASE, true);
-  expect(screen.getByLabelText("Plain-language summary")).toHaveTextContent(
-    "$1,100,000 net to heirs in real (start-year) dollars",
+test("the shortfall is stated once below the header: not again in Top issues", () => {
+  page(SHORT);
+  expect(screen.getAllByText(/\bshort \$|Shortfall/)).toHaveLength(1);
+  const issues = screen.getByRole("list", { name: "Top issues" });
+  expect(issues).not.toHaveTextContent(/short/i);
+});
+
+test("the answer follows the real switch; a funded plan has no short-years link", () => {
+  page(SHORT, true);
+  expect(screen.getByRole("status", { name: "Funded state" })).toHaveTextContent(
+    "$2,800 (start-year $)",
+  );
+  cleanup();
+  page(FUNDED);
+  expect(screen.queryByRole("button", { name: "See the short years" })).toBeNull();
+});
+
+test("the balance chart has its answer above it", () => {
+  page(SHORT);
+  expect(screen.getByTestId("balance-answer")).toHaveTextContent(
+    "Savings peak at $800,000 in 2027 and run out in 2029 (nominal $).",
   );
 });

@@ -117,9 +117,8 @@ test("the Overview hero and sentence use the income tax, with federal beneath", 
   expect(kpi).toHaveTextContent("$356,000");
   expect(kpi).toHaveTextContent("of which federal $300,000, state and local $61,000");
   expect(kpi).toHaveTextContent("foreign tax credit −$5,000");
-  expect(screen.getByLabelText("Plain-language summary")).toHaveTextContent(
-    "$356,000 of lifetime income tax, federal and state (nominal dollars)",
-  );
+  // The hero carries the figure; the answer above it does not repeat it.
+  expect(screen.getByLabelText("Plain-language summary")).not.toHaveTextContent("$356,000");
 });
 
 test("the Projection tiles: income tax headline, true tax + cliff and score names, people by name", () => {

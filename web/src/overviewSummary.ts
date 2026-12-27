@@ -1,47 +1,61 @@
 import type { ProjectionResult } from "./api";
 import { money } from "./format";
-import { lifetimeIncomeTax } from "./incomeTax";
-import { shortfallLabel } from "./shortfall";
 
-/** The Overview's plain-language summary: what the projection on screen says, in sentences built
- * only from figures the client already holds, formatted as the header formats them. It describes
- * the projection; it makes no recommendation. */
-export interface OverviewSummary {
-  /** Whether any projected year runs short. */
+/** The Overview's answer: does the money last, and if not, from when and by how much. Built only
+ * from figures the client already holds. It is the one place below the header that states the
+ * funded status; the hero figures (heirs, income tax) are not repeated in it. It describes the
+ * projection; it makes no recommendation. */
+export interface OverviewAnswer {
+  /** Whether every projected year is covered. */
   funded: boolean;
-  /** Sentence 1: funded or not, with the same wording as the header's funded text. */
-  coverage: string;
-  /** Sentence 2: where the projection ends and what the lifetime income tax is. */
-  money: string;
-  /** Sentence 3, when input issues are open: they may change the figures. Null otherwise. */
-  issues: string | null;
+  text: string;
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** "2065", "2064–2065", or "3 years from 2050 (not every year)". */
+function span(years: number[]): string {
+  const first = years[0];
+  const last = years[years.length - 1];
+  const unbroken = years.every((y, i) => i === 0 || y === years[i - 1] + 1);
+  if (!unbroken) return `${years.length} years from ${first} (not every year)`;
+  return first === last ? String(first) : `${first}–${last}`;
+}
 
-export function overviewSummary(
-  result: ProjectionResult,
-  real: boolean,
-  issueCount: number,
-): OverviewSummary {
-  const s = result.summary;
-  const dollars = (v: string | null | undefined) => money(Number(v));
-  const shortfall = s.shortfall_years;
-  const funded = shortfall.length === 0;
-  const coverage = funded
-    ? `Funded through ${result.end_year}: this projection covers spending in every year.`
-    : `${shortfallLabel(shortfall)}: spending is not fully covered in those years.`;
-  const heirs = real ? s.net_to_heirs_real : s.net_to_heirs;
-  const units = real ? "real (start-year) dollars" : "nominal dollars";
-  const ending = real ? s.ending_balance_real : s.ending_balance;
-  const tax = `${money(lifetimeIncomeTax(s).total)} of lifetime income tax, federal and state (nominal dollars)`;
-  const moneyLine =
-    heirs != null
-      ? `By ${result.end_year} it leaves ${dollars(heirs)} net to heirs in ${units}, with ${tax}.`
-      : `By ${result.end_year} it ends with a balance of ${dollars(ending)} in ${units}, with ${tax}.`;
-  const issues =
-    issueCount > 0
-      ? `${plural(issueCount, "input issue")} still open, so these figures may change.`
-      : null;
-  return { funded, coverage, money: moneyLine, issues };
+/** The balance chart's text answer, so the page reads without the chart: when savings peak, and
+ * when they run out or what is left at the end. Null without rows. */
+export function balanceLine(result: ProjectionResult, real: boolean): string | null {
+  const points = result.rows.map((r) => ({
+    year: r.year,
+    total: Number(r.end_total) / (real ? Number(r.deflator) : 1),
+  }));
+  if (points.length === 0) return null;
+  const peak = points.reduce((a, b) => (b.total > a.total ? b : a));
+  const units = real ? "start-year $" : "nominal $";
+  const empty = points.find((p) => Math.round(p.total) <= 0);
+  const last = points[points.length - 1];
+  const high =
+    peak === points[0]
+      ? `Savings are highest at the end of ${peak.year} (${money(Math.round(peak.total))})`
+      : `Savings peak at ${money(Math.round(peak.total))} in ${peak.year}`;
+  const end = empty
+    ? `run out in ${empty.year}`
+    : `end at ${money(Math.round(last.total))} in ${last.year}`;
+  return `${high} and ${end} (${units}).`;
+}
+
+export function overviewAnswer(result: ProjectionResult, real: boolean): OverviewAnswer {
+  const years = [...result.summary.shortfall_years].sort((a, b) => a - b);
+  if (years.length === 0)
+    return {
+      funded: true,
+      text: `Funded through ${result.end_year}: spending is covered in every year.`,
+    };
+  const short = result.rows
+    .filter((r) => years.includes(r.year))
+    .reduce((sum, r) => sum + Number(r.shortfall) / (real ? Number(r.deflator) : 1), 0);
+  const amount = `${money(Math.round(short))} (${real ? "start-year $" : "nominal $"})`;
+  const lead =
+    years[0] > result.start_year
+      ? `Money lasts to ${years[0] - 1}; short`
+      : "Short from the first year:";
+  return { funded: false, text: `${lead} ${amount} in ${span(years)}.` };
 }

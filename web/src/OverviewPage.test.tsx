@@ -95,7 +95,13 @@ test("the hero row holds Net to heirs and Lifetime income tax; the rest sit unde
   expect(hero.querySelectorAll(".kpi")).toHaveLength(2);
   expect(hero).toHaveTextContent("Lifetime income tax (federal + state)");
   expect(screen.queryByRole("group", { name: "Cliffs" })).toBeNull(); // now in the cost card
-  expect(screen.getByRole("group", { name: "Timing" })).toHaveTextContent("First RMD year");
+  expect(screen.queryByRole("group", { name: "Timing" })).toBeNull(); // now one Milestones line
+  const milestones = screen.getByRole("list", { name: "Milestones" });
+  expect(milestones).toHaveTextContent(
+    "Social Security starts Pat 2035, $60,000 in all (nominal $)",
+  );
+  expect(milestones).toHaveTextContent("First required withdrawal (RMD): 2043");
+  expect(milestones.querySelector(".kpi")).toBeNull();
 });
 
 test("real dollars switch the figures and the unit names", () => {
@@ -134,35 +140,62 @@ test("a card whose datum is absent is omitted", () => {
   expect(screen.getByRole("group", { name: /^Ending balance/ })).toBeInTheDocument();
 });
 
-test("funded plan: green banner with the plan name; no issues says so", () => {
+test("funded plan: green banner, no second copy of the plan name; no issues says so", () => {
   view(props());
   const banner = screen.getByRole("status", { name: "Funded state" });
   expect(banner).toHaveTextContent("Funded through 2027");
   expect(banner).toHaveClass("good");
-  expect(screen.getByRole("heading", { name: "Synthetic plan" })).toBeInTheDocument();
+  // The plan name is the page title (toolbar); the Overview does not repeat it.
+  expect(screen.queryByRole("heading", { name: "Synthetic plan" })).toBeNull();
   expect(screen.getByText("✓ No issues found")).toBeInTheDocument();
 });
 
-test("shortfall: red banner with the count and the first year, and it is an issue", () => {
+test("shortfall: red banner with the last funded year and the amount; not again in issues", () => {
   view(props({ result: RESULT }));
   const banner = screen.getByRole("status", { name: "Funded state" });
-  expect(banner).toHaveTextContent("Shortfall from 2027 (1 year)");
+  expect(banner).toHaveTextContent("Money lasts to 2026; short $1,000 (nominal $) in 2027.");
   expect(banner).toHaveClass("bad");
   const issues = screen.getByRole("list", { name: "Top issues" });
-  expect(within(issues).getByText(/Shortfall from 2027/)).toBeInTheDocument();
+  expect(issues).not.toHaveTextContent(/short/i);
 });
 
 test("top issues: at most three, validation first, each links to its tab", () => {
   const onOpenTab = vi.fn();
   const onOpenIssues = vi.fn();
-  view(props({ result: RESULT, issueCount: 2, onOpenTab, onOpenIssues }));
+  const result: ProjectionResult = {
+    ...RESULT,
+    rows: RESULT.rows.map((r) => ({ ...r, unknown_costs: ["home_tax"] })),
+    summary: { ...RESULT.summary, irmaa_missing_lookback_years: [2027] },
+  };
+  view(props({ result, issueCount: 2, onOpenTab, onOpenIssues }));
   const list = screen.getByRole("list", { name: "Top issues" });
   const items = within(list).getAllByRole("listitem");
   expect(items).toHaveLength(3);
   expect(items[0]).toHaveTextContent("2 input issues");
   fireEvent.click(within(items[0]).getByRole("button", { name: /Open/ }));
   expect(onOpenIssues).toHaveBeenCalled();
+  expect(items[1]).toHaveTextContent("Over the ACA subsidy cliff in 2027");
   fireEvent.click(within(items[1]).getByRole("button", { name: /Open/ }));
+  expect(onOpenTab).toHaveBeenCalledWith("cliffs");
+});
+
+test("leftover income: one line; how to invest it opens under it", () => {
+  const onOpenTab = vi.fn();
+  const result: ProjectionResult = {
+    ...FUNDED,
+    rows: FUNDED.rows.map((r) => ({ ...r, leftover_spent: "2000.00", surplus_spent: "0.00" })),
+  };
+  view(props({ result, onOpenTab }));
+  const note = screen.getByLabelText("Where leftover income goes");
+  expect(note.querySelectorAll("p")).toHaveLength(1);
+  expect(note).toHaveTextContent(
+    "Income left over is spent, not invested: about $2,000 a year while working.",
+  );
+  const how = within(note).getByRole("button", { name: "How to invest it" });
+  fireEvent.click(how);
+  expect(how).toHaveAttribute("aria-expanded", "true");
+  expect(note).toHaveTextContent("enter a yearly contribution on an account");
+  fireEvent.click(within(note).getByRole("button", { name: "By year" }));
   expect(onOpenTab).toHaveBeenCalledWith("projection");
 });
 
@@ -270,7 +303,7 @@ test("a plan opens on the Overview, and it reuses the one projection run", async
   expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
   await waitFor(() =>
     expect(screen.getByRole("status", { name: "Funded state" })).toHaveTextContent(
-      "Shortfall from",
+      /Money lasts to \d{4}; short \$/,
     ),
   );
   // The Overview is the first tab of the Results group.

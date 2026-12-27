@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 import type { Scenario, YearRow } from "./api";
-import { leftoverLines } from "./leftoverNote";
+import { leftoverLine } from "./leftoverNote";
 import { SpendingFields } from "./ScenarioForm";
 import { StrategyHarness } from "./StrategyHarness";
 import { MCCALL, RESULT, SAMPLE } from "./testFixtures";
@@ -45,13 +45,17 @@ test("the projection table shows leftover spent, surplus spent and reinvested wi
   );
 });
 
-test("the overview sentences state the rule, the amounts and every reinvestment", () => {
-  const lines = leftoverLines(rows());
-  expect(lines[0]).toMatch(/^While working, income left after tax, contributions and planned/);
-  expect(lines[0]).toContain("about $12,000 a year");
-  expect(lines[0]).toContain("To invest more, enter a yearly contribution on an account.");
-  expect(lines[1]).toContain("surplus above spending (about $5,000 a year");
-  expect(lines[2]).toBe("Reinvested because of your settings: $3,000 of sale proceeds.");
+test("the overview line states the amounts and every reinvestment, in one line", () => {
+  expect(leftoverLine(rows())).toBe(
+    "Income left over is spent, not invested: about $12,000 a year while working, about $5,000 a year after retirement. Reinvested because of your settings: $3,000 of sale proceeds.",
+  );
+  const none = rows().map((r) => ({
+    ...r,
+    leftover_spent: "0.00",
+    surplus_spent: "0.00",
+    reinvested_by_source: {},
+  }));
+  expect(leftoverLine(none)).toBeNull();
 });
 
 test("the spending fields say planned spending is a floor", () => {
