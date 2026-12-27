@@ -53,7 +53,9 @@ test("the cap control sets the withdrawal and conversion cap fields", () => {
   const changes: Scenario[] = [];
   render(<Harness onChange={(s) => changes.push(s)} />);
   const panel = screen.getByRole("group", { name: "Strategy" });
-  fireEvent.change(within(panel).getByLabelText("ACA MAGI cap"), { target: { value: "250" } });
+  fireEvent.change(within(panel).getByLabelText("Keep income under an ACA line"), {
+    target: { value: "250" },
+  });
   const st = changes.at(-1)!.strategy!;
   expect(st.withdrawal).toMatchObject({
     kind: "cap_fill",
@@ -61,12 +63,16 @@ test("the cap control sets the withdrawal and conversion cap fields", () => {
     magi_buffer_usd: 5000,
   });
   expect(st.roth_conversion.limits).toMatchObject({ aca_fpl_pct: 250, aca_buffer_usd: 5000 });
-  fireEvent.change(within(panel).getByLabelText("ACA MAGI cap"), { target: { value: "custom" } });
+  fireEvent.change(within(panel).getByLabelText("Keep income under an ACA line"), {
+    target: { value: "custom" },
+  });
   fireEvent.change(within(panel).getByLabelText("Cap (% of poverty line)"), {
     target: { value: "300" },
   });
   expect(changes.at(-1)!.strategy!.withdrawal.magi_cap_fpl_pct).toBe(300);
-  fireEvent.change(within(panel).getByLabelText("ACA MAGI cap"), { target: { value: "off" } });
+  fireEvent.change(within(panel).getByLabelText("Keep income under an ACA line"), {
+    target: { value: "off" },
+  });
   const off = changes.at(-1)!.strategy!;
   expect(off.withdrawal.magi_cap_fpl_pct ?? null).toBeNull();
   expect(off.roth_conversion.limits?.aca_fpl_pct ?? null).toBeNull();
@@ -84,6 +90,6 @@ test("applying the 250% preset sets the strategy and merges its law flags", () =
     aca_buffer_usd: 5000,
   });
   expect(out.law).toEqual({ aca_subsidy_cliff: false, aca_cost_sharing: true });
-  expect(screen.getByLabelText("ACA MAGI cap")).toHaveValue("250");
+  expect(screen.getByLabelText("Keep income under an ACA line")).toHaveValue("250");
   expect(screen.getByLabelText("Withdrawal policy")).toHaveValue("cap_fill");
 });

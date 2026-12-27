@@ -647,7 +647,7 @@ test("the active strategy is collapsed to its one-line summary, and the choice i
   setup();
   const first = await openPage();
   const bar = screen.getByRole("region", { name: "Strategy bar" });
-  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Baseline order");
+  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Simple order");
   const toggle = within(bar).getByRole("button", { name: "Change strategy" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   // Collapsed, but still mounted so its fields stay validated.
@@ -700,7 +700,7 @@ test("the strategy bar changes the strategy and the headline follows it", async 
   const server = setup();
   await openPage();
   const bar = screen.getByRole("region", { name: "Strategy bar" });
-  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Baseline order");
+  expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Simple order");
   await waitFor(() =>
     expect(within(bar).getByLabelText("Headline metrics")).not.toHaveTextContent(
       "Lifetime federal tax—",
@@ -727,19 +727,19 @@ test("pin options for comparison: chips, save-first, and the comparison with win
   await openPage();
   await expandStrategyBar();
   const bar = screen.getByRole("region", { name: "Strategy bar" });
-  fireEvent.click(within(bar).getByRole("button", { name: "Pin for comparison" }));
+  fireEvent.click(within(bar).getByRole("button", { name: "Keep this option to compare" }));
   const chips = await within(bar).findByRole("list", { name: "Pinned options" });
   expect(within(chips).getAllByRole("listitem")).toHaveLength(1);
-  expect(chips).toHaveTextContent("v1: Fixed · Baseline order");
+  expect(chips).toHaveTextContent("v1: Fixed · Simple order");
   // The same saved version cannot be pinned twice.
-  expect(within(bar).getByRole("button", { name: "Pin for comparison" })).toBeDisabled();
+  expect(within(bar).getByRole("button", { name: "Keep this option to compare" })).toBeDisabled();
 
   // A changed strategy is saved as a new version, then pinned.
   fireEvent.change(within(bar).getByLabelText("Withdrawal policy"), {
     target: { value: "proportional" },
   });
   expect(within(bar).getByText(/Pinning saves the edits as a new version/)).toBeInTheDocument();
-  fireEvent.click(within(bar).getByRole("button", { name: "Pin for comparison" }));
+  fireEvent.click(within(bar).getByRole("button", { name: "Keep this option to compare" }));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const after = await screen.findByRole("list", { name: "Pinned options" });
   await waitFor(() => expect(within(after).getAllByRole("listitem")).toHaveLength(2));

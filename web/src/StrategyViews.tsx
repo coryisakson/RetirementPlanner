@@ -19,6 +19,7 @@ import {
 } from "./api";
 import EarlyClaimChart from "./EarlyClaimChart";
 import { money } from "./format";
+import { measureLabel, roomText, thresholdLabel } from "./labels";
 import PageAnswer from "./PageAnswer";
 import { SAME_STRATEGY_REASON, stableText } from "./sameStrategy";
 import { CEILING_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
@@ -80,15 +81,15 @@ export function WaterfallView({ rows }: { rows: YearRow[] }) {
       <p data-testid="waterfall-explanation">{w.explanation}</p>
       <dl className="tiles">
         <div>
-          <dt>Tax-free zone</dt>
+          <dt>Income you can have tax-free (your deductions)</dt>
           <dd>{m(w.tax_free_zone)}</dd>
         </div>
         <div>
-          <dt>Room left in the zone</dt>
+          <dt>Tax-free room left</dt>
           <dd>{m(w.zone_left)}</dd>
         </div>
         <div>
-          <dt>RMD alone over the zone</dt>
+          <dt>RMD above the tax-free amount</dt>
           <dd>{m(w.rmd_alone_over_zone)}</dd>
         </div>
         <div>
@@ -101,22 +102,22 @@ export function WaterfallView({ rows }: { rows: YearRow[] }) {
           <caption>Thresholds near the household ({row.year})</caption>
           <thead role="rowgroup">
             <tr role="row">
-              <th role="columnheader">Threshold</th>
+              <th role="columnheader">Income line</th>
               <th role="columnheader">Measured on</th>
               <th role="columnheader">Household</th>
               <th role="columnheader">Threshold</th>
-              <th role="columnheader">Room (− = over)</th>
+              <th role="columnheader">Room</th>
             </tr>
           </thead>
           <tbody role="rowgroup">
             {w.thresholds.map((t) => (
               <tr key={t.key} role="row" aria-current={t.key === w.nearest ? "true" : undefined}>
                 <th scope="row" role="rowheader">
-                  {t.label}
+                  {thresholdLabel(t.label)}
                   {t.key === w.nearest && <span className="badge warn">nearest</span>}
                 </th>
                 <td role="cell" data-label="Measured on">
-                  {t.measure}
+                  {measureLabel(t.measure)}
                 </td>
                 <td role="cell" data-label="Household">
                   {m(t.value)}
@@ -124,8 +125,8 @@ export function WaterfallView({ rows }: { rows: YearRow[] }) {
                 <td role="cell" data-label="Threshold">
                   {m(t.threshold)}
                 </td>
-                <td role="cell" data-label="Room (− = over)">
-                  {signed(t.distance)}
+                <td role="cell" data-label="Room">
+                  {roomText(Number(t.distance), money)}
                 </td>
               </tr>
             ))}
@@ -137,9 +138,9 @@ export function WaterfallView({ rows }: { rows: YearRow[] }) {
         <dl className="lines">
           {w.thresholds.map((t) => (
             <Fragment key={t.key}>
-              <dt>{t.label}</dt>
+              <dt>{thresholdLabel(t.label)}</dt>
               <dd>
-                <code>{t.rule}</code>
+                {t.label} ({t.measure}): <code>{t.rule}</code>
               </dd>
             </Fragment>
           ))}
@@ -163,7 +164,7 @@ export function RmdCard({ rmd, tax }: { rmd: RmdOutlook; tax: TaxOutlook }) {
           </dd>
         </div>
         <div>
-          <dt>Pre-tax balance where the RMD alone is taxed</dt>
+          <dt>Pre-tax balance at which RMDs alone become taxable</dt>
           <dd data-testid="rmd-threshold">
             {m(rmd.threshold_balance)}
             {rmd.threshold_balance_real && (
@@ -178,7 +179,7 @@ export function RmdCard({ rmd, tax }: { rmd: RmdOutlook; tax: TaxOutlook }) {
           </dd>
         </div>
         <div>
-          <dt>RMD alone over the zone from</dt>
+          <dt>RMDs alone become taxable from</dt>
           <dd data-testid="rmd-threshold-year">{rmd.threshold_year ?? "Never"}</dd>
         </div>
       </dl>
@@ -195,7 +196,7 @@ export function RmdCard({ rmd, tax }: { rmd: RmdOutlook; tax: TaxOutlook }) {
                   <th>RMD</th>
                   <th>Balance (prior Dec 31)</th>
                   <th>Divisor</th>
-                  <th>Tax-free zone</th>
+                  <th>Tax-free amount</th>
                   <th>Threshold balance</th>
                   <th>RMD alone taxed</th>
                 </tr>
@@ -264,7 +265,7 @@ export function SearchTable({ search }: { search: StrategySearch }) {
               <th>Cliff costs</th>
               <th>ACA credit</th>
               <th>Ending balance</th>
-              <th>After-tax ending balance</th>
+              <th>Left at the end, after tax</th>
               <th>Shortfall years</th>
             </tr>
           </thead>
@@ -475,7 +476,7 @@ export function LeverPanel({
           each lowers lifetime tax and cliff costs.
         </PageAnswer>
       )}
-      <h3>Minimize it: lever analysis</h3>
+      <h3>What one change helps most?</h3>
       <div className="actions">
         <button type="button" onClick={() => levers.mutate()} disabled={levers.isPending}>
           {levers.isPending ? "Running candidates…" : "Analyze levers"}
@@ -510,12 +511,12 @@ export function LeverPanel({
               <thead>
                 <tr>
                   <th>Lever</th>
-                  <th>Saves (tax + cliff)</th>
+                  <th>Lowers federal tax and cliff effects by</th>
                   <th>Federal tax</th>
-                  <th>IRMAA − ACA credit</th>
+                  <th>Health-premium effect</th>
                   <th>Ending balance</th>
-                  <th>Net to heirs (change)</th>
-                  <th>Tax on heirs (change)</th>
+                  <th>Left to heirs (change)</th>
+                  <th>Total tax on the way to heirs (change)</th>
                   <th>Shortfall years</th>
                 </tr>
               </thead>
@@ -567,7 +568,7 @@ export function LeverPanel({
               <thead>
                 <tr>
                   <th>Claim ages</th>
-                  <th>After-tax ending (today&apos;s $)</th>
+                  <th>Left at the end, after tax (today&apos;s $)</th>
                   <th>Lifetime SS</th>
                   <th>Federal tax</th>
                   <th>Cliff costs</th>
@@ -616,7 +617,7 @@ export const COMPARE_PRESETS: [string, Partial<StrategyPlan>][] = [
   ],
   ["Tax-minimizing", { withdrawal: { kind: "tax_minimizing" } }],
   [
-    "Roth conversions to IRMAA tier 1",
+    "Roth conversions up to the Medicare surcharge",
     { roth_conversion: { kind: "fill_to_threshold", threshold: "irmaa_tier_1" } },
   ],
   [
@@ -698,7 +699,7 @@ export function ComparePanel({ scenario }: { scenario: Scenario }) {
                 <th>Score</th>
                 <th>Roth conversions</th>
                 <th>Ending balance</th>
-                <th>After-tax ending</th>
+                <th>Left at the end, after tax</th>
               </tr>
             </thead>
             <tbody>

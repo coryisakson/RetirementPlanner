@@ -19,8 +19,19 @@ const base: Scenario = {
 test("the one-line summary lists spending first, then the order of the strategy controls", () => {
   // Controls when expanded: spending strategy, withdrawal policy, Roth conversion, SS claim age, market model.
   expect(strategyLabel(base)).toBe(
-    "Guardrails · Bracket fill · Roth $20,000/yr · SS 67 · Monte Carlo",
+    "Guardrails · Fill a low tax bracket from pre-tax first · Roth $20,000/yr · SS 67 · Random returns",
   );
+});
+
+test("a conversion to a threshold is named in words, with the one IRMAA tier numbering", () => {
+  const to = (threshold: "irmaa_tier_1" | "irmaa_tier_2") =>
+    strategyLabel({
+      ...base,
+      strategy: { ...base.strategy!, roth_conversion: { kind: "fill_to_threshold", threshold } },
+    });
+  expect(to("irmaa_tier_1")).toContain("Roth below the Medicare surcharge");
+  expect(to("irmaa_tier_2")).toContain("Roth to Medicare surcharge tier 1");
+  expect(to("irmaa_tier_1")).not.toMatch(/irmaa|_/i);
 });
 
 test("the default spending strategy is named first too, and absent parts are skipped", () => {

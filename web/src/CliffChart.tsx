@@ -11,6 +11,7 @@ import {
 import type { YearRow } from "./api";
 import { SERIES_COLORS } from "./BalanceChart";
 import { money } from "./format";
+import { thresholdLabel } from "./labels";
 import { display } from "./YearTable";
 
 const compact = new Intl.NumberFormat("en-US", {
@@ -54,9 +55,15 @@ export function cliffSeries(rows: YearRow[], real: boolean) {
   );
   const names: Record<string, string> = {
     taxable_income: "Taxable income",
-    magi: "ACA MAGI",
+    magi: "Income for the ACA test (MAGI)",
+    // Cliff lines name their own test; bracket edges say they compare with taxable income.
     ...Object.fromEntries(
-      shown.map(([k, v]) => [k, `${v.label} (${v.basis === "magi" ? "MAGI" : "taxable income"})`]),
+      shown.map(([k, v]) => [
+        k,
+        v.basis === "magi"
+          ? thresholdLabel(v.label)
+          : `${thresholdLabel(v.label)} (taxable income)`,
+      ]),
     ),
   };
   return { data, top, shown, names };
@@ -69,8 +76,8 @@ export default function CliffChart({ rows, real }: { rows: YearRow[]; real: bool
       <figcaption>
         Taxable income and MAGI against bracket edges and cliff lines (
         {real ? "start-year dollars" : "nominal dollars"}). Brackets compare with taxable income,
-        cliffs with MAGI; the IRMAA line is the tier that this year&apos;s MAGI sets two years
-        later.
+        cliffs with MAGI; a Medicare surcharge (IRMAA) line is the tier that this year&apos;s MAGI
+        sets two years later.
       </figcaption>
       <ResponsiveContainer width="100%" height={320}>
         <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>

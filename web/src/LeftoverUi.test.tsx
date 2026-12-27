@@ -36,13 +36,13 @@ const rows = (): YearRow[] => [
 
 test("the projection table shows leftover spent, surplus spent and reinvested with tooltips", () => {
   render(<YearTable rows={rows()} real={false} />);
-  for (const name of ["Leftover spent", "Surplus spent", "Reinvested"]) {
+  for (const name of ["Extra spent (working)", "Extra spent (retired)", "Reinvested"]) {
     const th = screen.getByRole("columnheader", { name });
     expect(th.getAttribute("title")?.length).toBeGreaterThan(40);
   }
-  expect(screen.getByRole("columnheader", { name: "Leftover spent" }).title).toContain(
-    "yearly contribution",
-  );
+  const working = screen.getByRole("columnheader", { name: "Extra spent (working)" });
+  expect(working.title).toContain("yearly contribution");
+  expect(working.title).toContain("Leftover spent"); // the help keeps the old name
 });
 
 test("the overview line states the amounts and every reinvestment, in one line", () => {
@@ -62,7 +62,7 @@ test("the spending fields say planned spending is a floor", () => {
   render(<SpendingFields scenario={SAMPLE} set={() => {}} />);
   const note = screen.getByTestId("spending-floor-note");
   expect(note.textContent).toContain("floor");
-  expect(note.textContent).toContain("Leftover spent");
+  expect(note.textContent).toContain("Extra spent (working)");
 });
 
 test("Reinvest surplus is off by default and offers only brokerage and cash accounts", () => {

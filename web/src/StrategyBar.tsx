@@ -8,6 +8,7 @@ import {
   type ProjectionResult,
   type Scenario,
   type SpendingKind,
+  type Threshold,
   type WithdrawalKind,
 } from "./api";
 import { ComparisonTable } from "./ComparePage";
@@ -57,7 +58,16 @@ function withSpendingKind(s: Scenario, kind: SpendingKind): Scenario["spending"]
   return { ...s.spending, strategy };
 }
 
-/** "Guardrails · Bracket fill · Roth to IRMAA tier 1 · SS 67/70 · Monte Carlo". */
+/** Where a fill-to-threshold conversion stops, in a few words. */
+const CONVERSION_STOPS: Record<Threshold, string> = {
+  irmaa_tier_1: "Roth below the Medicare surcharge",
+  irmaa_tier_2: "Roth to Medicare surcharge tier 1",
+  aca_cliff: "Roth to the ACA cliff",
+  aca_target: "Roth to your ACA cap",
+  medicaid: "Roth to the Medicaid line",
+};
+
+/** "Guardrails · Bracket fill · Roth below the Medicare surcharge · SS 67/70 · Random returns". */
 export function strategyLabel(s: Scenario): string {
   const st = strategyOf(s);
   const w = WITHDRAWAL_OPTIONS.find(([k]) => k === st.withdrawal.kind)?.[1] ?? st.withdrawal.kind;
@@ -66,7 +76,7 @@ export function strategyLabel(s: Scenario): string {
     c.kind === "none"
       ? "no conversions"
       : c.kind === "fill_to_threshold"
-        ? `Roth to ${(c.threshold ?? "irmaa_tier_1").replace(/_/g, " ")}`
+        ? CONVERSION_STOPS[c.threshold ?? "irmaa_tier_1"]
         : c.kind === "fill_to_bracket"
           ? `Roth to ${(c.ceiling ?? "bracket_22").replace("bracket_", "")}% top`
           : c.kind === "fixed"
@@ -351,7 +361,7 @@ export function StrategyBar({
             disabled={pinState.disabled !== null || pinState.pending}
             title={pinState.disabled ?? (pinState.savesFirst ? "Saves a new version first" : "")}
           >
-            {pinState.pending ? "Pinning…" : "Pin for comparison"}
+            {pinState.pending ? "Keeping…" : "Keep this option to compare"}
           </button>
           <span className="muted small">
             {pinState.disabled ??
@@ -426,8 +436,8 @@ export function PinnedComparison({ pins }: { pins: Pin[] }) {
       <h3>Pinned options side by side</h3>
       {pins.length < 2 ? (
         <p className="muted">
-          Pin at least two options with &quot;Pin for comparison&quot; on the strategy bar (up to{" "}
-          {MAX_PINS}). Each pin is a saved version, so it can be reopened later.
+          Pin at least two options with &quot;Keep this option to compare&quot; on the strategy bar
+          (up to {MAX_PINS}). Each pin is a saved version, so it can be reopened later.
         </p>
       ) : (
         <>

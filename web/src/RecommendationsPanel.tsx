@@ -38,7 +38,7 @@ const WEIGHT_LABELS: [WeightKey, string][] = [
   ["success", "Success rate"],
   ["stability", "Spending stability"],
   ["heirs", "Value to heirs"],
-  ["worst_case", "Worst case (10th-percentile ending balance)"],
+  ["worst_case", "A bad-markets cushion"],
 ];
 
 /** Help ids of the weights; the same entries explain the matching result columns. */
@@ -75,7 +75,7 @@ function WeightsEditor({
 }) {
   return (
     <fieldset aria-label="Recommendation weights">
-      <legend>What matters (weights)</legend>
+      <legend>What matters most to you</legend>
       <div className="row">
         <WithHelp help="rec.preset" label="Preset">
           <label className="field">
@@ -136,9 +136,9 @@ function WeightsEditor({
             />
           </label>
         </WithHelp>
-        <WithHelp help="rec.paths" label="Return paths per candidate">
+        <WithHelp help="rec.paths" label="Market paths per option (more = slower)">
           <label className="field">
-            <span>Return paths per candidate</span>
+            <span>Market paths per option (more = slower)</span>
             <NumberInput
               min={1}
               max={2000}

@@ -194,9 +194,12 @@ test("one note says what spending leaves out, and it has no by-phase or rising-w
   expect(SPENDING_NOTE).not.toMatch(/by phase/);
 });
 
-test("the Penalties column says it is already inside Federal tax", () => {
+test("the early-withdrawal tax column says it is already inside Federal tax", () => {
   render(<YearTable rows={RESULT.rows} real={false} />);
-  const head = screen.getByRole("columnheader", { name: "Penalties", hidden: true });
+  const head = screen.getByRole("columnheader", {
+    name: "10% early-withdrawal tax (in federal tax)",
+    hidden: true,
+  });
   expect(head).toHaveAttribute("title", expect.stringMatching(/already inside Federal tax/));
 });
 

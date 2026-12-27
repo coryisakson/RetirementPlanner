@@ -69,7 +69,7 @@ function goto(hash: string) {
 
 test.each([
   ["the plans list", "#/", "Let’s sketch your retirement, one year at a time."],
-  ["compare", "#/compare", "Compare scenarios"],
+  ["compare", "#/compare", "Compare plans and versions"],
   ["locations", "#/locations", "Location profiles"],
   ["the wizard", "#/new", "About you"],
 ])("%s has one skip link that focuses main and leaves the hash alone", async (_n, hash, title) => {

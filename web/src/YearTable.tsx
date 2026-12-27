@@ -51,7 +51,7 @@ export const CLIFF_NAMES: Record<Headroom["cliff"], string> = {
   aca_silver: "ACA Silver",
   aca_target: "ACA cap",
   medicaid: "Medicaid line",
-  irmaa: "IRMAA tier",
+  irmaa: "Medicare surcharge",
 };
 
 /** Thresholds this year's MAGI is within `margin` dollars of (below them). */
@@ -125,7 +125,8 @@ function CliffDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
           {c.irmaa && (
             <>
               <dt>
-                IRMAA ({c.irmaa.lookback_year} MAGI, {c.irmaa.magi_source.replace("_", " ")})
+                Medicare surcharge (IRMAA, {c.irmaa.lookback_year} MAGI,{" "}
+                {c.irmaa.magi_source.replace("_", " ")})
               </dt>
               <dd>
                 tier {c.irmaa.tier}, {m(c.irmaa.total_surcharge)}
@@ -560,13 +561,13 @@ const COLUMNS = [
   "Local tax",
   "Effective rate",
   "Marginal rate",
-  "Penalties",
+  "10% early-withdrawal tax (in federal tax)",
   "ACA credit",
   "Medicaid",
-  "IRMAA",
-  "Cliff headroom",
-  "Leftover spent",
-  "Surplus spent",
+  "Medicare surcharge",
+  "Room before the next income line",
+  "Extra spent (working)",
+  "Extra spent (retired)",
   "Reinvested",
   "End balance",
   "Status",
@@ -579,12 +580,16 @@ const COLUMN_TIPS: Record<string, string> = {
     "Federal income tax, with the net investment income tax and the 10% additional tax on early withdrawals.",
   "Local tax":
     "State and local income tax, at home or abroad, for the location in force that year.",
-  Penalties:
-    "The 10% additional tax on early withdrawals. It is already inside Federal tax and is not added again.",
-  "Leftover spent":
-    "Working years: the income left after tax, contributions and planned spending. It is spent (extra spending), not invested. To invest more, enter a yearly contribution on an account.",
-  "Surplus spent":
-    "Years nobody works: cash above planned spending and tax (pension, RMDs, bracket fill, sale proceeds). It is spent (extra spending) unless 'Reinvest surplus' or a sale's 'Reinvest proceeds in' is set.",
+  "10% early-withdrawal tax (in federal tax)":
+    "The 10% additional tax on early withdrawals (penalties). It is already inside Federal tax and is not added again.",
+  "Medicare surcharge":
+    "IRMAA: the Medicare premium surcharge tier and amount, set by income two years earlier. Tier 0 pays no surcharge.",
+  "Room before the next income line":
+    "Cliff headroom: how far income is below the nearest ACA, Medicaid or Medicare surcharge line.",
+  "Extra spent (working)":
+    "Leftover spent. Working years: the income left after tax, contributions and planned spending. It is spent (extra spending), not invested. To invest more, enter a yearly contribution on an account.",
+  "Extra spent (retired)":
+    "Surplus spent. Years nobody works: cash above planned spending and tax (pension, RMDs, bracket fill, sale proceeds). It is spent (extra spending) unless 'Reinvest surplus' or a sale's 'Reinvest proceeds in' is set.",
   Reinvested:
     "Money deposited because of an option you set: surplus, sale proceeds, Social Security reinvestment. Hover a figure for the source. Yearly contributions on accounts are not counted here.",
 };

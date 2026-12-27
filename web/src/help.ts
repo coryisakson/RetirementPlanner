@@ -59,7 +59,7 @@ export const SPENDING_NOTE =
 
 /** Planned spending is a floor: stated beside every spending field. */
 export const SPENDING_FLOOR_NOTE =
-  'Planned spending is the amount for years nobody works, and a floor while someone works. While working, whatever is left after tax, contributions and planned spending is added to spending automatically (shown as "Leftover spent"); to invest more, enter a yearly contribution on an account.';
+  'Planned spending is the amount for years nobody works, and a floor while someone works. While working, whatever is left after tax, contributions and planned spending is added to spending automatically (shown as "Extra spent (working)", the leftover spent); to invest more, enter a yearly contribution on an account.';
 
 /** Field help by id (the scenario field path where natural). Filled in per tab. */
 export const HELP: Record<string, HelpEntry> = {
@@ -256,14 +256,15 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "rec.worst_case": {
     short:
-      "How much the ranking values the bad-luck outcome (10th-percentile ending balance). Raising it favors plans that hold up when markets disappoint.",
+      "Worst case: how much the ranking values the bad-luck outcome (10th-percentile ending balance). Raising it favors plans that hold up when markets disappoint.",
   },
   "rec.min_success": {
     short:
       "A hard floor, in percent. Candidates below this success rate are ranked after all others, however well they score. Blank means no floor.",
   },
   "rec.paths": {
-    short: "Return paths used to test each candidate. More paths are steadier but slower.",
+    short:
+      "Return paths used to test each candidate plan (Monte Carlo). More paths are steadier but slower.",
   },
   "rec.score": {
     short:

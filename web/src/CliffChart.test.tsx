@@ -19,7 +19,7 @@ test("the cap line is drawn on the MAGI basis, with a gap in years it does not a
   const { data, shown, names } = cliffSeries(rows, false);
   expect(shown.map(([k]) => k)).toContain("aca_target");
   expect(shown.find(([k]) => k === "aca_target")![1]).toEqual({ label: CAP_LABEL, basis: "magi" });
-  expect(names.aca_target).toBe(`${CAP_LABEL} (MAGI)`);
+  expect(names.aca_target).toBe("Your ACA income limit (250% of poverty line less $5,000 buffer)");
   expect(data[0].aca_target).toBe(50000);
   expect(data[1].aca_target).toBeNull();
 });

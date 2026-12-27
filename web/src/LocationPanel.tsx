@@ -1053,13 +1053,13 @@ export function TimelineComparePanel({
                   <th scope="col">Timeline</th>
                   <th scope="col">US tax</th>
                   <th scope="col">Local tax</th>
-                  <th scope="col">Credits</th>
+                  <th scope="col">Foreign tax credit</th>
                   <th scope="col">Health care abroad</th>
                   <th scope="col">Property and wealth taxes</th>
                   <th scope="col">Spending</th>
                   <th scope="col">ACA credit</th>
-                  <th scope="col">IRMAA</th>
-                  <th scope="col">After-tax ending</th>
+                  <th scope="col">Medicare surcharge</th>
+                  <th scope="col">Left at the end, after tax</th>
                 </tr>
               </thead>
               <tbody>

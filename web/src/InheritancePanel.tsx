@@ -1,5 +1,6 @@
 import type { DeathEvent, HeirResult, InheritedAccount, ProjectionResult } from "./api";
 import { money, percent } from "./format";
+import { arrows, humanize } from "./labels";
 import PageAnswer from "./PageAnswer";
 import { inheritanceAnswer } from "./pageAnswers";
 import { Trace } from "./YearTable";
@@ -11,7 +12,7 @@ function Schedule({ a }: { a: InheritedAccount }) {
   return (
     <details>
       <summary>
-        {a.schedule.length}-year withdrawal schedule ({a.policy})
+        {a.schedule.length}-year withdrawal schedule ({humanize(a.policy)})
       </summary>
       <div className="table-wrap">
         <table className="year-table" aria-label={`Schedule ${a.account_name} to ${a.heir_id}`}>
@@ -80,7 +81,7 @@ function HeirAccounts({ heir, scale }: { heir: HeirResult; scale: (v: string) =>
               </td>
               <td>{money(scale(a.value))}</td>
               <td className="small">
-                {a.rule_text}
+                {arrows(a.rule_text)}
                 {Number(a.basis_step_up) > 0 && (
                   <span className="muted">
                     {" "}
@@ -135,7 +136,7 @@ function Event({
       )}
       {e.notes.map((n) => (
         <p key={n} className="muted">
-          {n}
+          {arrows(n)}
         </p>
       ))}
       {e.heirs.map((h) => (
@@ -212,37 +213,35 @@ export default function InheritancePanel({
     heirs.filter((h) => h.heir_id === id).reduce((t, h) => t + Number(f(h)), 0);
   const label = Object.fromEntries(heirs.map((h) => [h.heir_id, h.name]));
   const lines: [string, (h: HeirResult) => string, string][] = [
-    ["Estate value passing to heirs", (h) => h.received, ""],
-    ["− Debts (mortgage)", (h) => h.debts, "−"],
+    ["Estate at death", (h) => h.received, ""],
+    ["− Mortgage still owed", (h) => h.debts, "−"],
     ["− Federal estate tax", (h) => h.estate_tax, "−"],
     ["− Inheritance tax (location)", (h) => h.inheritance_tax, "−"],
-    ["− Heirs' income tax (inherited IRAs, plans, HSAs)", (h) => h.income_tax, "−"],
-    ["= Net to heirs", (h) => h.net, ""],
+    ["− Income tax heirs pay on inherited pre-tax accounts", (h) => h.income_tax, "−"],
+    ["= Left to heirs", (h) => h.net, ""],
   ];
+  // Event notes that repeat a plan-level note (both people die in the last year) show once.
+  const shown = new Set(inh.notes);
   return (
     <section aria-label="Inheritance">
       <PageAnswer>{inheritanceAnswer(result, real)}</PageAnswer>
       {inh.blocked.length > 0 && (
         <p role="alert" className="error">
-          Net to heirs is not shown: a needed value is unverified ({inh.blocked.join("; ")}).
+          Left to heirs is not shown: a needed value is unverified ({inh.blocked.join("; ")}).
         </p>
       )}
       <dl className="tiles" aria-label="Inheritance summary">
         <div>
-          <dt>Net to heirs (after all tax)</dt>
+          <dt>Left to heirs, after all tax</dt>
           <dd>{money(real ? Number(inh.net_to_heirs_real) : Number(inh.net_to_heirs))}</dd>
         </div>
         <div>
-          <dt>Tax on heirs</dt>
+          <dt>Total tax on the way to heirs</dt>
           <dd>{money(scale(inh.tax_on_heirs))}</dd>
         </div>
         <div>
-          <dt>Estate value to heirs</dt>
+          <dt>Estate at death</dt>
           <dd>{money(scale(inh.gross_estate))}</dd>
-        </div>
-        <div>
-          <dt>Heir withdrawal policy</dt>
-          <dd className="small">{inh.policy.replace("_", " ")}</dd>
         </div>
       </dl>
       <div className="table-wrap">
@@ -271,15 +270,26 @@ export default function InheritancePanel({
           </tbody>
         </table>
       </div>
-      <p className="muted small">{inh.method}</p>
+      <p className="muted small" data-testid="heir-policy">
+        Heirs withdraw inherited accounts with the {humanize(inh.policy)} schedule.
+      </p>
       {inh.notes.map((n) => (
         <p key={n} className="muted">
-          {n}
+          {arrows(n)}
         </p>
       ))}
       {inh.events.map((e) => (
-        <Event key={e.year} e={e} scale={scale} names={{ ...names, ...label }} />
+        <Event
+          key={e.year}
+          e={{ ...e, notes: e.notes.filter((n) => !shown.has(n)) }}
+          scale={scale}
+          names={{ ...names, ...label }}
+        />
       ))}
+      <details>
+        <summary>How this is worked out</summary>
+        <p className="muted small">{arrows(inh.method)}</p>
+      </details>
     </section>
   );
 }

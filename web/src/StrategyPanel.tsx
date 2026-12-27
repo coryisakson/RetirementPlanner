@@ -13,17 +13,17 @@ import {
   type WithdrawalKind,
 } from "./api";
 import { fromPercent, money, toPercent } from "./format";
-import { CAP_PRESETS } from "./labels";
+import { CAP_PRESETS, irmaaLimitLabel } from "./labels";
 import { stableText } from "./sameStrategy";
 
 /** Buffer a cap starts with: the near-cliff margin, so the plan never lands on the exact dollar. */
 const DEFAULT_CAP_BUFFER = 5000;
 
 export const WITHDRAWAL_OPTIONS: [WithdrawalKind, string][] = [
-  ["baseline", "Baseline order: cash, taxable, pre-tax, Roth"],
+  ["baseline", "Simple order: cash → brokerage → pre-tax → Roth"],
   ["proportional", "Proportional: every account pro rata"],
   ["pretax_first", "Pre-tax first (401(k)/IRA bridge)"],
-  ["bracket_fill", "Bracket fill: pre-tax to a ceiling, then taxable, then Roth"],
+  ["bracket_fill", "Fill a low tax bracket from pre-tax first (then brokerage, then Roth)"],
   ["tax_minimizing", "Tax-minimizing: run the candidates, keep the cheapest"],
   ["cap_fill", "ACA cap fill: spend from cash, basis and Roth first, pre-tax only up to the cap"],
 ];
@@ -44,8 +44,8 @@ export const CONVERSION_OPTIONS: [ConversionKind, string][] = [
   ["schedule", "Fixed schedule (from the optimizer)"],
 ];
 const THRESHOLD_OPTIONS: [Threshold, string][] = [
-  ["irmaa_tier_1", "Stay under IRMAA tier 1"],
-  ["irmaa_tier_2", "Stay under IRMAA tier 2"],
+  ["irmaa_tier_1", "Stay out of the Medicare surcharge"],
+  ["irmaa_tier_2", "Stay at or under Medicare surcharge tier 1"],
   ["aca_cliff", "Stay under the ACA subsidy cliff (ACA years)"],
   ["aca_target", "Stay under an ACA cap you choose (ACA years)"],
   ["medicaid", "Stay under the Medicaid line (Medicaid years)"],
@@ -61,7 +61,7 @@ function ScheduleSummary({ c }: { c: StrategyPlan["roth_conversion"] }) {
   const years = Object.entries(c.schedule ?? {}).sort(([a], [b]) => Number(a) - Number(b));
   const l = c.limits ?? {};
   const limits = [
-    l.irmaa_tier ? `under IRMAA tier ${l.irmaa_tier}` : "",
+    l.irmaa_tier ? irmaaLimitLabel(l.irmaa_tier).toLowerCase() : "",
     l.bracket ? `under the ${l.bracket.replace("bracket_", "")}% bracket top` : "",
     l.aca_fpl_pct ? `under ${l.aca_fpl_pct}% of the poverty line (ACA)` : "",
     !l.aca_fpl_pct && l.aca_cliff ? "under the ACA cliff" : "",
@@ -165,7 +165,7 @@ export default function StrategyPanel({
       )}
       <div className="row">
         <label className="field">
-          <span>ACA MAGI cap</span>
+          <span>Keep income under an ACA line</span>
           <select
             value={capMode}
             onChange={(e) => {
@@ -396,7 +396,7 @@ export default function StrategyPanel({
           Give through QCDs from IRAs (70½+)
         </label>
         <label className="field">
-          <span>Tax on pre-tax money left at the end (%)</span>
+          <span>Tax rate your heirs pay on leftover pre-tax money (%)</span>
           <NumberInput
             min={0}
             max={60}

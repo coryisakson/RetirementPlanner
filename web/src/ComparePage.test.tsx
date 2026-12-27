@@ -51,8 +51,8 @@ test("two chosen strategies go to the compare endpoint and the ACA metrics show 
   fireEvent.change(screen.getByLabelText("Strategy B"), {
     target: { value: "aca_250_csr" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Compare cap strategies" }));
-  const table = await screen.findByRole("table", { name: "ACA cap strategy comparison" });
+  fireEvent.click(screen.getByRole("button", { name: "Compare ACA income limits" }));
+  const table = await screen.findByRole("table", { name: "ACA income limit comparison" });
 
   const [, init] = server.fetchMock.mock.calls.find(
     ([u]) => String(u) === "/api/strategies/compare",
@@ -87,8 +87,8 @@ test("the current strategy is a side, and no law flag is added without a preset 
   const server = renderCompare();
   fireEvent.change(screen.getByLabelText("Strategy B"), { target: { value: "aca_400" } });
   expect(screen.queryByText(/applied to both sides/)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Compare cap strategies" }));
-  await screen.findByRole("table", { name: "ACA cap strategy comparison" });
+  fireEvent.click(screen.getByRole("button", { name: "Compare ACA income limits" }));
+  await screen.findByRole("table", { name: "ACA income limit comparison" });
   const call = server.fetchMock.mock.calls.find(([u]) => String(u) === "/api/strategies/compare")!;
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as {
     scenario: Scenario;
@@ -97,6 +97,6 @@ test("the current strategy is a side, and no law flag is added without a preset 
   expect(sent.a).toMatchObject({ withdrawal: { kind: "baseline" } });
   expect(sent.scenario.law?.aca_cost_sharing).toBeUndefined();
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Compare cap strategies" })).toBeEnabled(),
+    expect(screen.getByRole("button", { name: "Compare ACA income limits" })).toBeEnabled(),
   );
 });

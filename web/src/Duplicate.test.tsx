@@ -105,7 +105,9 @@ test("version history: Copy to new plan uses that version's scenario", async () 
   await screen.findByRole("tab", { name: "Version history" });
   openTab("Version history");
   const table = await screen.findByRole("table", { name: "Versions" });
-  fireEvent.click(within(table).getByRole("button", { name: "Copy version 1 to new plan" }));
+  fireEvent.click(
+    within(table).getByRole("button", { name: "Start a new plan from this version (1)" }),
+  );
   expect(screen.getByLabelText("Name for the new plan")).toHaveValue("Copy of Our plan (v1)");
   fireEvent.click(screen.getByRole("button", { name: "Create copy" }));
 

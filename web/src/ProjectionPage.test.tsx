@@ -408,7 +408,7 @@ test("open an old version and restore it as the latest", async () => {
   expect(within(form).getByLabelText("Scenario name")).toHaveValue("Second try");
 
   openTab("Version history");
-  fireEvent.click(screen.getByRole("button", { name: "Open version 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open this version (1)" }));
   const old = await screen.findByRole("form", { name: "Scenario", hidden: true });
   await waitFor(() =>
     expect(within(old).getByLabelText("Scenario name")).toHaveValue("Test couple"),
@@ -472,7 +472,7 @@ test("compare two versions shows field changes and headline results side by side
   const cliffRow = within(heads)
     .getByRole("rowheader", { name: "Lifetime cliff costs" })
     .closest("tr")!;
-  expect(cliffRow).toHaveTextContent("$1,200 (lost subsidy $1,000, IRMAA $200)");
+  expect(cliffRow).toHaveTextContent("$1,200 (lost subsidy $1,000, Medicare surcharge $200)");
   expect(calls(server, "/api/plans/1/diff?a=1&b=2&results=true")).toHaveLength(1);
 });
 

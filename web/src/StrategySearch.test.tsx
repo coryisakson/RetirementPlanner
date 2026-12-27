@@ -48,7 +48,9 @@ test("summary shows the chosen policy, its order, the reason and the runner-up",
   render(<SearchTable search={SEARCH} />);
   const box = screen.getByLabelText("Chosen withdrawal policy");
   expect(box).toHaveTextContent(`Chosen: ${CHOSEN}`);
-  expect(box).toHaveTextContent("pre-tax to a ceiling, then taxable, then Roth");
+  expect(box).toHaveTextContent(
+    "Fill a low tax bracket from pre-tax first (then brokerage, then Roth)",
+  );
   expect(box).toHaveTextContent("Top of the 12% bracket");
   expect(box).toHaveTextContent("Lowest score of the candidates run.");
   expect(box).toHaveTextContent("Runner-up: Pre-tax first (score gap $4,000)");
@@ -67,7 +69,7 @@ test("candidate table highlights chosen, marks runner-up and trade-off", () => {
   expect(within(rows[2]).getByText("trades ending balance")).toBeInTheDocument();
   expect(rows[1]).not.toHaveAttribute("aria-current");
   expect(
-    screen.getByRole("columnheader", { name: "After-tax ending balance" }),
+    screen.getByRole("columnheader", { name: "Left at the end, after tax" }),
   ).toBeInTheDocument();
   expect(rows[0]).toHaveTextContent("$750,000");
 });

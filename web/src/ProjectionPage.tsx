@@ -199,14 +199,14 @@ export function Summary({
   const balances = distinctBalances([
     {
       key: "net_to_heirs",
-      label: "Net to heirs (after all tax)",
-      short: "net to heirs",
+      label: "Left to heirs, after all tax",
+      short: "left to heirs",
       value: real ? s.net_to_heirs_real : s.net_to_heirs,
     },
     {
       key: "after_tax_ending",
-      label: "After-tax ending balance (nominal $)",
-      short: "after-tax ending balance",
+      label: "Left at the end, after tax (nominal $)",
+      short: "left at the end after tax",
       value: s.after_tax_ending_balance,
     },
     {
@@ -251,7 +251,7 @@ export function Summary({
       </dl>
       <p className="muted small" data-testid="tiles-units">
         Lifetime sums below are in nominal dollars (the dollars of each year); the real-dollars
-        switch changes only Net to heirs and Ending balance.
+        switch changes only Left to heirs and Ending balance.
       </p>
       <div className="tile-groups">
         {group(
@@ -292,7 +292,7 @@ export function Summary({
               <dd>{money(Number(s.lifetime_tax_and_cliff_cost))}</dd>
             </div>
             <div>
-              <dt>Tax on heirs</dt>
+              <dt>Total tax on the way to heirs</dt>
               <dd>{s.tax_on_heirs == null ? "—" : money(Number(s.tax_on_heirs))}</dd>
             </div>
           </>,
@@ -305,7 +305,7 @@ export function Summary({
               <dd>
                 {money(Number(s.lifetime_cliff_costs))}
                 <span className="tile-sub">
-                  lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, IRMAA{" "}
+                  lost ACA subsidy {money(Number(s.lifetime_aca_cliff_loss))}, Medicare surcharge{" "}
                   {money(Number(s.lifetime_irmaa_surcharge))}
                 </span>
               </dd>
@@ -1261,7 +1261,7 @@ function Editor({
                 )}
                 <ComparePanel scenario={scenario} />
                 <p className="muted small">
-                  Other plans and versions: <a href="#/compare">Compare scenarios</a>.
+                  <a href="#/compare">Compare with another plan or version</a>.
                 </p>
               </>,
             )}
