@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { money } from "./format";
 import NumberInput from "./NumberInput";
+import { SAME_STRATEGY_REASON, stableText } from "./sameStrategy";
 import { strategyOf } from "./StrategyPanel";
 
 const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
@@ -248,19 +249,27 @@ export function CapStrategyCompare({
   scenario: Scenario;
   presets: StrategyPreset[];
 }) {
-  const [pickA, setPickA] = useState(CURRENT);
-  const [pickB, setPickB] = useState(presets[0]?.key ?? CURRENT);
-  const options: [string, string][] = [
-    [CURRENT, "Current strategy"],
-    ...presets.map((p): [string, string] => [p.key, p.label]),
-  ];
-  const label = (key: string) => options.find(([k]) => k === key)?.[1] ?? key;
   const preset = (key: string) => presets.find((p) => p.key === key);
   const strategyFor = (key: string) => preset(key)?.strategy ?? strategyOf(scenario);
   const lawFor = (key: string) => {
     const flags = preset(key)?.law;
     return flags && Object.keys(flags).length > 0 ? { ...scenario.law, ...flags } : undefined;
   };
+  /** What a side actually runs: its strategy and the law flags in force. */
+  const effective = (key: string) =>
+    stableText({ strategy: strategyFor(key), law: lawFor(key) ?? scenario.law });
+  const [pickA, setPickA] = useState(CURRENT);
+  // B starts on the first preset that is not the current strategy, so the first click compares
+  // two different things.
+  const [pickB, setPickB] = useState(
+    () => presets.find((p) => effective(p.key) !== effective(CURRENT))?.key ?? CURRENT,
+  );
+  const sameSides = effective(pickA) === effective(pickB);
+  const options: [string, string][] = [
+    [CURRENT, "Current strategy"],
+    ...presets.map((p): [string, string] => [p.key, p.label]),
+  ];
+  const label = (key: string) => options.find(([k]) => k === key)?.[1] ?? key;
   const cmp = useMutation({
     mutationFn: () =>
       compareStrategies(
@@ -294,10 +303,20 @@ export function CapStrategyCompare({
       <div className="actions">
         {picker("Strategy A", pickA, setPickA)}
         {picker("Strategy B", pickB, setPickB)}
-        <button type="button" onClick={() => cmp.mutate()} disabled={cmp.isPending}>
+        <button
+          type="button"
+          onClick={() => cmp.mutate()}
+          disabled={cmp.isPending || sameSides}
+          aria-describedby={sameSides ? "cap-same" : undefined}
+        >
           {cmp.isPending ? "Comparing…" : "Compare cap strategies"}
         </button>
       </div>
+      {sameSides && (
+        <p id="cap-same" className="muted">
+          {SAME_STRATEGY_REASON}
+        </p>
+      )}
       {cmp.error && (
         <p role="alert" className="error">
           {cmp.error.message}

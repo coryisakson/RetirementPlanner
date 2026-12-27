@@ -158,25 +158,41 @@ export default function VersionHistory({
     <section aria-label="Version history" className="history">
       <h3>Version history</h3>
       <div className="table-wrap">
-        <table aria-label="Versions">
-          <thead>
-            <tr>
-              <th scope="col">Version</th>
-              <th scope="col">Saved</th>
-              <th scope="col">Note</th>
-              <th scope="col">Actions</th>
+        <table className="stack-table" role="table" aria-label="Versions">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                Version
+              </th>
+              <th scope="col" role="columnheader">
+                Saved
+              </th>
+              <th scope="col" role="columnheader">
+                Note
+              </th>
+              <th scope="col" role="columnheader">
+                Actions
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {newestFirst.map((v) => (
-              <tr key={v.number} aria-current={v.number === current ? "true" : undefined}>
-                <th scope="row">
+              <tr
+                key={v.number}
+                role="row"
+                aria-current={v.number === current ? "true" : undefined}
+              >
+                <th scope="row" role="rowheader">
                   {versionName(v)}
                   {v.number === current && <span className="badge">open</span>}
                 </th>
-                <td>{when(v.created_at)}</td>
-                <td>{v.note}</td>
-                <td className="row-actions">
+                <td role="cell" data-label="Saved">
+                  {when(v.created_at)}
+                </td>
+                <td role="cell" data-label="Note" className="stack-note">
+                  {v.note}
+                </td>
+                <td role="cell" className="row-actions">
                   <button
                     type="button"
                     className="secondary"

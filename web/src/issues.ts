@@ -150,7 +150,7 @@ export function projectionWarnings(result: ProjectionResult | null | undefined):
   if (s.over_aca_cliff_years.length > 0)
     list.push({
       key: "over-cliff",
-      text: `Over the ACA subsidy cliff in ${years(s.over_aca_cliff_years)}`,
+      text: `Over the ACA subsidy cliff in ${years(s.over_aca_cliff_years)}${Number(s.lifetime_aca_cliff_loss) === 0 ? " (no credit lost: it would have been $0 anyway)" : ""}`,
       severity: "High",
       open: { kind: "output", id: "cliffs" },
     });

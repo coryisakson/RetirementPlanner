@@ -29,7 +29,8 @@ Reference for the tools and their options is in [CHAT.md](CHAT.md). Design backg
 | [Olares](DEPLOYMENT.md) | A setting on the app | In-cluster apps only (Open WebUI, Hermes); see below |
 | From source (`make run`) | One command | Edit Claude Desktop's settings file by hand |
 
-There is no native Mac app, so on a Mac use the Docker route.
+There is no supported native Mac app (releases carry an experimental, untested Intel Mac zip),
+so on a Mac use the Docker route.
 
 ## Windows desktop app
 
@@ -182,7 +183,7 @@ planner refuses any request whose `Host` is not `localhost`, `127.0.0.1` or `[::
   sign-in of its own, and refuses host names it has not been told about. Exposing it to the internet
   is not supported and is not recommended.
 - **A phone app on its own** cannot reach `127.0.0.1` on your computer for the same reason.
-- **A native Mac or Linux desktop app** does not exist, so there is no Connect card there.
+- **A supported native Mac or Linux desktop app** does not exist, so there is no Connect card there.
 
 ## What you can ask
 

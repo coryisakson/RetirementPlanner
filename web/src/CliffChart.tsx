@@ -81,7 +81,7 @@ export default function CliffChart({ rows, real }: { rows: YearRow[]; real: bool
             tick={{ fill: "#52514e", fontSize: 12 }}
             stroke="#c3c2b7"
             width={72}
-            domain={[0, (max: number) => Math.min(max, top * RANGE)]}
+            domain={[0, Math.ceil(top * RANGE)]}
             allowDataOverflow
           />
           <Tooltip
@@ -125,6 +125,24 @@ export default function CliffChart({ rows, real }: { rows: YearRow[]; real: bool
           />
         </LineChart>
       </ResponsiveContainer>
+      <details className="chart-lines">
+        <summary>Lines shown ({shown.length + 2})</summary>
+        <ul>
+          {[
+            ...shown.map(([key, v]) => ({
+              key,
+              color: v.basis === "magi" ? CLIFF_INK : BRACKET_INK,
+            })),
+            { key: "magi", color: SERIES_COLORS[1] },
+            { key: "taxable_income", color: SERIES_COLORS[0] },
+          ].map((l) => (
+            <li key={l.key}>
+              <span className="chart-line-swatch" style={{ background: l.color }} />
+              {names[l.key] ?? l.key}
+            </li>
+          ))}
+        </ul>
+      </details>
     </figure>
   );
 }

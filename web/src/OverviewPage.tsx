@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { AccountPlan, ProjectionResult } from "./api";
+import type { AccountPlan, ProjectionResult, Scenario } from "./api";
+import { locationNotice } from "./costWarnings";
 import { distinctBalances } from "./balanceFigures";
 import BalanceChart from "./BalanceChart";
 import { money } from "./format";
@@ -9,6 +10,7 @@ import { overviewSummary } from "./overviewSummary";
 import ProjectionStatus from "./ProjectionStatus";
 import { whyTrace } from "./why";
 import { shortfallLabel } from "./shortfall";
+import WhereMoneyGoes from "./WhereMoneyGoes";
 
 export interface OverviewPageProps {
   /** The editor's live projection result; null until one has run. */
@@ -32,6 +34,8 @@ export interface OverviewPageProps {
   onOpenInput: (id: string) => void;
   /** The last SAVED version's result, passed only while the inputs are unsaved: the deltas. */
   saved?: ProjectionResult | null;
+  /** The plan's inputs, for notices about costs the planner leaves out. */
+  scenario?: Scenario;
 }
 
 interface Issue {
@@ -200,6 +204,7 @@ export default function OverviewPage({
   onOpenTab,
   onOpenInput,
   saved,
+  scenario,
 }: OverviewPageProps) {
   // The KPI whose "Why?" panel is open: its WHY key and heading.
   const [whyOpen, setWhyOpen] = useState<{ key: string; title: string } | null>(null);
@@ -270,7 +275,7 @@ export default function OverviewPage({
   if (s.over_aca_cliff_years.length > 0)
     issues.push({
       key: "over-cliff",
-      text: `Over the ACA subsidy cliff in ${years(s.over_aca_cliff_years)}`,
+      text: `Over the ACA subsidy cliff in ${years(s.over_aca_cliff_years)}${Number(s.lifetime_aca_cliff_loss) === 0 ? " (no credit lost: it would have been $0 anyway)" : ""}`,
       open: () => onOpenTab("cliffs"),
     });
   if (s.near_cliff_years.length > 0)
@@ -300,6 +305,14 @@ export default function OverviewPage({
       key: "unknown-costs",
       text: `Some costs are left out (an input is blank) in ${years(unknownYears)}`,
       open: () => onOpenTab("projection"),
+    });
+  // Not in the engine's output, so it can't wait behind the cliff items: third at the latest.
+  const location = scenario ? locationNotice(scenario) : null;
+  if (location)
+    issues.splice(Math.min(2, issues.length), 0, {
+      key: location.key,
+      text: location.text,
+      open: () => onOpenInput(location.tab),
     });
   const top = issues.slice(0, 3);
   const whyProps = (key: string, title: string) => ({
@@ -411,20 +424,6 @@ export default function OverviewPage({
             </div>
           </div>
         )}
-        <div className="kpi-group" role="group" aria-label="Cliffs">
-          <h4 className="kpi-subhead">Cliffs</h4>
-          <div className="kpi-grid kpi-detail">
-            <Kpi
-              name="Lifetime ACA and IRMAA cliff costs, nominal dollars"
-              label="ACA / IRMAA cliff costs"
-              unit="nominal $, lifetime"
-              {...whyProps("cliff_costs", "ACA / IRMAA cliff costs")}
-              onDetails={() => onOpenTab("cliffs")}
-            >
-              {dollars(s.lifetime_cliff_costs)}
-            </Kpi>
-          </div>
-        </div>
         {showTiming && (
           <div className="kpi-group" role="group" aria-label="Timing">
             <h4 className="kpi-subhead">Timing</h4>
@@ -469,6 +468,14 @@ export default function OverviewPage({
           onClose={() => setWhyOpen(null)}
         />
       )}
+
+      <WhereMoneyGoes
+        result={result}
+        real={real}
+        scenario={scenario}
+        onOpenTab={onOpenTab}
+        onOpenInput={onOpenInput}
+      />
 
       <div className="ov-leftover" aria-label="Where leftover income goes">
         {leftoverLines(result.rows).map((t) => (

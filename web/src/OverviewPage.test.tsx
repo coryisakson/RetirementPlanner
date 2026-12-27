@@ -65,7 +65,6 @@ test("renders the KPI numbers from the result summary, each with a full name and
   expect(card("Net to heirs, nominal dollars")).toHaveTextContent("$1,500,000");
   expect(card("Ending balance, nominal dollars")).toHaveTextContent("$420,500");
   expect(card("Lifetime federal tax, nominal dollars")).toHaveTextContent("$24,580");
-  expect(card("Lifetime ACA and IRMAA cliff costs, nominal dollars")).toHaveTextContent("$4,200");
   expect(card("Social Security start and total, nominal dollars")).toHaveTextContent("Pat 2035");
   expect(card("Social Security start and total, nominal dollars")).toHaveTextContent("$60,000");
   expect(card("First RMD year")).toHaveTextContent("2043");
@@ -93,9 +92,7 @@ test("the hero row holds Net to heirs and Lifetime federal tax; the rest sit und
   const hero = document.querySelector(".kpi-hero") as HTMLElement;
   expect(hero.querySelectorAll(".kpi")).toHaveLength(2);
   expect(hero).toHaveTextContent("Lifetime federal tax");
-  expect(screen.getByRole("group", { name: "Cliffs" })).toHaveTextContent(
-    "ACA / IRMAA cliff costs",
-  );
+  expect(screen.queryByRole("group", { name: "Cliffs" })).toBeNull(); // now in the cost card
   expect(screen.getByRole("group", { name: "Timing" })).toHaveTextContent("First RMD year");
 });
 
@@ -174,11 +171,6 @@ test("a Details link opens the relevant tab", () => {
   const heirs = screen.getByRole("group", { name: "Net to heirs, nominal dollars" });
   fireEvent.click(within(heirs).getByRole("button", { name: /Details/ }));
   expect(onOpenTab).toHaveBeenLastCalledWith("inheritance");
-  const cliffs = screen.getByRole("group", {
-    name: "Lifetime ACA and IRMAA cliff costs, nominal dollars",
-  });
-  fireEvent.click(within(cliffs).getByRole("button", { name: /Details/ }));
-  expect(onOpenTab).toHaveBeenLastCalledWith("cliffs");
   const ss = screen.getByRole("group", {
     name: "Social Security start and total, nominal dollars",
   });
@@ -304,10 +296,9 @@ test("a Details link on the page switches the tab", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");
   openPage();
-  const cliffs = await screen.findByRole("group", {
-    name: "Lifetime ACA and IRMAA cliff costs, nominal dollars",
-  });
-  fireEvent.click(within(cliffs).getByRole("button", { name: /Details/ }));
+  const issues = await screen.findByRole("list", { name: "Top issues" });
+  const item = within(issues).getAllByText(/cliff/i)[0].closest("li") as HTMLElement;
+  fireEvent.click(within(item).getByRole("button", { name: "Open" }));
   expect(screen.getByRole("tab", { name: "Cliffs" })).toHaveAttribute("aria-selected", "true");
 });
 

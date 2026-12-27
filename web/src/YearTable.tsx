@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import type { CliffYear, Headroom, TraceEntry, YearRow } from "./api";
+import { notEnteredText } from "./BudgetTotals";
 import { money, percent, traceValue } from "./format";
 import { capitalize, humanize, purposeLabel, treatmentLabel } from "./labels";
 import { SpendingDetail } from "./SpendingSplit";
@@ -160,7 +161,7 @@ function CliffDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
 }
 
 function LocationDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
-  if (!row.location_id && !row.mortgage && !row.itemized_deductions) return null;
+  if (!row.location_id && !row.itemized_deductions) return null;
   const lines: [string, string][] = [];
   if (row.location_id) {
     lines.push(["location", `${row.location_name} (${row.currency})`]);
@@ -173,14 +174,6 @@ function LocationDetail({ row, m }: { row: YearRow; m: (v: string) => string }) 
     lines.push(["US tax after credit", m(row.us_tax ?? row.federal_tax)]);
     lines.push(["asset taxes", m(row.asset_tax ?? "0")]);
     for (const u of row.unknown_costs ?? []) lines.push(["NOT COUNTED (unknown)", u]);
-    lines.push(["health cost abroad", m(row.local_health_cost ?? "0")]);
-  }
-  if (row.mortgage) {
-    lines.push(["mortgage interest", m(row.mortgage.interest)]);
-    lines.push(["mortgage principal", m(row.mortgage.principal)]);
-    if (Number(row.mortgage.payoff) > 0) lines.push(["mortgage payoff", m(row.mortgage.payoff)]);
-    lines.push(["mortgage balance (Dec 31)", m(row.mortgage.end_balance)]);
-    lines.push(["housing cost in spending", m(row.housing_cost ?? "0")]);
   }
   if (row.itemized_deductions)
     lines.push([`Schedule A offered (${row.deduction_kind} used)`, m(row.itemized_deductions)]);
@@ -188,9 +181,90 @@ function LocationDetail({ row, m }: { row: YearRow; m: (v: string) => string }) 
     <section>
       <details>
         <summary>
-          <h4>Location, local tax and mortgage</h4>
+          <h4>Location and local tax</h4>
         </summary>
         <dl className="lines">
+          {lines.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </details>
+    </section>
+  );
+}
+
+const cents = (n: number) => String(Math.round(n * 100) / 100);
+
+/** The year's health costs from the row's own fields: computed premiums (charged with the tax),
+ * entered premiums and out-of-pocket (in spending), and health care abroad. Nominal. */
+function HealthDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
+  const hp = row.health_premiums;
+  const lines: [string, string][] = [];
+  if (hp) {
+    lines.push([
+      Number(hp.aca_credit)
+        ? `ACA premium, after ${m(hp.aca_credit)} credit`
+        : "ACA premium, after credit",
+      m(hp.aca_net),
+    ]);
+    lines.push(["Medicare Part B", m(hp.medicare_part_b)]);
+    lines.push(["IRMAA surcharge", m(hp.irmaa)]);
+    lines.push(["Employee share of employer premium", m(hp.employer)]);
+    lines.push(["Premiums you entered", m(hp.extra)]);
+  }
+  lines.push(["Out-of-pocket medical", m(row.out_of_pocket ?? "0")]);
+  lines.push(["Health care abroad", m(row.local_health_cost ?? "0")]);
+  const total =
+    Number(hp?.total ?? 0) + Number(row.out_of_pocket ?? 0) + Number(row.local_health_cost ?? 0);
+  lines.push(["Health care total", m(cents(total))]);
+  return (
+    <section>
+      <details>
+        <summary>
+          <h4>Health care</h4>
+        </summary>
+        <dl className="lines" aria-label={`Health care ${row.year}`}>
+          {lines.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </Fragment>
+          ))}
+        </dl>
+        {(row.health_not_entered?.length ?? 0) > 0 && (
+          <p className="muted help">
+            Not entered, counted as $0: {row.health_not_entered!.map(notEnteredText).join("; ")}.
+          </p>
+        )}
+      </details>
+    </section>
+  );
+}
+
+function HousingDetail({ row, m }: { row: YearRow; m: (v: string) => string }) {
+  const housing = Number(row.housing_cost ?? 0);
+  if (!row.mortgage && !housing) return null;
+  const lines: [string, string][] = [];
+  if (row.mortgage) {
+    const mg = row.mortgage;
+    lines.push(["Mortgage interest", m(mg.interest)]);
+    lines.push(["Mortgage principal", m(mg.principal)]);
+    if (Number(mg.payoff) > 0) lines.push(["Mortgage payoff", m(mg.payoff)]);
+    const escrow = housing - Number(mg.interest) - Number(mg.principal) - Number(mg.payoff);
+    lines.push(["Escrow", m(cents(escrow))]);
+    lines.push(["Mortgage balance (Dec 31)", m(mg.end_balance)]);
+  }
+  lines.push(["Housing total", m(row.housing_cost ?? "0")]);
+  return (
+    <section>
+      <details>
+        <summary>
+          <h4>Housing</h4>
+        </summary>
+        <dl className="lines" aria-label={`Housing ${row.year}`}>
           {lines.map(([k, v]) => (
             <Fragment key={k}>
               <dt>{k}</dt>
@@ -437,6 +511,8 @@ export function Detail({
         <ContributionDetail row={row} m={m} />
         <CliffDetail row={row} m={m} />
         <LocationDetail row={row} m={m} />
+        <HealthDetail row={row} m={m} />
+        <HousingDetail row={row} m={m} />
         {/* Last, so no row holds a fourth section: auto-fit would then keep a fourth track
             and squeeze the withdrawals table into the balances. */}
         <SpendingDetail row={row} m={m} />
@@ -543,13 +619,22 @@ export default function YearTable({
       else next.add(year);
       return next;
     });
+  const [compact, setCompact] = useState(true);
   const hasAlt = rows.some((r) => r.alternatives);
   const columns = hasAlt
     ? COLUMNS.flatMap((c) => (c === "End balance" ? [ALT_COLUMN, c] : [c]))
     : COLUMNS;
   return (
     <div className="table-wrap">
-      <table className="years">
+      <button
+        type="button"
+        className="secondary"
+        aria-pressed={!compact}
+        onClick={() => setCompact((c) => !c)}
+      >
+        {compact ? `Show all ${columns.length} columns` : "Show the main columns only"}
+      </button>
+      <table className={compact ? "years compact" : "years"}>
         <caption>
           Year-by-year projection in {real ? "start-year (real)" : "nominal"} dollars
         </caption>

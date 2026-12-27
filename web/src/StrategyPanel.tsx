@@ -14,6 +14,7 @@ import {
 } from "./api";
 import { fromPercent, money, toPercent } from "./format";
 import { CAP_PRESETS } from "./labels";
+import { stableText } from "./sameStrategy";
 
 /** Buffer a cap starts with: the near-cliff margin, so the plan never lands on the exact dollar. */
 const DEFAULT_CAP_BUFFER = 5000;
@@ -137,20 +138,29 @@ export default function StrategyPanel({
         with the plan.
       </p>
       {presets.length > 0 && (
-        <div className="row" role="group" aria-label="Strategy presets">
-          {presets.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              title={p.description}
-              onClick={() => {
-                setCustomCap(false);
-                onChange(applyPreset(scenario, p));
-              }}
-            >
-              {p.label}
-            </button>
-          ))}
+        <div className="segmented" role="group" aria-label="Strategy presets">
+          {presets.map((p) => {
+            const applied = applyPreset(scenario, p);
+            const active =
+              stableText({ s: strategyOf(applied), l: applied.law }) ===
+              stableText({ s: st, l: scenario.law });
+            return (
+              <button
+                key={p.key}
+                type="button"
+                className={active ? "active" : "secondary"}
+                aria-pressed={active}
+                title={p.description}
+                onClick={() => {
+                  setCustomCap(false);
+                  onChange(applied);
+                }}
+              >
+                {p.label}
+                {active && <span aria-hidden="true"> ✓</span>}
+              </button>
+            );
+          })}
         </div>
       )}
       <div className="row">

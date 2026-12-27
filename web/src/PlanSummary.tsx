@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import type { AccountPlan, PersonPlan, Scenario } from "./api";
+import CostNotices from "./CostNotices";
+import { housingNotices, locationNotice } from "./costWarnings";
 import { money, percent } from "./format";
 import { KIND_LABELS, capitalize, humanize } from "./labels";
 import {
@@ -66,21 +68,26 @@ function Table({
 }) {
   return (
     <div className="table-wrap">
-      <table className="summary-table" aria-label={name}>
-        <thead>
-          <tr>
+      <table className="summary-table stack-table" role="table" aria-label={name}>
+        <thead role="rowgroup">
+          <tr role="row">
             {head.map(([h, right]) => (
-              <th key={h} scope="col" className={right ? "num" : undefined}>
+              <th key={h} scope="col" role="columnheader" className={right ? "num" : undefined}>
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((r, i) => (
-            <tr key={i}>
+            <tr key={i} role="row">
               {r.map((c, j) => (
-                <td key={j} className={head[j][1] ? "num" : undefined}>
+                <td
+                  key={j}
+                  role="cell"
+                  data-label={j === 0 ? undefined : head[j][0]}
+                  className={head[j][1] ? "num" : undefined}
+                >
                   {c}
                 </td>
               ))}
@@ -307,7 +314,10 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
 
       <Section title="Locations and timeline" tab="locations" {...link}>
         {timeline.length === 0 ? (
-          <p>No location timeline: US federal tax only.</p>
+          <>
+            <p>No location timeline: US federal tax only.</p>
+            <CostNotices notices={[locationNotice(s)].filter((n) => n !== null)} />
+          </>
         ) : (
           <Table
             name="Location timeline"
@@ -327,6 +337,7 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
       </Section>
 
       <Section title="Housing" tab="mortgage" {...link}>
+        <CostNotices notices={housingNotices(s)} />
         {s.home ? (
           <p>
             {`Home: ${money(num(s.home.value))} in ${locationName(s.home.location_id)}${

@@ -44,6 +44,19 @@ export function percent(fraction: string | number, digits = 1): string {
   return `${(Number(fraction) * 100).toFixed(digits)}%`;
 }
 
+/** The projection's return_path text for people: "fixed (stocks 0.06, real_estate 0.04)" becomes
+ * "Fixed returns: stocks 6%, real estate 4%". Other paths (simulations) pass through. */
+export function describeReturnPath(path: string): string {
+  const m = /^fixed \((.*)\)$/.exec(path);
+  if (!m) return `returns ${path}`;
+  const parts = m[1].split(", ").map((p) => {
+    const [name, value] = p.split(" ");
+    const pct = Number((Number(value) * 100).toFixed(2));
+    return `${name.replace(/_/g, " ")} ${pct}%`;
+  });
+  return `fixed returns: ${parts.join(", ")}`;
+}
+
 /** Percent typed by the user (e.g. "6.5") to a decimal-string fraction ("0.065"). */
 export function fromPercent(input: string): string {
   const n = Number(input);
