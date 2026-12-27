@@ -39,13 +39,15 @@ export function budgetMarketSummary(s: Scenario): string {
     s.spending.indexed ? "rises with inflation" : "stays flat"
   }`;
   const returns = RETURN_CLASSES.map(([k, name]) => `${name} ${percent(r[k] ?? "0")}`).join(", ");
+  const hi = s.assumptions.health_inflation;
+  const health = hi == null ? "" : `, health ${percent(hi)}`;
   const oneOffs = s.spending.one_off ?? [];
   const oneOff = oneOffs.length
     ? ` · ${oneOffs.length} one-off${oneOffs.length === 1 ? "" : "s"}, ${money(
         oneOffs.reduce((n, i) => n + Number(i.amount), 0),
       )} total`
     : "";
-  return `${spend} · ${returns} · Inflation ${percent(s.assumptions.inflation)}${oneOff}`;
+  return `${spend} · ${returns} · Inflation ${percent(s.assumptions.inflation)}${health}${oneOff}`;
 }
 
 /** The fields this panel edits, as one comparable string (this panel keeps no copy of them). */
@@ -54,6 +56,7 @@ function budgetMarketKey(s: Scenario): string {
     s.spending.annual,
     s.spending.indexed,
     s.assumptions.inflation,
+    s.assumptions.health_inflation ?? null,
     ...RETURN_CLASSES.map(([k]) => s.assumptions.returns[k]),
   ]);
 }
@@ -153,6 +156,7 @@ export default function BudgetMarketBar({
       assumptions: {
         ...scenario.assumptions,
         inflation: saved.assumptions.inflation,
+        health_inflation: saved.assumptions.health_inflation ?? null,
         returns: {
           ...returns,
           ...Object.fromEntries(RETURN_CLASSES.map(([k]) => [k, saved.assumptions.returns[k]])),
@@ -266,6 +270,14 @@ export default function BudgetMarketBar({
               help="assumptions.inflation"
               value={scenario.assumptions.inflation}
               onChange={(v) => setAssumptions({ inflation: v })}
+            />
+            <PercentInput
+              label="Health inflation rate"
+              help="assumptions.health_inflation"
+              nullable
+              placeholder="same as Inflation"
+              value={scenario.assumptions.health_inflation}
+              onChange={(v) => setAssumptions({ health_inflation: v === "" ? null : v })}
             />
             {RETURN_CLASSES.map(([k, name]) => (
               <PercentInput
