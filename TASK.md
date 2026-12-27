@@ -1,130 +1,124 @@
-# TASK: Separate inflation assumption for health costs (`assumptions.health_inflation`)
+# TASK: Run C — ACA cliff strategies UI (plan Phase 4, Tasks 4.1–4.3 + stretch 4.4)
 
-Follow the repo's CLAUDE.md. One feature, one PR.
+Follow the repo's CLAUDE.md. This is a MULTI-TASK run from an approved plan — do ONLY the tasks
+listed below, in order, one task per commit.
 
 **PRIVACY: all tests and fixtures use SYNTHETIC scenarios only. Never read, copy, print or
 screenshot Cory's live plan data or database contents. Do not modify or delete any saved plans
 or versions. Do not touch the live app or database in any way.**
 
-## Environment
-- Use `.venv/bin/python -m pytest` and `make check` (ruff, mypy --strict on `engine/`, eslint,
-  vitest). Never create a venv, pip install, or run bare `python`.
-- Gate: `make check` must pass end to end. Run it directly; do not pipe it in a way that masks
-  the exit code.
+## Why (user request)
+Runs A and B shipped the ACA-cliff engine and API (merged to main: cap_fill withdrawals,
+fill_to_threshold @ aca_target, conversion MAGI caps, law.aca_cost_sharing, 4 strategy presets,
+optimizer aca_cap constraint, CompareSide ACA metrics). Cory now needs the UI: one-click presets,
+a MAGI-vs-cap visualisation, and a comparison view for cap strategies. Engine/API changes are
+NOT expected in this run — if you believe one is needed, STOP and report instead.
 
-## Why
-Health costs (insurance premiums, deductibles, copays) historically rise faster than general
-inflation — the user's 2024 advisor plan escalates health insurance at 5%/yr against 3.1% general
-inflation. Today every entered health dollar is indexed with the single `assumptions.inflation`
-spending index (`spend_index` in `engine/planner_engine/projection/run.py`), so there is no way
-to express "health costs grow at their own rate". Add an optional Assumptions-level rate.
+## Source of truth
+Read `/opt/data/.hermes/plans/2026-12-06_111532-aca-cliff-strategies.md`, section "Phase 4"
+(Tasks 4.1, 4.2, 4.3, stretch 4.4) and implement in that order. Line anchors may have drifted —
+trust grep. Where this brief and the plan disagree, the plan wins (EXCEPT the two explicit
+deviations below).
 
-## What to build
-1. **Engine model** — `engine/planner_engine/projection/models.py`, class `Assumptions`
-   (~line 199): add
-   `health_inflation: Annotated[Decimal, Field(ge=-0.5, le=0.5)] | None = None`
-   with a comment: separate yearly inflation for entered health costs; `None` indexes them with
-   the general `inflation` assumption exactly as before.
-2. **Engine indexing** — `engine/planner_engine/projection/run.py` (verify these anchors; line
-   numbers may have drifted):
-   - `infl = InflationIndex(path, a.inflation, scenario.start_year)` (~line 1397, with
-     `a = scenario.assumptions` ~line 1368). Add
-     `health_infl = InflationIndex(path, a.health_inflation, scenario.start_year) if a.health_inflation is not None else None`
-     — same `path`, so a `YearlyPath` with its own inflation still governs, matching how `infl`
-     behaves (~line 1395 comment).
-   - In the year loop, `spend_index = infl(years_in) if scenario.spending.indexed else Decimal(1)`
-     (~line 1728): add `health_index` = `spend_index` when `health_infl is None`, else
-     `health_infl(years_in) if scenario.spending.indexed else Decimal(1)`. The "Rise with
-     inflation" toggle gates health costs too — `PhaseHealthCosts` is documented as "indexed like
-     spending".
-   - Pass `health_index` (not `spend_index`) into `_health_costs(...)` (~line 331: its
-     `premium_annual`, `out_of_pocket_annual` and the `spending.medical_annual` household
-     fallback all index with it) and into `_hsa_medical_caps(...)` (~line 288, called ~line 2019:
-     the cap is a medical-dollar figure compared against the health-indexed `medical`, and
-     `models.py` ~line 590 groups `spending.medical_annual` with
-     `accounts[].contributions.hsa_medical_while_working`). Rename the `_health_costs` parameter
-     to `health_index` and fix its docstring.
-   - Trace: `health_costs_entered` currently emits `lines | {"spending_index": spend_index}`
-     (~line 390). When `health_inflation` is None the trace must stay byte-identical to today.
-     When set, the index line must name and show the health index (key `health_index`) and the
-     step description must say entered health costs index with the health inflation assumption
-     (falling back to the spending index when unset). Grep for readers of `spending_index` from
-     this step (web/, tests/, golden files) and adapt them.
-   - Update the `PhaseHealthCosts` docstring (~line 259, "indexed like spending") to mention the
-     health inflation assumption with fallback to general inflation.
-   - **Out of scope, do NOT change:** computed premiums (`_person_health` ~line 424, ACA
-     slcsp/premium, Medicare Part B, IRMAA — they stay on the general `infl` because credits and
-     thresholds are indexed by the inflation assumption), `RuleBook(verified_rules,
-     a.inflation)`, general spending indexing, wages, and the other `a.inflation` readers in
-     `recommend/`, `optimize/`, `simulate/` (levers.py ~718-740, verify.py ~59, roth.py ~167/235,
-     simulate/run.py ~355, advisor.py ~100). If you find further readers where a health rate
-     would naturally apply, list them in your report; do not change them.
-3. **Engine version** — `engine/planner_engine/__init__.py`: `__version__` "0.0.4" → "0.0.5"
-   (results change when the field is set; projection caches key on it).
-4. **Schema** — `api/planner_api/scenario_schema.py`: `SCHEMA_VERSION` 26 → 27; add
-   `_v26_to_v27` following the `_v25_to_v26` pattern (additive optional field: return `data`
-   untouched; docstring says saved plans keep projecting exactly as before because the model
-   defaults it to `None`); register `26: _v26_to_v27` in `MIGRATIONS`. Update the hard pin
-   `tests/test_api_hsa_medical.py:51-52` (`assert SCHEMA_VERSION == 26`) to 27 following its
-   comment convention.
-5. **Assistant param** — `api/planner_api/assistant/fields.py`: add
-   `Param("assumptions.health_inflation", "Health cost inflation rate", "rate")` after the
-   inflation Param (~line 57). Verify the read-back and the setter handle `None`/blank
-   (= same as inflation); follow how other optional params behave. The tool description at
-   `api/planner_api/assistant/mcp_server.py:142` enumerates settable fields — update that text
-   to include `assumptions.health_inflation` (text only).
-6. **Web types** — `web/src/api.ts` (~line 472): the `Scenario["assumptions"]` type gains
-   `health_inflation?: Dec | null` with a comment (absent/null: index health costs with general
-   inflation, as on older saved plans).
-7. **Web UI** — `web/src/ScenarioForm.tsx`, `AssumptionsFields` (~line 1224): add a
-   "Health inflation" input directly after "Inflation" (`PercentInput`, `web/src/FormFields.tsx`
-   ~line 151) with `help="assumptions.health_inflation"`. Blank means "same as Inflation"
-   (store `null`); a value stores the percent as a decimal string like the other PercentInputs.
-   If `PercentInput` cannot express blank/null, follow an existing optional-input pattern in the
-   repo rather than inventing one; the placeholder must communicate "same as Inflation".
-8. **Help text** — `web/src/help.ts`: add `"assumptions.health_inflation"` next to
-   `"assumptions.inflation"` (~line 728). Short plain English: the separate yearly growth applied
-   to the health premiums and out-of-pocket amounts entered on the Health tab (start-year
-   dollars); leave blank to grow them with general inflation. Respect the length cap enforced by
-   `web/src/help.test.ts`. Where Health-tab copy or the assumptions Explainer says health costs
-   are indexed "like spending", update the wording to mention the health rate with fallback.
+## Baseline
+Branch `cc/aca-run-c`, HEAD `93a1ecf` (= main, Runs A+B merged). Green baseline: **pytest 736;
+vitest 113 across 20 files**; ruff/mypy/tsc clean (`make check`). Do not weaken or delete any
+existing test; do not change engine/API behaviour.
 
-## Tests (test-first where natural)
-- Engine: new `tests/test_health_inflation.py` with synthetic scenarios (reuse fixtures from the
-  existing health-cost tests — grep `health.costs` / `PersonHealthCosts` / `medical_annual` in
-  tests/):
-  a. `health_inflation` unset: entered premiums/out-of-pocket and `medical_annual` index with
-     general inflation (today's behavior; assert exact values).
-  b. set to 0.05 with inflation 0.031: premiums, out-of-pocket and `medical_annual` grow at 5%
-     (e.g. entered 6300 → 6300 * 1.05^k for year offsets), while `spending.annual` still grows
-     at 3.1%.
-  c. `spending.indexed` False + health rate set: health costs stay flat.
-  d. `hsa_medical_while_working` cap indexes with the health rate.
-  e. computed ACA/Part B/IRMAA premiums still use general inflation when the health rate is set
-     (scope guard).
-- Schema: a v26 JSON upgrades to 27 with `assumptions` untouched and validates; check whether any
-  other test or golden file pins `schema_version` 26 literally or embeds traces with
-  `spending_index` and update per the rules above.
-- Web: the Assumptions section renders the new input; blank submits null/absent; a value submits
-  the decimal string; the help entry passes the length test. Follow existing component-test
-  patterns.
+## Grounded facts (verified 2026-12-06 — re-verify with grep before relying)
+- `web/src/api.ts`:
+  - `WithdrawalKind` (:418) = baseline|proportional|pretax_first|bracket_fill|tax_minimizing —
+    MISSING `"cap_fill"` (engine emits it; `StrategyPlan.withdrawal.kind`). Add it, plus
+    `magi_cap_fpl_pct`/`magi_buffer_usd` on the withdrawal type if absent, and
+    `aca_fpl_pct`/`aca_buffer_usd`/`aca_target_fpl_pct` on conversion limits/plan if absent.
+  - `Threshold` (:431) = irmaa_tier_1|irmaa_tier_2|aca_cliff|medicaid — engine also emits
+    threshold lines keyed `aca_target` (run.py `_thresholds` :410 emits one per headroom entry
+    with a threshold; CliffKind includes `"aca_target"`, cliffs/common.py:12).
+  - `Headroom.cliff` (:590) = aca|aca_silver|medicaid|irmaa — MISSING `"aca_target"`.
+  - `CompareSide` (:899) = strategy|summary|chosen — MISSING the `aca` field Run B added:
+    `AcaMetrics` = lifetime_aca_credit, lifetime_aca_cliff_loss, over_aca_cliff_years,
+    over_aca_target_years, lifetime_tax, ending_balance, total_conversions,
+    working_year_conversions, retired_year_conversions (all Decimal/tuple[int,...]).
+  - There is NO fetch for `GET /api/strategies` (the catalog) in web yet. The endpoint now
+    returns `{...existing fields..., presets: [{key,label,description,strategy,law}]}`.
+- `web/src/StrategyPanel.tsx`: hardcoded `WITHDRAWAL_OPTIONS` (:14, no cap_fill),
+  `CONVERSION_OPTIONS` (:22, has fill_to_threshold), `THRESHOLD_OPTIONS` (:29, no aca_target),
+  `ScheduleSummary` renders limits incl. aca_cliff.
+- `web/src/ProjectionPage.tsx`: `OUTPUT_TABS` (:55) includes `{ id: "cliffs", label: "Cliffs" }`
+  — the plan's "Health and cliffs" tab is this existing Cliffs tab; extend it, do not add a tab.
+- `web/src/CliffChart.tsx`: recharts LineChart drawing `rows[].thresholds` (key/label/basis/
+  amount; basis taxable_income|magi; RANGE=1.25 visibility rule; CLIFF_INK for MAGI lines).
+- `web/src/YearTable.tsx`: has an ACA section (`c.aca` :81); `display()` helper exported.
+- `web/src/ComparePage.tsx`: version-compare UI with `c.metrics` rows (:120). The strategy
+  compare API (`POST /api/strategies/compare`, api.ts :1145) takes exactly TWO sides.
+- Tests: vitest + jsdom, `web/src/*.test.tsx`; helpers `testFixtures.ts`, `testServer.ts`,
+  `setupTests.ts`. Label conventions live in `web/src/labels.ts` (+ labels.test.ts).
+- Preset law flags: `StrategyPlan` CANNOT carry law flags. `aca_250_csr`'s preset object carries
+  `law: {"aca_cost_sharing": true}` — when the UI applies a preset to a scenario it MUST merge
+  the preset's `law` into `scenario.law` (and leave other law flags untouched).
+  Getting this wrong silently loses the CSR modelling.
+
+## Tasks
+- **4.1 Cap controls + presets in StrategyPanel** (`web/src/StrategyPanel.tsx`, `api.ts`,
+  `labels.ts`; test `web/src/StrategyPanel.test.tsx` — new file): add `cap_fill` to withdrawal
+  options (friendly label), `aca_target` to threshold options, an "ACA MAGI cap" control
+  (off / 400% / 250% / custom %) that sets the strategy fields, and preset buttons fed by
+  `GET /api/strategies` (add the catalog fetch to api.ts; in tests, mock it — prefer fetching
+  over hardcoding, but a hardcoded fallback constant is acceptable if mocking is fragile).
+  Applying a preset sets `strategy` AND merges preset `law` into the scenario (see above).
+  jsdom test: selecting the 250% cap/preset sets the fields and the run payload carries
+  `magi_cap_fpl_pct: 250`, `aca_fpl_pct: 250`, and `law.aca_cost_sharing: true`.
+- **4.2 MAGI-vs-cap visualisation** (`web/src/CliffChart.tsx`, `web/src/ProjectionPage.tsx`
+  Cliffs tab, `web/src/YearTable.tsx`; tests `CliffChart.test.tsx` — new, extend
+  `ProjectionPage.test.tsx`): the engine already emits an `aca_target` threshold line when a cap
+  is set — make sure CliffChart plots it correctly (magi basis) and the web types accept
+  `"aca_target"` (Headroom.cliff, Threshold). Year detail: ACA headroom section in plain English
+  ("$X of MAGI room left under your 250% cap"); over-cap years highlighted with a plain-English
+  note (e.g. "RMDs alone exceed the cap — unavoidable" where the engine flags it). No raw ids
+  in user-facing text — follow labels.ts conventions.
+- **4.3 Comparison view for cap strategies** (`web/src/ComparePage.tsx`, `web/src/StrategyBar.tsx`;
+  test `web/src/ComparePage.test.tsx` — new): let the user pin two strategies (including the
+  four presets, via the catalog) and compare them side by side on the Run B metrics — the new
+  `aca` fields: lifetime PTC received, lifetime cliff loss, over-cap years, lifetime tax,
+  ending balance, conversions split working vs retired. Plain-English labels. NOTE: the API is
+  two-sided; do NOT build an N-way endpoint. Show two chosen sides (user picks from pinned
+  preset/strategy options); if the plan's "three side by side" can't be done two-sided, present
+  it as A vs B with the presets selectable — and say so in your report.
+- **4.4 STRETCH (only if 4.1–4.3 are committed and green)**: ConversionChart/OptimizerPanel
+  headroom overlay — conversion amounts vs remaining headroom in working years.
+
+## Deviations from the plan (explicit, approved by the task author)
+1. "Health and cliffs" tab = the existing `cliffs` tab (extend, don't add).
+2. Compare is two-sided (API constraint); no N-way endpoint. Screenshot verification is out of
+   scope for this run (no browser) — jsdom tests only; visual QA happens after the run.
+
+## Out of scope
+- Engine/API/Python changes (runs A+B are merged and frozen; pytest must stay at 736 passing).
+- Deploying, chart bumps, Docker, servers. No `npm install` (node_modules is present; if it is
+  genuinely missing, STOP and report).
+- Never `git stash`. Do NOT push. Do not merge.
+
+## Rules
+- Red-first TDD per task where practical: write the failing jsdom test first for 4.1 (the
+  payload-carrying test); for 4.2/4.3 tests may accompany implementation — note honestly in the
+  report which tasks had a clean red run.
+- One task per commit. Gate before every commit: `make check` fully green (lint + typecheck +
+  pytest 736 + vitest with the new tests). Commit messages: `feat: ACA cap controls and presets
+  in StrategyPanel`, `feat: MAGI-vs-cap chart and headroom labels`, `feat: cap strategy
+  comparison view`, `feat: conversion headroom overlay (stretch)` (last only if done).
+- Keep diffs idiomatic to the existing code (recharts patterns, TabBar/TabPanel, format helpers).
+- Finish with a short report: what changed per task, red/green evidence, anything left for
+  Run D (verification + ship), and any engine/API gap you found but did not fix.
 
 ## Acceptance
-1. `make check` passes end to end (report the exact command and its exit status).
-2. A plan saved without `health_inflation` projects identically to before (demonstrate with a
-   synthetic before/after comparison or exact-value assertions; the engine `__version__` bump
-   changes cache keys, not numbers).
-3. With `health_inflation` set, entered health premiums/out-of-pocket (and the household
-   `medical_annual` fallback and the HSA medical cap) index at that rate; everything else is
-   unchanged.
-4. `SCHEMA_VERSION == 27`, `_v26_to_v27` registered, v26 stored JSON upgrades cleanly.
-5. UI shows "Health inflation" under Assumptions, blank = same as Inflation, with help text.
-6. Commits are logical (engine / schema+api / web / tests can be combined as you see fit).
-
-## Do NOT
-- Do NOT push, open a PR, deploy, restart anything, or touch the live app/database/plans.
-- Do NOT change `rules/*.yaml`, tax math, or computed premium logic.
-- Do NOT add dependencies.
-
-Finish with a short report: what changed, what you verified (commands + results), any deviations
-from this brief, and the list of other `assumptions.inflation` readers you found but left alone.
+1. StrategyPanel offers cap_fill + aca_target with friendly labels, an ACA cap control, and the
+   four presets from the catalog; applying `aca_250_csr` puts `law.aca_cost_sharing: true` on the
+   scenario and the run payload carries cap 250 + buffer 5000.
+2. CliffChart plots the `aca_target` line when a cap is set; year detail shows plain-English
+   headroom and over-cap notes; no raw ids in UI text.
+3. Compare view: two sides selectable from pinned presets/strategies, showing lifetime PTC,
+   cliff loss, over-cap years, lifetime tax, ending balance, and working/retired conversion split.
+4. `make check` green at HEAD: pytest 736 unchanged-passing, vitest ≥ 113 + new tests,
+   ruff/mypy/tsc clean.
+5. No engine/API files changed (`git diff --name-only 93a1ecf..HEAD` shows only `web/` files
+   and TASK.md); no live data touched.
