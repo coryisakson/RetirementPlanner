@@ -513,7 +513,6 @@ const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegEx
   ideas: { role: "region", name: "Lever analysis" },
   compare: { role: "region", name: "Compare strategies" },
   montecarlo: { role: "region", name: "Monte Carlo" },
-  locations: { role: "region", name: "Compare locations" },
   inheritance: { role: "region", name: "Inheritance" },
 };
 
@@ -567,7 +566,7 @@ test("no results panel repeats the page heading", async () => {
       .toLowerCase()
       .replace(/[^a-z ]/g, "")
       .trim();
-  for (const id of ["inheritance", "ideas", "history", "montecarlo", "locations", "roth"]) {
+  for (const id of ["inheritance", "ideas", "history", "montecarlo", "compare", "roth"]) {
     const tab = OUTPUT_TABS.find((t) => t.id === id)!;
     openTab(tab.label);
     const page = norm(screen.getByRole("heading", { level: 2, name: tab.label }).textContent);

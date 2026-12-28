@@ -143,7 +143,7 @@ To drive the whole app by chat, each page gets tools on the command layer:
 | Withdrawals and strategy | `list_strategies`, `apply_strategy_preset`, `set_parameter` on strategy paths |
 | Roth and optimizer, Levers, Recommendations | `start_job` with kind `optimize`, `levers` or `recommend`; `get_job`; `apply_job_result` |
 | Monte Carlo | `start_job` with kind `simulate`, `get_job` |
-| Comparison, Locations compare | `compare`, `what_if` |
+| Comparison (its location timelines mode included) | `compare`, `what_if` |
 | Locations library | `list_locations`, `get_location_kit`, `check_location` |
 | Plans and history | `list_plans`, `create_plan`, `save_version`, `list_versions`, `restore_version`, `diff_versions` |
 

@@ -268,6 +268,10 @@ export default function VersionHistory({
         </form>
       )}
       {comparing && <Compare planId={planId} a={comparing[0]} b={comparing[1]} />}
+      <p className="muted small">
+        To compare this plan with pinned versions, a strategy, an ACA income limit, a place or
+        another plan: <a href={`#/plans/${planId}?out=compare`}>Open Compare</a>.
+      </p>
     </section>
   );
 }

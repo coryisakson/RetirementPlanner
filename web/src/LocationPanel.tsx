@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   compareTimelines,
   listLocations,
@@ -1041,11 +1041,23 @@ export function TimelineCostTable({ rows }: { rows: TimelineRow[] }) {
 export function TimelineComparePanel({
   scenario,
   onAddTimeline,
+  nested = false,
 }: {
   scenario: Scenario;
   /** Open the Locations input tab (the empty state's one action). */
   onAddTimeline?: () => void;
+  /** Shown as a mode of the Compare tab, under its page answer: this panel's own answer is then
+   * a plain lead sentence, so the page keeps one answer. */
+  nested?: boolean;
 }) {
+  const answer = (children: ReactNode, live = false) =>
+    nested ? (
+      <p className="mode-answer" role={live ? "status" : undefined}>
+        {children}
+      </p>
+    ) : (
+      <PageAnswer live={live}>{children}</PageAnswer>
+    );
   const profiles = scenario.locations ?? [];
   const candidates: TimelineCandidate[] = [];
   if (scenario.location_timeline?.length)
@@ -1070,10 +1082,9 @@ export function TimelineComparePanel({
   if (candidates.length < 2)
     return (
       <section aria-label="Compare locations">
-        <PageAnswer>
-          You have no location timelines to compare yet. Add places on Inputs › Locations to compare
-          what living in each one costs after tax and health care.
-        </PageAnswer>
+        {answer(
+          "You have no location timelines to compare yet. Add places on Inputs › Locations to compare what living in each one costs after tax and health care.",
+        )}
         {onAddTimeline && (
           <button type="button" onClick={onAddTimeline}>
             Add a place
@@ -1084,11 +1095,12 @@ export function TimelineComparePanel({
   const hasBuckets = run.data?.rows.some((r) => budgetBuckets(r.lifetime_budget)) ?? false;
   return (
     <section aria-label="Compare locations">
-      <PageAnswer live>
-        {run.data
+      {answer(
+        run.data
           ? run.data.reason
-          : `Not run yet: runs the same plan under ${candidates.length} timelines and compares tax, health costs and what is left at the end.`}
-      </PageAnswer>
+          : `Not run yet: runs the same plan under ${candidates.length} timelines and compares tax, health costs and what is left at the end.`,
+        true,
+      )}
       <p className="help">
         The same plan under each timeline. A timeline that needs an unverified value is listed with
         the values to fill in the profile.
