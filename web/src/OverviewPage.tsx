@@ -397,8 +397,8 @@ export default function OverviewPage({
               {" · "}
             </>
           )}
-          <button type="button" className="link" onClick={() => onOpenTab("levers")}>
-            See which inputs move these figures in Levers
+          <button type="button" className="link" onClick={() => onOpenTab("ideas")}>
+            See which inputs move these figures in Ideas
           </button>
         </p>
       </div>

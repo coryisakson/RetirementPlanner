@@ -128,8 +128,8 @@ test("the Overview opens with the answer and only links elsewhere (nothing runs)
   expect(box).not.toHaveTextContent("net to heirs");
   fireEvent.click(within(box).getByRole("button", { name: "See the short years" }));
   expect(onOpenTab).toHaveBeenLastCalledWith("projection");
-  fireEvent.click(within(box).getByRole("button", { name: /Levers/ }));
-  expect(onOpenTab).toHaveBeenLastCalledWith("levers");
+  fireEvent.click(within(box).getByRole("button", { name: /Ideas/ }));
+  expect(onOpenTab).toHaveBeenLastCalledWith("ideas");
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 

@@ -144,7 +144,7 @@ const FEIE: FeieYear = {
   notes: [],
 };
 
-test("FEIE results sit on Taxes and cliffs, not on Compare places", async () => {
+test("FEIE results sit on Taxes and cliffs, not on Compare", async () => {
   const server = fakeServer();
   server.addPlan("Our plan", SAMPLE);
   const result: ProjectionResult = {
@@ -156,9 +156,9 @@ test("FEIE results sit on Taxes and cliffs, not on Compare places", async () => 
   openPage("?out=taxes");
   const feie = await screen.findByRole("region", { name: "Foreign earned income exclusion" });
   expect(feie.closest("[role=tabpanel]")).toHaveAttribute("id", "output-panel-taxes");
-  openTab("Locations compare");
+  openTab("Comparison");
   expect(
-    within(document.getElementById("output-panel-locations")!).queryByRole("region", {
+    within(document.getElementById("output-panel-compare")!).queryByRole("region", {
       name: "Foreign earned income exclusion",
     }),
   ).toBeNull();

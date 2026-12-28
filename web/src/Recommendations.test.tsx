@@ -19,7 +19,7 @@ test("recommendations: weights saved with the plan, run, cards, history diff and
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Recommendations");
+  openTab("Ideas");
   const panel = await screen.findByRole("region", { name: "Recommendations panel" });
   expect(
     within(panel).getByText(/Planning estimates, not personalised financial advice/),
@@ -30,7 +30,7 @@ test("recommendations: weights saved with the plan, run, cards, history diff and
   fireEvent.change(within(weights).getByLabelText("Preset"), {
     target: { value: "safety_first" },
   });
-  expect(within(weights).getByLabelText("Success rate")).toHaveValue(3);
+  expect(within(weights).getByRole("group", { name: "Success rate" })).toHaveTextContent("A lot");
   expect(within(panel).getByText(/Save the plan first/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
@@ -88,11 +88,11 @@ test("recommendations: every weight and the floor have help, and the panel has a
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Recommendations");
+  openTab("Ideas");
   const panel = await screen.findByRole("region", { name: "Recommendations panel" });
   expect(within(panel).getByText("How this works")).toBeInTheDocument();
   const weights = await within(panel).findByRole("group", { name: "Recommendation weights" });
-  expect(within(weights).getByLabelText("Success rate")).toBeInTheDocument();
+  expect(within(weights).getByRole("group", { name: "Success rate" })).toBeInTheDocument();
   expect(showHelp(weights, "Success rate")).toHaveTextContent(/Raising it/);
   expect(showHelp(weights, "Value to heirs")).toHaveTextContent(/Raising it/);
   expect(showHelp(weights, "Success-rate floor (%; blank: none)")).toHaveTextContent(/hard floor/);
@@ -111,13 +111,13 @@ test("editing the recommendation weights does not rerun the projection", async (
   wrap(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
   await waitFor(() => expect(runs()).toBeGreaterThanOrEqual(0));
-  openTab("Recommendations");
+  openTab("Ideas");
   const panel = await screen.findByRole("region", { name: "Recommendations panel" });
   // Let the run on open settle, then count.
   await new Promise((r) => setTimeout(r, 900));
   const before = runs();
   const weights = await within(panel).findByRole("group", { name: "Recommendation weights" });
-  fireEvent.change(within(weights).getByLabelText("Success rate"), { target: { value: "3" } });
+  fireEvent.click(within(weights).getByRole("button", { name: "More: Success rate" }));
   fireEvent.change(within(weights).getByLabelText("Preset"), {
     target: { value: "safety_first" },
   });

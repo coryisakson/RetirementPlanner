@@ -406,6 +406,8 @@ export function fakeServer(): FakeServer {
       return json({ profile: body, builtin: false, unverified: [], assumptions: [] }, 201);
     if (path === "/api/strategies/timelines") return json(TIMELINES);
     if (path === "/api/strategies/early-claim-compare") return json(EARLY_CLAIM);
+    if (/^\/api\/plans\/\d+\/versions\/\d+\/early-claim$/.test(path) && method === "POST")
+      return json(EARLY_CLAIM, 201);
     if (path === "/api/strategies/social-security/cumulative") return json(CUMULATIVE);
     if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)\/optimize$/.exec(path)) && method === "POST") {
       server.optimizerRequests.push(body);

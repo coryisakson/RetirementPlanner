@@ -43,16 +43,14 @@ OUTPUT_TABS = (
     "strategy",
     "taxes",
     "roth",
-    "levers",
+    "ideas",
     "compare",
     "montecarlo",
-    "locations",
     "inheritance",
-    "recommendations",
     "history",
 )
 # Retired results tabs, still accepted: the browser opens their part of the tab that replaced them.
-OLD_OUTPUT_TABS = ("waterfall", "cliffs")
+OLD_OUTPUT_TABS = ("waterfall", "cliffs", "levers", "recommendations", "locations")
 INPUT_TABS = ("household", "accounts", "income", "health", "locations", "mortgage", "estate")
 
 LOCAL_HOSTS = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
@@ -160,11 +158,13 @@ def build_server(assistant: Assistant) -> MCPServer:
     ) -> dict[str, Any]:
         """Open a tab in the browser the planner is open in. Results tabs: overview, summary,
         projection, strategy, taxes (taxes and cliffs: the income waterfall, RMD threshold and
-        cliff chart; "waterfall" and "cliffs" open those parts), roth, levers, compare,
-        montecarlo, locations, inheritance, recommendations, history. Input tabs: household,
-        accounts, income, health,
-        locations, mortgage, estate. "locations" is both: `group` ("results" or "inputs") says
-        which; without it the results tab opens."""
+        cliff chart; "waterfall" and "cliffs" open those parts), roth, ideas (one change at a
+        time and the full recommendations; "levers" and "recommendations" open those parts),
+        compare (pinned versions, strategy presets, ACA income limits, location timelines and
+        other plans; "locations" opens the location timelines), montecarlo, inheritance,
+        history. Input tabs: household, accounts, income, health, locations, mortgage, estate.
+        "locations" is both: `group` ("results" or "inputs") says which; without it the results
+        one (Compare's location timelines) opens."""
         if group not in (None, "results", "inputs"):
             raise ToolError('group is "results" or "inputs"')
         if group == "inputs":

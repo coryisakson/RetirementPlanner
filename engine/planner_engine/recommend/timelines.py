@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from decimal import Decimal
 
-from planner_engine.projection.models import LocationSegment, Scenario
+from planner_engine.projection.models import BudgetYear, LocationSegment, Scenario
 from planner_engine.projection.run import project
 from planner_engine.rules.models import TaxRules
 from planner_engine.rules.requirements import RulesBlockedError
@@ -44,6 +44,8 @@ class TimelineRow(Frozen):
     after_tax_ending_balance: Decimal | None = None
     shortfall_years: int | None = None
     score: Decimal | None = None
+    # Major-costs S9 (D3): lifetime budget lines (nominal); `cost_buckets` gives the buckets.
+    lifetime_budget: BudgetYear | None = None
 
 
 class TimelineComparison(Frozen):
@@ -112,6 +114,7 @@ def compare_timelines(
                 after_tax_ending_balance=m.after_tax_ending_balance,
                 shortfall_years=len(m.shortfall_years),
                 score=m.score,
+                lifetime_budget=m.lifetime_budget,
             )
         )
     ran = [x for x in rows if x.ran]

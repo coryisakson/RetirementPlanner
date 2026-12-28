@@ -176,3 +176,14 @@ def test_readme_update_section_points_to_the_upgrade_doc() -> None:
     assert "docs/UPGRADES.md" in section
     assert "only planned" not in section
     assert "tags named `desktop-v" not in text
+
+
+def test_docs_say_docker_and_olares_check_for_updates_by_default() -> None:
+    # Owner decision: Docker (and Olares, same image) has the update check on by default.
+    assert "RP_ENVIRONMENT=docker" in (ROOT / "docker" / "Dockerfile").read_text()
+    for name in ("CLAUDE.md", "README.md", "docs/UPGRADES.md", "docs/DEVELOPMENT.md"):
+        text = " ".join((ROOT / name).read_text().split()).lower()
+        assert "off for docker" not in text, name
+        assert "off in docker" not in text, name
+        assert "desktop app only" not in text, name
+        assert "no network calls at runtime:" not in text, name

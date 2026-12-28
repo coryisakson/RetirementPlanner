@@ -38,6 +38,12 @@ import {
   type ServerError,
 } from "./issues";
 import { CapStrategyCompare } from "./ComparePage";
+import CompareModes, {
+  COMPARE_PART,
+  compareModeOf,
+  defaultCompareMode,
+  type CompareMode,
+} from "./CompareModes";
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { keepMine, mergeDraft, type DraftConflict as FieldConflict } from "./draftMerge";
@@ -116,12 +122,10 @@ export const OUTPUT_TABS = [
   { id: "strategy", label: "Withdrawals and strategy", short: "Withdrawals" },
   { id: "taxes", label: "Taxes and cliffs", short: "Taxes and cliffs" },
   { id: "roth", label: "Roth conversions and optimizer", short: "Roth" },
-  { id: "levers", label: "Levers", short: "Levers" },
+  { id: "ideas", label: "Ideas", short: "Ideas" },
   { id: "compare", label: "Comparison", short: "Compare" },
   { id: "montecarlo", label: "Monte Carlo", short: "Monte Carlo" },
-  { id: "locations", label: "Locations compare", short: "Compare places" },
   { id: "inheritance", label: "Inheritance", short: "Inheritance" },
-  { id: "recommendations", label: "Recommendations", short: "Recommend" },
   { id: "history", label: "Version history", short: "History" },
 ] as const;
 type OutputTab = (typeof OUTPUT_TABS)[number]["id"];
@@ -132,6 +136,9 @@ const OUTPUT_TAB_IDS: string[] = OUTPUT_TABS.map((t) => t.id);
 const TAB_REDIRECTS: Record<string, { tab: OutputTab; section: string }> = {
   waterfall: { tab: "taxes", section: "taxes-waterfall" },
   cliffs: { tab: "taxes", section: "taxes-cliffs" },
+  levers: { tab: "ideas", section: "ideas-quick" },
+  recommendations: { tab: "ideas", section: "ideas-full" },
+  locations: { tab: "compare", section: `${COMPARE_PART}places` },
 };
 const TAB_ALIASES = Object.fromEntries(
   Object.entries(TAB_REDIRECTS).map(([old, r]) => [old, r.tab]),
@@ -140,15 +147,7 @@ const TAB_ALIASES = Object.fromEntries(
 /** Tabs whose panels hold their own state (jobs, analyses): once opened they stay mounted (hidden
  * when not shown) so switching tabs neither reruns nor loses them. The other tabs draw from the
  * projection result kept in the editor and render only while shown. */
-const KEEP_MOUNTED = new Set<string>([
-  "levers",
-  "compare",
-  "montecarlo",
-  "roth",
-  "locations",
-  "recommendations",
-  "history",
-]);
+const KEEP_MOUNTED = new Set<string>(["ideas", "compare", "montecarlo", "roth", "history"]);
 
 /** Pinned options live in the browser (they are references to saved versions, not inputs). */
 function usePins(planId: number): [Pin[], (p: Pin[]) => void] {
@@ -346,7 +345,7 @@ interface LastRun {
 const JOB_TABS: [string, string][] = [
   ["roth", "Optimizer"],
   ["montecarlo", "Monte Carlo"],
-  ["recommendations", "Recommendations"],
+  ["ideas", "Recommendations"],
 ];
 
 /** The server answered 404: the plan (or version) does not exist. */
@@ -420,8 +419,13 @@ function Editor({
   // merged tab); the counter re-runs the scroll even when the tab itself does not change.
   const pendingSection = useRef<string | null>(null);
   const [sectionAsked, setSectionAsked] = useState(0);
+  // The Compare picker's mode; null follows the default (the pins once there are two).
+  const [compareChoice, setCompareChoice] = useState<CompareMode | null>(null);
+  const compareMode = compareChoice ?? defaultCompareMode(pins.length);
   const askSection = (section: string | null) => {
     pendingSection.current = section;
+    const mode = compareModeOf(section);
+    if (mode) setCompareChoice(mode);
     if (section) setSectionAsked((n) => n + 1);
   };
   const [tab, selectTab] = useTabState(
@@ -1300,11 +1304,28 @@ function Editor({
             )}
 
             {out(
-              "levers",
+              "ideas",
               <>
-                <LeverPanel scenario={scenario} saved={savedRef} />
-                {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
-                <EarlyClaimPanel scenario={scenario} real={real} />
+                <PageAnswer>
+                  Two ways to find a better plan: try one change at a time on fixed returns (takes
+                  seconds), or rank whole plans by what matters to you across market paths.
+                </PageAnswer>
+                <section id="ideas-quick" aria-labelledby="ideas-quick-heading">
+                  <h3 id="ideas-quick-heading">Quick: one change at a time</h3>
+                  <LeverPanel scenario={scenario} saved={savedRef} />
+                  {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
+                  <EarlyClaimPanel scenario={scenario} saved={savedRef} real={real} />
+                </section>
+                <section id="ideas-full" aria-labelledby="ideas-full-heading">
+                  <h3 id="ideas-full-heading">Full: best overall plan</h3>
+                  <RecommendationsPanel
+                    scenario={scenario}
+                    onChange={setScenario}
+                    saved={savedRef}
+                    onApplied={afterSave}
+                    onRunning={setBusyFor("ideas")}
+                  />
+                </section>
               </>,
             )}
 
@@ -1313,17 +1334,48 @@ function Editor({
               <>
                 <PageAnswer>
                   {pins.length > 0
-                    ? `${pins.length} pinned option${pins.length === 1 ? "" : "s"} side by side below.`
-                    : "Nothing compared yet: compare this plan with another strategy or an ACA income limit below, or pin saved versions from the strategy bar to see them side by side."}
+                    ? `${pins.length} pinned option${pins.length === 1 ? "" : "s"}. Pick what to compare this plan with below.`
+                    : "Nothing compared yet: compare this plan with a strategy preset, an ACA income limit, a location timeline or another plan or version below, or pin saved versions from the strategy bar to see them side by side."}
                 </PageAnswer>
-                <PinnedComparison pins={pins} />
-                {catalog.data && (
-                  <CapStrategyCompare scenario={scenario} presets={catalog.data.presets} />
-                )}
-                <ComparePanel scenario={scenario} />
-                <p className="muted small">
-                  <a href="#/compare">Compare with another plan or version</a>.
-                </p>
+                <CompareModes
+                  mode={compareMode}
+                  onMode={setCompareChoice}
+                  parts={{
+                    pinned: <PinnedComparison pins={pins} />,
+                    strategy: <ComparePanel scenario={scenario} />,
+                    aca: catalog.data ? (
+                      <CapStrategyCompare scenario={scenario} presets={catalog.data.presets} />
+                    ) : (
+                      <p className="muted">Loading the strategy presets…</p>
+                    ),
+                    places: (
+                      <TimelineComparePanel
+                        scenario={scenario}
+                        onAddTimeline={() => openInput("locations")}
+                        nested
+                      />
+                    ),
+                    other: (
+                      <section aria-label="Compare with another plan or version">
+                        <p className="muted">
+                          Another plan, or any saved version, side by side on the headline results.
+                        </p>
+                        <div className="actions">
+                          <a className="button secondary" href="#/compare">
+                            Compare with another plan or version
+                          </a>
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => setTab("history")}
+                          >
+                            Compare versions of this plan
+                          </button>
+                        </div>
+                      </section>
+                    ),
+                  }}
+                />
               </>,
             )}
 
@@ -1342,31 +1394,12 @@ function Editor({
             )}
 
             {out(
-              "locations",
-              <TimelineComparePanel
-                scenario={scenario}
-                onAddTimeline={() => openInput("locations")}
-              />,
-            )}
-
-            {out(
               "inheritance",
               result ? (
                 <InheritancePanel result={result} real={real} names={names} />
               ) : (
                 needsRun("what the heirs receive")
               ),
-            )}
-
-            {out(
-              "recommendations",
-              <RecommendationsPanel
-                scenario={scenario}
-                onChange={setScenario}
-                saved={savedRef}
-                onApplied={afterSave}
-                onRunning={setBusyFor("recommendations")}
-              />,
             )}
 
             {out("history", history)}

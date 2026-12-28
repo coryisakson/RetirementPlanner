@@ -26,6 +26,7 @@ from planner_engine.accounts.models import EmployerPlan, TraditionalIra
 from planner_engine.projection.models import (
     SS_EARLY_LOCKED,
     SS_OFF,
+    BudgetYear,
     FeieClaim,
     ProjectionSummary,
     Scenario,
@@ -77,6 +78,10 @@ class LeverRow(Frozen):
     net_to_heirs: Decimal | None = None
     net_to_heirs_change: Decimal | None = None
     tax_on_heirs_change: Decimal | None = None
+    # Major-costs S9 (D3): the lever's lifetime budget lines (nominal; the five cost buckets
+    # come from `cost_buckets`) and income tax federal + local - foreign credit.
+    lifetime_budget: BudgetYear | None = None
+    lifetime_us_and_local_tax: Decimal | None = None
 
 
 class Recommendation(Frozen):
@@ -97,6 +102,7 @@ class LeverAnalysis(Frozen):
     reason: str
     input_snapshot: dict[str, Any]
     input_hash: str
+    baseline_budget: BudgetYear | None = None  # S9: the plan's lifetime budget lines
 
 
 class ClaimingRow(Frozen):
@@ -580,6 +586,8 @@ def analyze_levers(
                 tax_on_heirs_change=s.tax_on_heirs - b.tax_on_heirs
                 if s.tax_on_heirs is not None and b.tax_on_heirs is not None
                 else None,
+                lifetime_budget=s.lifetime_budget,
+                lifetime_us_and_local_tax=s.lifetime_us_and_local_tax,
             )
         )
     rows.sort(key=lambda x: (not x.feasible, -(x.savings or ZERO), x.label))
@@ -619,6 +627,7 @@ def analyze_levers(
         reason=reason,
         input_snapshot=data,
         input_hash=digest,
+        baseline_budget=b.lifetime_budget,
     )
 
 

@@ -8,6 +8,7 @@ start-year (real) dollars.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Self
@@ -25,7 +26,7 @@ from planner_engine.accounts.models import (
     EmployerPlan,
     OwnerId,
 )
-from planner_engine.accounts.money import Cents, Rate, Share, SignedCents
+from planner_engine.accounts.money import Cents, Rate, Share, SignedCents, cents
 from planner_engine.cliffs.year import CliffYear
 from planner_engine.inheritance.models import EstatePlan, InheritanceResult
 from planner_engine.locations.models import LocationProfile
@@ -1014,6 +1015,51 @@ class BudgetYear(Frozen):
     spending_lines: Decimal
     income_taxes: Decimal  # federal + local income tax - foreign tax credit
     total: Decimal
+    # Splits of the lines above (major-costs S9, D1), so a client need not read `asset_taxes`
+    # keys. property_tax + wealth_tax + health_abroad = local_costs; escrow (with its
+    # escrow_property_tax part) is inside housing. None: a result stored before they existed.
+    property_tax: Decimal | None = None  # home, other properties, foreign home (IVIE)
+    wealth_tax: Decimal | None = None  # tax on financial assets (IVAFE)
+    health_abroad: Decimal | None = None  # a location's statutory or private health cost
+    escrow: Decimal | None = None  # escrow charged with the mortgage (tax + insurance)
+    escrow_property_tax: Decimal | None = None  # the escrow's property-tax part
+
+
+BUCKET_KEYS = ("living", "health_care", "housing", "taxes", "other")
+
+
+def cost_buckets(b: BudgetYear) -> dict[str, Decimal] | None:
+    """The five cost buckets of the major-costs review §6.1 (Living, Health care, Housing,
+    Taxes, Other); they add up to `total`. Property tax goes to Housing and wealth tax to Taxes.
+    None for a budget without the S9 splits."""
+    if b.property_tax is None or b.wealth_tax is None or b.health_abroad is None:
+        return None
+    return {
+        "living": b.living,
+        "health_care": b.health_premiums + b.out_of_pocket + b.health_abroad,
+        "housing": b.housing + b.property_tax,
+        "taxes": b.income_taxes + b.wealth_tax,
+        "other": b.one_off + b.inheritance_tax,
+    }
+
+
+def sum_budgets(years: Sequence[tuple[BudgetYear, Decimal]], real: bool) -> BudgetYear | None:
+    """Each BudgetYear line summed over the years (budget, deflator). `real` turns each year's
+    line into start-year dollars first, rounded to the cent per line and year. A line missing
+    in any year is None. None when there are no years."""
+    if not years:
+        return None
+    out: dict[str, Decimal | None] = {}
+    for name in BudgetYear.model_fields:
+        total: Decimal | None = Decimal(0)
+        for b, deflator in years:
+            v = getattr(b, name)
+            if v is None or total is None:
+                total = None
+                continue
+            total += cents(v / deflator) if real else v
+        out[name] = total
+    return BudgetYear.model_validate(out)
 
 
 class YearRow(Frozen):
@@ -1177,6 +1223,10 @@ class ProjectionSummary(Frozen):
     lifetime_health_premiums: Decimal = Decimal(0)
     lifetime_premiums_by_kind: dict[str, Decimal] = Field(default_factory=dict)
     lifetime_out_of_pocket: Decimal = Decimal(0)
+    # Major-costs S9 (D2): each budget line summed over the rows, nominal and in start-year
+    # dollars (each year's line / deflator, rounded per year). None: stored before S9.
+    lifetime_budget: BudgetYear | None = None
+    lifetime_budget_real: BudgetYear | None = None
 
 
 class RmdOutlookYear(Frozen):

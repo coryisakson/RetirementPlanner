@@ -319,10 +319,10 @@ test("a tab in the URL wins over the Overview default; a stored one does not", a
   server.addPlan("Our plan");
   window.localStorage.setItem("rp.tab.out", "cliffs"); // left by an older build: ignored
   window.localStorage.setItem("rp.navInputs", "0");
-  window.history.replaceState(null, "", "/#/plans/1?out=levers");
+  window.history.replaceState(null, "", "/#/plans/1?out=ideas");
   openPage();
-  const levers = await screen.findByRole("tab", { name: "Levers" });
-  expect(levers).toHaveAttribute("aria-selected", "true");
+  const ideas = await screen.findByRole("tab", { name: "Ideas" });
+  expect(ideas).toHaveAttribute("aria-selected", "true");
   expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "false");
   expect(screen.queryByRole("region", { name: "Overview" })).toBeNull();
 });

@@ -14,8 +14,9 @@ make run         # build the React shell and serve it from FastAPI on http://127
 Layout: `engine/` (pure engine, package `planner_engine`), `api/` (FastAPI, package `planner_api`),
 `web/` (React + TypeScript + Vite), `rules/` (tax-rule YAML), `tests/`, `docker/`, `olares/`.
 
-The app makes no network calls at runtime: the frontend is bundled, and every response carries a
-same-origin-only Content-Security-Policy.
+The app makes no network calls at runtime apart from the update check (`api/planner_api/updates.py`,
+on by default for the desktop app and Docker, off with `RP_UPDATE_CHECK=0`): the frontend is bundled,
+and every response carries a same-origin-only Content-Security-Policy.
 
 ## Number boxes
 

@@ -1,5 +1,5 @@
 // Results-pages review slice P-S4: de-duplicate and declutter. Withdrawals by account shows on
-// one tab, the Social Security claim-age charts sit on Levers, the Projection tiles are one closed
+// one tab, the Social Security claim-age charts sit on Ideas, the Projection tiles are one closed
 // Totals fold, the Withdrawals settings are folded, and each section has one primary button.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
@@ -69,7 +69,7 @@ test("Levers has one primary button: the early-claim compare is secondary", () =
   expect(primaries(container).map((b) => b.textContent)).toEqual(["Analyze levers"]);
 });
 
-test("Withdrawals by account shows on Withdrawals only, open; the SS charts sit on Levers", async () => {
+test("Withdrawals by account shows on Withdrawals only, open; the SS charts sit on Ideas", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
@@ -88,7 +88,7 @@ test("Withdrawals by account shows on Withdrawals only, open; the SS charts sit 
   const fold = screen.getByTestId("strategy-fold");
   expect(totals.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-  openTab("Levers");
+  openTab("Ideas");
   const ss = await screen.findByRole("region", { name: "Social Security cumulative benefits" });
   expect(within(ss).getByRole("heading", { level: 3 })).toHaveTextContent(
     "Social Security received by claim age",

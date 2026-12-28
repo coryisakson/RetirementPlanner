@@ -170,6 +170,19 @@ def test_saved_version_levers_are_stored(client: TestClient) -> None:
     assert client.get(f"/api/plans/{pid}/versions/1/social-security").json() == ss.json()
 
 
+def test_saved_version_early_claim_is_stored(client: TestClient) -> None:
+    """The early-claim comparison follows the other lever tools: a saved version's run is stored
+    and the same as running the unsaved inputs."""
+    plan = client.post("/api/plans", json={"name": "S", "scenario": small()}).json()
+    pid = plan["id"]
+    assert client.get(f"/api/plans/{pid}/versions/1/early-claim").status_code == 404
+    r = client.post(f"/api/plans/{pid}/versions/1/early-claim")
+    assert r.status_code == 201, r.text
+    assert client.get(f"/api/plans/{pid}/versions/1/early-claim").json() == r.json()
+    unsaved = client.post("/api/strategies/early-claim-compare", json={"scenario": small()})
+    assert unsaved.json() == r.json()
+
+
 def test_schema_v2_plan_loads_unchanged_with_baseline_strategy(client: TestClient) -> None:
     """A step 8 (schema 2) scenario has no strategy and no names: v3 adds the baseline order,
     and the projection is exactly that of the scenario before step 9a."""

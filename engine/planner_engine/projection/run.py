@@ -115,6 +115,7 @@ from planner_engine.projection.models import (
     ThresholdLine,
     WithdrawalLine,
     YearRow,
+    sum_budgets,
 )
 from planner_engine.projection.outlook import (
     income_waterfall,
@@ -702,6 +703,7 @@ def _row(
     profile: LocationProfile | None = None,
     mortgage: MortgageYear | None = None,
     housing: Decimal = ZERO,
+    escrow: tuple[Decimal, Decimal] = (ZERO, ZERO),  # charged in housing; its property tax
     status: FilingStatus | None = None,
     deceased: tuple[str, ...] = (),
     survivor_benefit: Decimal = ZERO,
@@ -780,6 +782,7 @@ def _row(
     local_costs = (loc.asset_tax + loc.health_cost) if loc is not None else ZERO
     income_taxes = tax.total_tax - credit + (loc.income_tax if loc is not None else ZERO)
     spending_lines = cf.spending + hc.total + local_costs
+    wealth_tax = loc.asset_taxes.get("financial_assets", ZERO) if loc is not None else ZERO
     budget = BudgetYear(
         living=living_spending,
         one_off=one_off,
@@ -791,6 +794,11 @@ def _row(
         spending_lines=spending_lines,
         income_taxes=income_taxes,
         total=spending_lines + income_taxes,
+        property_tax=(loc.asset_tax - wealth_tax) if loc is not None else ZERO,
+        wealth_tax=wealth_tax,
+        health_abroad=loc.health_cost if loc is not None else ZERO,
+        escrow=escrow[0],
+        escrow_property_tax=escrow[1],
     )
     return YearRow(
         year=year,
@@ -2016,11 +2024,16 @@ def project_fixed(
                 )
         my = mortgage_years.get(year)
         housing = ZERO
+        escrow_lines = (ZERO, ZERO)
         withdrawals_for_payoff: tuple[WithdrawalRequest, ...] = ()
         m = scenario.mortgage
         if m is not None:
             escrow = cents(m.escrow_annual * (infl(years_in) if m.escrow_indexed else 1))
             housing = escrow + (my.payments + my.payoff if my is not None else ZERO)
+            escrow_lines = (
+                escrow,
+                cents(m.escrow_property_tax * (infl(years_in) if m.escrow_indexed else 1)),
+            )
             spending += housing
             if my is not None and my.payoff and m.payoff_account_id:
                 withdrawals_for_payoff = (
@@ -2327,6 +2340,7 @@ def project_fixed(
                 profile if in_timeline else None,
                 my,
                 housing,
+                escrow_lines,
                 status,
                 deceased,
                 survivor_benefit,
@@ -2426,6 +2440,7 @@ def project_fixed(
     credit = sum((r.foreign_tax_credit for r in rows), ZERO)
     local_net = sum((r.local.net_cost for r in rows if r.local is not None), ZERO)
     mortgage_left = last.mortgage.end_balance if last.mortgage is not None else ZERO
+    budgets = [(r.budget, r.deflator) for r in rows if r.budget is not None]
     summary = ProjectionSummary(
         years=len(rows),
         lifetime_federal_tax=lifetime_tax,
@@ -2500,6 +2515,8 @@ def project_fixed(
             )
         },
         lifetime_out_of_pocket=sum((r.out_of_pocket for r in rows), ZERO),
+        lifetime_budget=sum_budgets(budgets, real=False),
+        lifetime_budget_real=sum_budgets(budgets, real=True),
         feie_years=tuple(r.year for r in rows if r.feie is not None),
     )
     return ProjectionResult(
