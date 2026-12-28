@@ -25,6 +25,7 @@ import { money } from "./format";
 import { measureLabel, roomText, thresholdLabel } from "./labels";
 import PageAnswer from "./PageAnswer";
 import { SAME_STRATEGY_REASON, stableText } from "./sameStrategy";
+import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
 import { CEILING_OPTIONS, strategyOf, WITHDRAWAL_OPTIONS } from "./StrategyPanel";
 
 const m = (v: string | null | undefined) => (v == null ? "—" : money(Number(v)));
@@ -325,6 +326,11 @@ export function saveRuleText(saved: SavedRef): string {
 }
 
 /** Claim at 62 and invest the net benefit, against claiming at the plan's ages and spending it. */
+const EARLY_TAX = "Lifetime federal tax";
+const EARLY_SHORT = "Shortfall years";
+const EARLY_BREAKEVEN = "Breakeven age";
+const EARLY_REINVESTED = "Of which reinvested Social Security (75 / 85 / 95)";
+
 export function EarlyClaimPanel({
   scenario,
   saved = null,
@@ -364,12 +370,14 @@ export function EarlyClaimPanel({
   const cells = (side: EarlyClaimSide, breakeven: string, reinvested: string) => (
     <>
       {[75, 85, 95].map((age) => (
-        <td key={age}>{bal(at(side, age))}</td>
+        <td key={age} {...cell(`At ${age}`)}>
+          {bal(at(side, age))}
+        </td>
       ))}
-      <td>{m(side.lifetime_federal_tax)}</td>
-      <td>{side.shortfall_years.length}</td>
-      <td>{breakeven}</td>
-      <td>{reinvested}</td>
+      <td {...cell(EARLY_TAX)}>{m(side.lifetime_federal_tax)}</td>
+      <td {...cell(EARLY_SHORT)}>{side.shortfall_years.length}</td>
+      <td {...cell(EARLY_BREAKEVEN)}>{breakeven}</td>
+      <td {...cell(EARLY_REINVESTED)}>{reinvested}</td>
     </>
   );
   return (
@@ -409,42 +417,48 @@ export function EarlyClaimPanel({
           </p>
           <EarlyClaimChart data={c} real={real} />
           <div className="table-wrap">
-            <table aria-label="Claim at 62 and reinvest vs baseline">
+            <table
+              className="stack-table"
+              aria-label="Claim at 62 and reinvest vs baseline"
+              {...stackTable}
+            >
               <caption>
                 Total portfolio at your age 75, 85 and 95 ({real ? "start-year" : "nominal"}{" "}
                 dollars)
               </caption>
-              <thead>
-                <tr>
-                  <th />
-                  <th>At 75</th>
-                  <th>At 85</th>
-                  <th>At 95</th>
-                  <th>Lifetime federal tax</th>
-                  <th>Shortfall years</th>
-                  <th>Breakeven age</th>
-                  <th>Of which reinvested Social Security (75 / 85 / 95)</th>
+              <thead {...rowgroup}>
+                <tr {...row}>
+                  <th {...colHead} />
+                  <th {...colHead}>At 75</th>
+                  <th {...colHead}>At 85</th>
+                  <th {...colHead}>At 95</th>
+                  <th {...colHead}>{EARLY_TAX}</th>
+                  <th {...colHead}>{EARLY_SHORT}</th>
+                  <th {...colHead}>{EARLY_BREAKEVEN}</th>
+                  <th {...colHead}>{EARLY_REINVESTED}</th>
                 </tr>
               </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Early claim &amp; reinvest</th>
+              <tbody {...rowgroup}>
+                <tr {...row}>
+                  <th {...rowHead}>Early claim &amp; reinvest</th>
                   {cells(
                     c.early,
                     c.breakeven_age != null ? String(c.breakeven_age) : "never",
                     reinvestedCell(c.early),
                   )}
                 </tr>
-                <tr>
-                  <th scope="row">Baseline (spend directly)</th>
+                <tr {...row}>
+                  <th {...rowHead}>Baseline (spend directly)</th>
                   {cells(c.baseline, "—", "—")}
                 </tr>
-                <tr>
-                  <th scope="row">Difference</th>
-                  <td>{diff(75)}</td>
-                  <td>{diff(85)}</td>
-                  <td>{diff(95)}</td>
-                  <td>
+                <tr {...row}>
+                  <th {...rowHead}>Difference</th>
+                  {[75, 85, 95].map((age) => (
+                    <td key={age} {...cell(`At ${age}`)}>
+                      {diff(age)}
+                    </td>
+                  ))}
+                  <td {...cell(EARLY_TAX)}>
                     {signed(
                       String(
                         Number(c.early.lifetime_federal_tax) -
@@ -452,9 +466,11 @@ export function EarlyClaimPanel({
                       ),
                     )}
                   </td>
-                  <td>{c.early.shortfall_years.length - c.baseline.shortfall_years.length}</td>
-                  <td>—</td>
-                  <td>—</td>
+                  <td {...cell(EARLY_SHORT)}>
+                    {c.early.shortfall_years.length - c.baseline.shortfall_years.length}
+                  </td>
+                  <td {...cell(EARLY_BREAKEVEN)}>—</td>
+                  <td {...cell(EARLY_REINVESTED)}>—</td>
                 </tr>
               </tbody>
             </table>
@@ -482,33 +498,37 @@ export function LeverCostTable({ analysis }: { analysis: LeverAnalysis }) {
     <details className="fold">
       <summary>Lifetime costs by lever (nominal $)</summary>
       <div className="table-wrap">
-        <table className="mini" aria-label="Lifetime costs by lever">
-          <thead>
-            <tr>
-              <th scope="col">Option</th>
+        <table className="mini stack-table" aria-label="Lifetime costs by lever" {...stackTable}>
+          <thead {...rowgroup}>
+            <tr {...row}>
+              <th {...colHead}>Option</th>
               {BUCKETS.map((k) => (
-                <th key={k} scope="col">
+                <th key={k} {...colHead}>
                   {BUCKET_LABEL[k]}
                 </th>
               ))}
-              <th scope="col">Yearly costs</th>
+              <th {...colHead}>Yearly costs</th>
             </tr>
           </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Plan as entered</th>
+          <tbody {...rowgroup}>
+            <tr {...row}>
+              <th {...rowHead}>Plan as entered</th>
               {BUCKETS.map((k) => (
-                <td key={k}>{dollars(plan[k])}</td>
+                <td key={k} {...cell(BUCKET_LABEL[k])}>
+                  {dollars(plan[k])}
+                </td>
               ))}
-              <td>{dollars(total(plan))}</td>
+              <td {...cell("Yearly costs")}>{dollars(total(plan))}</td>
             </tr>
             {rows.map(({ label, b }) => (
-              <tr key={label}>
-                <th scope="row">{label}</th>
+              <tr key={label} {...row}>
+                <th {...rowHead}>{label}</th>
                 {BUCKETS.map((k) => (
-                  <td key={k}>{change(b[k] - plan[k])}</td>
+                  <td key={k} {...cell(BUCKET_LABEL[k])}>
+                    {change(b[k] - plan[k])}
+                  </td>
                 ))}
-                <td>{change(total(b) - total(plan))}</td>
+                <td {...cell("Yearly costs")}>{change(total(b) - total(plan))}</td>
               </tr>
             ))}
           </tbody>
@@ -521,6 +541,25 @@ export function LeverCostTable({ analysis }: { analysis: LeverAnalysis }) {
     </details>
   );
 }
+
+/** The ranked-levers columns after the lever; on a phone card the saving comes first. */
+const LEVER_COLS = [
+  "Lowers federal tax and cliff effects by",
+  "Federal tax",
+  "Health-premium effect",
+  "Ending balance",
+  "Left to heirs (change)",
+  "Total tax on the way to heirs (change)",
+  "Shortfall years",
+];
+
+const CLAIM_COLS = [
+  "Left at the end, after tax (today's $)",
+  "Lifetime SS",
+  "Federal tax",
+  "Cliff costs",
+  "Shortfall years",
+];
 
 export function LeverPanel({ scenario, saved }: { scenario: Scenario; saved: SavedRef }) {
   const levers = useMutation({
@@ -573,25 +612,23 @@ export function LeverPanel({ scenario, saved }: { scenario: Scenario; saved: Sav
             Input snapshot {a.input_hash.slice(0, 12)}.
           </p>
           <div className="table-wrap">
-            <table aria-label="Levers ranked">
-              <thead>
-                <tr>
-                  <th>Lever</th>
-                  <th>Lowers federal tax and cliff effects by</th>
-                  <th>Federal tax</th>
-                  <th>Health-premium effect</th>
-                  <th>Ending balance</th>
-                  <th>Left to heirs (change)</th>
-                  <th>Total tax on the way to heirs (change)</th>
-                  <th>Shortfall years</th>
+            <table className="stack-table" aria-label="Levers ranked" {...stackTable}>
+              <thead {...rowgroup}>
+                <tr {...row}>
+                  <th {...colHead}>Lever</th>
+                  {LEVER_COLS.map((h) => (
+                    <th key={h} {...colHead}>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody {...rowgroup}>
                 {a.rows
                   .filter((r) => r.ran)
                   .map((r) => (
-                    <tr key={r.label}>
-                      <th scope="row">
+                    <tr key={r.label} {...row}>
+                      <th {...rowHead}>
                         {r.label}
                         {r.label === a.recommendation?.label && (
                           <span className="badge">recommended</span>
@@ -600,13 +637,19 @@ export function LeverPanel({ scenario, saved }: { scenario: Scenario; saved: Sav
                         {!r.feasible && <span className="badge danger">more shortfalls</span>}
                         <div className="muted">{r.description}</div>
                       </th>
-                      <td>{signed(r.savings)}</td>
-                      <td>{signed(r.tax_change)}</td>
-                      <td>{signed(r.cliff_change)}</td>
-                      <td>{m(r.ending_balance)}</td>
-                      <td>{r.net_to_heirs_change == null ? "—" : signed(r.net_to_heirs_change)}</td>
-                      <td>{r.tax_on_heirs_change == null ? "—" : signed(r.tax_on_heirs_change)}</td>
-                      <td>{r.shortfall_years}</td>
+                      {[
+                        signed(r.savings),
+                        signed(r.tax_change),
+                        signed(r.cliff_change),
+                        m(r.ending_balance),
+                        r.net_to_heirs_change == null ? "—" : signed(r.net_to_heirs_change),
+                        r.tax_on_heirs_change == null ? "—" : signed(r.tax_on_heirs_change),
+                        r.shortfall_years,
+                      ].map((v, i) => (
+                        <td key={LEVER_COLS[i]} {...cell(LEVER_COLS[i]!)}>
+                          {v}
+                        </td>
+                      ))}
                     </tr>
                   ))}
               </tbody>
@@ -630,19 +673,23 @@ export function LeverPanel({ scenario, saved }: { scenario: Scenario; saved: Sav
         <>
           <p data-testid="claiming-reason">{c.reason}</p>
           <div className="table-wrap">
-            <table aria-label="Social Security claiming ages">
+            <table
+              className="stack-table"
+              aria-label="Social Security claiming ages"
+              {...stackTable}
+            >
               <caption>Ranked by {c.ranked_by} (top 10)</caption>
-              <thead>
-                <tr>
-                  <th>Claim ages</th>
-                  <th>Left at the end, after tax (today&apos;s $)</th>
-                  <th>Lifetime SS</th>
-                  <th>Federal tax</th>
-                  <th>Cliff costs</th>
-                  <th>Shortfall years</th>
+              <thead {...rowgroup}>
+                <tr {...row}>
+                  <th {...colHead}>Claim ages</th>
+                  {CLAIM_COLS.map((h) => (
+                    <th key={h} {...colHead}>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody {...rowgroup}>
                 {c.rows.slice(0, 10).map((r) => {
                   const ages = Object.entries(r.claim_ages)
                     .map(([who, age]) => `${who} ${age}`)
@@ -651,16 +698,22 @@ export function LeverPanel({ scenario, saved }: { scenario: Scenario; saved: Sav
                     ([who, age]) => r.claim_ages[who] === age,
                   );
                   return (
-                    <tr key={ages}>
-                      <th scope="row">
+                    <tr key={ages} {...row}>
+                      <th {...rowHead}>
                         {ages}
                         {current && <span className="badge">current</span>}
                       </th>
-                      <td>{m(r.after_tax_ending_real)}</td>
-                      <td>{m(r.lifetime_social_security)}</td>
-                      <td>{m(r.lifetime_federal_tax)}</td>
-                      <td>{m(r.lifetime_cliff_costs)}</td>
-                      <td>{r.shortfall_years}</td>
+                      {[
+                        m(r.after_tax_ending_real),
+                        m(r.lifetime_social_security),
+                        m(r.lifetime_federal_tax),
+                        m(r.lifetime_cliff_costs),
+                        r.shortfall_years,
+                      ].map((v, i) => (
+                        <td key={CLAIM_COLS[i]} {...cell(CLAIM_COLS[i]!)}>
+                          {v}
+                        </td>
+                      ))}
                     </tr>
                   );
                 })}
@@ -694,6 +747,16 @@ export const COMPARE_PRESETS: [string, Partial<StrategyPlan>][] = [
   ["0% gains harvest", { ltcg_harvest: true }],
 ];
 
+const SUMMARY_COLS = [
+  "Federal tax",
+  "Cliff costs",
+  "ACA credit",
+  "Score",
+  "Roth conversions",
+  "Ending balance",
+  "Left at the end, after tax",
+];
+
 function SummaryCells({ s }: { s: ProjectionSummary }) {
   return [
     s.lifetime_federal_tax,
@@ -703,7 +766,11 @@ function SummaryCells({ s }: { s: ProjectionSummary }) {
     s.lifetime_conversions,
     s.ending_balance,
     s.after_tax_ending_balance,
-  ].map((v, i) => <td key={i}>{m(v)}</td>);
+  ].map((v, i) => (
+    <td key={i} {...cell(SUMMARY_COLS[i]!)}>
+      {m(v)}
+    </td>
+  ));
 }
 
 /** Two strategies side by side on the same inputs. */
@@ -756,29 +823,27 @@ export function ComparePanel({ scenario }: { scenario: Scenario }) {
       )}
       {d && (
         <div className="table-wrap">
-          <table aria-label="Strategy comparison">
-            <thead>
-              <tr>
-                <th>Strategy</th>
-                <th>Federal tax</th>
-                <th>Cliff costs</th>
-                <th>ACA credit</th>
-                <th>Score</th>
-                <th>Roth conversions</th>
-                <th>Ending balance</th>
-                <th>Left at the end, after tax</th>
+          <table className="stack-table" aria-label="Strategy comparison" {...stackTable}>
+            <thead {...rowgroup}>
+              <tr {...row}>
+                <th {...colHead}>Strategy</th>
+                {SUMMARY_COLS.map((h) => (
+                  <th key={h} {...colHead}>
+                    {h}
+                  </th>
+                ))}
               </tr>
             </thead>
-            <tbody>
-              <tr>
-                <th scope="row">
+            <tbody {...rowgroup}>
+              <tr {...row}>
+                <th {...rowHead}>
                   A: {d.a.summary.strategy}
                   {d.better === "a" && <span className="badge">lower score</span>}
                 </th>
                 <SummaryCells s={d.a.summary} />
               </tr>
-              <tr>
-                <th scope="row">
+              <tr {...row}>
+                <th {...rowHead}>
                   B: {d.b.summary.strategy}
                   {d.b.chosen && <div className="muted">kept: {d.b.chosen}</div>}
                   {d.better === "b" && <span className="badge">lower score</span>}

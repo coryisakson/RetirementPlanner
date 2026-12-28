@@ -3,6 +3,8 @@ import { money, percent } from "./format";
 import { arrows, humanize } from "./labels";
 import PageAnswer from "./PageAnswer";
 import { inheritanceAnswer } from "./pageAnswers";
+import PhoneCards from "./PhoneCards";
+import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
 import { Trace } from "./YearTable";
 
 const WHO: Record<string, string> = { taxpayer: "Taxpayer", spouse: "Spouse" };
@@ -63,24 +65,28 @@ function Schedule({ a }: { a: InheritedAccount }) {
 function HeirAccounts({ heir, scale }: { heir: HeirResult; scale: (v: string) => number }) {
   return (
     <div className="table-wrap">
-      <table className="year-table" aria-label={`Inherited by ${heir.name}`}>
-        <thead>
-          <tr>
-            <th>Account</th>
-            <th>Value at death</th>
-            <th>Rule</th>
-            <th>Heir income tax</th>
-            <th>After tax</th>
+      <table
+        className="year-table stack-table"
+        aria-label={`Inherited by ${heir.name}`}
+        {...stackTable}
+      >
+        <thead {...rowgroup}>
+          <tr {...row}>
+            <th {...colHead}>Account</th>
+            <th {...colHead}>Value at death</th>
+            <th {...colHead}>Rule</th>
+            <th {...colHead}>Heir income tax</th>
+            <th {...colHead}>After tax</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody {...rowgroup}>
           {heir.accounts.map((a) => (
-            <tr key={`${a.account_id}-${a.kind}`}>
-              <td>
+            <tr key={`${a.account_id}-${a.kind}`} {...row}>
+              <th {...rowHead}>
                 {a.account_name} <span className="muted">({a.kind})</span>
-              </td>
-              <td>{money(scale(a.value))}</td>
-              <td className="small">
+              </th>
+              <td {...cell("Value at death")}>{money(scale(a.value))}</td>
+              <td className="small" {...cell("Rule")}>
                 {arrows(a.rule_text)}
                 {Number(a.basis_step_up) > 0 && (
                   <span className="muted">
@@ -90,8 +96,8 @@ function HeirAccounts({ heir, scale }: { heir: HeirResult; scale: (v: string) =>
                 )}
                 <Schedule a={a} />
               </td>
-              <td>{money(scale(a.income_tax))}</td>
-              <td>{money(scale(a.after_tax))}</td>
+              <td {...cell("Heir income tax")}>{money(scale(a.income_tax))}</td>
+              <td {...cell("After tax")}>{money(scale(a.after_tax))}</td>
             </tr>
           ))}
         </tbody>
@@ -99,6 +105,8 @@ function HeirAccounts({ heir, scale }: { heir: HeirResult; scale: (v: string) =>
     </div>
   );
 }
+
+const LOCAL_COLS = ["Class", "Received (local)", "Allowances", "Taxable", "Rate", "Tax (USD)"];
 
 function Event({
   e,
@@ -149,28 +157,37 @@ function Event({
       ))}
       {e.local_lines.length > 0 && (
         <div className="table-wrap">
-          <table className="year-table" aria-label={`Inheritance tax ${e.year}`}>
-            <thead>
-              <tr>
-                <th>Recipient</th>
-                <th>Class</th>
-                <th>Received (local)</th>
-                <th>Allowances</th>
-                <th>Taxable</th>
-                <th>Rate</th>
-                <th>Tax (USD)</th>
+          <table
+            className="year-table stack-table"
+            aria-label={`Inheritance tax ${e.year}`}
+            {...stackTable}
+          >
+            <thead {...rowgroup}>
+              <tr {...row}>
+                <th {...colHead}>Recipient</th>
+                {LOCAL_COLS.map((h) => (
+                  <th key={h} {...colHead}>
+                    {h}
+                  </th>
+                ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody {...rowgroup}>
               {e.local_lines.map((l) => (
-                <tr key={l.heir_id}>
-                  <td>{names[l.heir_id] || l.heir_id}</td>
-                  <td>{l.tax_class ?? "—"}</td>
-                  <td>{Number(l.received_local).toLocaleString("en-US")}</td>
-                  <td>{Number(l.exemption_local).toLocaleString("en-US")}</td>
-                  <td>{Number(l.taxable_local).toLocaleString("en-US")}</td>
-                  <td>{l.rate ? percent(l.rate, 0) : "—"}</td>
-                  <td>{money(scale(l.tax))}</td>
+                <tr key={l.heir_id} {...row}>
+                  <th {...rowHead}>{names[l.heir_id] || l.heir_id}</th>
+                  {[
+                    l.tax_class ?? "—",
+                    Number(l.received_local).toLocaleString("en-US"),
+                    Number(l.exemption_local).toLocaleString("en-US"),
+                    Number(l.taxable_local).toLocaleString("en-US"),
+                    l.rate ? percent(l.rate, 0) : "—",
+                    money(scale(l.tax)),
+                  ].map((v, i) => (
+                    <td key={LOCAL_COLS[i]} {...cell(LOCAL_COLS[i]!)}>
+                      {v}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -220,6 +237,9 @@ export default function InheritancePanel({
     ["− Income tax heirs pay on inherited pre-tax accounts", (h) => h.income_tax, "−"],
     ["= Left to heirs", (h) => h.net, ""],
   ];
+  // With two or more heirs, phones show the line items for all heirs in the table and one card
+  // per heir below it, instead of a column per heir. One heir's column is the All heirs column.
+  const perHeir = ids.length > 1;
   // Event notes that repeat a plan-level note (both people die in the last year) show once.
   const shown = new Set(inh.notes);
   return (
@@ -245,7 +265,10 @@ export default function InheritancePanel({
         </div>
       </dl>
       <div className="table-wrap">
-        <table className="year-table" aria-label="Inheritance waterfall">
+        <table
+          className={perHeir ? "year-table has-heir-cards" : "year-table"}
+          aria-label="Inheritance waterfall"
+        >
           <thead>
             <tr>
               <th>
@@ -253,7 +276,9 @@ export default function InheritancePanel({
               </th>
               <th>All heirs</th>
               {ids.map((id) => (
-                <th key={id}>{label[id]}</th>
+                <th key={id} className="heir-col">
+                  {label[id]}
+                </th>
               ))}
             </tr>
           </thead>
@@ -263,13 +288,28 @@ export default function InheritancePanel({
                 <th scope="row">{text}</th>
                 <td>{money(scale(String(ids.reduce((t, id) => t + sum(id, f), 0))))}</td>
                 {ids.map((id) => (
-                  <td key={id}>{money(scale(String(sum(id, f))))}</td>
+                  <td key={id} className="heir-col">
+                    {money(scale(String(sum(id, f))))}
+                  </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {perHeir && (
+        <PhoneCards
+          label="Left to each heir"
+          cards={ids.map((id) => ({
+            key: id,
+            title: label[id],
+            lines: lines.map(([text, f]): [string, string] => [
+              text,
+              money(scale(String(sum(id, f)))),
+            ]),
+          }))}
+        />
+      )}
       <p className="muted small" data-testid="heir-policy">
         Heirs withdraw inherited accounts with the {humanize(inh.policy)} schedule.
       </p>

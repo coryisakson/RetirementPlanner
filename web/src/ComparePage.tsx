@@ -20,6 +20,7 @@ import {
 import { money } from "./format";
 import NumberInput from "./NumberInput";
 import { SAME_STRATEGY_REASON, stableText } from "./sameStrategy";
+import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
 import { strategyOf } from "./StrategyPanel";
 
 const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
@@ -31,7 +32,7 @@ const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
   ["net_to_heirs", "Left to heirs, after all tax (today's $)"],
 ];
 
-function cell(m: MetricRow, v: string | null): string {
+function cellText(m: MetricRow, v: string | null): string {
   if (v === null) return "—";
   if (m.unit === "usd") return money(Number(v));
   if (m.unit === "share") return `${(Number(v) * 100).toFixed(0)}%`;
@@ -112,29 +113,33 @@ export function ComparisonTable({ data }: { data: VersionComparison }) {
   const c = data.comparison;
   return (
     <div className="table-wrap">
-      <table className="compare comparison" aria-label="Scenario comparison">
-        <thead>
-          <tr>
-            <th scope="col">Metric</th>
+      <table
+        className="compare comparison stack-table"
+        aria-label="Scenario comparison"
+        {...stackTable}
+      >
+        <thead {...rowgroup}>
+          <tr {...row}>
+            <th {...colHead}>Metric</th>
             {c.columns.map((col) => (
-              <th key={col} scope="col">
+              <th key={col} {...colHead}>
                 {col}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody {...rowgroup}>
           {c.metrics.map((m) => (
-            <tr key={m.key}>
-              <th scope="row">
+            <tr key={m.key} {...row}>
+              <th {...rowHead}>
                 {m.label}
                 {m.better && <span className="muted small"> ({m.better} is better)</span>}
               </th>
               {m.values.map((v, i) => {
                 const win = m.winners.includes(i);
                 return (
-                  <td key={i} className={win ? "winner" : undefined}>
-                    {cell(m, v)}
+                  <td key={i} className={win ? "winner" : undefined} {...cell(c.columns[i]!)}>
+                    {cellText(m, v)}
                     {win && <span className="visually-hidden"> (best)</span>}
                     {win && <span aria-hidden="true"> ★</span>}
                   </td>
@@ -142,10 +147,14 @@ export function ComparisonTable({ data }: { data: VersionComparison }) {
               })}
             </tr>
           ))}
-          <tr>
-            <th scope="row">Overall weighted score (lower is better)</th>
+          <tr {...row}>
+            <th {...rowHead}>Overall weighted score (lower is better)</th>
             {c.overall.map((v, i) => (
-              <td key={i} className={i === c.overall_winner ? "winner" : undefined}>
+              <td
+                key={i}
+                className={i === c.overall_winner ? "winner" : undefined}
+                {...cell(c.columns[i]!)}
+              >
                 {Number(v).toFixed(2)}
                 {i === c.overall_winner && <span> ★ overall winner</span>}
               </td>
@@ -165,24 +174,24 @@ export function FeieYearsTable({ data }: { data: VersionComparison }) {
   const v = (x: string | null) => (x === null ? "—" : money(Number(x)));
   return (
     <div className="table-wrap">
-      <table className="compare" aria-label="Tax with vs without FEIE">
+      <table className="compare stack-table" aria-label="Tax with vs without FEIE" {...stackTable}>
         <caption>Years abroad with FEIE claimed: US + local tax (federal − credit + local)</caption>
-        <thead>
-          <tr>
-            <th scope="col">Year</th>
+        <thead {...rowgroup}>
+          <tr {...row}>
+            <th {...colHead}>Year</th>
             {c.columns.map((col) => (
-              <th key={col} scope="col">
+              <th key={col} {...colHead}>
                 {col}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody {...rowgroup}>
           {years.map((y) => (
-            <tr key={y.year}>
-              <th scope="row">{y.year}</th>
+            <tr key={y.year} {...row}>
+              <th {...rowHead}>{y.year}</th>
               {y.us_and_local_tax.map((t, i) => (
-                <td key={i}>
+                <td key={i} {...cell(c.columns[i]!)}>
                   {v(t)}
                   <span className="muted small">
                     {" "}
@@ -324,22 +333,26 @@ export function CapStrategyCompare({
       )}
       {d && (
         <div className="table-wrap">
-          <table className="compare" aria-label="ACA income limit comparison">
-            <thead>
-              <tr>
-                <th scope="col">Metric</th>
-                <th scope="col">A: {label(pickA)}</th>
-                <th scope="col">B: {label(pickB)}</th>
-                <th scope="col">B − A</th>
+          <table
+            className="compare stack-table"
+            aria-label="ACA income limit comparison"
+            {...stackTable}
+          >
+            <thead {...rowgroup}>
+              <tr {...row}>
+                <th {...colHead}>Metric</th>
+                <th {...colHead}>A: {label(pickA)}</th>
+                <th {...colHead}>B: {label(pickB)}</th>
+                <th {...colHead}>B − A</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody {...rowgroup}>
               {CAP_ROWS.map(([name, text, num]) => (
-                <tr key={name}>
-                  <th scope="row">{name}</th>
-                  <td>{d.a.aca ? text(d.a.aca) : "—"}</td>
-                  <td>{d.b.aca ? text(d.b.aca) : "—"}</td>
-                  <td>
+                <tr key={name} {...row}>
+                  <th {...rowHead}>{name}</th>
+                  <td {...cell(`A: ${label(pickA)}`)}>{d.a.aca ? text(d.a.aca) : "—"}</td>
+                  <td {...cell(`B: ${label(pickB)}`)}>{d.b.aca ? text(d.b.aca) : "—"}</td>
+                  <td {...cell("B − A")}>
                     {num && d.a.aca && d.b.aca ? signedMoney(num(d.b.aca) - num(d.a.aca)) : "—"}
                   </td>
                 </tr>

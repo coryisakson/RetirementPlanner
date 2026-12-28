@@ -24,8 +24,10 @@ import { money } from "./format";
 import HelpTip from "./HelpTip";
 import NumberInput from "./NumberInput";
 import PageAnswer from "./PageAnswer";
+import PhoneCards from "./PhoneCards";
 import { ProfileFacts } from "./ProfileFacts";
 import RepeatingList from "./RepeatingList";
+import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
 import { Collapsible } from "./Tabs";
 
 const POLICIES: [MortgagePolicy, string][] = [
@@ -1002,39 +1004,58 @@ export function TimelineCostTable({ rows }: { rows: TimelineRow[] }) {
     r.after_tax_ending_balance == null
       ? null
       : Math.round(Number(r.after_tax_ending_balance) * 100);
+  const lifetimeCost = lines[lines.length - 1]![1];
+  // On a phone, one card per timeline, cheapest first; blocked timelines last (§11).
+  const cards = [...cols]
+    .sort((x, y) => (x.b ? lifetimeCost(x.b) : Infinity) - (y.b ? lifetimeCost(y.b) : Infinity))
+    .map(({ r, b }) => ({
+      key: r.label,
+      title: `${r.label}${r.ran ? "" : " (blocked)"}`,
+      lines: [
+        ...lines.map(([label, get]): [string, string] => [label, dollars(b ? get(b) : null)]),
+        ["Left at the end, after tax", dollars(b ? left(r) : null)] as [string, string],
+      ],
+    }));
   return (
-    <div className="table-wrap">
-      <table className="mini compare" aria-label="Lifetime costs by timeline">
-        <caption>Lifetime costs, nominal dollars</caption>
-        <thead>
-          <tr>
-            <th scope="col">Cost</th>
-            {cols.map(({ r }) => (
-              <th key={r.label} scope="col">
-                {r.label}
-                {!r.ran && <span className="muted small"> (blocked)</span>}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map(([label, get]) => (
-            <tr key={label}>
-              <th scope="row">{label}</th>
-              {cols.map(({ r, b }) => (
-                <td key={r.label}>{dollars(b ? get(b) : null)}</td>
+    <>
+      <PhoneCards
+        label="Lifetime costs by timeline"
+        caption="Lifetime costs, nominal dollars"
+        cards={cards}
+      />
+      <div className="table-wrap has-phone-cards">
+        <table className="mini compare" aria-label="Lifetime costs by timeline">
+          <caption>Lifetime costs, nominal dollars</caption>
+          <thead>
+            <tr>
+              <th scope="col">Cost</th>
+              {cols.map(({ r }) => (
+                <th key={r.label} scope="col">
+                  {r.label}
+                  {!r.ran && <span className="muted small"> (blocked)</span>}
+                </th>
               ))}
             </tr>
-          ))}
-          <tr>
-            <th scope="row">Left at the end, after tax</th>
-            {cols.map(({ r, b }) => (
-              <td key={r.label}>{dollars(b ? left(r) : null)}</td>
+          </thead>
+          <tbody>
+            {lines.map(([label, get]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                {cols.map(({ r, b }) => (
+                  <td key={r.label}>{dollars(b ? get(b) : null)}</td>
+                ))}
+              </tr>
             ))}
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            <tr>
+              <th scope="row">Left at the end, after tax</th>
+              {cols.map(({ r, b }) => (
+                <td key={r.label}>{dollars(b ? left(r) : null)}</td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -1093,6 +1114,17 @@ export function TimelineComparePanel({
       </section>
     );
   const hasBuckets = run.data?.rows.some((r) => budgetBuckets(r.lifetime_budget)) ?? false;
+  const detailCols = [
+    "US tax",
+    "Local tax",
+    "Foreign tax credit",
+    "Health care abroad",
+    ...(hasBuckets ? ["Property tax", "Wealth tax"] : ["Property and wealth taxes"]),
+    "Spending",
+    "ACA credit",
+    "Medicare surcharge",
+    "Left at the end, after tax",
+  ];
   return (
     <section aria-label="Compare locations">
       {answer(
@@ -1119,29 +1151,18 @@ export function TimelineComparePanel({
           <details className="fold" open={!hasBuckets}>
             <summary>Tax and health details by timeline</summary>
             <div className="table-wrap">
-              <table className="mini" aria-label="Timeline details">
-                <thead>
-                  <tr>
-                    <th scope="col">Timeline</th>
-                    <th scope="col">US tax</th>
-                    <th scope="col">Local tax</th>
-                    <th scope="col">Foreign tax credit</th>
-                    <th scope="col">Health care abroad</th>
-                    {hasBuckets ? (
-                      <>
-                        <th scope="col">Property tax</th>
-                        <th scope="col">Wealth tax</th>
-                      </>
-                    ) : (
-                      <th scope="col">Property and wealth taxes</th>
-                    )}
-                    <th scope="col">Spending</th>
-                    <th scope="col">ACA credit</th>
-                    <th scope="col">Medicare surcharge</th>
-                    <th scope="col">Left at the end, after tax</th>
+              <table className="mini stack-table" aria-label="Timeline details" {...stackTable}>
+                <thead {...rowgroup}>
+                  <tr {...row}>
+                    <th {...colHead}>Timeline</th>
+                    {detailCols.map((h) => (
+                      <th key={h} {...colHead}>
+                        {h}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody {...rowgroup}>
                   {run.data.rows.map((r) => {
                     const b = r.lifetime_budget;
                     // One cell per header column, for a blocked row's span too.
@@ -1160,14 +1181,18 @@ export function TimelineComparePanel({
                       r.after_tax_ending_balance,
                     ];
                     return (
-                      <tr key={r.label}>
-                        <th scope="row" title={labelOf(r.timeline, profiles)}>
+                      <tr key={r.label} {...row}>
+                        <th {...rowHead} title={labelOf(r.timeline, profiles)}>
                           {r.label}
                         </th>
                         {r.ran ? (
-                          cells.map((v, i) => <td key={i}>{v == null ? "—" : money(Number(v))}</td>)
+                          cells.map((v, i) => (
+                            <td key={i} {...cell(detailCols[i]!)}>
+                              {v == null ? "—" : money(Number(v))}
+                            </td>
+                          ))
                         ) : (
-                          <td colSpan={cells.length} className="warn">
+                          <td colSpan={cells.length} className="warn" role="cell">
                             Blocked: {r.blocked_paths.join("; ") || r.blocked}
                           </td>
                         )}

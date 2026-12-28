@@ -2707,6 +2707,66 @@ html {
   }
 }
 
+/* --- phone: result cards -------------------------------------------------------------------
+   A table whose columns are the options (Locations compare, the heirs' waterfall) has a card
+   list beside it (PhoneCards.tsx): one card per option. Phones show the cards and hide the
+   table, or only its per-heir columns; wider screens show the table only. */
+@media (min-width: 641px) {
+  .phone-cards {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .table-wrap.has-phone-cards {
+    display: none;
+  }
+
+  table.has-heir-cards .heir-col {
+    display: none;
+  }
+
+  .phone-cards ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .phone-cards li {
+    margin-bottom: 0.5rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .phone-cards-caption,
+  .phone-card-title {
+    margin: 0 0 0.25rem;
+    font-weight: 600;
+  }
+
+  .phone-cards dl {
+    margin: 0;
+  }
+
+  .phone-cards dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.15rem 0;
+  }
+
+  .phone-cards dt {
+    color: var(--fg-muted);
+  }
+
+  .phone-cards dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+}
+
 /* --- phone: each plan row is a stacked card --------------------------------------------
    Table parts become blocks, so PlansPage sets their ARIA roles explicitly (display: block
    would otherwise drop the table semantics) and each cell carries a data-label that is shown
