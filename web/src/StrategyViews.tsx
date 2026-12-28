@@ -10,6 +10,7 @@ import {
   storeLevers,
   type BalanceAt,
   type EarlyClaimSide,
+  type LeverAnalysis,
   type ProjectionSummary,
   type RmdOutlook,
   type Scenario,
@@ -18,6 +19,7 @@ import {
   type TaxOutlook,
   type YearRow,
 } from "./api";
+import { BUCKET_LABEL, BUCKETS, budgetBuckets, type Bucket } from "./costBuckets";
 import EarlyClaimChart from "./EarlyClaimChart";
 import { money } from "./format";
 import { measureLabel, roomText, thresholdLabel } from "./labels";
@@ -464,6 +466,62 @@ export function EarlyClaimPanel({
 }
 
 /** Lever analysis: run candidate plans and rank them against the plan as entered. */
+/** Lifetime costs in the five buckets (major-costs §6.1): the plan in dollars, each lever run as
+ * the change against it. Nothing for an analysis stored before the engine carried them. */
+export function LeverCostTable({ analysis }: { analysis: LeverAnalysis }) {
+  const plan = budgetBuckets(analysis.baseline_budget);
+  if (!plan) return null;
+  const total = (b: Record<Bucket, number>) => BUCKETS.reduce((s, k) => s + b[k], 0);
+  const dollars = (c: number) => money(c / 100);
+  const change = (c: number) => `${c > 0 ? "+" : ""}${dollars(c)}`;
+  const rows = analysis.rows.flatMap((r) => {
+    const b = r.ran ? budgetBuckets(r.lifetime_budget) : null;
+    return b ? [{ label: r.label, b }] : [];
+  });
+  return (
+    <details className="fold">
+      <summary>Lifetime costs by lever (nominal $)</summary>
+      <div className="table-wrap">
+        <table className="mini" aria-label="Lifetime costs by lever">
+          <thead>
+            <tr>
+              <th scope="col">Option</th>
+              {BUCKETS.map((k) => (
+                <th key={k} scope="col">
+                  {BUCKET_LABEL[k]}
+                </th>
+              ))}
+              <th scope="col">Yearly costs</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Plan as entered</th>
+              {BUCKETS.map((k) => (
+                <td key={k}>{dollars(plan[k])}</td>
+              ))}
+              <td>{dollars(total(plan))}</td>
+            </tr>
+            {rows.map(({ label, b }) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                {BUCKETS.map((k) => (
+                  <td key={k}>{change(b[k] - plan[k])}</td>
+                ))}
+                <td>{change(total(b) - total(plan))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">
+        Lever rows show the change against the plan. Health care holds the income-cliff effect;
+        property tax is in Housing.
+      </p>
+    </details>
+  );
+}
+
 export function LeverPanel({ scenario, saved }: { scenario: Scenario; saved: SavedRef }) {
   const levers = useMutation({
     mutationFn: () => (saved ? storeLevers(saved.planId, saved.version) : runLevers(scenario)),
@@ -554,6 +612,7 @@ export function LeverPanel({ scenario, saved }: { scenario: Scenario; saved: Sav
               </tbody>
             </table>
           </div>
+          <LeverCostTable analysis={a} />
           {a.rows.some((r) => !r.ran) && (
             <ul className="muted" aria-label="Levers not run">
               {a.rows

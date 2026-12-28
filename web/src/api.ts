@@ -946,6 +946,13 @@ export interface BudgetYear {
   spending_lines: Dec;
   income_taxes: Dec;
   total: Dec;
+  /** Splits (major-costs S9): property + wealth tax + health care abroad = local_costs; escrow and
+   * its property-tax part are inside housing. Null or absent: a result stored before S9. */
+  property_tax?: Dec | null;
+  wealth_tax?: Dec | null;
+  health_abroad?: Dec | null;
+  escrow?: Dec | null;
+  escrow_property_tax?: Dec | null;
 }
 
 export interface YearRow {
@@ -1105,6 +1112,8 @@ export interface ProjectionResult {
     lifetime_health_premiums?: Dec;
     lifetime_premiums_by_kind?: Record<string, Dec>;
     lifetime_out_of_pocket?: Dec;
+    lifetime_budget?: BudgetYear | null;
+    lifetime_budget_real?: BudgetYear | null;
     mortgage_paid_off_year?: number | null;
     mortgage_end_balance?: Dec;
     locations_used?: string[];
@@ -1146,6 +1155,9 @@ export interface LeverRow {
   net_to_heirs?: Dec | null;
   net_to_heirs_change?: Dec | null;
   tax_on_heirs_change?: Dec | null;
+  /** Lifetime budget lines, nominal (S9). */
+  lifetime_budget?: BudgetYear | null;
+  lifetime_us_and_local_tax?: Dec | null;
 }
 
 export interface TimelineRow {
@@ -1168,6 +1180,8 @@ export interface TimelineRow {
   after_tax_ending_balance: Dec | null;
   shortfall_years: number | null;
   score: Dec | null;
+  /** Lifetime budget lines, nominal (S9). */
+  lifetime_budget?: BudgetYear | null;
 }
 
 export interface TimelineComparison {
@@ -1191,6 +1205,8 @@ export interface LeverAnalysis {
   } | null;
   reason: string;
   input_hash: string;
+  /** The plan's lifetime budget lines, nominal (S9). */
+  baseline_budget?: BudgetYear | null;
 }
 
 export interface ClaimingComparison {

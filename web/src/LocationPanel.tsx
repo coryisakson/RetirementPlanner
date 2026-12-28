@@ -11,8 +11,10 @@ import {
   type PropertyPlan,
   type Scenario,
   type TimelineCandidate,
+  type TimelineRow,
 } from "./api";
 import Advanced from "./Advanced";
+import { BUCKET_LABEL, BUCKETS, budgetBuckets, type Bucket } from "./costBuckets";
 import CostNotices from "./CostNotices";
 import { housingNotices, locationNotice, OVERLAP_TEXT, overlappingYears } from "./costWarnings";
 import Explainer from "./Explainer";
@@ -982,6 +984,60 @@ function labelOf(t: LocationSegment[], profiles: LocationProfile[]): string {
 }
 
 /** Run the same plan under several timelines: US tax, local tax, credits, health, balances. */
+/** The timelines side by side in the cost-model rows (results-pages §11): Living, Health care,
+ * Housing (property tax and IVIE included), Taxes (US after credit, local, wealth tax), Other,
+ * then what is left. Lifetime, nominal. Nothing when no row carries the engine's buckets. */
+export function TimelineCostTable({ rows }: { rows: TimelineRow[] }) {
+  const cols = rows.map((r) => ({ r, b: r.ran ? budgetBuckets(r.lifetime_budget) : null }));
+  if (!cols.some((c) => c.b)) return null;
+  const dollars = (c: number | null) => (c == null ? "—" : money(c / 100));
+  const lines: [string, (b: Record<Bucket, number>) => number][] = [
+    ...BUCKETS.map((k): [string, (b: Record<Bucket, number>) => number] => [
+      BUCKET_LABEL[k],
+      (b) => b[k],
+    ]),
+    ["Yearly costs", (b) => BUCKETS.reduce((s, k) => s + b[k], 0)],
+  ];
+  const left = (r: TimelineRow) =>
+    r.after_tax_ending_balance == null
+      ? null
+      : Math.round(Number(r.after_tax_ending_balance) * 100);
+  return (
+    <div className="table-wrap">
+      <table className="mini compare" aria-label="Lifetime costs by timeline">
+        <caption>Lifetime costs, nominal dollars</caption>
+        <thead>
+          <tr>
+            <th scope="col">Cost</th>
+            {cols.map(({ r }) => (
+              <th key={r.label} scope="col">
+                {r.label}
+                {!r.ran && <span className="muted small"> (blocked)</span>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map(([label, get]) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              {cols.map(({ r, b }) => (
+                <td key={r.label}>{dollars(b ? get(b) : null)}</td>
+              ))}
+            </tr>
+          ))}
+          <tr>
+            <th scope="row">Left at the end, after tax</th>
+            {cols.map(({ r, b }) => (
+              <td key={r.label}>{dollars(b ? left(r) : null)}</td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function TimelineComparePanel({
   scenario,
   onAddTimeline,
@@ -1025,6 +1081,7 @@ export function TimelineComparePanel({
         )}
       </section>
     );
+  const hasBuckets = run.data?.rows.some((r) => budgetBuckets(r.lifetime_budget)) ?? false;
   return (
     <section aria-label="Compare locations">
       <PageAnswer live>
@@ -1046,50 +1103,69 @@ export function TimelineComparePanel({
       )}
       {run.data && (
         <>
-          <div className="table-wrap">
-            <table className="mini">
-              <thead>
-                <tr>
-                  <th scope="col">Timeline</th>
-                  <th scope="col">US tax</th>
-                  <th scope="col">Local tax</th>
-                  <th scope="col">Foreign tax credit</th>
-                  <th scope="col">Health care abroad</th>
-                  <th scope="col">Property and wealth taxes</th>
-                  <th scope="col">Spending</th>
-                  <th scope="col">ACA credit</th>
-                  <th scope="col">Medicare surcharge</th>
-                  <th scope="col">Left at the end, after tax</th>
-                </tr>
-              </thead>
-              <tbody>
-                {run.data.rows.map((r) => (
-                  <tr key={r.label}>
-                    <th scope="row" title={labelOf(r.timeline, profiles)}>
-                      {r.label}
-                    </th>
-                    {r.ran ? (
-                      [
-                        r.lifetime_us_tax,
-                        r.lifetime_local_tax,
-                        r.lifetime_foreign_tax_credit,
-                        r.lifetime_local_health_cost,
-                        r.lifetime_asset_tax,
-                        r.lifetime_spending,
-                        r.lifetime_aca_credit,
-                        r.lifetime_irmaa_surcharge,
-                        r.after_tax_ending_balance,
-                      ].map((v, i) => <td key={i}>{money(Number(v))}</td>)
+          <TimelineCostTable rows={run.data.rows} />
+          <details className="fold" open={!hasBuckets}>
+            <summary>Tax and health details by timeline</summary>
+            <div className="table-wrap">
+              <table className="mini" aria-label="Timeline details">
+                <thead>
+                  <tr>
+                    <th scope="col">Timeline</th>
+                    <th scope="col">US tax</th>
+                    <th scope="col">Local tax</th>
+                    <th scope="col">Foreign tax credit</th>
+                    <th scope="col">Health care abroad</th>
+                    {hasBuckets ? (
+                      <>
+                        <th scope="col">Property tax</th>
+                        <th scope="col">Wealth tax</th>
+                      </>
                     ) : (
-                      <td colSpan={9} className="warn">
-                        Blocked: {r.blocked_paths.join("; ") || r.blocked}
-                      </td>
+                      <th scope="col">Property and wealth taxes</th>
                     )}
+                    <th scope="col">Spending</th>
+                    <th scope="col">ACA credit</th>
+                    <th scope="col">Medicare surcharge</th>
+                    <th scope="col">Left at the end, after tax</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {run.data.rows.map((r) => {
+                    const b = r.lifetime_budget;
+                    const assets =
+                      hasBuckets && b
+                        ? [b.property_tax ?? null, b.wealth_tax ?? null]
+                        : [r.lifetime_asset_tax];
+                    const cells = [
+                      r.lifetime_us_tax,
+                      r.lifetime_local_tax,
+                      r.lifetime_foreign_tax_credit,
+                      r.lifetime_local_health_cost,
+                      ...assets,
+                      r.lifetime_spending,
+                      r.lifetime_aca_credit,
+                      r.lifetime_irmaa_surcharge,
+                      r.after_tax_ending_balance,
+                    ];
+                    return (
+                      <tr key={r.label}>
+                        <th scope="row" title={labelOf(r.timeline, profiles)}>
+                          {r.label}
+                        </th>
+                        {r.ran ? (
+                          cells.map((v, i) => <td key={i}>{v == null ? "—" : money(Number(v))}</td>)
+                        ) : (
+                          <td colSpan={cells.length} className="warn">
+                            Blocked: {r.blocked_paths.join("; ") || r.blocked}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </>
       )}
     </section>

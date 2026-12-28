@@ -1,4 +1,4 @@
-import type { ProjectionResult, YearRow } from "./api";
+import type { BudgetYear, ProjectionResult, YearRow } from "./api";
 import { budgetColumns } from "./BudgetTotals";
 
 /** The five cost buckets of `_bmad-output/ux-audit/major-costs.md` §6.1, in display order. */
@@ -29,11 +29,11 @@ export interface YearCosts {
 
 const cents = (v: string | number | null | undefined): number => Math.round(Number(v ?? 0) * 100);
 
-/** Property tax on the home and on a foreign home, as charged: the `asset_taxes` trace entry
- * (living at the home) plus `home_property_away` (living elsewhere), less what
- * `home_property_in_escrow` dropped because the escrow's tax replaces it (that one is already in
- * Housing with the escrow). The per-property taxes of other properties have no client-readable
- * split yet and stay in Taxes. */
+/** For a result stored before the engine's budget splits (major-costs S9): property tax on the
+ * home and on a foreign home, as charged: the `asset_taxes` trace entry (living at the home)
+ * plus `home_property_away` (living elsewhere), less what `home_property_in_escrow` dropped
+ * because the escrow's tax replaces it (that one is already in Housing with the escrow). The
+ * per-property taxes of other properties stay in Taxes there. */
 function homePropertyTax(row: YearRow): number {
   const line = (step: string, key: string) =>
     cents(row.trace.find((t) => t.step === step)?.lines?.[key]);
@@ -45,17 +45,44 @@ function homePropertyTax(row: YearRow): number {
   );
 }
 
+/** The engine's splits of a budget (S9), in cents; null for a budget stored before them. */
+function splits(b: BudgetYear) {
+  if (b.property_tax == null || b.wealth_tax == null || b.health_abroad == null) return null;
+  return {
+    propertyTax: cents(b.property_tax),
+    wealthTax: cents(b.wealth_tax),
+    abroad: cents(b.health_abroad),
+    escrow: cents(b.escrow),
+    escrowTax: cents(b.escrow_property_tax),
+  };
+}
+
+/** The five buckets of one budget (a year, or the engine's lifetime sum) in cents. Property
+ * tax is Housing and wealth tax is Taxes. Null without the engine's splits. */
+export function budgetBuckets(b: BudgetYear | null | undefined): Record<Bucket, number> | null {
+  const s = b ? splits(b) : null;
+  if (!b || !s) return null;
+  return {
+    living: cents(b.living),
+    health: cents(b.health_premiums) + cents(b.out_of_pocket) + s.abroad,
+    housing: cents(b.housing) + s.propertyTax,
+    taxes: cents(b.income_taxes) + s.wealthTax,
+    other: cents(b.one_off) + cents(b.inheritance_tax),
+  };
+}
+
 /** Regroup a result row's budget into the five buckets. Null for a result without a budget. */
 export function yearCosts(row: YearRow): YearCosts | null {
   const b = row.budget;
   if (!b) return null;
+  const s = splits(b);
   const premiums = cents(b.health_premiums);
   const entered = cents(row.health_premiums?.employer) + cents(row.health_premiums?.extra);
   const outOfPocket = cents(b.out_of_pocket);
-  const abroad = cents(row.local_health_cost);
-  const propertyTax = homePropertyTax(row);
+  const abroad = s ? s.abroad : cents(row.local_health_cost);
+  const propertyTax = s ? s.propertyTax : homePropertyTax(row);
   const housingBase = cents(b.housing);
-  const assetTaxRest = cents(b.local_costs) - abroad - propertyTax;
+  const assetTaxRest = s ? s.wealthTax : cents(b.local_costs) - abroad - propertyTax;
   const incomeTaxes = cents(b.income_taxes);
   const federal = cents(row.federal_tax);
   const buckets: Record<Bucket, number> = {
@@ -66,7 +93,8 @@ export function yearCosts(row: YearRow): YearCosts | null {
     other: cents(b.one_off) + cents(b.inheritance_tax),
   };
   const mg = row.mortgage;
-  const mortgage = mg ? cents(mg.interest) + cents(mg.principal) + cents(mg.payoff) : 0;
+  const fromRow = mg ? cents(mg.interest) + cents(mg.principal) + cents(mg.payoff) : 0;
+  const mortgage = s ? housingBase - s.escrow : fromRow;
   return {
     year: row.year,
     deflator: Number(row.deflator) || 1,
@@ -77,11 +105,15 @@ export function yearCosts(row: YearRow): YearCosts | null {
       outOfPocket,
       healthAbroad: abroad,
       mortgage,
-      escrow: housingBase - mortgage,
-      propertyTax,
+      // With the splits the escrow's property tax joins Property tax and the rest is insurance;
+      // a result stored before them keeps one escrow line.
+      escrow: s ? 0 : housingBase - mortgage,
+      insurance: s ? s.escrow - s.escrowTax : 0,
+      propertyTax: propertyTax + (s ? s.escrowTax : 0),
       federal,
       stateLocal: incomeTaxes - federal,
-      assetTaxes: assetTaxRest,
+      assetTaxes: s ? 0 : assetTaxRest,
+      wealthTax: s ? assetTaxRest : 0,
     },
     total: cents(b.total),
     cliffAca: cents(row.cliffs?.aca_cliff_loss),
@@ -146,12 +178,14 @@ export function subLines(b: Bucket, t: CostTotals, all = false): [string, number
     housing: [
       ["mortgage payments", l.mortgage ?? 0],
       ["escrow", l.escrow ?? 0],
+      ["home insurance (escrow)", l.insurance ?? 0],
       ["property tax", l.propertyTax ?? 0],
     ],
     taxes: [
       ["federal income tax", l.federal ?? 0],
       ["state / local income tax, after foreign credit", l.stateLocal ?? 0],
       ["other property and wealth taxes", l.assetTaxes ?? 0],
+      ["wealth tax", l.wealthTax ?? 0],
     ],
     other: [],
   };

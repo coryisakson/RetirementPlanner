@@ -15,7 +15,12 @@ from decimal import Decimal
 from typing import Literal
 
 from planner_engine.accounts.money import ZERO, cents
-from planner_engine.projection.models import ComparisonWeights, ProjectionResult
+from planner_engine.projection.models import (
+    BUCKET_KEYS,
+    ComparisonWeights,
+    ProjectionResult,
+    cost_buckets,
+)
 from planner_engine.tax.common import Frozen
 
 Better = Literal["lower", "higher"]
@@ -104,7 +109,38 @@ def _net_worth(r: ProjectionResult) -> Decimal:
     return r.summary.ending_balance - r.summary.mortgage_end_balance
 
 
+def _bucket(key: str) -> Getter:
+    """One lifetime cost bucket (major-costs §6.1), nominal; None without the S9 budget."""
+
+    def get(r: ProjectionResult) -> Decimal | None:
+        b = r.summary.lifetime_budget
+        buckets = cost_buckets(b) if b is not None else None
+        return buckets[key] if buckets is not None else None
+
+    return get
+
+
+# The five lifetime cost buckets (S9, D3): shown, no winner and no weight, so the overall score
+# is unchanged. Spending more is not better or worse in itself.
+_BUCKETS: tuple[tuple[str, str, Unit, Better | None, str | None, Getter], ...] = (
+    (
+        "lifetime_costs",
+        "Lifetime yearly costs (nominal)",
+        "usd",
+        None,
+        None,
+        lambda r: r.summary.lifetime_budget.total if r.summary.lifetime_budget else None,
+    ),
+    *(
+        (f"lifetime_{k}", f"  {label}", "usd", None, None, _bucket(k))
+        for k, label in zip(
+            BUCKET_KEYS, ("Living", "Health care", "Housing", "Taxes", "Other"), strict=True
+        )
+    ),
+)
+
 METRICS: tuple[tuple[str, str, Unit, Better | None, str | None, Getter], ...] = (
+    *_BUCKETS,
     (
         "lifetime_federal_tax",
         "Lifetime federal tax",

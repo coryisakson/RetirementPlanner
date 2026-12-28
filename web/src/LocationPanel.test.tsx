@@ -96,7 +96,7 @@ test("timeline comparison lists results and blocked timelines with the values to
   fakeServer();
   wrap(<TimelineComparePanel scenario={PLAN} />);
   fireEvent.click(screen.getByRole("button", { name: "Compare timelines" }));
-  const table = await screen.findByRole("table");
+  const table = await screen.findByRole("table", { name: "Timeline details" });
   expect(within(table).getByText("McCall, Idaho throughout")).toBeTruthy();
   expect(within(table).getByText("$61,000")).toBeTruthy();
   expect(within(table).getByText(/Blocked: location:it-sulmona\.local_tax/)).toBeTruthy();
