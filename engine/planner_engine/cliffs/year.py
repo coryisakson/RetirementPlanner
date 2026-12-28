@@ -234,7 +234,8 @@ def evaluate_cliffs(
     trace.append(
         TraceEntry(
             step="cliffs",
-            description="Cliff costs = ACA subsidy lost to the cliff + IRMAA surcharges; "
+            description="Income-cliff effect = ACA subsidy lost to the cliff + IRMAA surcharges "
+            "(both already inside health care); "
             f"headroom = MAGI still allowed before the next threshold (near: within {margin})"
             + ("".join(f"; {n}" for n in notes)),
             lines={

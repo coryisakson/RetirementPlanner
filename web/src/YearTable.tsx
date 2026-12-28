@@ -229,6 +229,11 @@ function HealthDetail({
   const total =
     Number(hp?.total ?? 0) + Number(row.out_of_pocket ?? 0) + Number(row.local_health_cost ?? 0);
   lines.push(["Health care total", m(cents(total))]);
+  // The income-cliff effect is already inside the lines above (major-costs.md §6.1), so it is a
+  // note, never a line of its own.
+  const cliffLoss = Number(row.cliffs.aca_cliff_loss);
+  const surcharge = Number(row.cliffs.irmaa_surcharge);
+  const overAca = row.cliffs.aca?.status === "over_cliff";
   return (
     <section>
       <details>
@@ -243,6 +248,19 @@ function HealthDetail({
             </Fragment>
           ))}
         </dl>
+        {cliffLoss + surcharge > 0 && (
+          <p className="muted help">
+            Income-cliff effect inside Health care: {m(cents(cliffLoss + surcharge))} (ACA credit
+            lost {m(row.cliffs.aca_cliff_loss)}, Medicare surcharge {m(row.cliffs.irmaa_surcharge)}
+            ). Already in the lines above, not an extra cost.
+          </p>
+        )}
+        {overAca && cliffLoss === 0 && (
+          <p className="muted help">
+            Over the ACA subsidy cliff this year. You would have received $0 credit anyway, so
+            crossing it cost $0.
+          </p>
+        )}
         {(row.health_not_entered?.length ?? 0) > 0 && (
           <p className="muted help">
             Not entered, counted as $0:{" "}
@@ -718,10 +736,14 @@ export default function YearTable({
                   <td>{money(real ? penalties / Number(row.deflator) : penalties)}</td>
                   <td>
                     {row.cliffs.aca ? m(row.cliffs.aca_credit) : "—"}
-                    {Number(row.cliffs.aca_cliff_loss) > 0 && (
+                    {Number(row.cliffs.aca_cliff_loss) > 0 ? (
                       <span className="badge danger">
                         Over ACA cliff: lost {m(row.cliffs.aca_cliff_loss)}
                       </span>
+                    ) : (
+                      row.cliffs.aca?.status === "over_cliff" && (
+                        <span className="badge">Over ACA cliff ($0 lost)</span>
+                      )
                     )}
                   </td>
                   <td>

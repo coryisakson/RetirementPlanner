@@ -151,6 +151,7 @@ const SHAPES: Record<string, ReactNode> = {
  * anything else falls back to the dot. */
 export const NAV_ICONS: Record<string, string> = {
   // Inputs
+  review: "file-text",
   household: "users",
   accounts: "wallet",
   income: "banknote",

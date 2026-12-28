@@ -18,7 +18,7 @@ test("monte carlo: strategy and model are plan inputs; a saved version runs and 
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Monte Carlo");
+  openTab("Market risk");
   const panel = await screen.findByRole("region", { name: "Monte Carlo" });
   expect(within(panel).getByText(/Pick a market model/)).toBeInTheDocument();
   expect(await within(panel).findByTestId("mc-defaults")).toHaveTextContent("CC BY-NC-SA 4.0");
@@ -81,7 +81,7 @@ test("monte carlo: the traced path's year table shows entered account names, not
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Monte Carlo");
+  openTab("Market risk");
   const panel = await screen.findByRole("region", { name: "Monte Carlo" });
   await within(panel).findByTestId("mc-defaults");
   const market = within(panel).getByRole("group", { name: "Market model" });
@@ -109,7 +109,7 @@ test("monte carlo: inputs and headline results have help, and the panel has an e
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Monte Carlo");
+  openTab("Market risk");
   const panel = await screen.findByRole("region", { name: "Monte Carlo" });
   expect(within(panel).getByText("How this works")).toBeInTheDocument();
   const market = within(panel).getByRole("group", { name: "Market model" });

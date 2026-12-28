@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { OptimizerJob, Scenario } from "./api";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
-import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
+import ProjectionPage, { OUTPUT_TABS, REVIEW_TAB } from "./ProjectionPage";
 import { INPUT_TABS } from "./ScenarioForm";
 import css from "./styles.css?raw";
 import { MCCALL, RESULT, SAMPLE, STUTTGART } from "./testFixtures";
@@ -12,6 +12,7 @@ import {
   expandStrategyBar,
   fakeServer,
   legacyLanding,
+  openHistory,
   openTab,
   type FakeServer,
 } from "./testServer";
@@ -102,13 +103,14 @@ test("every input section is reachable through exactly one input tab", async () 
   setup();
   const { form } = await openPage();
   // The sidebar (outside the form) lists the tabs: short labels shown, long labels as names.
+  // "Review your inputs" (the plan summary, outside the form) comes first (P-S9).
   const tablist = screen.getByRole("tablist", { name: "Inputs" });
   const items = within(tablist).getAllByRole("tab");
   expect(items.map((t) => t.querySelector(".visually-hidden")?.textContent)).toEqual(
-    INPUT_TABS.map((t) => t.label),
+    [REVIEW_TAB, ...INPUT_TABS].map((t) => t.label),
   );
   expect(items.map((t) => t.querySelector(".side-short")?.textContent)).toEqual(
-    INPUT_TABS.map((t) => t.short),
+    [REVIEW_TAB, ...INPUT_TABS].map((t) => t.short),
   );
   const seen: string[] = [];
   for (const tab of INPUT_TABS) {
@@ -134,14 +136,16 @@ test("input tabs: arrow keys, Home and End move the selection and focus", async 
   const list = screen.getByRole("tablist", { name: "Inputs" });
   expect(list).toHaveAttribute("aria-orientation", "vertical");
   const tabs = within(list).getAllByRole("tab");
-  expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-  expect(tabs[0]).toHaveAttribute("tabindex", "0");
-  expect(tabs[1]).toHaveAttribute("tabindex", "-1");
-  tabs[0].focus();
-  fireEvent.keyDown(tabs[0], { key: "ArrowDown" });
+  // Review your inputs is first; the inputs still open on Household.
+  expect(tabs[0]).toHaveAccessibleName(REVIEW_TAB.label);
   expect(tabs[1]).toHaveAttribute("aria-selected", "true");
-  expect(tabs[1]).toHaveFocus();
-  fireEvent.keyDown(tabs[1], { key: "End" });
+  expect(tabs[1]).toHaveAttribute("tabindex", "0");
+  expect(tabs[0]).toHaveAttribute("tabindex", "-1");
+  tabs[1].focus();
+  fireEvent.keyDown(tabs[1], { key: "ArrowDown" });
+  expect(tabs[2]).toHaveAttribute("aria-selected", "true");
+  expect(tabs[2]).toHaveFocus();
+  fireEvent.keyDown(tabs[2], { key: "End" });
   expect(tabs[tabs.length - 1]).toHaveAttribute("aria-selected", "true");
   expect(tabs[tabs.length - 1]).toHaveFocus();
   fireEvent.keyDown(tabs[tabs.length - 1], { key: "ArrowDown" }); // wraps
@@ -150,9 +154,15 @@ test("input tabs: arrow keys, Home and End move the selection and focus", async 
   expect(tabs[tabs.length - 1]).toHaveAttribute("aria-selected", "true");
   fireEvent.keyDown(tabs[tabs.length - 1], { key: "Home" });
   expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-  expect(within(form).getByRole("tabpanel")).toHaveAttribute(
+  expect(within(form).queryByRole("tabpanel")).toBeNull();
+  expect(screen.getByRole("tabpanel", { name: REVIEW_TAB.label })).toHaveAttribute(
     "aria-labelledby",
     tabs[0].getAttribute("id"),
+  );
+  fireEvent.keyDown(tabs[0], { key: "ArrowDown" });
+  expect(within(form).getByRole("tabpanel")).toHaveAttribute(
+    "aria-labelledby",
+    tabs[1].getAttribute("id"),
   );
 });
 
@@ -161,7 +171,7 @@ test("the URL hash restores both tabs, and a tab click writes it", async () => {
   window.history.replaceState(null, "", "/#/plans/1?in=accounts&out=ideas");
   const { view } = await openPage();
   // One group is shown at a time (a link with both params opens the stored group: the inputs).
-  // Its selected tab is the `in` one; the `out` tab is only remembered by the Results group.
+  // Its selected tab is the `in` one; the `out` tab is only remembered by its results group.
   expect(screen.getByRole("tab", { name: "Accounts and 401(k)s" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -174,7 +184,7 @@ test("the URL hash restores both tabs, and a tab click writes it", async () => {
   expect(screen.getByRole("region", { name: "Lever analysis" })).toBeInTheDocument();
 
   openTab("Estate and heirs");
-  openTab("Monte Carlo");
+  openTab("Market risk");
   expect(window.location.hash).toBe("#/plans/1?in=estate&out=montecarlo");
 
   // Opened again from the plans list (no query): the Results group on its Overview tab.
@@ -182,7 +192,7 @@ test("the URL hash restores both tabs, and a tab click writes it", async () => {
   window.history.replaceState(null, "", "/#/plans/1");
   await openPage({ hidden: true });
   expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toHaveAttribute(
+  expect(screen.getByRole("tab", { name: "Market risk" })).toHaveAttribute(
     "aria-selected",
     "false",
   );
@@ -341,16 +351,24 @@ test("the sidebar shows one group's panel at a time, remembered across reloads",
   expect(screen.getByRole("region", { name: "Strategy bar" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Inputs" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Strategy and results" })).toBeNull();
-  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "false");
+  expect(screen.getByRole("tab", { name: "Year by year" })).toHaveAttribute(
+    "aria-selected",
+    "false",
+  );
 
-  openTab("Projection");
+  openTab("Year by year");
   expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
   expect(screen.getByRole("region", { name: "Strategy and results" })).toBeVisible();
   // The first heading names the active tab instead of a generic "Strategy and results".
   const results = screen.getByRole("region", { name: "Strategy and results" });
-  expect(within(results).getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Projection");
+  expect(within(results).getAllByRole("heading", { level: 2 })[0]).toHaveTextContent(
+    "Year by year",
+  );
   expect(screen.queryByRole("heading", { name: "Strategy and results" })).toBeNull();
-  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Year by year" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   expect(screen.getByRole("tab", { name: "Household" })).toHaveAttribute("aria-selected", "false");
   // The inputs stay mounted while hidden (their invalid fields are still counted).
   expect(screen.getByRole("form", { name: "Scenario", hidden: true })).toBeInTheDocument();
@@ -358,7 +376,10 @@ test("the sidebar shows one group's panel at a time, remembered across reloads",
   view.unmount();
   await openPage({ hidden: true });
   expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
-  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Year by year" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   openTab("Household");
   expect(screen.getByRole("form", { name: "Scenario" })).toBeInTheDocument();
 });
@@ -369,7 +390,9 @@ test("a result group of the sidebar collapses and the whole sidebar folds to a r
   const heading = screen.getByRole("button", { name: "Results" });
   fireEvent.click(heading);
   expect(heading).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByRole("tab", { name: "Ideas" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Heirs" })).toBeNull();
+  // Only that group: Ideas (Improve) and Household (Inputs) stay listed.
+  expect(screen.getByRole("tab", { name: "Ideas" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Household" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Collapse navigation" }));
   expect(screen.getByRole("navigation", { name: "Plan navigation" })).toHaveClass("rail");
@@ -505,7 +528,6 @@ test("locations, each profile and the mortgage collapse to a summary and remembe
 /** A landmark that only the given output tab shows. */
 const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegExp | string }> = {
   overview: { role: "region", name: "Overview" },
-  summary: { role: "region", name: "Plan summary" },
   projection: { role: "region", name: "Results" },
   strategy: { role: "group", name: "Strategy" },
   taxes: { role: "figure", name: /Taxable income and MAGI against bracket and cliff/ },
@@ -519,10 +541,12 @@ const ONLY_IN: Record<string, { role: "region" | "figure" | "group"; name: RegEx
 test("each output panel shows only in its own tab", async () => {
   setup();
   await openPage();
-  openTab("Projection");
+  openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
-  const results = screen.getByRole("tablist", { name: "Results" });
-  expect(within(results).getAllByRole("tab")).toHaveLength(OUTPUT_TABS.length);
+  const groups = ["Results", "Explore", "Improve"].map((name) =>
+    screen.getByRole("tablist", { name }),
+  );
+  expect(groups.flatMap((g) => within(g).getAllByRole("tab"))).toHaveLength(OUTPUT_TABS.length);
   for (const tab of OUTPUT_TABS) {
     openTab(tab.label);
     for (const [id, q] of Object.entries(ONLY_IN)) {
@@ -539,7 +563,7 @@ const FIRST_CONTENT = "p, h3, h4, table, form, fieldset, button, input, select, 
 test("every results page opens with its answer, above any form or table", async () => {
   setup();
   await openPage();
-  openTab("Projection");
+  openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   for (const tab of OUTPUT_TABS) {
     openTab(tab.label);
@@ -560,22 +584,28 @@ test("every results page opens with its answer, above any form or table", async 
 test("no results panel repeats the page heading", async () => {
   setup();
   await openPage();
-  await screen.findByRole("tab", { name: "Inheritance" });
+  await screen.findByRole("tab", { name: "Heirs" });
   const norm = (s: string | null) =>
     (s ?? "")
       .toLowerCase()
       .replace(/[^a-z ]/g, "")
       .trim();
   for (const id of ["inheritance", "ideas", "history", "montecarlo", "compare", "roth"]) {
-    const tab = OUTPUT_TABS.find((t) => t.id === id)!;
-    openTab(tab.label);
-    const page = norm(screen.getByRole("heading", { level: 2, name: tab.label }).textContent);
+    // History opens from the toolbar (P-S9).
+    const label =
+      id === "history" ? "Version history" : OUTPUT_TABS.find((t) => t.id === id)!.label;
+    if (id === "history") openHistory();
+    else openTab(label);
+    const page = norm(screen.getByRole("heading", { level: 2, name: label }).textContent);
     const panel = document.getElementById(`output-panel-${id}`)!;
     await waitFor(() => expect(panel.childElementCount, id).toBeGreaterThan(0));
+    // A one-word page name ("Compare") may start a section heading ("Compare two strategies");
+    // a longer one ("Version history") must not be repeated inside one.
+    const repeats = (a: string, b: string) => a.includes(b) && b.includes(" ");
     for (const h of panel.querySelectorAll("h3, h4")) {
       const text = norm(h.textContent);
       if (!text) continue;
-      expect(text === page || text.includes(page) || page.includes(text), `${id}: "${text}"`).toBe(
+      expect(text === page || repeats(text, page) || repeats(page, text), `${id}: "${text}"`).toBe(
         false,
       );
     }
@@ -590,13 +620,13 @@ test("switching tabs keeps results and does not run anything again", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Analyze levers" }));
   expect(await screen.findByTestId("lever-recommendation")).toBeInTheDocument();
 
-  openTab("Projection");
+  openTab("Year by year");
   expect(screen.getByTestId("lever-recommendation")).not.toBeVisible(); // hidden with its tab
   expect(screen.getByRole("table", { name: /Year-by-year projection/ })).toBeInTheDocument();
   openTab("Ideas");
   expect(screen.getByTestId("lever-recommendation")).toBeVisible();
   openTab("Taxes and cliffs");
-  openTab("Projection");
+  openTab("Year by year");
   expect(calls(server, "/api/plans/1/versions/1/levers", "POST")).toHaveLength(1);
   expect(calls(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1);
 });
@@ -613,19 +643,14 @@ test("a running job shows a spinner on its tab and keeps going while another tab
   await openPage();
   openTab("Roth conversions");
   fireEvent.click(screen.getByRole("button", { name: "Run optimizer" }));
-  expect(
-    await screen.findByRole("tab", { name: /^Roth conversions and optimizer running/ }),
-  ).toBeInTheDocument();
-  openTab("Projection");
-  expect(
-    screen.getByRole("tab", { name: /^Roth conversions and optimizer running/ }),
-  ).toBeVisible();
+  expect(await screen.findByRole("tab", { name: /^Roth conversions running/ })).toBeInTheDocument();
+  openTab("Year by year");
+  expect(screen.getByRole("tab", { name: /^Roth conversions running/ })).toBeVisible();
   // The job finishes while another tab is shown; polling goes on in the background.
   for (const [id, job] of finished) set(id, job);
-  await waitFor(
-    () => expect(screen.getByRole("tab", { name: "Roth conversions and optimizer" })).toBeVisible(),
-    { timeout: 3000 },
-  );
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Roth conversions" })).toBeVisible(), {
+    timeout: 3000,
+  });
   openTab("Roth conversions");
   expect(screen.getByRole("region", { name: "Optimizer result" })).toBeInTheDocument();
   expect(server.optimizerRequests).toHaveLength(1);
@@ -668,7 +693,7 @@ test("Start here shows on the Overview tab only and stays mounted through the fi
   window.history.replaceState(null, "", "/#/plans/1?out=overview");
   await openPage({ hidden: true });
   expect(screen.getByRole("heading", { name: "Start here" })).toBeInTheDocument();
-  openTab("Projection");
+  openTab("Year by year");
   expect(screen.queryByRole("heading", { name: "Start here" })).toBeNull();
   openTab("Overview");
   expect(screen.getByRole("heading", { name: "Start here" })).toBeInTheDocument();
@@ -679,7 +704,7 @@ test("Start here shows on the Overview tab only and stays mounted through the fi
   await waitFor(() => expect(document.querySelector("button.save.dirty")).not.toBeNull());
   expect(screen.getByRole("heading", { name: "Start here" })).toBeInTheDocument();
   // Navigating away still hides it (F13), and so does dismissing it.
-  openTab("Projection");
+  openTab("Year by year");
   expect(screen.queryByRole("heading", { name: "Start here" })).toBeNull();
   openTab("Overview");
   fireEvent.click(screen.getByRole("button", { name: "Dismiss start here" }));
@@ -734,9 +759,9 @@ test("pin options for comparison: chips, save-first, and the comparison with win
   const after = await screen.findByRole("list", { name: "Pinned options" });
   await waitFor(() => expect(within(after).getAllByRole("listitem")).toHaveLength(2));
   expect(after).toHaveTextContent("v2: Fixed · Proportional");
-  expect(screen.getByRole("tab", { name: "Comparison 2 pinned" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Compare 2 pinned" })).toBeInTheDocument();
 
-  openTab("Comparison");
+  openTab("Compare");
   fireEvent.click(screen.getByRole("button", { name: "Compare pinned options" }));
   const table = await screen.findByRole("table", { name: "Scenario comparison" });
   expect(server.compareBodies[0]).toEqual({
@@ -751,8 +776,8 @@ test("pin options for comparison: chips, save-first, and the comparison with win
   expect(within(tax).getAllByRole("cell")[1]).toHaveClass("winner");
 
   // Switching away and back does not ask the server again; unpinning drops the chip.
-  openTab("Projection");
-  openTab("Comparison");
+  openTab("Year by year");
+  openTab("Compare");
   expect(screen.getByRole("table", { name: "Scenario comparison" })).toBeInTheDocument();
   expect(server.compareBodies).toHaveLength(1);
   await act(async () => {
@@ -769,7 +794,7 @@ test("a save keeps the projection that was run on the same inputs", async () => 
   setSpending(form, "93000");
   // The edit reruns the projection by itself (debounced); wait for that run.
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
-  openTab("Projection");
+  openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
@@ -785,7 +810,7 @@ test("switching a tab scrolls back to the top, under the fixed header", async ()
   window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
   await openPage({ hidden: true });
   scrollTo.mockClear();
-  openTab("Projection");
+  openTab("Year by year");
   expect(scrollTo).toHaveBeenCalledWith(0, 0);
   scrollTo.mockClear();
   openTab("Overview");
@@ -828,7 +853,10 @@ test("opening a plan from the list lands on Overview, even with stale stored tab
   window.history.replaceState(null, "", "/#/plans/1");
   await openPage({ hidden: true });
   expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "false");
+  expect(screen.getByRole("tab", { name: "Year by year" })).toHaveAttribute(
+    "aria-selected",
+    "false",
+  );
 });
 
 test("?out=projection still wins, and a tab switch keeps the tab in the URL hash", async () => {
@@ -836,7 +864,10 @@ test("?out=projection still wins, and a tab switch keeps the tab in the URL hash
   window.localStorage.removeItem("rp.navInputs");
   window.history.replaceState(null, "", "/#/plans/1?out=projection");
   const { view } = await openPage({ hidden: true });
-  expect(screen.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "Year by year" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   openTab("Taxes and cliffs");
   expect(window.location.hash).toBe("#/plans/1?out=taxes");
   // A reload keeps the hash, so it keeps the tab.
@@ -848,25 +879,18 @@ test("?out=projection still wins, and a tab switch keeps the tab in the URL hash
   );
 });
 
-// --- version history tab --------------------------------------------------------------------------
+// --- version history ------------------------------------------------------------------------------
 
-test("Version history is the last Results tab and appears only on its own tab", async () => {
+test("Version history opens from the toolbar, even from the inputs, and only there", async () => {
   setup();
   await openPage();
-  const results = screen.getByRole("tablist", { name: "Results" });
-  const tabs = within(results).getAllByRole("tab");
-  const last = tabs[tabs.length - 1];
-  expect(last).toHaveAccessibleName("Version history");
-  expect(last.querySelector(".side-short")).toHaveTextContent("History");
-  expect(OUTPUT_TABS[OUTPUT_TABS.length - 1]).toMatchObject({
-    id: "history",
-    label: "Version history",
-    short: "History",
-  });
-  // Not at the bottom of every page: nothing until the tab is opened.
+  // Not a sidebar tab (P-S9): the toolbar's History button opens it.
+  expect(screen.queryByRole("tab", { name: /history/i })).toBeNull();
+  // Not at the bottom of every page: nothing until it is opened.
   expect(screen.queryByRole("table", { name: "Versions", hidden: true })).toBeNull();
-  openTab("Version history");
+  openHistory();
   expect(screen.getByRole("table", { name: "Versions" })).toBeVisible();
+  expect(screen.queryByRole("form", { name: "Scenario" })).toBeNull();
   expect(window.location.hash).toContain("out=history");
   // Kept mounted but hidden once another tab is shown.
   openTab("Overview");
@@ -876,7 +900,7 @@ test("Version history is the last Results tab and appears only on its own tab", 
 test("nothing follows the shell on the page, so the sticky navigation spans the whole page", async () => {
   setup();
   const { view } = await openPage();
-  openTab("Version history");
+  openHistory();
   const shell = view.container.querySelector(".shell")!;
   expect(shell.querySelector(".history")).not.toBeNull();
   // The navigation is sticky inside .shell: any page content after it would scroll the nav away.
@@ -890,15 +914,12 @@ test("nothing follows the shell on the page, so the sticky navigation spans the 
   expect(rule(".shell-nav")).toMatch(/overflow-y: auto/);
 });
 
-test("?out=history opens the history tab", async () => {
+test("?out=history opens version history, its toolbar button pressed", async () => {
   setup();
   window.localStorage.removeItem("rp.navInputs");
   window.history.replaceState(null, "", "/#/plans/1?out=history");
   await openPage({ hidden: true });
-  expect(screen.getByRole("tab", { name: "Version history" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  expect(screen.getByRole("button", { name: "History" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("table", { name: "Versions" })).toBeVisible();
 });
 

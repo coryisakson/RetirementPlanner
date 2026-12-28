@@ -9,6 +9,7 @@ import {
   fakeServer,
   legacyLanding,
   openDrawer,
+  openHistory,
   openTab,
   showHelp,
   type FakeServer,
@@ -57,8 +58,8 @@ test("form loads the saved version and edits go into the run request", async () 
   fireEvent.change(screen.getByLabelText("Stocks yearly return (%)"), { target: { value: "7" } });
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
 
-  await screen.findByRole("tab", { name: "Projection" });
-  openTab("Projection");
+  await screen.findByRole("tab", { name: "Year by year" });
+  openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   // Unsaved edits run directly; nothing is saved by running.
   const [call] = calls(server, "/api/projection/run", "POST");
@@ -79,8 +80,8 @@ test("an unchanged saved version runs through the plan endpoint", async () => {
 test("results show summary, chart and the nominal/real toggle", async () => {
   setup();
   renderPage();
-  await screen.findByRole("tab", { name: "Projection" });
-  openTab("Projection");
+  await screen.findByRole("tab", { name: "Year by year" });
+  openTab("Year by year");
   const table = await screen.findByRole("table", { name: /nominal dollars/ });
   expect(within(table).getAllByRole("row")).toHaveLength(3); // header + 2 years
   expect(screen.getByLabelText("Projection summary")).toHaveTextContent("1 (from 2027)");
@@ -211,8 +212,8 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
   expect(screen.getByRole("group", { name: /^401\(k\) 3/ })).toBeInTheDocument();
 
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
-  await screen.findByRole("tab", { name: "Projection" });
-  openTab("Projection");
+  await screen.findByRole("tab", { name: "Year by year" });
+  openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   const [call] = calls(server, "/api/projection/run", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
@@ -250,8 +251,8 @@ test("asset mix sits in a collapsed advanced section and saved mixes are kept", 
     target: { value: "90000" },
   });
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
-  await screen.findByRole("tab", { name: "Projection" });
-  openTab("Projection");
+  await screen.findByRole("tab", { name: "Year by year" });
+  openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   const [call] = calls(server, "/api/projection/run", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
@@ -261,8 +262,8 @@ test("asset mix sits in a collapsed advanced section and saved mixes are kept", 
 test("cliff columns, near-cliff badges follow the margin, and the cliff chart", async () => {
   const server = setup();
   renderPage();
-  await screen.findByRole("tab", { name: "Projection" });
-  openTab("Projection");
+  await screen.findByRole("tab", { name: "Year by year" });
+  openTab("Year by year");
   const table = await screen.findByRole("table", { name: /nominal dollars/ });
   const row2026 = within(table).getByRole("rowheader", { name: "2026" }).closest("tr")!;
   const row2027 = within(table).getByRole("rowheader", { name: "2027" }).closest("tr")!;
@@ -290,7 +291,7 @@ test("cliff columns, near-cliff badges follow the margin, and the cliff chart", 
   openTab("Taxes and cliffs");
   expect(screen.getByTestId("near-cliff-count")).toHaveTextContent("0 years within $2,000");
   expect(screen.getByTestId("near-cliff-margin")).toHaveTextContent("Warning margin: $2,000");
-  openTab("Projection");
+  openTab("Year by year");
   const again = screen.getByRole("table", { name: /nominal dollars/ });
   const again2026 = within(again).getByRole("rowheader", { name: "2026" }).closest("tr")!;
   expect(within(again2026).queryByText("Near ACA cliff")).toBeNull();
@@ -332,8 +333,8 @@ test("health coverage inputs go into the run request", async () => {
     target: { value: "off" },
   });
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
-  await screen.findByRole("tab", { name: "Projection" });
-  openTab("Projection");
+  await screen.findByRole("tab", { name: "Year by year" });
+  openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   const [call] = calls(server, "/api/projection/run", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
@@ -371,7 +372,7 @@ test("save creates a new version with the note and shows it in the history", asy
   };
   expect(sent.note).toBe("leaner");
   expect(sent.scenario.spending.annual).toBe("91000");
-  openTab("Version history");
+  openHistory();
   const history = screen.getByRole("table", { name: "Versions" });
   const rows = within(history).getAllByRole("row");
   expect(rows[1]).toHaveTextContent("v2");
@@ -395,7 +396,7 @@ test("edits are autosaved to the server as a draft and reopened after a reload",
   await screen.findByRole("form", { name: "Scenario" });
   expect(screen.getByLabelText("Yearly spending (today's $)")).toHaveValue(77000);
   expect(screen.getByText(/Reopened your unsaved edits/)).toBeInTheDocument();
-  openTab("Version history");
+  openHistory();
   expect(screen.getByRole("table", { name: "Versions" })).toHaveTextContent("v1");
 
   fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
@@ -413,7 +414,7 @@ test("open an old version and restore it as the latest", async () => {
   const form = await screen.findByRole("form", { name: "Scenario" });
   expect(within(form).getByLabelText("Scenario name")).toHaveValue("Second try");
 
-  openTab("Version history");
+  openHistory();
   fireEvent.click(screen.getByRole("button", { name: "Open this version (1)" }));
   const old = await screen.findByRole("form", { name: "Scenario", hidden: true });
   await waitFor(() =>
@@ -457,7 +458,7 @@ test("compare two versions shows field changes and headline results side by side
   };
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Version history");
+  openHistory();
   expect(screen.getByLabelText("Version A")).toHaveValue("1");
   expect(screen.getByLabelText("Version B")).toHaveValue("2");
   fireEvent.click(screen.getByRole("button", { name: "Compare" }));
@@ -476,7 +477,7 @@ test("compare two versions shows field changes and headline results side by side
   expect(shortfall).toHaveTextContent("2060 (3 years)");
   expect(shortfall).toHaveTextContent("None");
   const cliffRow = within(heads)
-    .getByRole("rowheader", { name: "Lifetime cliff costs" })
+    .getByRole("rowheader", { name: "Lifetime income-cliff effect" })
     .closest("tr")!;
   expect(cliffRow).toHaveTextContent("$1,200 (lost subsidy $1,000, Medicare surcharge $200)");
   expect(calls(server, "/api/plans/1/diff?a=1&b=2&results=true")).toHaveLength(1);
@@ -514,8 +515,8 @@ test("with an ACA cap the Taxes and cliffs tab and year detail say where MAGI st
       }),
     );
   renderPage();
-  await screen.findByRole("tab", { name: "Projection" });
-  openTab("Projection");
+  await screen.findByRole("tab", { name: "Year by year" });
+  openTab("Year by year");
   const table = await screen.findByRole("table", { name: /nominal dollars/ });
   const row2027 = within(table).getByRole("rowheader", { name: "2027" }).closest("tr")!;
   expect(within(row2027).getByText("Over ACA cap")).toBeInTheDocument();

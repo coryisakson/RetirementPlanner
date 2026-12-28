@@ -35,7 +35,7 @@ personalised financial or tax advice.
 - **Location profiles**: the library of places (seeded: McCall, Sulmona, Stuttgart). Edit or add a
   profile from scratch: local tax by income type, special regime, treaty credits, asset taxes,
   health cost, living costs, inheritance tax, FX. Unverified values are flagged on each profile.
-- **Compare plans and versions**: saved versions of any plans side by side (lifetime tax, cliff costs, net
+- **Compare plans and versions**: saved versions of any plans side by side (lifetime tax, income-cliff effect, net
   worth, value to heirs, shortfall years, Monte Carlo success rate) with an overall winner by
   weights; CSV/JSON export.
 - **Claim at 62 and reinvest** (plan checkbox): everyone claims at 62 and the net benefit is invested in its own ring-fenced account. Full rules, limits and the comparison are in [SOCIAL_SECURITY_EARLY_CLAIM.md](SOCIAL_SECURITY_EARLY_CLAIM.md).
@@ -90,10 +90,14 @@ the **Issues** fly-out: a right-side, non-modal panel listing every problem in p
 "Fix these first" (server validation errors, one row per field, and fields the browser rejects,
 each with a *Go to field* link that opens the right tab or the Budget and Market panel and focuses
 the field) and "Heads up" (the projection's warnings, with a severity). The button's number is the
-number of rows. Esc or *Close* returns focus to the button. The input tabs carry no error badges. Below it a left sidebar lists the INPUTS tabs and the RESULTS tabs (short
-labels; the full names are the tooltips, panel headings and accessible names). One group's panel
-is shown at a time: picking an INPUTS item shows that input tab, picking a RESULTS item shows that
-result, and *Run projection* switches to the results. The strategy bar stays above both, with the
+number of rows. Esc or *Close* returns focus to the button. The input tabs carry no error badges. Below it a left sidebar lists the INPUTS tabs (*Review your inputs* first, then Household to
+Estate) and the results in three groups: RESULTS (Overview, Year by year, Taxes and cliffs,
+Withdrawals, Heirs), EXPLORE (Compare, Market risk) and IMPROVE (Ideas, Roth conversions); short
+labels, with the full names as the tooltips, panel headings and accessible names. *Version
+history* is the toolbar's *History* button, next to *Save*. One panel is shown at a time: picking
+an INPUTS item shows that input tab, picking a results item shows that result, and *Run
+projection* switches to the results. Old links still work: `?out=summary` opens *Review your
+inputs*, and `?out=history` opens the version history. The strategy bar stays above both, with the
 **Budget and Market** panel directly under it on every page. The panel is where
 spending and assumptions are edited (yearly spending, rises with inflation, the one-off spending
 items, inflation and the four fixed returns, plus their "How this works" notes; there are no
@@ -163,7 +167,8 @@ not repeated: the net-to-heirs card says "(= ending balance)". The Projection ta
 pattern: hero tiles (net to heirs, lifetime income tax, shortfall years), then *Strategy*,
 *Balances* (only figures that differ), *Tax*, *Cliffs* and *Timing* groups. While the inputs are unsaved,
 the first three cards show the change versus the last saved version (the saved version's result is
-fetched once and cached). *Plan summary* is a read-only, printable page of every input (the *Print*
+fetched once and cached). *Plan summary* (Inputs › *Review your inputs*, also linked under the
+Overview's top issues) is a read-only, printable page of every input (the *Print*
 button hides the header and sidebar); each section heading opens its input tab, and a collapsible
 list at the top shows the fields changed since the saved version.
 

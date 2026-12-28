@@ -35,7 +35,7 @@ function openPage(hash: string) {
 }
 
 const selected = () =>
-  within(screen.getByRole("tablist", { name: "Results" }))
+  screen
     .getAllByRole("tab")
     .filter((t) => t.getAttribute("aria-selected") === "true")
     .map((t) => t.getAttribute("aria-controls"));
@@ -123,7 +123,9 @@ test("another plan or version: links to the scenario page and to History's versi
     within(part).getByRole("link", { name: "Compare with another plan or version" }),
   ).toHaveAttribute("href", "#/compare");
   fireEvent.click(within(part).getByRole("button", { name: "Compare versions of this plan" }));
-  await waitFor(() => expect(selected()).toEqual(["output-panel-history"]));
+  // History is a toolbar item (P-S9), so no sidebar tab is selected.
+  expect(await screen.findByRole("region", { name: "Version history" })).toBeVisible();
+  expect(selected()).toEqual([]);
 });
 
 test("History links into Compare", async () => {

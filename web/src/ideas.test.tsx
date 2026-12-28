@@ -35,7 +35,7 @@ function openPage(hash: string) {
 }
 
 const selected = () =>
-  within(screen.getByRole("tablist", { name: "Results" }))
+  screen
     .getAllByRole("tab")
     .filter((t) => t.getAttribute("aria-selected") === "true")
     .map((t) => t.getAttribute("aria-controls"));
@@ -45,11 +45,12 @@ const posts = (server: ReturnType<typeof fakeServer>, url: string) =>
     ([u, init]) => String(u) === url && (init as RequestInit | undefined)?.method === "POST",
   );
 
-test("one Ideas tab replaces Levers and Recommendations, after Roth", () => {
+test("one Ideas tab replaces Levers and Recommendations, first in Improve", () => {
   const ids = OUTPUT_TABS.map((t) => t.id as string);
   expect(ids).not.toContain("levers");
   expect(ids).not.toContain("recommendations");
-  expect(ids.indexOf("ideas")).toBe(ids.indexOf("roth") + 1);
+  // P-S9: the Improve group is Ideas, then Roth conversions.
+  expect(ids.indexOf("roth")).toBe(ids.indexOf("ideas") + 1);
   expect(OUTPUT_TABS.find((t) => t.id === "ideas")!.label).toBe("Ideas");
 });
 

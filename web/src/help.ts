@@ -944,7 +944,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "Inflation and the four fixed returns drive the main projection: every year each balance grows by its asset mix of these rates.",
       "Spending, tax-rule thresholds and property values rise with inflation. Health costs you enter rise with the health inflation rate when you set one.",
       "Rule tables for future years are indexed from the last verified year and marked as projected.",
-      "The Monte Carlo tab replaces the fixed returns with a market model and a seed.",
+      "The Market risk tab (Monte Carlo) replaces the fixed returns with a market model and a seed.",
     ],
     simplifications: [
       "One rate per asset class, the same every year.",
@@ -1013,9 +1013,10 @@ export const WHY: Record<string, WhyEntry> = {
   },
   cliff_costs: {
     body: [
-      "These are costs that jump when income passes a threshold, rather than rising a little at a time.",
-      "They include the ACA premium credit lost when income passes the limit, and the Medicare premium surcharge (IRMAA), which is set by income two years earlier.",
-      "Keeping income just under a threshold in those years can lower the total.",
+      "The income-cliff effect is how much of your health care cost was caused by income crossing a line, rather than rising a little at a time.",
+      "It is the ACA premium credit lost when income passes the limit, plus the Medicare premium surcharge (IRMAA), which is set by income two years earlier.",
+      "Both are already inside Health care (the ACA premium after credit and the Medicare premiums), so this figure is never added to a total.",
+      "Keeping income just under a line in those years can lower it.",
     ],
     sourceKey: "aca_credit",
   },

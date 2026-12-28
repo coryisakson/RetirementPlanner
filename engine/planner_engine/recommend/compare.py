@@ -167,7 +167,7 @@ METRICS: tuple[tuple[str, str, Unit, Better | None, str | None, Getter], ...] = 
     ),
     (
         "lifetime_cliff_costs",
-        "Lifetime cliff costs (lost subsidy + IRMAA)",
+        "Lifetime income-cliff effect (lost subsidy + IRMAA, inside health care)",
         "usd",
         "lower",
         "cliff_costs",

@@ -599,9 +599,9 @@ def analyze_levers(
         gap = (best.savings or ZERO) - (runner.savings or ZERO) if runner is not None else None
         assert best.tax_change is not None and best.cliff_change is not None
         why = (
-            f"{best.label}: lowers lifetime tax + cliff cost by ${best.savings:,.0f} against the "
-            f"plan as entered (federal tax {best.tax_change:+,.0f}, IRMAA less ACA credit "
-            f"{best.cliff_change:+,.0f}); ending balance "
+            f"{best.label}: lowers lifetime tax + income-cliff effect by ${best.savings:,.0f} "
+            f"against the plan as entered (federal tax {best.tax_change:+,.0f}, "
+            f"IRMAA less ACA credit {best.cliff_change:+,.0f}); ending balance "
             f"{(best.ending_balance or ZERO) - b.ending_balance:+,.0f}."
         )
         rec = Recommendation(

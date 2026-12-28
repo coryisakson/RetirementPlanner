@@ -227,8 +227,8 @@ export default function LocationsPage() {
           tax, health cost and living cost; US federal tax is always computed on top. Make one per
           country, per US state, or per city only when the city has its own income tax or its costs
           are quite different. Pick a built-in below, copy it to change it, or add a new place with
-          an AI chat. Built-in profiles are read-only. Add a profile to a plan on the plan&apos;s
-          Projection page (<a href="#/">All plans</a>).
+          an AI chat. Built-in profiles are read-only. Add a profile to a plan under the plan&apos;s
+          Inputs › Locations (<a href="#/">All plans</a>).
         </p>
       </section>
       <AddPlacePanel onReview={(profile) => setEditing({ profile, isNew: true })} />

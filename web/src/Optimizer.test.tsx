@@ -62,7 +62,7 @@ test("optimizer: constraints go into the request, the schedule shows, apply save
   );
   expect(server.plans.get(1)!.scenarios.get(2)!.strategy?.roth_conversion.kind).toBe("schedule");
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("version 2"));
-  openTab("Withdrawals and strategy");
+  openTab("Withdrawals");
   expect(await screen.findByTestId("conversion-schedule")).toHaveTextContent(
     "2026: $50,000 · 2027: $48,000",
   );
@@ -156,7 +156,9 @@ test("compare page: pick versions, edit weights, compare, export, save weights",
   fireEvent.change(within(page).getAllByLabelText("Version")[2], { target: { value: "1" } });
 
   const weights = within(page).getByRole("group", { name: "Score weights" });
-  fireEvent.change(within(weights).getByLabelText("Cliff costs"), { target: { value: "2" } });
+  fireEvent.change(within(weights).getByLabelText("Income-cliff effect"), {
+    target: { value: "2" },
+  });
   fireEvent.click(within(page).getByRole("button", { name: "Compare" }));
   const table = await within(page).findByRole("table", { name: "Scenario comparison" });
   const sent = server.compareBodies[0] as {
