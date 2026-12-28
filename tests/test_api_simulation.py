@@ -108,6 +108,34 @@ def test_fixed_market_model_is_rejected(client: TestClient) -> None:
     assert "market model" in r.json()["detail"][0]["msg"]
 
 
+def test_fixed_plan_runs_with_a_one_off_market_override(client: TestClient) -> None:
+    """The Market risk run button: a plan with no market model runs random paths through the
+    request's market, which is stored with the job; the saved version keeps "fixed"."""
+    scenario = small()
+    pid = _plan(client, scenario)
+    job = _run(client, pid, {"stress": False, "market": {"model": "lognormal", "paths": 4}})
+    assert job["model"] == "lognormal" and job["paths_total"] == 4
+    stored = client.get(f"/api/plans/{pid}/versions/1").json()
+    assert stored["scenario"]["market"]["model"] == "fixed"
+
+
+def test_paths_centred_on_the_plan_returns(client: TestClient) -> None:
+    """Use my plan's averages: the dataset's volatility and correlation with the plan's fixed
+    returns and inflation as means is a valid saved parameter set."""
+    defaults = client.get("/api/simulation/defaults").json()["parameters"]
+    scenario = small()
+    returns = {"stocks": "0.06", "bonds": "0.035", "cash": "0.02", "real_estate": "0.04"}
+    a = {"inflation": "0.025", "returns": returns}
+    scenario["assumptions"] = a
+    mean = {**defaults["mean"], **a["returns"], "inflation": a["inflation"]}
+    pid = _plan(client, _mc(scenario, parameters={**defaults, "mean": mean}))
+    res = _run(client, pid, {"stress": False})["result"]
+    assert {k: float(v) for k, v in res["parameters"]["mean"].items()} == {
+        k: float(v) for k, v in mean.items()
+    }
+    assert res["parameters"]["vol"] == defaults["vol"]
+
+
 def test_comparison_shows_the_latest_success_rate(client: TestClient) -> None:
     a = _plan(client, _mc(small()), "A")
     b = _plan(client, small(), "B")

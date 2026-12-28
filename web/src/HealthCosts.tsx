@@ -447,6 +447,7 @@ function PremiumsSection({
         {people.map(([owner, name]) => {
           const entry = entryOf(costs, owner);
           const aca = health.coverage.filter((c) => c.person === owner && c.kind === "aca");
+          const reached = phasesReached(scenario, owner);
           return (
             <div key={owner} className="oop-person" role="group" aria-label={`${name}, premiums`}>
               {people.length > 1 && <h4>{name}</h4>}
@@ -456,7 +457,7 @@ function PremiumsSection({
                     label={`${people.length > 1 ? `${name}: ` : ""}${row.label}`}
                     help={row.help}
                     nullable
-                    placeholder="0"
+                    placeholder="not entered"
                     value={entry[row.phase]?.premium_annual ?? ""}
                     onChange={(v) =>
                       setCosts(
@@ -467,6 +468,11 @@ function PremiumsSection({
                       )
                     }
                   />
+                  {/* The engine lists a blank premium in a phase the person is in as not
+                      entered (health_not_entered); say so where it is typed. */}
+                  {blank(entry[row.phase]?.premium_annual) && reached.includes(row.phase) && (
+                    <span className="small not-entered">Not entered, counted as $0.</span>
+                  )}
                   <span className="muted small">{row.hint}</span>
                   {row.phase === "before_65" &&
                     aca.map((c, i) => (

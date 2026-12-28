@@ -141,7 +141,8 @@ export function MoneyInput({
         disabled={disabled}
         nullable={nullable}
         placeholder={placeholder}
-        value={value == null ? "" : String(value)}
+        // Whole dollars stored as "11000.00" show as "11000", like the boxes typed in by hand.
+        value={value == null ? "" : String(value).replace(/\.00$/, "")}
         onValue={(_, text) => onChange(text)}
       />
     </Field>

@@ -370,11 +370,16 @@ export function MortgageSection({
     onChange({ ...scenario, mortgage: { ...(m ?? NEW_MORTGAGE), ...next } });
   return (
     <>
+      <p className="muted tab-intro" data-testid="housing-guide">
+        What the planner charges here: mortgage payments, escrow, and property tax on your home and
+        other properties. Insurance outside escrow, HOA and upkeep are not modelled: put them in
+        your yearly spending.
+      </p>
       <Explainer id="housing" />
       <CostNotices notices={housingNotices(scenario)} />
       <Collapsible id="mortgage" title="Mortgage" summary={mortgageSummary(m)}>
         {m === null ? (
-          <button type="button" onClick={() => setM({})}>
+          <button type="button" className="secondary" onClick={() => setM({})}>
             Add a mortgage
           </button>
         ) : (
@@ -513,6 +518,7 @@ export function MortgageSection({
         ) : (
           <button
             type="button"
+            className="secondary"
             disabled={profiles.length === 0}
             onClick={() =>
               onChange({ ...scenario, home: { value: "500000.00", location_id: profiles[0].id } })

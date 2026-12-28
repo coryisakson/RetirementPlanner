@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
-import type { AccountPlan, PersonPlan, Scenario } from "./api";
+import type { AccountPlan, CoveragePeriod, HealthPhase, PersonPlan, Scenario } from "./api";
 import CostNotices from "./CostNotices";
 import { effectiveTimeline, housingNotices, locationNotice } from "./costWarnings";
 import { money, percent } from "./format";
 import { SPENDING_NOTE } from "./help";
-import { KIND_LABELS, capitalize, humanize } from "./labels";
+import { COVERAGE_LABELS, KIND_LABELS, capitalize, humanize } from "./labels";
 import {
+  PHASE_ORDER,
   PHASE_TITLE,
   costsOf,
   hasPersonEntries,
   oopToday,
+  phasesReached,
   startPhase,
   type Owner,
 } from "./medical";
@@ -34,6 +36,24 @@ const FILING: Record<string, string> = {
 
 const num = (v: string | null | undefined) => Number(v ?? 0) || 0;
 const dash = "—";
+
+/** The premium each phase's entry stands for, shortened from the Health tab's field labels. */
+const PREMIUM_WHAT: Record<HealthPhase, string> = {
+  working: "Employee share of employer premium",
+  before_65: "Retiree, COBRA or dental",
+  age_65_plus: "Medigap and Part D",
+};
+
+/** The coverage table's premium: an ACA plan's own premium, else its benchmark (what the engine
+ * uses when the plan premium is blank); Medicare's are calculated; others are entered below. */
+function coveragePremium(c: CoveragePeriod): string {
+  if (c.kind === "aca")
+    return c.premium_annual
+      ? money(num(c.premium_annual))
+      : `${money(num(c.slcsp_annual))} (benchmark)`;
+  if (c.kind === "medicare") return "Part B and IRMAA calculated";
+  return dash;
+}
 
 function Section({
   title,
@@ -310,13 +330,32 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
             ]}
             rows={coverage.map((c) => [
               nameOf(c.person),
-              humanize(c.kind),
+              COVERAGE_LABELS[c.kind] ?? humanize(c.kind),
               c.start_year,
               c.end_year ?? dash,
-              c.premium_annual ? money(num(c.premium_annual)) : dash,
+              coveragePremium(c),
             ])}
           />
         )}
+        <Table
+          name="Other premiums"
+          head={[["Person"], ["Phase"], ["Premium"], ["$/year (today's $)", true]]}
+          rows={people.flatMap(([role]) => {
+            const entry = costsOf(s).find((c) => c.person === role);
+            const reached = phasesReached(s, role as Owner);
+            return PHASE_ORDER.filter(
+              (p) => reached.includes(p) || entry?.[p]?.premium_annual != null,
+            ).map((p) => {
+              const v = entry?.[p]?.premium_annual;
+              return [
+                nameOf(role),
+                PHASE_TITLE[p],
+                PREMIUM_WHAT[p],
+                v == null || v === "" ? "not entered (counted as $0)" : money(num(v)),
+              ];
+            });
+          })}
+        />
         <p>
           Near-cliff warning margin: {money(num(s.health?.near_cliff_margin ?? "5000"))} of income.
         </p>

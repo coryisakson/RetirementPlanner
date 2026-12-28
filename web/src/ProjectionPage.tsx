@@ -1168,7 +1168,8 @@ function Editor({
           {/* Both groups stay mounted (inputs count their invalid fields, results keep their jobs);
           only the selected group is shown. */}
           <section className="inputs" aria-label="Inputs" hidden={!inputsShown}>
-            <h2>Inputs</h2>
+            {/* The open tab's name, so each input page says what it holds (Housing, Health…). */}
+            <h2>{inputTabs.find((t) => t.id === inTab)?.label ?? "Inputs"}</h2>
             <TabPanel prefix="input" id={REVIEW_TAB.id} active={inTab === REVIEW_TAB.id}>
               {inTab === REVIEW_TAB.id && (
                 <PlanSummary scenario={scenario} onOpenInput={openInput} saved={version.scenario} />
