@@ -135,7 +135,13 @@ follows the real-dollars switch); the search trace (constraints, engine runs, ru
 "X% of N simulated paths never ran short; the median path ends with $Y (start-year dollars)". A
 path counts as never running short when its projection has no year with unmet spending. The
 fixed-return projection on the Overview is a different calculation (one steady return), and the
-Monte Carlo figures are results under assumptions, not forecasts. When a run you started finishes,
+Monte Carlo figures are results under assumptions, not forecasts. On *Market risk*, a saved version
+with no market model chosen shows *Run 1,000 random paths*: that run uses random returns
+(Monte Carlo) and stores the choice with the run, not in the plan. A line under the market model
+says what the random paths average for stocks next to the plan's fixed return; *Use my plan's
+averages* saves the plan's fixed returns and inflation as the means (volatility and correlation stay
+the dataset's), and *Use the dataset's averages* goes back. Shuffled history and every historical
+start year replay the dataset's own returns. When a run you started finishes,
 the result heading takes focus and scrolls into view, unless you have left that tab or moved focus
 elsewhere. A plan that no longer exists shows "This plan was not found. It may have been deleted."
 with a link to *All plans*, without retrying.
@@ -214,7 +220,8 @@ sample* is unchanged.
 3. If a run is blocked, the message lists the null rule or profile values it needs
    (`rules/PROVENANCE.md`, `rules/locations/PROVENANCE.md`); fill them only from an official source.
 4. Try strategies and locations, run the optimizer, and compare saved versions.
-5. Pick a market model and spending strategy and run the Monte Carlo.
+5. On *Market risk*, run 1,000 random paths, or pick a market model (and the spending strategy in
+   Budget and Market) and run the Monte Carlo.
 6. Set the recommendation weights (or a preset), save, *Run recommendations*, read each card, then
    *Apply as new version* if you agree. Re-run after any change; earlier runs stay listed.
 

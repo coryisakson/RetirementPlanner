@@ -6,6 +6,7 @@ import {
   startSimulation,
   type MarketModel,
   type MarketSettings,
+  type MonteCarloParameters,
   type PathSummary,
   type Scenario,
   type SimulationJob,
@@ -49,6 +50,81 @@ export const MODEL_LABELS: Record<MarketModel, string> = {
 };
 
 type Strategy = Partial<SpendingStrategy>;
+
+const pct = (v: string) => percent(v, 1);
+
+/** The dataset's volatility and correlation with the plan's fixed returns and inflation as the
+ * means, so random paths centre on the plan's own assumptions (saved as `market.parameters`). */
+export function planAverages(scenario: Scenario, defaults: MonteCarloParameters) {
+  const { returns, inflation } = scenario.assumptions;
+  return {
+    ...defaults,
+    mean: { ...defaults.mean, ...returns, inflation },
+    source:
+      "Means: the plan's fixed returns and inflation. Volatility and correlation: the bundled dataset.",
+  };
+}
+
+const sameMeans = (a: MonteCarloParameters, b: MonteCarloParameters) =>
+  Object.keys({ ...a.mean, ...b.mean }).every(
+    (k) => Number(a.mean[k] ?? NaN) === Number(b.mean[k] ?? NaN),
+  );
+
+/** Says which averages the paths use against the plan's fixed returns, with a switch between the
+ * dataset's means and the plan's (lognormal only; history models replay the dataset itself). */
+function MeansNote({
+  scenario,
+  market,
+  defaults,
+  onChange,
+}: {
+  scenario: Scenario;
+  market: Partial<MarketSettings>;
+  defaults: MonteCarloParameters;
+  onChange: (m: Partial<MarketSettings>) => void;
+}) {
+  const model = market.model ?? "fixed";
+  if (model === "stress") return null;
+  const planStocks = pct(scenario.assumptions.returns.stocks ?? "0");
+  const dataStocks = pct(defaults.mean.stocks ?? "0");
+  if (model === "bootstrap" || model === "historical") {
+    return (
+      <p className="small" data-testid="mc-means-note">
+        {MODEL_LABELS[model]} uses the dataset&apos;s own returns (stocks averaged {dataStocks} a
+        year), not your plan&apos;s {planStocks}.
+      </p>
+    );
+  }
+  const mine = planAverages(scenario, defaults);
+  const own = market.parameters ?? null;
+  const useMine = () =>
+    onChange({ ...market, model: model === "fixed" ? "lognormal" : model, parameters: mine });
+  const useData = () => onChange({ ...market, parameters: null });
+  const means = (p: MonteCarloParameters) =>
+    `stocks ${pct(p.mean.stocks ?? "0")}, bonds ${pct(p.mean.bonds ?? "0")}, inflation ${pct(p.mean.inflation ?? "0")}`;
+  return (
+    <p className="small" data-testid="mc-means-note">
+      {own === null ? (
+        <>
+          Random returns average {dataStocks} a year for stocks, not your plan&apos;s {planStocks}.{" "}
+          <button type="button" className="secondary" onClick={useMine}>
+            Use my plan&apos;s averages
+          </button>
+        </>
+      ) : (
+        <>
+          {sameMeans(own, mine)
+            ? `Random returns centre on your plan's averages: ${means(own)}.`
+            : `Random returns use the averages saved with this plan: ${means(own)}.`}{" "}
+          <button type="button" className="secondary" onClick={useData}>
+            Use the dataset&apos;s averages
+          </button>
+        </>
+      )}
+      <HelpTip id="mc.plan_averages" label="Plan averages" />
+    </p>
+  );
+}
 
 /** A dataset note for people: web addresses become links, repository paths are left out. */
 export function SourceText({ text }: { text: string }) {
@@ -468,8 +544,6 @@ function MarketFields({
   );
 }
 
-const pct = (v: string) => percent(v, 1);
-
 function RunSummary({ run, title }: { run: StrategyRun; title: string }) {
   const s = run.stability;
   return (
@@ -770,9 +844,16 @@ export default function MonteCarloPanel({
   const [jobId, setJobId] = useState<number | null>(null);
   const strategy: Strategy = scenario.spending.strategy ?? { kind: "fixed" };
   const market: Partial<MarketSettings> = scenario.market ?? { model: "fixed" };
+  // With no model chosen, the run button uses random returns for this run only (stored with
+  // the job's request); the saved version keeps its own market settings.
+  const noModel = market.model === undefined || market.model === "fixed";
   const start = useMutation({
     mutationFn: () =>
-      startSimulation(saved!.planId, saved!.version, { compare_strategy: compare, stress }),
+      startSimulation(saved!.planId, saved!.version, {
+        compare_strategy: compare,
+        stress,
+        ...(noModel ? { market: { ...market, model: "lognormal" as const } } : {}),
+      }),
     onSuccess: (j) => setJobId(j.id),
   });
   const job = useQuery<SimulationJob>({
@@ -800,6 +881,30 @@ export default function MonteCarloPanel({
     onStatus?.({ running, successRate });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- report changes only
   }, [running, successRate]);
+  const paths = (market.paths ?? 1000).toLocaleString("en-US");
+  const actions = saved && (
+    <div className="actions">
+      <button
+        type="button"
+        onClick={() => {
+          markStart();
+          start.mutate();
+        }}
+        disabled={running || blocked}
+      >
+        {running ? "Running…" : noModel ? `Run ${paths} random paths` : "Run Monte Carlo"}
+      </button>
+      <BlockedNote what="Running" />
+      {j && running && (
+        <label className="field">
+          <span>
+            Progress: {j.paths_done} of {j.paths_total} paths
+          </span>
+          <progress value={j.paths_done} max={Math.max(j.paths_total, 1)} />
+        </label>
+      )}
+    </div>
+  );
   return (
     <section className="panel" aria-label="Monte Carlo">
       {done ? (
@@ -808,15 +913,11 @@ export default function MonteCarloPanel({
         </PageAnswer>
       ) : (
         <PageAnswer live>
-          Not run yet: Monte Carlo shows how often your savings last when returns vary from year to
-          year.{" "}
-          {saved === null
-            ? ""
-            : market.model === undefined || market.model === "fixed"
-              ? "Choose a random or historical market model below, then save and run paths."
-              : "Run paths below."}
+          Not run yet: Market risk shows how often your savings last if returns vary.
+          {saved !== null && !noModel && " Run paths below."}
         </PageAnswer>
       )}
+      {noModel && actions}
       <p className="help">
         The spending strategy decides how much to spend each year; the tax engine still decides
         which accounts it comes from. Each path runs the full projection. Return, volatility and
@@ -836,6 +937,14 @@ export default function MonteCarloPanel({
         .
       </p>
       <MarketFields value={market} onChange={(m) => onChange({ ...scenario, market: m })} />
+      {d && (
+        <MeansNote
+          scenario={scenario}
+          market={market}
+          defaults={d.parameters}
+          onChange={(m) => onChange({ ...scenario, market: m })}
+        />
+      )}
       {d && (
         <details>
           <summary>About the data</summary>
@@ -870,30 +979,8 @@ export default function MonteCarloPanel({
       </WithHelp>
       {saved === null ? (
         <p className="muted">Save the plan first: Monte Carlo runs on a saved version.</p>
-      ) : market.model === undefined || market.model === "fixed" ? (
-        <p className="muted">Pick a market model above (and save) to run paths.</p>
       ) : (
-        <div className="actions">
-          <button
-            type="button"
-            onClick={() => {
-              markStart();
-              start.mutate();
-            }}
-            disabled={running || blocked}
-          >
-            {running ? "Running…" : "Run Monte Carlo"}
-          </button>
-          <BlockedNote what="Running" />
-          {j && running && (
-            <label className="field">
-              <span>
-                Progress: {j.paths_done} of {j.paths_total} paths
-              </span>
-              <progress value={j.paths_done} max={Math.max(j.paths_total, 1)} />
-            </label>
-          )}
-        </div>
+        !noModel && actions
       )}
       {/* One fixed sentence per state: the poll updates the progress counts, not this text. */}
       <p className="visually-hidden" aria-live="polite">

@@ -189,6 +189,11 @@ export const HELP: Record<string, HelpEntry> = {
     short:
       "The average yearly return assumed for each asset class, taken from the bundled history. An assumption, not a forecast.",
   },
+  "mc.plan_averages": {
+    short:
+      "Random paths use the bundled history's average returns by default. Your plan's averages set each asset class's average yearly return, and inflation, to the plan's fixed assumptions instead.",
+    long: "Volatility and correlation still come from the history. Because returns vary from year to year, a path's compound growth comes out a little below its average return. Shuffled history and every historical start year replay the dataset's own returns, so this setting does not apply to them.",
+  },
   "mc.volatility": {
     short:
       "Standard deviation: how far a yearly return typically swings from its average. Higher volatility means a wider range of outcomes.",

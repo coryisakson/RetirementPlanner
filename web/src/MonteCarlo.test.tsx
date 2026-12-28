@@ -20,7 +20,7 @@ test("monte carlo: strategy and model are plan inputs; a saved version runs and 
   await screen.findByRole("form", { name: "Scenario" });
   openTab("Market risk");
   const panel = await screen.findByRole("region", { name: "Monte Carlo" });
-  expect(within(panel).getByText(/Pick a market model/)).toBeInTheDocument();
+  expect(within(panel).queryByText(/Pick a market model/)).toBeNull();
   expect(await within(panel).findByTestId("mc-defaults")).toHaveTextContent("CC BY-NC-SA 4.0");
 
   // Editing the strategy and model changes the scenario (unsaved), so running waits for a save.
@@ -120,4 +120,88 @@ test("monte carlo: inputs and headline results have help, and the panel has an e
   expect(showHelp(market, "Seed")).toHaveTextContent(/same results every time/);
   expect(await within(panel).findByTestId("mc-defaults")).toBeInTheDocument();
   expect(showHelp(panel, "Volatility")).toHaveTextContent(/standard deviation/i);
+});
+
+test("market risk: with no model chosen, one button runs 1,000 random paths without a save", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Market risk");
+  const panel = await screen.findByRole("region", { name: "Monte Carlo" });
+  // Answer first: what the page tells you, then the one primary action.
+  const answer = panel.firstElementChild as HTMLElement;
+  expect(answer).toHaveAttribute("role", "status");
+  expect(answer).toHaveTextContent(
+    "Not run yet: Market risk shows how often your savings last if returns vary.",
+  );
+  expect(answer).not.toHaveTextContent(/save/i);
+  const run = within(panel).getByRole("button", { name: "Run 1,000 random paths" });
+  expect(within(panel).queryByRole("button", { name: "Run Monte Carlo" })).toBeNull();
+  fireEvent.click(run);
+  await within(panel).findByRole("region", { name: "Monte Carlo results" });
+  // The run picks the default model itself; the plan's saved inputs are not changed.
+  const sent = server.simulationRequests[0] as SimulationRequest;
+  expect(sent.market).toMatchObject({ model: "lognormal" });
+  expect(server.plans.get(1)!.detail.latest_version).toBe(1);
+});
+
+test("market risk: the default means are explained and can be centred on the plan's returns", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Market risk");
+  const panel = await screen.findByRole("region", { name: "Monte Carlo" });
+  const note = await within(panel).findByTestId("mc-means-note");
+  expect(note).toHaveTextContent(
+    "Random returns average 11.4% a year for stocks, not your plan's 6.0%.",
+  );
+  fireEvent.click(within(note).getByRole("button", { name: "Use my plan's averages" }));
+  expect(within(panel).getByTestId("mc-means-note")).toHaveTextContent(
+    "Random returns centre on your plan's averages: stocks 6.0%, bonds 3.5%, inflation 2.5%.",
+  );
+  expect(showHelp(panel, "Plan averages")).toHaveTextContent(/volatility/i);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
+  const saved = server.plans.get(1)!.scenarios.get(2)!;
+  expect(saved.market?.model).toBe("lognormal");
+  expect(saved.market?.parameters?.mean).toMatchObject({
+    stocks: "0.06",
+    bonds: "0.035",
+    cash: "0.02",
+    real_estate: "0.04",
+    inflation: "0.025",
+    fx: "0",
+  });
+  // Volatility and correlation stay the dataset's.
+  expect(saved.market?.parameters?.vol).toEqual({
+    stocks: "0.186",
+    bonds: "0.095",
+    inflation: "0.036",
+    fx: "0.118",
+  });
+
+  // Back to the dataset's averages.
+  const again = await screen.findByRole("region", { name: "Monte Carlo" });
+  const centred = within(again).getByTestId("mc-means-note");
+  fireEvent.click(within(centred).getByRole("button", { name: "Use the dataset's averages" }));
+  expect(within(again).getByTestId("mc-means-note")).toHaveTextContent(/11\.4%/);
+});
+
+test("market risk: history models say they use the dataset's own returns", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Market risk");
+  const panel = await screen.findByRole("region", { name: "Monte Carlo" });
+  await within(panel).findByTestId("mc-means-note");
+  const market = within(panel).getByRole("group", { name: "Market model" });
+  fireEvent.change(within(market).getByLabelText("Model"), { target: { value: "bootstrap" } });
+  const note = within(panel).getByTestId("mc-means-note");
+  expect(note).toHaveTextContent(
+    "Shuffled history uses the dataset's own returns (stocks averaged 11.4% a year), not your plan's 6.0%.",
+  );
+  expect(within(note).queryByRole("button")).toBeNull();
 });
