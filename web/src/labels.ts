@@ -30,6 +30,14 @@ export const KIND_LABELS: Record<string, string> = {
   alternative: "Alternative holdings",
 };
 
+/** Health coverage kinds, as the Health tab's select and the Plan summary name them. */
+export const COVERAGE_LABELS: Record<string, string> = {
+  employer: "Employer plan",
+  aca: "ACA marketplace",
+  medicare: "Medicare",
+  other: "Other / none",
+};
+
 /** Engine TaxTreatment (accounts/withdrawals.py). */
 export const TREATMENT_LABELS: Record<string, string> = {
   ordinary: "Ordinary income",

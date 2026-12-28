@@ -1246,7 +1246,21 @@ button.save.dirty .dot {
   gap: 0.75rem;
 }
 
+/* Health: coverage and costs share the width; with auto-fit a third, empty track stayed. */
+#input-panel-health > .tab-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  #input-panel-health > .tab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* An Advanced fold is a row below the columns, never a near-empty column of its own (Health). */
 .tab-grid > .collapsible,
+.tab-grid > .advanced,
+.tab-grid > .tab-intro,
 .tab-grid > .explainer,
 .tab-grid > .switches,
 .tab-grid > .accounts {
@@ -2940,6 +2954,21 @@ html {
     display: flex;
     align-items: center;
     min-height: 2rem;
+  }
+
+  /* As flex items the triangle and the title would touch ("▾Mortgage"); display: flex also
+     drops the summary's own marker, so draw it. */
+  .collapsible-head button.link {
+    gap: 0.3em;
+  }
+
+  .explainer summary::before {
+    content: "▸";
+    margin-right: 0.3em;
+  }
+
+  .explainer[open] summary::before {
+    content: "▾";
   }
 
   .side-item {

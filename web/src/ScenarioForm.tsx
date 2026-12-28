@@ -22,7 +22,7 @@ import HealthCostsFields, {
 } from "./HealthCosts";
 import { healthWithoutSpouse, workingMedical } from "./medical";
 import { money } from "./format";
-import { capitalize, personName, personNames } from "./labels";
+import { COVERAGE_LABELS, capitalize, personName, personNames } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
 import AlternativeFields from "./AlternativeFields";
@@ -708,13 +708,6 @@ function AccountFields({
   );
 }
 
-const COVERAGE_LABELS: Record<CoverageKind, string> = {
-  employer: "Employer plan",
-  aca: "ACA marketplace",
-  medicare: "Medicare",
-  other: "Other / none",
-};
-
 const EMPTY_HEALTH: HealthPlan = {
   coverage: [],
   household_size: null,
@@ -976,8 +969,15 @@ function HealthFields({
           : expansion === false
             ? "not covered"
             : "unknown, not evaluated"}
-        {loc?.medicaid_expansion.source &&
-          ` (source: ${loc.medicaid_expansion.source}, verified ${loc.medicaid_expansion.verified})`}
+        {loc?.medicaid_expansion.source && (
+          <>
+            {" ("}
+            <a href={loc.medicaid_expansion.source} target="_blank" rel="noopener noreferrer">
+              Source
+            </a>
+            {`, verified ${loc.medicaid_expansion.verified})`}
+          </>
+        )}
         .
       </p>
       <div id={NEAR_CLIFF_MARGIN_ID}>
