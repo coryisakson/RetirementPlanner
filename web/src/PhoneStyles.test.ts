@@ -14,7 +14,7 @@ function phoneRule(selector: string): string {
     const at = css.indexOf(PHONE, from);
     if (at < 0) return found.join("\n");
     const end = css.indexOf("\n}\n", at);
-    const block = css.slice(at, end);
+    const block = css.slice(at, end).replace(/\/\*[\s\S]*?\*\//g, "");
     const re = /([^{}]+)\{([^{}]*)\}/g;
     for (let m = re.exec(block); m; m = re.exec(block)) {
       const sels = m[1]!.split(",").map((x) => x.trim());
@@ -104,6 +104,50 @@ test("phone: selects, inputs and the profile JSON box fit the column", () => {
 test("phone: wide tables get an edge-shadow scroll cue and a wrapping first column", () => {
   expect(phoneRule(".table-wrap")).toMatch(/linear-gradient/);
   expect(phoneRule(".table-wrap td:first-child")).toMatch(/white-space: normal/);
+});
+
+test("phone home: resume buttons sit in a wrapping row at natural width", () => {
+  const all = phoneRule(".resume-actions");
+  expect(all).toMatch(/flex-direction: row/);
+  expect(all).toMatch(/flex-wrap: wrap/);
+  expect(all).toMatch(/align-items: center/);
+  expect(phoneRule(".resume-actions button")).not.toMatch(/width: 100%/);
+  const btn = phoneRule(".resume-actions > button");
+  expect(btn).toMatch(/flex: 0 0 auto/);
+  expect(rem(btn, "min-height")).toBeGreaterThanOrEqual(2.75);
+  // The card column must not stretch the actions to its width.
+  expect(phoneRule(".home .resume-card")).not.toMatch(/align-items: stretch/);
+});
+
+test("phone home: the open copy form puts the name on its own row, buttons at natural width", () => {
+  expect(phoneRule(".home .copy-form input")).toMatch(/flex: 1 1 100%/);
+  const btn = phoneRule(".home .copy-form button");
+  expect(btn).toMatch(/flex: 0 0 auto/);
+  expect(rem(btn, "min-height")).toBeGreaterThanOrEqual(2.75);
+});
+
+test("phone home: Duplicate is not stretched to fill the plan row", () => {
+  expect(phoneRule(".home .plans-table td.row-actions > button")).not.toMatch(/flex: 1/);
+  const row = phoneRule(".home .plans-table td.row-actions");
+  expect(row).toMatch(/justify-content: flex-start/);
+  expect(row).toMatch(/gap: 0.5rem/);
+});
+
+test("phone home: plan links, checkboxes and footer toggles are big enough to tap", () => {
+  const link = phoneRule(".home .plan-link");
+  expect(link).toMatch(/display: inline-block/);
+  expect(rem(link, "min-height")).toBeGreaterThanOrEqual(2.75);
+  const box = phoneRule('.home input[type="checkbox"]');
+  expect(rem(box, "width")).toBeGreaterThanOrEqual(1.25);
+  expect(rem(box, "height")).toBeGreaterThanOrEqual(1.25);
+  expect(phoneRule('footer input[type="checkbox"]')).toBe(box);
+  expect(rem(phoneRule(".update-toggle label"), "min-height")).toBeGreaterThanOrEqual(2.75);
+});
+
+test("phone footer stacks the disclaimer, status lines and toggles", () => {
+  expect(phoneRule("footer")).toMatch(/flex-direction: column/);
+  expect(phoneRule(".health-line")).toMatch(/margin-left: 0/);
+  expect(phoneRule(".update-toggle")).toMatch(/margin-left: 0/);
 });
 
 test("the shared phone fold is hidden on wider screens and shown on phones", () => {
