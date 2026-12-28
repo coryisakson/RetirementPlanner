@@ -4,6 +4,7 @@ import { distinctBalances } from "./balanceFigures";
 import BalanceChart from "./BalanceChart";
 import { money } from "./format";
 import { sourceUrl, WHY } from "./help";
+import { overAcaText } from "./incomeCliff";
 import { INCOME_TAX_LABEL, incomeTaxParts, lifetimeIncomeTax } from "./incomeTax";
 import { LEFTOVER_HOW, leftoverLine } from "./leftoverNote";
 import { balanceLine, overviewAnswer } from "./overviewSummary";
@@ -330,7 +331,7 @@ export default function OverviewPage({
   if (s.over_aca_cliff_years.length > 0)
     issues.push({
       key: "over-cliff",
-      text: `Over the ACA subsidy cliff in ${years(s.over_aca_cliff_years)}${Number(s.lifetime_aca_cliff_loss) === 0 ? " (no credit lost: it would have been $0 anyway)" : ""}`,
+      text: overAcaText(s.over_aca_cliff_years, s.lifetime_aca_cliff_loss),
       open: () => onOpenTab("cliffs"),
     });
   if (s.near_cliff_years.length > 0)

@@ -306,7 +306,7 @@ export function Summary({
             "Cliffs",
             <>
               <div>
-                <dt>Lifetime cliff costs</dt>
+                <dt>Lifetime income-cliff effect (inside Health care)</dt>
                 <dd>
                   {money(Number(s.lifetime_cliff_costs))}
                   <span className="tile-sub">

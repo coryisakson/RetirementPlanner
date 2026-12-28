@@ -477,7 +477,7 @@ test("compare two versions shows field changes and headline results side by side
   expect(shortfall).toHaveTextContent("2060 (3 years)");
   expect(shortfall).toHaveTextContent("None");
   const cliffRow = within(heads)
-    .getByRole("rowheader", { name: "Lifetime cliff costs" })
+    .getByRole("rowheader", { name: "Lifetime income-cliff effect" })
     .closest("tr")!;
   expect(cliffRow).toHaveTextContent("$1,200 (lost subsidy $1,000, Medicare surcharge $200)");
   expect(calls(server, "/api/plans/1/diff?a=1&b=2&results=true")).toHaveLength(1);

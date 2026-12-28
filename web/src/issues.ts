@@ -1,4 +1,5 @@
 import type { ProjectionResult } from "./api";
+import { overAcaText } from "./incomeCliff";
 import { shortfallLabel } from "./shortfall";
 
 /** A problem the browser reports on a field in the inputs (out of range, bad date) or on a list
@@ -150,7 +151,7 @@ export function projectionWarnings(result: ProjectionResult | null | undefined):
   if (s.over_aca_cliff_years.length > 0)
     list.push({
       key: "over-cliff",
-      text: `Over the ACA subsidy cliff in ${years(s.over_aca_cliff_years)}${Number(s.lifetime_aca_cliff_loss) === 0 ? " (no credit lost: it would have been $0 anyway)" : ""}`,
+      text: overAcaText(s.over_aca_cliff_years, s.lifetime_aca_cliff_loss),
       severity: "High",
       open: { kind: "output", id: "cliffs" },
     });

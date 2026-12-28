@@ -209,7 +209,7 @@ function BeforeAfter({ r }: { r: OptimizerResult }) {
   const rows: [string, string, string][] = [
     ["Objective", r.before_objective, r.after_objective],
     ["Lifetime federal tax", r.before.lifetime_federal_tax, r.after.lifetime_federal_tax],
-    ["Lifetime cliff costs", r.before.lifetime_cliff_costs, r.after.lifetime_cliff_costs],
+    ["Lifetime income-cliff effect", r.before.lifetime_cliff_costs, r.after.lifetime_cliff_costs],
     ["Medicare surcharges", r.before.lifetime_irmaa_surcharge, r.after.lifetime_irmaa_surcharge],
     ["Roth conversions", r.before.lifetime_conversions, r.after.lifetime_conversions],
     [
@@ -507,9 +507,9 @@ export default function OptimizerPanel({
     <section className="panel" aria-label="Roth conversion optimizer">
       <h3>Search for a better conversion schedule</h3>
       <p className="help">
-        Searches a conversion amount for each year that lowers lifetime tax and cliff costs under
-        your constraints, running the full projection for every candidate. The result is checked
-        year by year; applying it saves a new version (this one is never changed).
+        Searches a conversion amount for each year that lowers lifetime tax and the income-cliff
+        effect under your constraints, running the full projection for every candidate. The result
+        is checked year by year; applying it saves a new version (this one is never changed).
       </p>
       {saved === null ? (
         <p className="muted">Save the plan first: the optimizer runs on a saved version.</p>

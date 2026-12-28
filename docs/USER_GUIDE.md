@@ -35,7 +35,7 @@ personalised financial or tax advice.
 - **Location profiles**: the library of places (seeded: McCall, Sulmona, Stuttgart). Edit or add a
   profile from scratch: local tax by income type, special regime, treaty credits, asset taxes,
   health cost, living costs, inheritance tax, FX. Unverified values are flagged on each profile.
-- **Compare plans and versions**: saved versions of any plans side by side (lifetime tax, cliff costs, net
+- **Compare plans and versions**: saved versions of any plans side by side (lifetime tax, income-cliff effect, net
   worth, value to heirs, shortfall years, Monte Carlo success rate) with an overall winner by
   weights; CSV/JSON export.
 - **Claim at 62 and reinvest** (plan checkbox): everyone claims at 62 and the net benefit is invested in its own ring-fenced account. Full rules, limits and the comparison are in [SOCIAL_SECURITY_EARLY_CLAIM.md](SOCIAL_SECURITY_EARLY_CLAIM.md).

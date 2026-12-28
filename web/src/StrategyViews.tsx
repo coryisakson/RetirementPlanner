@@ -266,7 +266,7 @@ export function SearchTable({ search }: { search: StrategySearch }) {
               <th>Candidate</th>
               <th>Score</th>
               <th>Federal tax</th>
-              <th>Cliff costs</th>
+              <th>Income-cliff effect</th>
               <th>ACA credit</th>
               <th>Ending balance</th>
               <th>Left at the end, after tax</th>
@@ -557,7 +557,7 @@ const CLAIM_COLS = [
   "Left at the end, after tax (today's $)",
   "Lifetime SS",
   "Federal tax",
-  "Cliff costs",
+  "Income-cliff effect",
   "Shortfall years",
 ];
 
@@ -582,7 +582,7 @@ export function LeverPanel({ scenario, saved }: { scenario: Scenario; saved: Sav
       ) : (
         <PageAnswer live>
           Not run yet: Analyze levers tries one change at a time and ranks the changes by how much
-          each lowers lifetime tax and cliff costs.
+          each lowers lifetime tax and the income-cliff effect.
         </PageAnswer>
       )}
       <h3>What one change helps most?</h3>
@@ -749,7 +749,7 @@ export const COMPARE_PRESETS: [string, Partial<StrategyPlan>][] = [
 
 const SUMMARY_COLS = [
   "Federal tax",
-  "Cliff costs",
+  "Income-cliff effect",
   "ACA credit",
   "Score",
   "Roth conversions",

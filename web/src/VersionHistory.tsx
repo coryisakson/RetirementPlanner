@@ -36,7 +36,7 @@ function Headlines({ diff }: { diff: VersionDiff }) {
     ["Lifetime federal tax", (s) => money(Number(s.headline?.lifetime_federal_tax))],
     ["Lifetime additional tax", (s) => money(Number(s.headline?.lifetime_additional_tax))],
     [
-      "Lifetime cliff costs",
+      "Lifetime income-cliff effect",
       (s) =>
         `${money(Number(s.headline?.lifetime_cliff_costs))} (lost subsidy ${money(
           Number(s.headline?.lifetime_aca_cliff_loss),

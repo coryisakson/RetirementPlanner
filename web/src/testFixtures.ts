@@ -293,7 +293,7 @@ export const RESULT: ProjectionResult = {
 };
 
 const LEVER_REASON =
-  "Convert $25,000/yr (today's $) before RMDs: lowers lifetime tax + cliff cost by $118,452.";
+  "Convert $25,000/yr (today's $) before RMDs: lowers lifetime tax + income-cliff effect by $118,452.";
 
 export const LEVERS: LeverAnalysis = {
   objective: "lifetime federal tax + IRMAA surcharges - ACA premium tax credit received",

@@ -25,7 +25,7 @@ import { strategyOf } from "./StrategyPanel";
 
 const WEIGHT_LABELS: [keyof ComparisonWeights, string][] = [
   ["tax", "Lifetime federal tax"],
-  ["cliff_costs", "Cliff costs"],
+  ["cliff_costs", "Income-cliff effect"],
   ["after_tax_value", "After-tax value (today's $)"],
   ["ending_net_worth", "Ending net worth (today's $)"],
   ["shortfall_years", "Shortfall years"],

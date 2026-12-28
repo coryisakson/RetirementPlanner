@@ -492,7 +492,7 @@ def optimize_roth(
     if trade_off:
         reason += (
             f"; trade-off: the {measure} falls {lost:,.0f}, more than the "
-            f"{saved:,.0f} of tax and cliff cost saved (raise the ending-value weight)"
+            f"{saved:,.0f} of tax and income-cliff effect saved (raise the ending-value weight)"
         )
     b_heirs, f_heirs = before.summary.net_to_heirs, final.summary.net_to_heirs
     if b_heirs is not None and f_heirs is not None:
