@@ -1,10 +1,11 @@
 """Strategy routes: list the strategies, run a scenario with a strategy, compare two strategies,
 the lever analysis and the Social Security claiming comparison.
 
-The `/api/strategies/*` routes run unsaved inputs and store nothing. The `/api/plans/.../levers`
-and `/social-security` routes run a saved version and store the analysis (ranked candidates,
-recommendation with reason, runner-up and score gap, input snapshot) in `analysis_run`; GET
-returns the latest stored one for the current engine and rule files.
+The `/api/strategies/*` routes run unsaved inputs and store nothing. The `/api/plans/.../levers`,
+`/social-security`, `/early-claim` and `/timelines` routes run a saved version and store the
+analysis (for levers: ranked candidates, recommendation with reason, runner-up and score gap) with
+its input snapshot in `analysis_run`; GET returns the latest stored one for the current engine and
+rule files.
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ from planner_engine.strategies.presets import PRESETS, StrategyPreset
 router = APIRouter(prefix="/api/strategies", tags=["strategies"])
 saved_router = APIRouter(prefix="/api/plans", tags=["strategies"])
 
-AnalysisKind = Literal["levers", "social_security", "timelines"]
+AnalysisKind = Literal["levers", "social_security", "timelines", "early_claim"]
 
 
 class Option(BaseModel):
@@ -219,8 +220,8 @@ def run_claiming(body: ScenarioBody, request: Request) -> Response:
 def run_early_claim_compare(body: ScenarioBody) -> EarlyClaimComparison:
     """Baseline (the plan's own claim ages, benefit spent) against claiming at 62 and investing the
     net benefit in the brokerage account: total portfolio at the primary person's 75, 85 and 95,
-    year by year, and the breakeven age. Runs the unsaved scenario given; stores nothing (there is
-    no stored-version variant: the two runs take seconds, so the UI just re-runs them)."""
+    year by year, and the breakeven age. Runs the unsaved scenario given and stores nothing; a
+    saved version's comparison is stored by `/api/plans/{id}/versions/{n}/early-claim`."""
     return call_engine(lambda: compare_early_claim(body.scenario, _rules()))
 
 
@@ -232,6 +233,8 @@ def _analysis(cache: ProjectionCache, kind: AnalysisKind, scenario: Scenario) ->
         return cached_analysis(cache, scenario, "levers")[0].decode()
     if kind == "timelines":
         return call_engine(lambda: compare_timelines(scenario, _rules())).model_dump_json()
+    if kind == "early_claim":
+        return call_engine(lambda: compare_early_claim(scenario, _rules())).model_dump_json()
     return cached_analysis(cache, scenario, "claiming")[0].decode()
 
 
@@ -316,3 +319,18 @@ def store_timelines(plan_id: int, number: int, db: Db, request: Request) -> Any:
 @saved_router.get("/{plan_id}/versions/{number}/timelines", response_model=TimelineComparison)
 def get_timelines(plan_id: int, number: int, db: Db) -> Any:
     return json.loads(_latest(db, plan_id, number, "timelines"))
+
+
+@saved_router.post(
+    "/{plan_id}/versions/{number}/early-claim",
+    response_model=EarlyClaimComparison,
+    status_code=201,
+)
+def store_early_claim(plan_id: int, number: int, db: Db, request: Request) -> Any:
+    cache = request.app.state.projection_cache
+    return json.loads(_store(db, cache, plan_id, number, "early_claim"))
+
+
+@saved_router.get("/{plan_id}/versions/{number}/early-claim", response_model=EarlyClaimComparison)
+def get_early_claim(plan_id: int, number: int, db: Db) -> Any:
+    return json.loads(_latest(db, plan_id, number, "early_claim"))

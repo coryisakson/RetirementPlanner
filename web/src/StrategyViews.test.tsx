@@ -130,7 +130,7 @@ test("results show the waterfall, RMD threshold, legend; levers run and store", 
     "nearest",
   );
 
-  openTab("Levers");
+  openTab("Ideas");
   fireEvent.click(screen.getByRole("button", { name: "Analyze levers" }));
   expect(await screen.findByTestId("lever-recommendation")).toHaveTextContent(
     "Runner-up: 401(k) bridge: pre-tax first",

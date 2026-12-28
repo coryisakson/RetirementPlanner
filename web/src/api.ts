@@ -1625,6 +1625,13 @@ export async function runEarlyClaimCompare(scenario: Scenario): Promise<EarlyCla
   );
 }
 
+/** The early-claim comparison of a saved version, stored on the server with its input snapshot. */
+export async function storeEarlyClaim(id: number, n: number): Promise<EarlyClaimComparison> {
+  return parse<EarlyClaimComparison>(
+    await fetch(`/api/plans/${id}/versions/${n}/early-claim`, send("POST")),
+  );
+}
+
 export async function storeClaiming(id: number, n: number): Promise<ClaimingComparison> {
   return parse<ClaimingComparison>(
     await fetch(`/api/plans/${id}/versions/${n}/social-security`, send("POST")),

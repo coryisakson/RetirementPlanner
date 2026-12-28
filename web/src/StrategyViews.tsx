@@ -6,6 +6,7 @@ import {
   runEarlyClaimCompare,
   runLevers,
   storeClaiming,
+  storeEarlyClaim,
   storeLevers,
   type BalanceAt,
   type EarlyClaimSide,
@@ -310,15 +311,31 @@ function earlyClaimBlocker(scenario: Scenario): string | null {
 
 const NA = "n/a";
 
+/** A saved version, when the inputs on screen are one. */
+type SavedRef = { planId: number; version: number } | null;
+
+/** The one save rule of the lever tools (UX P-S7): a saved version's run is stored with its
+ * inputs; unsaved edits run but store nothing. */
+export function saveRuleText(saved: SavedRef): string {
+  return saved
+    ? `Runs saved version ${saved.version}; the result is stored with its inputs.`
+    : "Runs the unsaved edits; save a version to store the result.";
+}
+
 /** Claim at 62 and invest the net benefit, against claiming at the plan's ages and spending it. */
 export function EarlyClaimPanel({
   scenario,
+  saved = null,
   real = false,
 }: {
   scenario: Scenario;
+  saved?: SavedRef;
   real?: boolean;
 }) {
-  const run = useMutation({ mutationFn: () => runEarlyClaimCompare(scenario) });
+  const run = useMutation({
+    mutationFn: () =>
+      saved ? storeEarlyClaim(saved.planId, saved.version) : runEarlyClaimCompare(scenario),
+  });
   const blocker = earlyClaimBlocker(scenario);
   const c = run.data;
   const at = (side: EarlyClaimSide, age: number): BalanceAt | undefined =>
@@ -367,7 +384,7 @@ export function EarlyClaimPanel({
             ? "Running both plans…"
             : "Compare: claim at 62 and reinvest vs spend directly"}
         </button>
-        <span className="muted">Runs the unsaved edits; nothing is stored.</span>
+        <span className="muted">{saveRuleText(saved)}</span>
       </div>
       {blocker && (
         <p className="muted" data-testid="early-claim-blocker">
@@ -447,13 +464,7 @@ export function EarlyClaimPanel({
 }
 
 /** Lever analysis: run candidate plans and rank them against the plan as entered. */
-export function LeverPanel({
-  scenario,
-  saved,
-}: {
-  scenario: Scenario;
-  saved: { planId: number; version: number } | null; // set when the inputs are a saved version
-}) {
+export function LeverPanel({ scenario, saved }: { scenario: Scenario; saved: SavedRef }) {
   const levers = useMutation({
     mutationFn: () => (saved ? storeLevers(saved.planId, saved.version) : runLevers(scenario)),
   });
@@ -490,11 +501,7 @@ export function LeverPanel({
         >
           {claiming.isPending ? "Running 62–70…" : "Compare Social Security claiming ages"}
         </button>
-        <span className="muted">
-          {saved
-            ? `Runs saved version ${saved.version}; the result is stored with its inputs.`
-            : "Runs the unsaved edits; save a version to store the analysis."}
-        </span>
+        <span className="muted">{saveRuleText(saved)}</span>
       </div>
       {(levers.error ?? claiming.error) && (
         <p role="alert" className="error">

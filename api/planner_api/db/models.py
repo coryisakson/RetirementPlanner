@@ -154,9 +154,9 @@ class LocationProfileRow(Base):
 
 
 class AnalysisRun(Base):
-    """A stored lever analysis (or Social Security claiming comparison) for one version: the
-    ranked candidates, the recommendation with its reason, runner-up and score gap, and the input
-    snapshot it ran on (CLAUDE.md: recommendations keep all four)."""
+    """A stored lever analysis (or claiming, early-claim or timeline comparison) for one version:
+    the ranked candidates, the recommendation with its reason, runner-up and score gap, and the
+    input snapshot it ran on (CLAUDE.md: recommendations keep all four)."""
 
     __tablename__ = "analysis_run"
 
@@ -164,7 +164,8 @@ class AnalysisRun(Base):
     version_id: Mapped[int] = mapped_column(
         ForeignKey("plan_version.id", ondelete="CASCADE"), index=True
     )
-    kind: Mapped[str] = mapped_column(String(50))  # "levers" or "social_security"
+    # "levers", "social_security", "timelines" or "early_claim"
+    kind: Mapped[str] = mapped_column(String(50))
     input_hash: Mapped[str] = mapped_column(String(64))
     engine_version: Mapped[str] = mapped_column(String(50))
     rules_hash: Mapped[str] = mapped_column(String(64))

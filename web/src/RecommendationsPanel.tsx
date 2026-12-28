@@ -63,7 +63,69 @@ function metricText(key: WeightKey, m: RecMetrics): string {
   return money(Number(m[key]));
 }
 
-/** Weights (with presets), the success-rate floor and the path count, saved with the plan. */
+/** The steps a weight takes, in words (UX P-S7: no free numbers). They cover every preset. */
+export const WEIGHT_STEPS: [number, string][] = [
+  [0, "Ignore"],
+  [0.5, "A little"],
+  [1, "Some"],
+  [2, "More"],
+  [3, "A lot"],
+];
+
+/** A weight in words; a value off the steps (an older plan, or set by the assistant) as itself. */
+export function weightWord(w: string): string {
+  const n = Number(w);
+  return WEIGHT_STEPS.find(([s]) => s === n)?.[1] ?? `Custom (${n})`;
+}
+
+/** One weight as a stepper: less and more move to the next step down or up. */
+function WeightStepper({
+  label,
+  value,
+  lastOne,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  /** The only weight above 0: it cannot go to 0 (the search needs one). */
+  lastOne: boolean;
+  onChange: (text: string) => void;
+}) {
+  const n = Number(value);
+  const down = WEIGHT_STEPS.filter(([s]) => s < n).pop()?.[0];
+  const up = WEIGHT_STEPS.find(([s]) => s > n)?.[0];
+  const blockedDown = down === undefined || (down === 0 && lastOne);
+  return (
+    <div className="field weight-stepper" role="group" aria-label={label}>
+      <span>{label}</span>
+      <div className="stepper">
+        <button
+          type="button"
+          className="secondary"
+          aria-label={`Less: ${label}`}
+          title={down === 0 && lastOne ? "At least one thing has to matter" : undefined}
+          disabled={blockedDown}
+          onClick={() => onChange(String(down))}
+        >
+          −
+        </button>
+        <output aria-live="polite">{weightWord(value)}</output>
+        <button
+          type="button"
+          className="secondary"
+          aria-label={`More: ${label}`}
+          disabled={up === undefined}
+          onClick={() => onChange(String(up))}
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Weights (with presets) and the success-rate floor, folded behind the preset's name, then the
+ * path count under Advanced; all saved with the plan. */
 function WeightsEditor({
   value,
   presets,
@@ -73,69 +135,77 @@ function WeightsEditor({
   presets: Record<string, RecommendationWeights>;
   onChange: (s: RecommendationSettings) => void;
 }) {
+  const presetName = value.preset ? (PRESET_LABELS[value.preset] ?? value.preset) : "Custom";
+  const above = WEIGHT_LABELS.filter(([k]) => Number(value.weights[k]) > 0).length;
   return (
-    <fieldset aria-label="Recommendation weights">
-      <legend>What matters most to you</legend>
-      <div className="row">
-        <WithHelp help="rec.preset" label="Preset">
-          <label className="field">
-            <span>Preset</span>
-            <select
-              value={value.preset ?? ""}
-              onChange={(e) => {
-                const p = e.target.value;
-                if (p && presets[p]) onChange({ ...value, preset: p, weights: { ...presets[p] } });
-              }}
-            >
-              <option value="">Custom</option>
-              {Object.keys(presets).map((k) => (
-                <option key={k} value={k}>
-                  {PRESET_LABELS[k] ?? k}
-                </option>
-              ))}
-            </select>
-          </label>
-        </WithHelp>
-        {WEIGHT_LABELS.map(([k, label]) => (
-          <WithHelp key={k} help={WEIGHT_HELP[k]} label={label}>
-            <label className="field">
-              <span>{label}</span>
-              <NumberInput
-                min={0}
-                max={10}
-                step={0.5}
-                value={value.weights[k]}
-                onValue={(_, text) =>
-                  onChange({
-                    ...value,
-                    preset: null,
-                    weights: { ...value.weights, [k]: text },
-                  })
-                }
-              />
-            </label>
-          </WithHelp>
-        ))}
-      </div>
-      <div className="row">
-        <WithHelp help="rec.min_success" label="Success-rate floor (%; blank: none)">
-          <label className="field">
-            <span>Success-rate floor (%; blank: none)</span>
-            <NumberInput
-              nullable
-              min={0}
-              max={100}
-              step={1}
-              value={toPercent(value.min_success_rate ?? null)}
-              onValue={(n, text) =>
-                onChange({
-                  ...value,
-                  min_success_rate: n === null ? null : fromPercent(text),
-                })
-              }
-            />
-          </label>
-        </WithHelp>
+    <>
+      <details className="fold" data-testid="weights-fold">
+        <summary>What matters most to you: {presetName} (change)</summary>
+        <fieldset aria-label="Recommendation weights">
+          <div className="row">
+            <WithHelp help="rec.preset" label="Preset">
+              <label className="field">
+                <span>Preset</span>
+                <select
+                  value={value.preset ?? ""}
+                  onChange={(e) => {
+                    const p = e.target.value;
+                    if (p && presets[p])
+                      onChange({ ...value, preset: p, weights: { ...presets[p] } });
+                  }}
+                >
+                  <option value="">Custom</option>
+                  {Object.keys(presets).map((k) => (
+                    <option key={k} value={k}>
+                      {PRESET_LABELS[k] ?? k}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </WithHelp>
+          </div>
+          <div className="row">
+            {WEIGHT_LABELS.map(([k, label]) => (
+              <WithHelp key={k} help={WEIGHT_HELP[k]} label={label}>
+                <WeightStepper
+                  label={label}
+                  value={value.weights[k]}
+                  lastOne={above === 1 && Number(value.weights[k]) > 0}
+                  onChange={(text) =>
+                    onChange({
+                      ...value,
+                      preset: null,
+                      weights: { ...value.weights, [k]: text },
+                    })
+                  }
+                />
+              </WithHelp>
+            ))}
+          </div>
+          <div className="row">
+            <WithHelp help="rec.min_success" label="Success-rate floor (%; blank: none)">
+              <label className="field">
+                <span>Success-rate floor (%; blank: none)</span>
+                <NumberInput
+                  nullable
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={toPercent(value.min_success_rate ?? null)}
+                  onValue={(n, text) =>
+                    onChange({
+                      ...value,
+                      min_success_rate: n === null ? null : fromPercent(text),
+                    })
+                  }
+                />
+              </label>
+            </WithHelp>
+          </div>
+        </fieldset>
+      </details>
+      <details className="fold" data-testid="recommend-advanced">
+        <summary>Advanced</summary>
         <WithHelp help="rec.paths" label="Market paths per option (more = slower)">
           <label className="field">
             <span>Market paths per option (more = slower)</span>
@@ -148,8 +218,8 @@ function WeightsEditor({
             />
           </label>
         </WithHelp>
-      </div>
-    </fieldset>
+      </details>
+    </>
   );
 }
 

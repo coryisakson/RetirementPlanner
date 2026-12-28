@@ -1647,6 +1647,22 @@ table.years tr.clickable {
   font-weight: 600;
 }
 
+/* A recommendation weight as less / word / more, so no weight is a bare number. */
+.weight-stepper .stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.weight-stepper .stepper button {
+  min-width: 2.25rem;
+}
+
+.weight-stepper output {
+  min-width: 6rem;
+  text-align: center;
+}
+
 /* The cliff chart's line list: the chart's own legend on wide screens, a fold on phones, where ten
    legend lines would squeeze the plot to a strip. */
 .chart-lines {

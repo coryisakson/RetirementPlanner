@@ -116,12 +116,11 @@ export const OUTPUT_TABS = [
   { id: "strategy", label: "Withdrawals and strategy", short: "Withdrawals" },
   { id: "taxes", label: "Taxes and cliffs", short: "Taxes and cliffs" },
   { id: "roth", label: "Roth conversions and optimizer", short: "Roth" },
-  { id: "levers", label: "Levers", short: "Levers" },
+  { id: "ideas", label: "Ideas", short: "Ideas" },
   { id: "compare", label: "Comparison", short: "Compare" },
   { id: "montecarlo", label: "Monte Carlo", short: "Monte Carlo" },
   { id: "locations", label: "Locations compare", short: "Compare places" },
   { id: "inheritance", label: "Inheritance", short: "Inheritance" },
-  { id: "recommendations", label: "Recommendations", short: "Recommend" },
   { id: "history", label: "Version history", short: "History" },
 ] as const;
 type OutputTab = (typeof OUTPUT_TABS)[number]["id"];
@@ -132,6 +131,8 @@ const OUTPUT_TAB_IDS: string[] = OUTPUT_TABS.map((t) => t.id);
 const TAB_REDIRECTS: Record<string, { tab: OutputTab; section: string }> = {
   waterfall: { tab: "taxes", section: "taxes-waterfall" },
   cliffs: { tab: "taxes", section: "taxes-cliffs" },
+  levers: { tab: "ideas", section: "ideas-quick" },
+  recommendations: { tab: "ideas", section: "ideas-full" },
 };
 const TAB_ALIASES = Object.fromEntries(
   Object.entries(TAB_REDIRECTS).map(([old, r]) => [old, r.tab]),
@@ -141,12 +142,11 @@ const TAB_ALIASES = Object.fromEntries(
  * when not shown) so switching tabs neither reruns nor loses them. The other tabs draw from the
  * projection result kept in the editor and render only while shown. */
 const KEEP_MOUNTED = new Set<string>([
-  "levers",
+  "ideas",
   "compare",
   "montecarlo",
   "roth",
   "locations",
-  "recommendations",
   "history",
 ]);
 
@@ -346,7 +346,7 @@ interface LastRun {
 const JOB_TABS: [string, string][] = [
   ["roth", "Optimizer"],
   ["montecarlo", "Monte Carlo"],
-  ["recommendations", "Recommendations"],
+  ["ideas", "Recommendations"],
 ];
 
 /** The server answered 404: the plan (or version) does not exist. */
@@ -1300,11 +1300,28 @@ function Editor({
             )}
 
             {out(
-              "levers",
+              "ideas",
               <>
-                <LeverPanel scenario={scenario} saved={savedRef} />
-                {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
-                <EarlyClaimPanel scenario={scenario} real={real} />
+                <PageAnswer>
+                  Two ways to find a better plan: try one change at a time on fixed returns (takes
+                  seconds), or rank whole plans by what matters to you across market paths.
+                </PageAnswer>
+                <section id="ideas-quick" aria-labelledby="ideas-quick-heading">
+                  <h3 id="ideas-quick-heading">Quick: one change at a time</h3>
+                  <LeverPanel scenario={scenario} saved={savedRef} />
+                  {cumulative.data && <SocialSecurityChart data={cumulative.data} real={real} />}
+                  <EarlyClaimPanel scenario={scenario} saved={savedRef} real={real} />
+                </section>
+                <section id="ideas-full" aria-labelledby="ideas-full-heading">
+                  <h3 id="ideas-full-heading">Full: best overall plan</h3>
+                  <RecommendationsPanel
+                    scenario={scenario}
+                    onChange={setScenario}
+                    saved={savedRef}
+                    onApplied={afterSave}
+                    onRunning={setBusyFor("ideas")}
+                  />
+                </section>
               </>,
             )}
 
@@ -1356,17 +1373,6 @@ function Editor({
               ) : (
                 needsRun("what the heirs receive")
               ),
-            )}
-
-            {out(
-              "recommendations",
-              <RecommendationsPanel
-                scenario={scenario}
-                onChange={setScenario}
-                saved={savedRef}
-                onApplied={afterSave}
-                onRunning={setBusyFor("recommendations")}
-              />,
             )}
 
             {out("history", history)}

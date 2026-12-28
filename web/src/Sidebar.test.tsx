@@ -231,7 +231,7 @@ test("every plan-page sidebar id has its own icon, hidden from assistive tech", 
   // Names are the long labels, unchanged.
   expect(screen.getByRole("tab", { name: "Household" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Monte Carlo" })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "Recommendations" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Ideas" })).toBeInTheDocument();
 });
 
 test("an id without an icon gets the generic dot", () => {

@@ -167,11 +167,10 @@ export const NAV_ICONS: Record<string, string> = {
   strategy: "git-branch",
   taxes: "waterfall",
   roth: "repeat",
-  levers: "sliders-horizontal",
+  ideas: "lightbulb",
   compare: "git-compare",
   montecarlo: "dice",
   inheritance: "scale",
-  recommendations: "lightbulb",
   history: "history",
 };
 
