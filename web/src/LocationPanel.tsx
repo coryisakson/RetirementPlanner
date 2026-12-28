@@ -1144,10 +1144,10 @@ export function TimelineComparePanel({
                 <tbody>
                   {run.data.rows.map((r) => {
                     const b = r.lifetime_budget;
-                    const assets =
-                      hasBuckets && b
-                        ? [b.property_tax ?? null, b.wealth_tax ?? null]
-                        : [r.lifetime_asset_tax];
+                    // One cell per header column, for a blocked row's span too.
+                    const assets = hasBuckets
+                      ? [b?.property_tax ?? null, b?.wealth_tax ?? null]
+                      : [r.lifetime_asset_tax];
                     const cells = [
                       r.lifetime_us_tax,
                       r.lifetime_local_tax,

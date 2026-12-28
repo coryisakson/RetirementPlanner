@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { LocationProfile, Scenario, YearRow } from "./api";
 import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
 import LocationsPage, { sourcedLeaves } from "./LocationsPage";
-import { MCCALL, RESULT, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
+import { MCCALL, RESULT, SAMPLE, STUTTGART, SULMONA, TIMELINES } from "./testFixtures";
 import ScenarioForm from "./ScenarioForm";
 import { fakeServer, openTab, showHelp } from "./testServer";
 import YearTable from "./YearTable";
@@ -100,6 +100,32 @@ test("timeline comparison lists results and blocked timelines with the values to
   expect(within(table).getByText("McCall, Idaho throughout")).toBeTruthy();
   expect(within(table).getByText("$61,000")).toBeTruthy();
   expect(within(table).getByText(/Blocked: location:it-sulmona\.local_tax/)).toBeTruthy();
+});
+
+test("with the property and wealth tax columns a blocked timeline spans every column", async () => {
+  fakeServer();
+  const served = globalThis.fetch;
+  const budget = { ...RESULT.rows[0].budget!, property_tax: "0", wealth_tax: "0" };
+  const withBuckets = {
+    ...TIMELINES,
+    rows: [
+      { ...TIMELINES.rows[0], lifetime_budget: { ...budget, health_abroad: "0" } },
+      TIMELINES.rows[1],
+    ],
+  };
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url === "/api/strategies/timelines"
+      ? Promise.resolve(new Response(JSON.stringify(withBuckets)))
+      : served(url, init),
+  );
+  wrap(<TimelineComparePanel scenario={PLAN} />);
+  fireEvent.click(screen.getByRole("button", { name: "Compare timelines" }));
+  const table = await screen.findByRole("table", { name: "Timeline details" });
+  const columns = within(table).getAllByRole("columnheader").length;
+  const blocked = within(table).getByText(/Blocked:/);
+  expect(columns).toBe(11); // timeline + 10 figures, property and wealth tax split
+  expect(Number(blocked.getAttribute("colspan"))).toBe(columns - 1);
+  vi.unstubAllGlobals();
 });
 
 test("location library shows sources, unverified values and assumptions", async () => {
