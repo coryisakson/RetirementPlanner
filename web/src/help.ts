@@ -944,7 +944,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "Inflation and the four fixed returns drive the main projection: every year each balance grows by its asset mix of these rates.",
       "Spending, tax-rule thresholds and property values rise with inflation. Health costs you enter rise with the health inflation rate when you set one.",
       "Rule tables for future years are indexed from the last verified year and marked as projected.",
-      "The Monte Carlo tab replaces the fixed returns with a market model and a seed.",
+      "The Market risk tab (Monte Carlo) replaces the fixed returns with a market model and a seed.",
     ],
     simplifications: [
       "One rate per asset class, the same every year.",

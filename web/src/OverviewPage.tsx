@@ -553,6 +553,12 @@ export default function OverviewPage({
               ))}
             </ul>
           )}
+          <p className="muted small">
+            Check what you entered:{" "}
+            <button type="button" className="link" onClick={() => onOpenInput("review")}>
+              Review your inputs
+            </button>
+          </p>
         </div>
       </div>
 

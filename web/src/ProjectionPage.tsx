@@ -114,22 +114,44 @@ function projectionKey(scenario: Scenario): string {
   return canonical({ ...scenario, recommendation: undefined });
 }
 
-/** The output tabs under "Strategy and results", in order. */
-export const OUTPUT_TABS = [
-  { id: "overview", label: "Overview", short: "Overview" },
-  { id: "summary", label: "Plan summary", short: "Summary" },
-  { id: "projection", label: "Projection", short: "Projection" },
-  { id: "strategy", label: "Withdrawals and strategy", short: "Withdrawals" },
-  { id: "taxes", label: "Taxes and cliffs", short: "Taxes and cliffs" },
-  { id: "roth", label: "Roth conversions and optimizer", short: "Roth" },
-  { id: "ideas", label: "Ideas", short: "Ideas" },
-  { id: "compare", label: "Comparison", short: "Compare" },
-  { id: "montecarlo", label: "Monte Carlo", short: "Monte Carlo" },
-  { id: "inheritance", label: "Inheritance", short: "Inheritance" },
-  { id: "history", label: "Version history", short: "History" },
+/** The sidebar groups below Inputs, in order (results-pages review §16). */
+const RESULT_GROUPS = [
+  { id: "results", label: "Results" },
+  { id: "explore", label: "Explore" },
+  { id: "improve", label: "Improve" },
 ] as const;
-type OutputTab = (typeof OUTPUT_TABS)[number]["id"];
-const OUTPUT_TAB_IDS: string[] = OUTPUT_TABS.map((t) => t.id);
+
+/** The results tabs in the sidebar, by group and in order. */
+export const OUTPUT_TABS = [
+  { id: "overview", label: "Overview", short: "Overview", group: "results" },
+  { id: "projection", label: "Year by year", short: "Year by year", group: "results" },
+  { id: "taxes", label: "Taxes and cliffs", short: "Taxes and cliffs", group: "results" },
+  { id: "strategy", label: "Withdrawals", short: "Withdrawals", group: "results" },
+  { id: "inheritance", label: "Heirs", short: "Heirs", group: "results" },
+  { id: "compare", label: "Compare", short: "Compare", group: "explore" },
+  { id: "montecarlo", label: "Market risk", short: "Market risk", group: "explore" },
+  { id: "ideas", label: "Ideas", short: "Ideas", group: "improve" },
+  { id: "roth", label: "Roth conversions", short: "Roth", group: "improve" },
+] as const;
+/** Version history is about the plan's versions, not a result: a toolbar button opens it. */
+const HISTORY_TAB = { id: "history", label: "Version history" } as const;
+type OutputTab = (typeof OUTPUT_TABS)[number]["id"] | typeof HISTORY_TAB.id;
+const OUTPUT_TAB_IDS: string[] = [...OUTPUT_TABS.map((t) => t.id), HISTORY_TAB.id];
+
+/** Plan summary is the first input tab: a recap of the inputs, not a result. */
+export const REVIEW_TAB = { id: "review", label: "Review your inputs", short: "Review" } as const;
+
+/** The retired `?out=summary` link (bookmarks, the chat) opens Inputs › Review your inputs: the
+ * hash is rewritten in place. True when it was such a link. */
+function takeOldSummaryLink(): boolean {
+  const [base, query = ""] = window.location.hash.split("?");
+  const p = new URLSearchParams(query);
+  if (p.get("out") !== "summary") return false;
+  p.delete("out");
+  p.set("in", REVIEW_TAB.id);
+  window.history.replaceState(null, "", `${base || "#/"}?${p.toString()}`);
+  return true;
+}
 
 /** Retired results tab ids and where they open now. Bookmarks, the chat's show_tab and in-page
  * links may still use them; each lands on its section of the tab that replaced it. */
@@ -392,6 +414,8 @@ function Editor({
   // The sidebar shows one group's panel at a time: the inputs of the selected input tab, or the
   // results of the selected output tab. The group is remembered; a link with only `?in=` opens
   // the inputs.
+  // Before anything reads the hash: an old summary link becomes the inputs review.
+  useState(takeOldSummaryLink);
   const [inputsShown, setInputsShown] = useStoredFlag("navInputs", false);
   useEffect(() => {
     const h = window.location.hash;
@@ -404,7 +428,9 @@ function Editor({
   }, []);
   // A link followed while the plan is open (the chat asking to show a tab) switches the group too.
   useEffect(() => {
+    // Registered before the tab hooks' own listeners, so they read the rewritten hash.
     const onHash = () => {
+      takeOldSummaryLink();
       const h = window.location.hash;
       const hasIn = /[?&]in=/.test(h);
       const hasOut = /[?&]out=/.test(h);
@@ -436,7 +462,7 @@ function Editor({
     TAB_ALIASES,
     (old) => askSection(TAB_REDIRECTS[old].section),
   );
-  const [inTab, selectInTab] = useTabState("in", INPUT_TAB_IDS, "household");
+  const [inTab, selectInTab] = useTabState("in", [REVIEW_TAB.id, ...INPUT_TAB_IDS], "household");
   // Fields the browser rejects: in the input tabs, and in the Budget and Market panel (which also
   // opens and scrolls into view on a bumped signal).
   const [inputFields, setInputFields] = useState<FieldIssue[]>([]);
@@ -459,6 +485,7 @@ function Editor({
   // A new tab starts at the top, not at the previous tab's scroll offset.
   const toTop = () => window.scrollTo(0, 0);
   const setTab = (id: string) => {
+    if (id === "summary") return setInTab(REVIEW_TAB.id);
     const redirect = TAB_REDIRECTS[id];
     const to = redirect?.tab ?? id;
     toTop();
@@ -777,6 +804,7 @@ function Editor({
     id: t.id,
     label: t.label,
     short: t.short,
+    group: t.group,
     badge:
       busy[t.id] || (t.id === "projection" && run.isPending) ? (
         spinner
@@ -799,7 +827,7 @@ function Editor({
     </TabPanel>
   );
 
-  const inputTabs = inputTabDefs();
+  const inputTabs = [REVIEW_TAB, ...inputTabDefs()];
   const goToField = (tab: string, path?: string, el?: HTMLElement) => {
     if (tab === "budget-market") openBudgetMarket();
     else setInTab(tab);
@@ -883,15 +911,22 @@ function Editor({
       active: inTab,
       onSelect: setInTab,
     },
-    {
-      id: "results",
-      label: "Results",
-      prefix: "output",
-      tabs: outputTabs,
-      active: tab,
-      onSelect: setTab,
-    },
+    ...RESULT_GROUPS.map((g) => {
+      const tabs = outputTabs.filter((t) => t.group === g.id);
+      return {
+        id: g.id,
+        label: g.label,
+        prefix: "output",
+        tabs,
+        // A group not holding the shown tab keeps its first item in the Tab order.
+        active: tabs.some((t) => t.id === tab) ? tab : tabs[0].id,
+        onSelect: setTab,
+      };
+    }),
   ];
+  const navGroup = inputsShown
+    ? "inputs"
+    : (OUTPUT_TABS.find((t) => t.id === tab)?.group ?? HISTORY_TAB.id);
 
   return (
     <div className="projection">
@@ -939,11 +974,7 @@ function Editor({
       )}
       <div className="shell">
         <div id="shell-nav" className={`shell-nav${drawerOpen ? " open" : ""}`}>
-          <Sidebar
-            label="Plan navigation"
-            groups={navGroups}
-            activeGroup={inputsShown ? "inputs" : "results"}
-          />
+          <Sidebar label="Plan navigation" groups={navGroups} activeGroup={navGroup} />
         </div>
         <div className="shell-main" id="main-content" tabIndex={-1} ref={inputsRef}>
           <div className="toolbar">
@@ -988,6 +1019,16 @@ function Editor({
                     Discard changes
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="secondary toolbar-history"
+                  aria-pressed={!inputsShown && tab === HISTORY_TAB.id}
+                  aria-controls={`output-panel-${HISTORY_TAB.id}`}
+                  title="Saved versions: open, compare or copy one"
+                  onClick={() => setTab(HISTORY_TAB.id)}
+                >
+                  <Icon name="history" size={18} /> History
+                </button>
                 {/* One disclosure on phones; open and without a summary on wider screens. */}
                 <PhoneFold className="toolbar-more" summary="More: note, copy, export">
                   <div className="toolbar-more-body">
@@ -1128,6 +1169,11 @@ function Editor({
           only the selected group is shown. */}
           <section className="inputs" aria-label="Inputs" hidden={!inputsShown}>
             <h2>Inputs</h2>
+            <TabPanel prefix="input" id={REVIEW_TAB.id} active={inTab === REVIEW_TAB.id}>
+              {inTab === REVIEW_TAB.id && (
+                <PlanSummary scenario={scenario} onOpenInput={openInput} saved={version.scenario} />
+              )}
+            </TabPanel>
             <ScenarioForm
               scenario={scenario}
               onChange={setScenario}
@@ -1139,7 +1185,7 @@ function Editor({
           </section>
 
           <section className="results" aria-label="Strategy and results" hidden={inputsShown}>
-            <h2>{OUTPUT_TABS.find((t) => t.id === tab)?.label}</h2>
+            <h2>{[...OUTPUT_TABS, HISTORY_TAB].find((t) => t.id === tab)?.label}</h2>
             <StaleResultsNote />
 
             {out(
@@ -1161,11 +1207,6 @@ function Editor({
                 saved={dirty ? savedRun.data : null}
                 scenario={scenario}
               />,
-            )}
-
-            {out(
-              "summary",
-              <PlanSummary scenario={scenario} onOpenInput={openInput} saved={version.scenario} />,
             )}
 
             {out(
@@ -1265,7 +1306,7 @@ function Editor({
                       </p>
                     )}
                     <p className="muted small">
-                      Near-cliff badges per year are in the year table on the Projection tab.
+                      Near-cliff badges per year are in the year table on the Year by year tab.
                     </p>
                   </section>
                   <FeieResults result={result} names={names} />
@@ -1402,7 +1443,10 @@ function Editor({
               ),
             )}
 
-            {out("history", history)}
+            {/* Opened from the toolbar, not a sidebar tab: a plain panel, not a tabpanel. */}
+            <div id={`output-panel-${HISTORY_TAB.id}`} hidden={tab !== HISTORY_TAB.id}>
+              {shown(HISTORY_TAB.id) && history}
+            </div>
           </section>
         </div>
       </div>

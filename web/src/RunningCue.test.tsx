@@ -25,7 +25,7 @@ test("a running Monte Carlo job shows in the header, not only in the Menu drawer
   const header = screen.getByRole("region", { name: "Plan overview" });
   expect(within(header).queryByTestId("ov-job")).toBeNull();
 
-  openTab("Monte Carlo");
+  openTab("Market risk");
   const panel = await screen.findByRole("region", { name: "Monte Carlo" });
   fireEvent.click(await within(panel).findByRole("button", { name: "Run Monte Carlo" }));
   expect(await within(header).findByTestId("ov-job")).toHaveTextContent("Monte Carlo running");

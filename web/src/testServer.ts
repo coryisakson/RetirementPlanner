@@ -511,6 +511,15 @@ export function openTab(label: string) {
   fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${escaped}`) }));
 }
 
+/** Version history is a toolbar button, not a sidebar tab. */
+export function openHistory() {
+  fireEvent.click(
+    within(screen.getByRole("form", { name: "Save version" })).getByRole("button", {
+      name: "History",
+    }),
+  );
+}
+
 /** The Active strategy panel is collapsed by default: open it before using its controls. */
 export async function expandStrategyBar() {
   const toggle = await screen.findByRole("button", { name: "Change strategy", hidden: true });

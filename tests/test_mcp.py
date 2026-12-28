@@ -223,11 +223,15 @@ def test_tab_names_match_the_web_app() -> None:
     outputs = (web / "ProjectionPage.tsx").read_text()
     block = outputs[outputs.index("export const OUTPUT_TABS") :]
     block = block[: block.index("] as const")]
-    assert tuple(re.findall(r'id: "(\w+)"', block)) == mcp_server.OUTPUT_TABS
+    # Version history is a toolbar button and "Review your inputs" leads the inputs (UX P-S9).
+    history = re.findall(r'HISTORY_TAB = \{ id: "(\w+)"', outputs)
+    review = re.findall(r'REVIEW_TAB = \{ id: "(\w+)"', outputs)
+    assert tuple(re.findall(r'id: "(\w+)"', block) + history) == mcp_server.OUTPUT_TABS
     inputs = (web / "ScenarioForm.tsx").read_text()
     block = inputs[inputs.index("export const INPUT_TABS") :]
     block = block[: block.index("] as const")]
-    assert tuple(re.findall(r'^    id: "(\w+)"', block, re.M)) == mcp_server.INPUT_TABS
+    found = review + re.findall(r'^    id: "(\w+)"', block, re.M)
+    assert tuple(found) == mcp_server.INPUT_TABS
 
 
 def test_the_server_module_has_no_client_code() -> None:
@@ -401,6 +405,11 @@ def test_set_parameter_summary_inputs_and_show_tab(live: Live) -> None:
             sub = bus.subscribe()
             out["tab"] = _data(await call(c, "show_tab", {"tab": "accounts"}))
             got.append(await sub.get(5))
+            # Plan summary moved to the inputs, "Review your inputs" (UX P-S9): the old id opens it.
+            out["summary_tab"] = _data(await call(c, "show_tab", {"tab": "summary"}))
+            got.append(await sub.get(5))
+            out["review"] = _data(await call(c, "show_tab", {"tab": "review"}))
+            got.append(await sub.get(5))
             bus.unsubscribe(sub)
             bad = await c.call_tool("show_tab", {"tab": "nope"})
             out["bad_is_error"] = bad.is_error
@@ -420,6 +429,9 @@ def test_set_parameter_summary_inputs_and_show_tab(live: Live) -> None:
     assert out["tab"]["browser_open"] is True
     assert got[0]["type"] == "ui.navigate"
     assert got[0]["data"] == {"plan_id": pid, "group": "in", "tab": "accounts"}
+    assert out["summary_tab"]["tab"] == "review" and out["review"]["tab"] == "review"
+    assert got[1]["data"] == {"plan_id": pid, "group": "in", "tab": "review"}
+    assert got[2]["data"] == got[1]["data"]
     assert out["bad_is_error"] is True
     assert "cannot be set from chat" in out["refused"]
 

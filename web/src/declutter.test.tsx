@@ -75,13 +75,13 @@ test("Withdrawals by account shows on Withdrawals only, open; the SS charts sit 
   wrap(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario", hidden: true });
 
-  openTab("Projection");
+  openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   const results = () => screen.getByRole("region", { name: "Strategy and results" });
   expect(within(results()).queryByText(/Withdrawals by account/)).toBeNull();
   expect(screen.queryByRole("region", { name: "Social Security cumulative benefits" })).toBeNull();
 
-  openTab("Withdrawals and strategy");
+  openTab("Withdrawals");
   const totals = await within(results()).findByText("Withdrawals by account (whole horizon)");
   expect(totals.closest("details")).toHaveAttribute("open");
   // The totals come before the settings fold.

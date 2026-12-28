@@ -38,20 +38,30 @@ Money is in dollars. A contribution amount without a period means per year. Rate
 
 OUTPUT_TABS = (
     "overview",
-    "summary",
     "projection",
-    "strategy",
     "taxes",
-    "roth",
-    "ideas",
+    "strategy",
+    "inheritance",
     "compare",
     "montecarlo",
-    "inheritance",
+    "ideas",
+    "roth",
     "history",
 )
 # Retired results tabs, still accepted: the browser opens their part of the tab that replaced them.
 OLD_OUTPUT_TABS = ("waterfall", "cliffs", "levers", "recommendations", "locations")
-INPUT_TABS = ("household", "accounts", "income", "health", "locations", "mortgage", "estate")
+INPUT_TABS = (
+    "review",
+    "household",
+    "accounts",
+    "income",
+    "health",
+    "locations",
+    "mortgage",
+    "estate",
+)
+# Plan summary moved to the inputs as "Review your inputs"; its old results id still opens it.
+OLD_SUMMARY_TAB = "summary"
 
 LOCAL_HOSTS = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
 
@@ -156,17 +166,21 @@ def build_server(assistant: Assistant) -> MCPServer:
     async def show_tab(
         tab: str, group: str | None = None, plan_id: int | None = None
     ) -> dict[str, Any]:
-        """Open a tab in the browser the planner is open in. Results tabs: overview, summary,
-        projection, strategy, taxes (taxes and cliffs: the income waterfall, RMD threshold and
-        cliff chart; "waterfall" and "cliffs" open those parts), roth, ideas (one change at a
-        time and the full recommendations; "levers" and "recommendations" open those parts),
-        compare (pinned versions, strategy presets, ACA income limits, location timelines and
-        other plans; "locations" opens the location timelines), montecarlo, inheritance,
-        history. Input tabs: household, accounts, income, health, locations, mortgage, estate.
-        "locations" is both: `group` ("results" or "inputs") says which; without it the results
-        one (Compare's location timelines) opens."""
+        """Open a tab in the browser the planner is open in. Results tabs: overview, projection
+        (year by year), taxes (taxes and cliffs: the income waterfall, RMD threshold and cliff
+        chart; "waterfall" and "cliffs" open those parts), strategy (withdrawals), inheritance
+        (heirs), compare (pinned versions, strategy presets, ACA income limits, location
+        timelines and other plans; "locations" opens the location timelines), montecarlo
+        (market risk), ideas (one change at a time and the full recommendations; "levers" and
+        "recommendations" open those parts), roth, history (version history). Input tabs:
+        review (review your inputs: the plan summary; "summary" opens it too), household,
+        accounts, income, health, locations, mortgage, estate. "locations" is both: `group`
+        ("results" or "inputs") says which; without it the results one (Compare's location
+        timelines) opens."""
         if group not in (None, "results", "inputs"):
             raise ToolError('group is "results" or "inputs"')
+        if tab == OLD_SUMMARY_TAB and group != "inputs":
+            tab, group = "review", "inputs"
         if group == "inputs":
             where = "in" if tab in INPUT_TABS else None
         elif group == "results":

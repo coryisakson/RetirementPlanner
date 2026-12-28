@@ -42,8 +42,8 @@ test("one Taxes and cliffs tab replaces Waterfall and Cliffs", () => {
   expect(ids).toContain("taxes");
   expect(ids).not.toContain("waterfall");
   expect(ids).not.toContain("cliffs");
-  // In the place the Waterfall had, after Withdrawals.
-  expect(ids.indexOf("taxes")).toBe(ids.indexOf("strategy") + 1);
+  // Right after Year by year, in the Results group (P-S9).
+  expect(ids.indexOf("taxes")).toBe(ids.indexOf("projection") + 1);
   expect(OUTPUT_TABS.find((t) => t.id === "taxes")!.label).toBe("Taxes and cliffs");
 });
 
@@ -156,7 +156,7 @@ test("FEIE results sit on Taxes and cliffs, not on Compare", async () => {
   openPage("?out=taxes");
   const feie = await screen.findByRole("region", { name: "Foreign earned income exclusion" });
   expect(feie.closest("[role=tabpanel]")).toHaveAttribute("id", "output-panel-taxes");
-  openTab("Comparison");
+  openTab("Compare");
   expect(
     within(document.getElementById("output-panel-compare")!).queryByRole("region", {
       name: "Foreign earned income exclusion",

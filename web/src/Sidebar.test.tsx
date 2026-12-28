@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
-import { OUTPUT_TABS } from "./ProjectionPage";
+import { NAV_ICONS } from "./icons";
+import { OUTPUT_TABS, REVIEW_TAB } from "./ProjectionPage";
 import { INPUT_TABS } from "./ScenarioForm";
 import Sidebar from "./Sidebar";
 import { Badge, type TabDef } from "./Tabs";
@@ -203,7 +204,7 @@ test("every plan-page sidebar id has its own icon, hidden from assistive tech", 
           id: "inputs",
           label: "INPUTS",
           prefix: "in",
-          tabs: defs(INPUT_TABS),
+          tabs: defs([REVIEW_TAB, ...INPUT_TABS]),
           active: "household",
           onSelect: () => {},
         },
@@ -219,7 +220,9 @@ test("every plan-page sidebar id has its own icon, hidden from assistive tech", 
     />,
   );
   const tabs = screen.getAllByRole("tab");
-  expect(tabs).toHaveLength(INPUT_TABS.length + OUTPUT_TABS.length);
+  expect(tabs).toHaveLength(1 + INPUT_TABS.length + OUTPUT_TABS.length);
+  // The toolbar's History button uses the history icon too.
+  expect(NAV_ICONS.history).toBe("history");
   for (const tab of tabs) {
     const icon = tab.querySelector("svg.side-icon");
     expect(icon, tab.id).not.toBeNull();
@@ -230,7 +233,7 @@ test("every plan-page sidebar id has its own icon, hidden from assistive tech", 
   }
   // Names are the long labels, unchanged.
   expect(screen.getByRole("tab", { name: "Household" })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "Monte Carlo" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Market risk" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Ideas" })).toBeInTheDocument();
 });
 

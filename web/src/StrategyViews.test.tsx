@@ -112,8 +112,8 @@ test("results show the waterfall, RMD threshold, legend; levers run and store", 
   const server = fakeServer();
   server.addPlan("Our plan");
   renderPage();
-  await screen.findByRole("tab", { name: "Projection" });
-  openTab("Projection");
+  await screen.findByRole("tab", { name: "Year by year" });
+  openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
 
   expect(screen.getByLabelText("Chart legend")).toHaveTextContent("Taxpayer Joint brokerage");
@@ -145,7 +145,7 @@ test("results show the waterfall, RMD threshold, legend; levers run and store", 
   );
   expect(posted).toHaveLength(1);
 
-  openTab("Comparison");
+  openTab("Compare");
   fireEvent.click(screen.getByRole("button", { name: "Compare strategies" }));
   const cmp = await screen.findByRole("table", { name: "Strategy comparison" });
   expect(cmp).toHaveTextContent("B: Proportional");

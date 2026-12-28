@@ -62,7 +62,7 @@ test("optimizer: constraints go into the request, the schedule shows, apply save
   );
   expect(server.plans.get(1)!.scenarios.get(2)!.strategy?.roth_conversion.kind).toBe("schedule");
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("version 2"));
-  openTab("Withdrawals and strategy");
+  openTab("Withdrawals");
   expect(await screen.findByTestId("conversion-schedule")).toHaveTextContent(
     "2026: $50,000 · 2027: $48,000",
   );
