@@ -158,8 +158,8 @@ of the model behind it. Setup for every install type, what works and what does n
 
 ## Privacy and security
 
-The app makes no network calls at runtime apart from the update check (on in the Windows app, off in
-Docker and on Olares unless you turn it on; switch it off with `RP_UPDATE_CHECK=0`). The frontend is bundled, every response carries a same-origin-only
+The app makes no network calls at runtime apart from the update check (on by default in the Windows app,
+Docker and Olares; it checks once at start; switch it off with the footer checkbox or `RP_UPDATE_CHECK=0`). The frontend is bundled, every response carries a same-origin-only
 Content-Security-Policy, and the Docker install listens on `127.0.0.1` only. Rule and dataset sources
 are click-through links, never fetched.
 

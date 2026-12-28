@@ -56,7 +56,8 @@ later: `docker compose stop`, copy a backup `planner.db` into the volume, set `R
 `.env`, `docker compose up -d`.
 
 The app also shows a "Version X is available" chip (release notes in the side drawer) when the update
-check is on. For Docker the check is **on by default** too; switch it off with the footer checkbox
+check is on. For Docker (and Olares, which runs the same image) the check is **on by default** too
+and runs once at start; switch it off with the footer checkbox
 "Check for updates". The drawer shows the exact `update.sh` / `update.ps1`
 command; there is no install button for Docker. `RP_UPDATE_CHECK=0` switches the check off for good.
 
