@@ -23,6 +23,33 @@ const FILTER_FROM = 9;
 /** A skeleton replaces the plain loading text only if the list takes longer than this. */
 const SKELETON_DELAY_MS = 400;
 
+/** "Retire at 62 · 3 versions · exported Dec 28, 2026", or null if the text is not a plan file. */
+function importFacts(text: string): string | null {
+  try {
+    const f = JSON.parse(text) as {
+      format?: unknown;
+      exported_at?: string;
+      versions?: { scenario?: { taxpayer?: { birth_date?: string; retirement_date?: string } } }[];
+    };
+    if (f.format !== "retirement-planner.plan" || !Array.isArray(f.versions)) return null;
+    const parts: string[] = [];
+    const me = f.versions[f.versions.length - 1]?.scenario?.taxpayer;
+    const born = Number(me?.birth_date?.slice(0, 4));
+    const retires = Number(me?.retirement_date?.slice(0, 4));
+    if (born > 0 && retires > born) parts.push(`Retire at ${retires - born}`);
+    const n = f.versions.length;
+    parts.push(`${n} ${n === 1 ? "version" : "versions"}`);
+    const at = f.exported_at ? new Date(f.exported_at) : null;
+    if (at && !Number.isNaN(at.getTime()))
+      parts.push(
+        `exported ${at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`,
+      );
+    return parts.join(" · ");
+  } catch {
+    return null;
+  }
+}
+
 /** Newest edit first; ties by name, then id. Archived plans sort after every active plan. */
 function byRecent(a: PlanSummary, b: PlanSummary): number {
   return (
@@ -354,10 +381,19 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
     },
   });
 
+  const [preview, setPreview] = useState<{ text: string; facts: string } | null>(null);
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (file) void file.text().then((text) => doImport.mutate(text));
+    doImport.reset();
+    setPreview(null);
+    if (!file) return;
+    void file.text().then((text) => {
+      const facts = importFacts(text);
+      // A file that does not look like a plan export goes to the server, which says why.
+      if (facts === null) doImport.mutate(text);
+      else setPreview({ text, facts });
+    });
   };
 
   const all = plans.data ? [...plans.data].sort(byRecent) : null;
@@ -402,6 +438,31 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
     <div className="plans home">
       <WelcomeBand state={band} />
       <FinishPlanCard />
+      {preview && (
+        <section className="import-preview" aria-label="Plan file preview">
+          <p>{preview.facts}</p>
+          <div className="row">
+            <button
+              type="button"
+              disabled={doImport.isPending}
+              onClick={() => doImport.mutate(preview.text)}
+            >
+              {doImport.isPending ? "Importing…" : "Import as a new plan"}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={doImport.isPending}
+              onClick={() => {
+                setPreview(null);
+                doImport.reset();
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
       {(create.error ?? doImport.error) && (
         <p role="alert" className="error">
           {doImport.error ? importErrorText(doImport.error) : plainError(create.error)}
@@ -589,7 +650,7 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
                 </button>
               </form>
               <label className="button secondary">
-                Import plan (JSON)
+                Open a plan file
                 <input
                   type="file"
                   accept="application/json,.json"
@@ -598,6 +659,9 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
                   onChange={onFile}
                 />
               </label>
+              <p className="muted">
+                A .json file you exported from this app (a backup, or from another computer).
+              </p>
             </details>
           </>
         )}

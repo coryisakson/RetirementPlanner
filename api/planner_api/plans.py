@@ -455,6 +455,23 @@ def _download(data: dict[str, Any], filename: str) -> Response:
     )
 
 
+def _today() -> str:
+    return utcnow().date().isoformat()
+
+
+def _free_name(db: Session, name: str) -> str:
+    """An imported plan never shares a name with a plan already here."""
+    taken = set(db.scalars(select(Plan.name)))
+    if name not in taken:
+        return name
+    candidate = f"{name} (imported)"
+    n = 2
+    while candidate in taken:
+        candidate = f"{name} (imported {n})"
+        n += 1
+    return candidate
+
+
 def _slug(name: str) -> str:
     s = "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-")
     return "-".join(p for p in s.split("-") if p)[:60] or "plan"
@@ -550,7 +567,7 @@ def import_plan(db: Db, payload: Annotated[Any, Body()]) -> PlanDetail:
     if errors:
         raise _invalid(errors)
     with db.begin():
-        plan = Plan(name=file.plan.name, notes=file.plan.notes)
+        plan = Plan(name=_free_name(db, file.plan.name), notes=file.plan.notes)
         db.add(plan)
         db.flush()
         pairs = sorted(zip(file.versions, scenarios, strict=True), key=lambda p: p[0].number)
@@ -763,13 +780,15 @@ def run_version(plan_id: int, number: int, db: Db, request: Request) -> Response
 @router.get("/{plan_id}/versions/{number}/export")
 def export_version(plan_id: int, number: int, db: Db) -> Response:
     v = _version(db, plan_id, number)
-    return _download(_export(v.plan, [v], "version"), f"{_slug(v.plan.name)}-v{number}.json")
+    name = f"{_slug(v.plan.name)}-v{number}-{_today()}.json"
+    return _download(_export(v.plan, [v], "version"), name)
 
 
 @router.get("/{plan_id}/export")
 def export_plan(plan_id: int, db: Db) -> Response:
     plan = _plan(db, plan_id)
-    return _download(_export(plan, list(plan.versions), "plan"), f"{_slug(plan.name)}.json")
+    name = f"{_slug(plan.name)}-{_today()}.json"
+    return _download(_export(plan, list(plan.versions), "plan"), name)
 
 
 @router.get("/{plan_id}/diff", response_model=DiffOut)

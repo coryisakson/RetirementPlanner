@@ -112,6 +112,11 @@ test("export links download from the server; import creates a new plan", async (
   };
   const file = new File([JSON.stringify(exported)], "plan.json", { type: "application/json" });
   fireEvent.change(screen.getByLabelText("Import plan file"), { target: { files: [file] } });
+  // A preview comes first; nothing is created until it is confirmed.
+  const preview = await screen.findByRole("region", { name: "Plan file preview" });
+  expect(preview).toHaveTextContent("1 version");
+  expect(server.plans.has(2)).toBe(false);
+  fireEvent.click(within(preview).getByRole("button", { name: "Import as a new plan" }));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(2));
   expect(server.plans.get(2)!.detail.name).toBe("Imported");
   expect(server.plans.get(1)!.detail.name).toBe("Mine"); // never overwritten
@@ -126,7 +131,7 @@ test("with plans, creation is secondary and sample/import sit under Other ways t
   expect(screen.getByRole("link", { name: "New plan (guided)" })).toHaveClass("secondary");
   expect(screen.getByRole("link", { name: "New plan (guided)" })).toHaveAttribute("href", "#/new");
   expect(screen.getByRole("button", { name: "New plan from sample" })).toHaveClass("secondary");
-  expect(screen.getByText("Import plan (JSON)").closest("label")).toHaveClass("secondary");
+  expect(screen.getByText("Open a plan file").closest("label")).toHaveClass("secondary");
 });
 
 test("a bad import file shows the reason", async () => {
@@ -149,6 +154,31 @@ test("a bad import file shows the reason", async () => {
   );
   expect(screen.getByRole("alert")).toHaveTextContent(/^This isn't a plan file/);
   expect(screen.getByRole("alert")).not.toHaveTextContent("format");
+});
+
+test("cancelling the import preview creates nothing", async () => {
+  const server = fakeServer();
+  server.addPlan("Mine");
+  renderPage();
+  await screen.findByRole("table", { name: "Plans" });
+  const scenario = { taxpayer: { birth_date: "1970-05-01", retirement_date: "2032-06-01" } };
+  const exported = {
+    format: "retirement-planner.plan",
+    export_version: 1,
+    exported_at: "2026-12-28T12:00:00Z",
+    plan: { name: "Other" },
+    versions: [
+      { number: 1, schema_version: 1, scenario },
+      { number: 2, schema_version: 1, scenario },
+    ],
+  };
+  const file = new File([JSON.stringify(exported)], "p.json", { type: "application/json" });
+  fireEvent.change(screen.getByLabelText("Import plan file"), { target: { files: [file] } });
+  const preview = await screen.findByRole("region", { name: "Plan file preview" });
+  expect(preview).toHaveTextContent("Retire at 62 · 2 versions · exported Dec 28, 2026");
+  fireEvent.click(within(preview).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("region", { name: "Plan file preview" })).toBeNull();
+  expect(server.plans.has(2)).toBe(false);
 });
 
 test("each row shows Make a copy and groups the other actions under a More menu", async () => {

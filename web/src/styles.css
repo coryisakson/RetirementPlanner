@@ -1021,6 +1021,19 @@ button.danger {
   margin: var(--space-1) 0;
 }
 
+.import-preview {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.import-preview .row {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
 .skeleton span {
   display: block;
   height: 2.5rem;
