@@ -151,7 +151,7 @@ test("a bad import file shows the reason", async () => {
   expect(screen.getByRole("alert")).not.toHaveTextContent("format");
 });
 
-test("each row shows Duplicate and groups the other actions under a More menu", async () => {
+test("each row shows Make a copy and groups the other actions under a More menu", async () => {
   const server = fakeServer();
   server.addPlan("Baseline");
   const onOpen = renderPage();
@@ -164,7 +164,8 @@ test("each row shows Duplicate and groups the other actions under a More menu", 
     expect(menu).toContainElement(within(row).getByRole("button", { name }));
   }
   expect(menu).toContainElement(within(row).getByRole("link", { name: "Export" }));
-  const dup = within(row).getByRole("button", { name: "Duplicate Baseline" });
+  const dup = within(row).getByRole("button", { name: "Make a copy of Baseline" });
+  expect(dup).toHaveTextContent("Make a copy");
   expect(menu).not.toContainElement(dup);
   expect(within(row).queryByRole("button", { name: /^Open/ })).toBeNull();
   fireEvent.click(within(row).getByRole("link", { name: "Baseline" }));
@@ -187,7 +188,7 @@ test("the More menu closes after an action and on Escape", async () => {
   expect(screen.getByLabelText("New name for Baseline")).toBeInTheDocument();
 });
 
-test("the More menu closes on an outside click, and the Duplicate name form opens in the row", async () => {
+test("the More menu closes on an outside click, and the Make a copy name form opens in the row", async () => {
   const server = fakeServer();
   server.addPlan("Baseline");
   renderPage();
@@ -201,9 +202,10 @@ test("the More menu closes on an outside click, and the Duplicate name form open
   fireEvent.mouseDown(document.body);
   expect(menu).not.toHaveAttribute("open");
 
-  // Duplicate is a visible row button; its name form opens in the row.
-  fireEvent.click(screen.getByRole("button", { name: "Duplicate Baseline" }));
-  expect(screen.getByLabelText("Name for the new plan")).toHaveValue("Copy of Baseline");
+  // Make a copy is a visible row button; its name form opens in the row.
+  const row = rowFor("Baseline");
+  fireEvent.click(within(row).getByRole("button", { name: "Make a copy of Baseline" }));
+  expect(within(row).getByLabelText("Name of the new plan")).toHaveValue("Copy of Baseline");
 });
 
 test("the More button toggles the menu", async () => {
@@ -233,7 +235,7 @@ test("phone card layout keeps table semantics and labels every cell", async () =
       .getAllByRole("cell")
       .map((c) => c.getAttribute("data-label")),
   ).toEqual(["Last saved", "Status", "Actions"]);
-  expect(within(row).getByRole("button", { name: "Duplicate Baseline" })).toBeVisible();
+  expect(within(row).getByRole("button", { name: "Make a copy of Baseline" })).toBeVisible();
   // The cards live in the phone block, after the base .plans rules.
   const phone = css.indexOf(".plans-table thead");
   expect(phone).toBeGreaterThan(css.indexOf(".plans .row-actions {"));

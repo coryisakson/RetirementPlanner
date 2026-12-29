@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
@@ -27,22 +27,24 @@ function open(phone: boolean) {
   );
 }
 
-test("on a phone the note, copy and export controls fold into one closed disclosure", async () => {
-  open(true);
-  const save = await screen.findByRole("button", { name: /^Save/ });
-  const form = save.closest("form")!;
-  const fold = form.querySelector("details.toolbar-more")!;
-  expect(fold).not.toHaveAttribute("open");
-  expect(fold.querySelector("summary")?.textContent).toMatch(/note, copy, export/);
-  expect(fold.contains(screen.getByLabelText("Version note"))).toBe(true);
-  expect(fold.contains(screen.getByRole("link", { name: "Export plan" }))).toBe(true);
-  // The saved state stays outside the disclosure.
-  expect(fold.contains(save)).toBe(false);
-  expect(save).toHaveTextContent(/Saved|Save/);
-});
-
-test("on wider screens the same controls are open", async () => {
-  open(false);
-  const save = await screen.findByRole("button", { name: /^Save/ });
-  expect(save.closest("form")!.querySelector("details.toolbar-more")).toHaveAttribute("open");
-});
+// UX I-S5: at every width the note, copy, undo, discard and export controls sit in one closed
+// menu beside "Save as version N"; the save-state line stays outside it.
+for (const phone of [true, false]) {
+  test(`${phone ? "phone" : "wider screens"}: one closed save menu, the state line outside it`, async () => {
+    open(phone);
+    const save = await screen.findByRole("button", { name: "Save as version 2" });
+    const toggle = screen.getByRole("button", { name: "More save options" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const menu = document.getElementById("save-menu")!;
+    expect(menu).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(menu).toBeVisible();
+    for (const name of ["Add a note…", /Make a copy/, "Undo last change", "Export a backup file"])
+      expect(within(menu).getByRole("button", { name })).toBeInTheDocument();
+    expect(menu.contains(save)).toBe(false);
+    expect(menu.contains(screen.getByTestId("save-chip"))).toBe(false);
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveFocus();
+  });
+}

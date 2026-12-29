@@ -122,12 +122,37 @@ def test_undo_is_refused_when_there_is_nothing_to_undo(client: TestClient) -> No
     pid = _plan(client)
     assert client.post(f"/api/plans/{pid}/undo").status_code == 409
     _put(client, pid, "91000.00")
-    client.delete(f"/api/plans/{pid}/draft")
-    assert client.post(f"/api/plans/{pid}/undo").status_code == 409
-    _put(client, pid, "91000.00")
     client.post(f"/api/plans/{pid}/versions", json={"scenario": _scn("91000.00")})
     assert client.post(f"/api/plans/{pid}/undo").status_code == 409
     assert client.post("/api/plans/999/undo").status_code == 404
+
+
+def test_discard_is_logged_and_undo_brings_the_draft_back(client: TestClient) -> None:
+    """UX I-S5 (I8): Discard used to leave nothing to undo (this test file asserted a 409 after a
+    discard until then); it is now a logged change, so Undo restores the discarded draft on the
+    version it was based on, and undoing again discards it once more."""
+    pid = _plan(client)
+    client.post(f"/api/plans/{pid}/versions", json={"scenario": _scn("50000.00")})  # version 2
+    _put(client, pid, "91000.00")  # a draft on version 1, not on the latest
+    r = client.delete(f"/api/plans/{pid}/draft")
+    assert r.status_code == 200 and r.json()["draft"] is None
+    (c, *_) = client.get(f"/api/plans/{pid}/changes").json()
+    assert c["summary"] == "Discarded changes" and c["rev"] == r.json()["draft_rev"]
+    u = client.post(f"/api/plans/{pid}/undo")
+    assert u.status_code == 200, u.text
+    draft = u.json()["plan"]["draft"]
+    assert draft["scenario"]["spending"]["annual"] == "91000.00"
+    assert draft["base_version"] == 1
+    client.post(f"/api/plans/{pid}/undo")  # redo the discard
+    assert _annual(client, pid) is None
+
+
+def test_discard_without_a_draft_logs_nothing(client: TestClient) -> None:
+    pid = _plan(client)
+    r = client.delete(f"/api/plans/{pid}/draft")
+    assert r.status_code == 200
+    assert client.get(f"/api/plans/{pid}/changes").json() == []
+    assert client.post(f"/api/plans/{pid}/undo").status_code == 409
 
 
 def test_undo_after_undone_draft_and_new_version_cannot_redo(client: TestClient) -> None:

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SimulationRequest } from "./api";
 import ProjectionPage from "./ProjectionPage";
-import { fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
+import { SAVE_BUTTON, fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
 
 beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
@@ -46,7 +46,7 @@ test("monte carlo: strategy and model are plan inputs; a saved version runs and 
   fireEvent.change(within(market).getByLabelText("Model"), { target: { value: "lognormal" } });
   fireEvent.change(within(market).getByLabelText("Seed"), { target: { value: "7" } });
   expect(within(panel).getByText(/Save the plan first/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", SAVE_BUTTON));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const saved = server.plans.get(1)!.scenarios.get(2)!;
   expect(saved.spending.strategy).toMatchObject({ kind: "guardrails", rate: "0.045" });
@@ -86,7 +86,7 @@ test("monte carlo: the traced path's year table shows entered account names, not
   await within(panel).findByTestId("mc-defaults");
   const market = within(panel).getByRole("group", { name: "Market model" });
   fireEvent.change(within(market).getByLabelText("Model"), { target: { value: "lognormal" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", SAVE_BUTTON));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const again = await screen.findByRole("region", { name: "Monte Carlo" });
   fireEvent.click(within(again).getByRole("button", { name: "Run Monte Carlo" }));
@@ -162,7 +162,7 @@ test("market risk: the default means are explained and can be centred on the pla
     "Random returns centre on your plan's averages: stocks 6.0%, bonds 3.5%, inflation 2.5%.",
   );
   expect(showHelp(panel, "Plan averages")).toHaveTextContent(/volatility/i);
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", SAVE_BUTTON));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const saved = server.plans.get(1)!.scenarios.get(2)!;
   expect(saved.market?.model).toBe("lognormal");

@@ -120,7 +120,7 @@ test("phone home: resume buttons sit in a wrapping row at natural width", () => 
 });
 
 test("phone home: the open copy form puts the name on its own row, buttons at natural width", () => {
-  expect(phoneRule(".home .copy-form input")).toMatch(/flex: 1 1 100%/);
+  expect(phoneRule(".home .copy-name")).toMatch(/flex: 1 1 100%/);
   const btn = phoneRule(".home .copy-form button");
   expect(btn).toMatch(/flex: 0 0 auto/);
   expect(rem(btn, "min-height")).toBeGreaterThanOrEqual(2.75);

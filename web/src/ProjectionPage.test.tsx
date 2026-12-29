@@ -11,6 +11,7 @@ import {
   openDrawer,
   openHistory,
   openTab,
+  saveMenuButton,
   showHelp,
   type FakeServer,
   addAccount,
@@ -52,7 +53,7 @@ test("form loads the saved version and edits go into the run request", async () 
   expect(within(form).getByLabelText("Filing status")).toHaveValue("mfj");
   expect(within(form).getAllByLabelText("Birth date")[0]).toHaveValue("1968-03-15");
   expect(screen.getByLabelText("Inflation rate (%)")).toHaveValue(2.5);
-  expect(screen.getByRole("status")).toHaveTextContent("Saved as version 1.");
+  expect(screen.getByTestId("save-chip")).toHaveTextContent("All saved · version 1");
 
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "90000" },
@@ -360,14 +361,16 @@ test("save creates a new version with the note and shows it in the history", asy
   const server = setup();
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
-  expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled(); // nothing changed yet
+  const save = screen.getByRole("button", { name: "Save as version 2" });
+  expect(save).toBeDisabled(); // nothing changed yet
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "91000" },
   });
-  fireEvent.change(screen.getByLabelText("Version note"), { target: { value: "leaner" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(saveMenuButton("Add a note…"));
+  fireEvent.change(screen.getByLabelText("Note for version 2"), { target: { value: "leaner" } });
+  fireEvent.click(save);
 
-  expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
+  expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
   const [call] = calls(server, "/api/plans/1/versions", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as {
     scenario: Scenario;
@@ -392,18 +395,21 @@ test("edits are autosaved to the server as a draft and reopened after a reload",
   });
   await waitFor(() => expect(calls(server, "/api/plans/1/draft", "PUT")).toHaveLength(1));
   expect(server.plans.get(1)!.detail.draft?.scenario.spending.annual).toBe("77000");
-  expect(await screen.findByRole("status")).toHaveTextContent("draft kept on the server");
+  expect(await screen.findByTestId("save-chip")).toHaveTextContent(
+    "Changes kept — not yet a version",
+  );
 
   first.unmount(); // "close the browser"
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
   expect(screen.getByLabelText("Yearly spending (today's $)")).toHaveValue(77000);
-  expect(screen.getByText(/Reopened your unsaved edits/)).toBeInTheDocument();
+  // The save-state line says it; no separate "Reopened" banner (UX I-S5).
+  expect(screen.getByTestId("save-chip")).toHaveTextContent("Changes kept — not yet a version");
   openHistory();
   expect(screen.getByRole("table", { name: "Versions" })).toHaveTextContent("v1");
 
   vi.spyOn(window, "confirm").mockReturnValue(true); // Discard asks first
-  fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+  fireEvent.click(saveMenuButton("Discard changes since version 1…"));
   await waitFor(() => expect(server.plans.get(1)!.detail.draft).toBeNull());
   await screen.findByRole("form", { name: "Scenario", hidden: true });
   expect(screen.getByLabelText("Yearly spending (today's $)", { selector: "input" })).toHaveValue(
@@ -424,10 +430,10 @@ test("open an old version and restore it as the latest", async () => {
   await waitFor(() =>
     expect(within(old).getByLabelText("Scenario name")).toHaveValue("Test couple"),
   );
-  expect(screen.getByRole("status")).toHaveTextContent("Viewing version 1 (latest is 2)");
+  expect(screen.getByTestId("save-chip")).toHaveTextContent("Viewing version 1 · latest is 2");
 
   fireEvent.click(screen.getByRole("button", { name: "Restore version 1" }));
-  expect(await screen.findByText("Saved as version 3.")).toBeInTheDocument();
+  expect(await screen.findByText(/All saved · version 3/)).toBeInTheDocument();
   expect(server.plans.get(1)!.scenarios.get(3)!.name).toBe("Test couple");
   expect(screen.getByRole("table", { name: "Versions" })).toHaveTextContent(
     "Restored from version 1",

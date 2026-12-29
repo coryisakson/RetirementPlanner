@@ -78,6 +78,8 @@ export const ACA_B: AcaMetrics = {
 interface FakePlan {
   detail: PlanDetail;
   scenarios: Map<number, Scenario>;
+  /** The draft before each draft write or discard, newest last, for `/undo`. */
+  undo?: PlanDetail["draft"][];
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -225,6 +227,7 @@ export function fakeServer(): FakeServer {
     p.detail.version_count = number;
     p.detail.draft = null;
     p.detail.has_draft = false;
+    p.undo = []; // as the server: a new version leaves nothing to undo
   };
 
   const addPlan = (
@@ -387,6 +390,10 @@ export function fakeServer(): FakeServer {
         const base = p.scenarios.get(b.base_version ?? p.detail.latest_version ?? 0);
         const back = base !== undefined && sorted(base) === sorted(b.scenario);
         if (back && p.detail.draft === null) return json(p.detail);
+        // As the server: a write that leaves the draft as it is changes nothing.
+        if (p.detail.draft && sorted(p.detail.draft.scenario) === sorted(b.scenario))
+          return json(p.detail);
+        (p.undo ??= []).push(p.detail.draft ?? null);
         p.detail.draft_rev = (p.detail.draft_rev ?? 0) + 1;
         p.detail.draft = back
           ? null
@@ -398,11 +405,24 @@ export function fakeServer(): FakeServer {
             };
         p.detail.has_draft = !back;
       } else {
+        if (p.detail.draft) (p.undo ??= []).push(p.detail.draft);
         p.detail.draft = null;
         p.detail.has_draft = false;
         p.detail.draft_rev = (p.detail.draft_rev ?? 0) + 1;
       }
       return json(p.detail);
+    }
+    if ((m = /^\/api\/plans\/(\d+)\/undo$/.exec(path)) && method === "POST") {
+      const p = plans.get(Number(m[1]))!;
+      if (!p.undo?.length) return json({ detail: "nothing to undo" }, 409);
+      const prior = p.undo.pop()!;
+      p.detail.draft_rev = (p.detail.draft_rev ?? 0) + 1;
+      p.detail.draft = prior && { ...prior, rev: p.detail.draft_rev, updated_at: now() };
+      p.detail.has_draft = prior !== null;
+      return json({
+        change: { rev: p.detail.draft_rev, source: "ui", summary: "Undid: a change" },
+        plan: p.detail,
+      });
     }
     if ((m = /^\/api\/plans\/(\d+)\/versions$/.exec(path)) && method === "POST") {
       const id = Number(m[1]);
@@ -411,6 +431,12 @@ export function fakeServer(): FakeServer {
       return json(version(id, plans.get(id)!.detail.latest_version!), 201);
     }
     if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)$/.exec(path))) {
+      if (method === "PATCH") {
+        const v = plans.get(Number(m[1]))!.detail.versions[Number(m[2]) - 1];
+        const b = body as { note?: string; label?: string };
+        if (b.note !== undefined) v.note = b.note;
+        if (b.label !== undefined) v.label = b.label;
+      }
       return json(version(Number(m[1]), Number(m[2])));
     }
     if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)\/restore$/.exec(path))) {
@@ -574,6 +600,16 @@ export function showHelp(scope: HTMLElement | null, field: string): HTMLElement 
 export function openTab(label: string) {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${escaped}`) }));
+}
+
+/** The toolbar's "Save as version N" button (UX I-S5). */
+export const SAVE_BUTTON = { name: /^Save as version \d+$/ };
+
+/** A button in the "More save options" menu (note, copy, undo, discard, export); opens it. */
+export function saveMenuButton(name: string | RegExp) {
+  const toggle = screen.getByRole("button", { name: "More save options" });
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+  return within(document.getElementById("save-menu") as HTMLElement).getByRole("button", { name });
 }
 
 /** Version history is a toolbar button, not a sidebar tab. */

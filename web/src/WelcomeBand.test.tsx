@@ -101,16 +101,16 @@ test("first visit: the band greets, and the get-started card sits below it", asy
   expect(screen.getByRole("region", { name: "Get started" })).toBeInTheDocument();
 });
 
-test("Try a what-if copies the resumed plan and opens the copy", async () => {
+test("Make a copy copies the resumed plan and opens the copy", async () => {
   const server = fakeServer();
   server.addPlan("Baseline");
   const onOpen = renderPage();
   const card = await screen.findByRole("region", { name: "Pick up where you left off" });
-  const whatIf = within(card).getByRole("button", { name: "Try a what-if: copy Baseline" });
+  const whatIf = within(card).getByRole("button", { name: "Make a copy of Baseline" });
   expect(whatIf).toHaveClass("secondary");
-  expect(whatIf).toHaveTextContent("Try a what-if");
+  expect(whatIf).toHaveTextContent("Make a copy");
   fireEvent.click(whatIf);
-  const name = within(card).getByLabelText("Name for the new plan");
+  const name = within(card).getByLabelText("Name of the new plan");
   expect(name).toHaveValue("Copy of Baseline");
   fireEvent.click(within(card).getByRole("button", { name: "Create copy" }));
   await vi.waitFor(() => expect(onOpen).toHaveBeenCalledWith(2));
@@ -118,13 +118,13 @@ test("Try a what-if copies the resumed plan and opens the copy", async () => {
   expect(server.plans.get(1)!.scenarios.size).toBe(1); // nothing written to the source
 });
 
-test("no what-if when the resumed plan has no saved version", async () => {
+test("no copy when the resumed plan has no saved version", async () => {
   const server = fakeServer();
   server.addPlan("Empty");
   patch(server, 1, { latest_version: null, version_count: 0 });
   renderPage();
   const card = await screen.findByRole("region", { name: "Pick up where you left off" });
-  expect(within(card).queryByRole("button", { name: /what-if/ })).toBeNull();
+  expect(within(card).queryByRole("button", { name: /Make a copy/ })).toBeNull();
 });
 
 test("the secondary links sit at the bottom as prompts; Compare needs two active plans", async () => {

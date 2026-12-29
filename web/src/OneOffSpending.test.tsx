@@ -7,7 +7,7 @@ import { mergeRepeat, repeatItems } from "./OneOffSpending";
 import ProjectionPage from "./ProjectionPage";
 import { spendingSplit } from "./SpendingSplit";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openDrawer } from "./testServer";
+import { SAVE_BUTTON, fakeServer, legacyLanding, openDrawer } from "./testServer";
 import BudgetMarketBar from "./BudgetMarketBar";
 import YearTable from "./YearTable";
 
@@ -206,7 +206,7 @@ test("save round-trip: an edited amount is the only change in the new version", 
   fireEvent.change(within(group).getByLabelText("Amount of item 3"), {
     target: { value: "40000.00" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", SAVE_BUTTON));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const saved = server.plans.get(1)!.scenarios.get(2)!;
   const expected = PLAN8_ITEMS.map((o, i) => (i === 2 ? { ...o, amount: "40000.00" } : o));

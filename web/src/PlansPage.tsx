@@ -219,8 +219,7 @@ function PlanRow({
       <td role="cell" data-label="Actions" className="row-actions">
         {plan.latest_version !== null && (
           <CopyToNewPlan
-            label="Duplicate"
-            ariaLabel={`Duplicate ${label}`}
+            ariaLabel={`Make a copy of ${label}`}
             defaultName={`Copy of ${plan.name}`}
             getScenario={async () =>
               (await getVersion(plan.id, plan.latest_version as number)).scenario
@@ -493,8 +492,7 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
                   </button>
                   {resume.latest_version !== null && (
                     <CopyToNewPlan
-                      label="Try a what-if"
-                      ariaLabel={`Try a what-if: copy ${labels.get(resume.id) ?? resume.name}`}
+                      ariaLabel={`Make a copy of ${labels.get(resume.id) ?? resume.name}`}
                       defaultName={`Copy of ${resume.name}`}
                       getScenario={async () =>
                         (await getVersion(resume.id, resume.latest_version as number)).scenario

@@ -4,7 +4,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openHistory, type FakeServer } from "./testServer";
+import {
+  fakeServer,
+  legacyLanding,
+  openHistory,
+  saveMenuButton,
+  type FakeServer,
+} from "./testServer";
 import type { Scenario } from "./api";
 
 beforeEach(legacyLanding);
@@ -33,15 +39,15 @@ function posts(server: FakeServer) {
     .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
 }
 
-test("Plans list: Duplicate asks for a name, copies the latest version, opens the new plan", async () => {
+test("Plans list: Make a copy asks for a name, copies the latest version, opens the new plan", async () => {
   const server = fakeServer();
   server.addPlan("Old", withHidden("Old", "70000"));
   server.saveVersion(1, withHidden("Old", "95000"), "second");
   const onOpen = vi.fn();
   wrap(<PlansPage onOpen={onOpen} />);
   const row = (await screen.findByRole("link", { name: "Old" })).closest("tr")!;
-  fireEvent.click(within(row).getByRole("button", { name: "Duplicate Old" }));
-  const input = screen.getByLabelText("Name for the new plan");
+  fireEvent.click(within(row).getByRole("button", { name: "Make a copy of Old" }));
+  const input = screen.getByLabelText("Name of the new plan");
   expect(input).toHaveValue("Copy of Old"); // default
   fireEvent.change(input, { target: { value: "Branch" } });
   fireEvent.click(screen.getByRole("button", { name: "Create copy" }));
@@ -61,13 +67,14 @@ test("Plans list: cancelling the name prompt creates nothing", async () => {
   const server = fakeServer();
   server.addPlan("Old");
   wrap(<PlansPage onOpen={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Duplicate Old" }));
+  const row = (await screen.findByRole("link", { name: "Old" })).closest("tr")!;
+  fireEvent.click(within(row).getByRole("button", { name: "Make a copy of Old" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(posts(server)).toHaveLength(0);
-  expect(screen.queryByLabelText("Name for the new plan")).toBeNull();
+  expect(screen.queryByLabelText("Name of the new plan")).toBeNull();
 });
 
-test("editor: Save as new plan keeps unsaved edits and the note, leaves the original alone", async () => {
+test("editor: Make a copy keeps unsaved edits and the note, leaves the original alone", async () => {
   const server = fakeServer();
   server.addPlan("Our plan", withHidden("Test couple"));
   const onOpenPlan = vi.fn();
@@ -76,9 +83,10 @@ test("editor: Save as new plan keeps unsaved edits and the note, leaves the orig
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "91000" },
   });
-  fireEvent.change(screen.getByLabelText("Version note"), { target: { value: "what if" } });
-  fireEvent.click(screen.getByRole("button", { name: /Save as new plan/ }));
-  expect(screen.getByLabelText("Name for the new plan")).toHaveValue("Copy of Our plan");
+  fireEvent.click(saveMenuButton("Add a note…"));
+  fireEvent.change(screen.getByLabelText("Note for version 2"), { target: { value: "what if" } });
+  fireEvent.click(saveMenuButton("Make a copy of these inputs as a new plan"));
+  expect(screen.getByLabelText("Name of the new plan")).toHaveValue("Copy of Our plan");
   fireEvent.click(screen.getByRole("button", { name: "Create copy" }));
 
   await waitFor(() => expect(onOpenPlan).toHaveBeenCalledWith(2));
@@ -105,10 +113,8 @@ test("version history: Copy to new plan uses that version's scenario", async () 
   await screen.findByRole("form", { name: "Save version" });
   openHistory();
   const table = await screen.findByRole("table", { name: "Versions" });
-  fireEvent.click(
-    within(table).getByRole("button", { name: "Start a new plan from this version (1)" }),
-  );
-  expect(screen.getByLabelText("Name for the new plan")).toHaveValue("Copy of Our plan (v1)");
+  fireEvent.click(within(table).getByRole("button", { name: "Make a copy of version 1" }));
+  expect(screen.getByLabelText("Name of the new plan")).toHaveValue("Copy of Our plan (v1)");
   fireEvent.click(screen.getByRole("button", { name: "Create copy" }));
 
   await waitFor(() => expect(onOpenPlan).toHaveBeenCalledWith(2));

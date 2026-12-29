@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
 import Wizard from "./Wizard";
-import { fakeServer, legacyLanding } from "./testServer";
+import { fakeServer, legacyLanding, saveMenuButton } from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
 
 // Synthetic households only.
@@ -48,7 +48,7 @@ test("life expectancy: clear, type 65, shows 65 (no 0 and no leading zero)", asy
   expect(box).toHaveDisplayValue("65");
 });
 
-test("a blank required box blocks Save and Save as new plan, is listed in the issues and flagged on the results", async () => {
+test("a blank required box blocks Save and Make a copy, is listed in the issues and flagged on the results", async () => {
   const { form, server } = await openPlan();
   fireEvent.change(within(form).getByLabelText("Scenario name"), { target: { value: "Renamed" } });
   const save = screen.getByRole("button", { name: /^Save/ });
@@ -57,7 +57,7 @@ test("a blank required box blocks Save and Save as new plan, is listed in the is
 
   // Save stays clickable (UX I-S1): it goes to the box instead of saving.
   expect(save).toBeEnabled();
-  expect(screen.getByRole("button", { name: /Save as new plan/ })).toBeDisabled();
+  expect(saveMenuButton(/Make a copy/)).toBeDisabled();
   expect(screen.getByTestId("save-blocked")).toHaveTextContent(
     "Can't save yet — 1 thing to fix: You › Life expectancy is required",
   );

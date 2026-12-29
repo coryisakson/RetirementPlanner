@@ -152,6 +152,21 @@ def latest_change(db: Session, plan_id: int) -> DraftChange | None:
     return next(iter(list_changes(db, plan_id, 1)), None)
 
 
+def drop_draft(db: Session, plan: Plan, source: Source) -> DraftChange | None:
+    """Drop the draft and bump its revision. A draft that existed is logged with the version it
+    was based on, so undo brings it back; with no draft nothing is logged (UX I-S5, I8)."""
+    had = plan.draft_json is not None
+    before, base_number = effective_scenario(plan)
+    plan.draft_json = None
+    plan.draft_base_version = None
+    plan.draft_updated_at = None
+    plan.draft_rev += 1
+    if not had:
+        return None
+    ops = [{"op": "discard", "base_version": base_number}]
+    return _log(db, plan, source, ops, "Discarded changes", before)
+
+
 def undo_draft(db: Session, plan: Plan, source: Source) -> DraftChange:
     """Restore the scenario from before the newest change and log the undo as its own change (so
     undoing again redoes it). Only valid while the draft is still the one that change produced."""
@@ -160,6 +175,11 @@ def undo_draft(db: Session, plan: Plan, source: Source) -> DraftChange:
         raise NothingToUndo
     current, _ = effective_scenario(plan)
     restored: dict[str, Any] = json.loads(last.scenario_before_json)
+    # An undone discard goes back on the version that draft was based on.
+    discarded_base = next(
+        (o.get("base_version") for o in json.loads(last.ops_json) if o.get("op") == "discard"),
+        None,
+    )
     base, base_number = version_scenario(plan)
     plan.draft_rev += 1
     plan.draft_updated_at = utcnow()
@@ -169,7 +189,7 @@ def undo_draft(db: Session, plan: Plan, source: Source) -> DraftChange:
         plan.draft_base_version = None
     else:
         plan.draft_json = dump(restored)
-        plan.draft_base_version = plan.draft_base_version or base_number
+        plan.draft_base_version = plan.draft_base_version or discarded_base or base_number
     return _log(
         db,
         plan,

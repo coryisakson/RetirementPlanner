@@ -21,6 +21,7 @@ from planner_api.diff import FieldChange, diff_json
 from planner_api.drafts import (
     NothingToUndo,
     change_event,
+    drop_draft,
     list_changes,
     undo_draft,
     write_draft,
@@ -666,10 +667,7 @@ def undo_last_change(plan_id: int, db: Db, request: Request) -> UndoOut:
 def discard_draft(plan_id: int, db: Db, request: Request) -> PlanDetail:
     with db.begin():
         plan = _plan(db, plan_id)
-        plan.draft_json = None
-        plan.draft_base_version = None
-        plan.draft_updated_at = None
-        plan.draft_rev += 1
+        drop_draft(db, plan, "ui")
         out = _detail(plan)
     request.app.state.events.publish(
         "draft.changed",

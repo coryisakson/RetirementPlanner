@@ -53,27 +53,25 @@ function setSpending(_form: HTMLElement, value: string) {
 
 // --- toolbar --------------------------------------------------------------------------------------
 
-test("Save sits next to Export in the toolbar, shows dirty/clean and saves a version", async () => {
+test("Save names the version, Export sits in its menu, and a save makes a version", async () => {
   const server = setup();
   const { form } = await openPage();
   const toolbar = screen.getByRole("form", { name: "Save version" });
-  const save = within(toolbar).getByRole("button", { name: "Saved" });
+  const save = within(toolbar).getByRole("button", { name: "Save as version 2" });
   expect(save).toBeDisabled();
-  expect(within(toolbar).getByRole("link", { name: "Export plan" })).toHaveAttribute(
-    "href",
-    "/api/plans/1/export",
-  );
+  expect(
+    within(toolbar).getByRole("button", { name: "Export a backup file", hidden: true }),
+  ).not.toBeVisible(); // in the closed save menu
   // Only one save control on the page.
   expect(screen.queryAllByRole("button", { name: /^Save/ })).toHaveLength(1);
 
   setSpending(form, "91000");
-  const dirty = within(toolbar).getByRole("button", { name: "Save" });
-  expect(dirty).toBeEnabled();
-  expect(dirty.querySelector(".dot")).not.toBeNull();
-  fireEvent.click(dirty);
-  expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
+  expect(save).toBeEnabled();
+  expect(save).toHaveClass("dirty");
+  fireEvent.click(save);
+  expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
   expect(calls(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
-  expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Save as version 3" })).toBeDisabled();
 });
 
 test("Ctrl/Cmd+S saves, and leaving with unsaved edits asks first", async () => {
@@ -89,7 +87,7 @@ test("Ctrl/Cmd+S saves, and leaving with unsaved edits asks first", async () => 
   expect(leave()).toBe(true);
 
   fireEvent.keyDown(window, { key: "s", ctrlKey: true });
-  expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
+  expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
   expect(calls(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
   expect(leave()).toBe(false);
   // Clean: the shortcut does nothing.
@@ -800,8 +798,8 @@ test("a save keeps the projection that was run on the same inputs", async () => 
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
   openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
+  expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
   // The editor reopened on version 2 with the result still shown, without running again.
   expect(screen.getByRole("table", { name: /Year-by-year projection/ })).toBeInTheDocument();
   expect(screen.getByLabelText("Headline metrics")).not.toHaveTextContent("Lifetime federal tax—");

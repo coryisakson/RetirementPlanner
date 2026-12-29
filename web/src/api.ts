@@ -1475,6 +1475,17 @@ export async function saveVersion(
   );
 }
 
+/** Change a saved version's note or label (the inputs of a version never change). */
+export async function updateVersion(
+  id: number,
+  n: number,
+  changes: { note?: string; label?: string },
+): Promise<VersionDetail> {
+  return parse<VersionDetail>(
+    await fetch(`/api/plans/${id}/versions/${n}`, send("PATCH", changes)),
+  );
+}
+
 export async function restoreVersion(id: number, n: number): Promise<VersionDetail> {
   return parse<VersionDetail>(await fetch(`/api/plans/${id}/versions/${n}/restore`, send("POST")));
 }

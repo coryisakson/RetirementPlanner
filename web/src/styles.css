@@ -832,10 +832,6 @@ button.danger {
   border-radius: var(--control-radius);
 }
 
-.toolbar-actions input[aria-label="Version note"] {
-  min-width: 16rem;
-}
-
 .badge {
   margin-left: 0.5rem;
   padding: 0.05rem 0.4rem;
@@ -1206,19 +1202,119 @@ td.winner {
   display: none;
 }
 
-.toolbar-more-body {
+/* The one save-state line next to the plan name (input-screens.md §16). */
+.save-chip {
+  margin: 0;
+  margin-right: auto;
+  font-size: 0.875rem;
+  color: var(--fg-muted);
+}
+
+.save-chip .dot {
+  color: #2e7d32;
+}
+
+.save-chip.kept .dot {
+  color: #b26a00;
+}
+
+.save-chip.failed {
+  color: var(--color-error);
+}
+
+.save-chip.failed .dot {
+  color: var(--color-error);
+}
+
+/* "Save as version N ▾" and the menu that opens below it. */
+.save-split {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0.25rem 0;
+}
+
+.save-split > button.save {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.save-split > button.save-more {
+  min-width: 2.25rem;
+  margin-right: 0.5rem;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.save-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  margin-top: 0.25rem;
+  padding: 0.4rem;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+}
+
+.save-menu[hidden] {
+  display: none;
+}
+
+.save-menu > button {
+  text-align: left;
+}
+
+.save-note {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 100%;
+  font-size: 0.875rem;
+}
+
+.save-note input {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+
+.save-undo-note {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* Phones: the save state and Save at the bottom of the screen while there are changes. */
+.save-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+  border-top: 1px solid var(--border-strong);
 }
 
-.toolbar [role="status"] {
-  margin: 0.15rem 0;
+.save-bar button {
+  min-height: 2.75rem;
 }
 
-button.save.dirty .dot {
-  color: #ffd33d;
+/* Room below the page's last line, so the fixed bar never covers it. */
+.projection:has(.save-bar) {
+  padding-bottom: 4rem;
 }
 
 .inputs > h2,
@@ -1609,10 +1705,6 @@ ul.profiles {
   .layout {
     padding: 0 0.5rem;
   }
-  .toolbar-actions input[aria-label="Version note"] {
-    min-width: 0;
-    flex: 1 1 10rem;
-  }
   .row {
     grid-template-columns: 1fr;
   }
@@ -1666,8 +1758,32 @@ ul.profiles {
   gap: 0 0.5rem;
 }
 
-.copy-form input {
+/* "Make a copy": the labelled name box, then the note and Create copy / Cancel. */
+.copy-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem 0.5rem;
+}
+
+.copy-form > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.copy-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.copy-name input {
   min-width: 18rem;
+}
+
+.copy-actions {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .callout {
@@ -2078,12 +2194,6 @@ html {
   background: #8a1f11;
 }
 
-.ov-saved {
-  flex: 0 0 8rem;
-  font-size: 0.8rem;
-  color: #b8c7d6;
-}
-
 .ov-rerun {
   flex: 0 0 auto;
   background: transparent;
@@ -2097,10 +2207,6 @@ html {
 
 .ov-menu {
   display: none;
-}
-
-.ov-saved.dirty {
-  color: #ffd479;
 }
 
 /* --- Overview page (base rules, before the media overrides below) ----------- */
@@ -2424,12 +2530,6 @@ html {
   }
 }
 
-@media (max-width: 1180px) {
-  .ov-saved {
-    display: none;
-  }
-}
-
 @media (max-width: 980px) {
   /* Duplicates first: the ending balance goes before the lifetime tax does. */
   .ov-metrics > .ov-secondary {
@@ -2463,12 +2563,6 @@ html {
 
   .ov-chip {
     flex-basis: 6rem;
-  }
-
-  .ov-saved {
-    flex-basis: 5rem;
-    font-size: 0.75rem;
-    white-space: normal;
   }
 
   /* The sidebar becomes a drawer under the header, opened by the Menu button. */
@@ -3015,18 +3109,13 @@ button.move-row:hover {
 /* --- phone widths: after every base rule above so these win --------------------- */
 @media (max-width: 480px) {
   /* Text inputs with a minimum width must not push past the screen. */
-  .toolbar-actions input[aria-label="Version note"],
-  .copy-form input {
+  .save-note input,
+  .copy-name input {
     min-width: 0;
     max-width: 100%;
   }
 
-  /* The fixed header cannot fit every chip at 375px: drop the save-state text (the Save
-     button shows the dirty dot) and tighten the metric columns. */
-  .ov-saved {
-    display: none;
-  }
-
+  /* The fixed header cannot fit every chip at 375px: tighten the metric columns. */
   .ov-metric {
     flex-basis: 4.5rem;
   }
@@ -3417,8 +3506,9 @@ button.move-row:hover {
     gap: 0.35rem 0.5rem;
   }
 
-  .toolbar-more {
+  .save-chip {
     flex: 1 1 100%;
+    order: 1;
   }
 
   /* The Overview's answer is a sentence: smaller than the desktop banner so it fits two lines. */
@@ -3432,15 +3522,6 @@ button.move-row:hover {
     min-height: 2rem;
     cursor: pointer;
     color: var(--color-action);
-  }
-
-  .toolbar-more-body {
-    padding-bottom: 0.35rem;
-  }
-
-  .toolbar-more-body input {
-    flex: 1 1 100%;
-    min-width: 0;
   }
 
   .app-header.compact .app-wordmark {
@@ -4009,7 +4090,7 @@ button.resume-continue {
     align-self: stretch;
   }
 
-  /* Continue and Try a what-if at their natural widths on one row; at 320px the second wraps. */
+  /* Continue and Make a copy at their natural widths on one row; at 320px the second wraps. */
   .resume-actions {
     flex-direction: row;
     flex-wrap: wrap;
@@ -4030,8 +4111,12 @@ button.resume-continue {
   }
 
   /* An open copy form: the name gets a full row, Create copy and Cancel sit beneath it. */
-  .home .copy-form input {
+  .home .copy-name {
     flex: 1 1 100%;
+  }
+
+  .home .copy-name input {
+    min-width: 0;
   }
 
   .home .copy-form button {

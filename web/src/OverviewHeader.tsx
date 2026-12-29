@@ -14,8 +14,6 @@ export interface OverviewHeaderProps {
   status: RunStatus;
   /** The server answered the last run from its cache (shown next to "Updated"). */
   cached?: boolean;
-  /** Inputs differ from the saved version. */
-  dirty: boolean;
   /** Validation errors across the input tabs, plus warnings the plan raised. */
   issues: number;
   onOpenIssues: () => void;
@@ -64,7 +62,6 @@ export default function OverviewHeader({
   real,
   status,
   cached = false,
-  dirty,
   issues,
   onOpenIssues,
   onRerun,
@@ -167,9 +164,7 @@ export default function OverviewHeader({
             Re-run
           </button>
         )}
-        <span className={`ov-saved${dirty ? " dirty" : ""}`} title="Save state of the inputs">
-          {dirty ? "Unsaved changes" : "Saved"}
-        </span>
+        {/* No save state here: the toolbar's line is the one (input-screens.md §16). */}
       </div>
     </section>
   );

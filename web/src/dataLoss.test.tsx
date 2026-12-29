@@ -10,7 +10,15 @@ import ScenarioForm from "./ScenarioForm";
 import Wizard from "./Wizard";
 import css from "./styles.css?raw";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openDrawer, openHistory, openTab } from "./testServer";
+import {
+  SAVE_BUTTON,
+  fakeServer,
+  legacyLanding,
+  openDrawer,
+  openHistory,
+  openTab,
+  saveMenuButton,
+} from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
 
 // UX input-screens slice I-S0: no input is lost without a confirm, drafts are complete.
@@ -218,12 +226,12 @@ test("Discard changes asks first; Cancel keeps the edit", async () => {
   await screen.findByRole("form", { name: "Scenario" });
   fireEvent.change(screen.getByLabelText(SPENDING), { target: { value: "77000" } });
   const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
-  fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+  fireEvent.click(saveMenuButton("Discard changes since version 1…"));
   expect(ask.mock.calls[0][0]).toMatch(/Discard your changes since version 1/);
   expect(screen.getByLabelText(SPENDING)).toHaveValue(77000);
 
   ask.mockReturnValue(true);
-  fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+  fireEvent.click(saveMenuButton("Discard changes since version 1…"));
   await waitFor(() =>
     expect(screen.getByLabelText(SPENDING, { selector: "input" })).toHaveValue(
       Number(SAMPLE.spending.annual),
@@ -261,7 +269,7 @@ test("Restore without unsaved changes does not ask", async () => {
   const ask = vi.spyOn(window, "confirm");
   openHistory();
   fireEvent.click(screen.getByRole("button", { name: "Restore version 1" }));
-  expect(await screen.findByText("Saved as version 3.")).toBeInTheDocument();
+  expect(await screen.findByText(/All saved · version 3/)).toBeInTheDocument();
   expect(ask).not.toHaveBeenCalled();
 });
 
@@ -284,7 +292,7 @@ test("typing a value back to the saved one removes the server draft", async () =
   first.unmount();
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
-  expect(screen.queryByText(/Reopened your unsaved edits/)).toBeNull();
+  expect(screen.getByTestId("save-chip")).toHaveTextContent("All saved · version 1");
 });
 
 test("leaving within the autosave delay still keeps the last keystroke", async () => {
@@ -307,8 +315,8 @@ test("saving within the autosave delay does not leave a draft behind", async () 
   const page = renderPage();
   await screen.findByRole("form", { name: "Scenario" });
   fireEvent.change(screen.getByLabelText(SPENDING), { target: { value: "66000" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", SAVE_BUTTON));
+  expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
   page.unmount();
   await new Promise((r) => setTimeout(r, DRAFT_DELAY_MS + 50));
   expect(server.plans.get(1)!.detail.draft).toBeNull();
