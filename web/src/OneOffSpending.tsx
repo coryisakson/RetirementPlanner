@@ -150,8 +150,9 @@ export default function OneOffSpendingFields({
     <fieldset className="one-off">
       <legend>One-time spending items</legend>
       <p className="muted help">
-        Extra spending in a single year (a car, a roof), in that year&apos;s dollars (not adjusted
-        for inflation).
+        Extra spending in a single year (a car, a roof). New items are in today&apos;s dollars and
+        are raised with inflation to their year; items saved earlier stay in their own year&apos;s
+        dollars.
       </p>
       <RepeatingList<OneOffSpending>
         label="One-time spending items"
@@ -163,7 +164,11 @@ export default function OneOffSpendingFields({
         columns={[
           { header: "Year", cell: (o) => o.year },
           { header: "Label", cell: (o) => o.label || "—" },
-          { header: "Amount (that year's $)", cell: (o) => money(Number(o.amount)), numeric: true },
+          {
+            header: "Amount",
+            cell: (o) => money(Number(o.amount)) + (o.todays_dollars ? " today" : ""),
+            numeric: true,
+          },
         ]}
         warn={(o) =>
           !Number.isFinite(Number(o.amount)) || Number(o.amount) < 0
@@ -171,7 +176,7 @@ export default function OneOffSpendingFields({
             : null
         }
         empty="No one-time items."
-        newItem={() => ({ year: nextYear, amount: "", label: "" })}
+        newItem={() => ({ year: nextYear, amount: "", label: "", todays_dollars: true })}
         ready={(o) => isAmount(o.amount) && Number.isInteger(o.year)}
         duplicate={(o) => ({ ...o, year: nextYear })}
         renderEditor={(o, update, i) => (
@@ -184,13 +189,24 @@ export default function OneOffSpendingFields({
                 onValue={(n) => update({ ...o, year: n })}
               />
             </Field>
-            <Field label="Amount (that year's dollars)" help="oneoff.amount">
+            <Field
+              label={o.todays_dollars ? "Amount (today's dollars)" : "Amount (that year's dollars)"}
+              help="oneoff.amount"
+            >
               <MoneyBox
                 aria-label={`Amount of item ${i + 1}`}
                 value={o.amount}
                 onChange={(v) => update({ ...o, amount: v })}
               />
             </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!o.todays_dollars}
+                onChange={(e) => update({ ...o, todays_dollars: e.target.checked })}
+              />
+              Amount is in today&apos;s dollars (raised with inflation to its year)
+            </label>
             <Field label="Label">
               <input
                 aria-label={`Label of item ${i + 1}`}
@@ -204,8 +220,8 @@ export default function OneOffSpendingFields({
       />
       {items.length > 0 && (
         <p className="muted help">
-          {items.length} item{items.length === 1 ? "" : "s"}, {money(total)} in total (in each
-          item&apos;s year&apos;s dollars, not adjusted for inflation).
+          {items.length} item{items.length === 1 ? "" : "s"}, {money(total)} in total as entered
+          (today&apos;s dollars or each item&apos;s own year, as marked).
         </p>
       )}
       <RepeatHelper

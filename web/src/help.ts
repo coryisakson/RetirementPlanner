@@ -830,7 +830,8 @@ export const HELP: Record<string, HelpEntry> = {
     long: "It is added on top of the annual spending; the tax engine decides which accounts pay for it.",
   },
   "oneoff.amount": {
-    short: "Dollars spent in that year, in that year's own (nominal) dollars, not today's.",
+    short:
+      "Dollars spent in that year. With the box ticked it is in today's dollars and raised with inflation; unticked it is that year's own (nominal) dollars.",
   },
   "oneoff.repeat_years": {
     short:

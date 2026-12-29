@@ -126,18 +126,22 @@ test("add, edit and remove rows; a scenario without one_off gains it only on add
   fireEvent.change(within(group).getByLabelText("Label of item 1"), { target: { value: "Car" } });
   expect(latest).toBeNull();
   fireEvent.click(within(draft()).getByRole("button", { name: "Add item" }));
-  expect(latest!.spending.one_off).toEqual([{ year: 2027, amount: "12500.50", label: "Car" }]);
+  expect(latest!.spending.one_off).toEqual([
+    { year: 2027, amount: "12500.50", label: "Car", todays_dollars: true },
+  ]);
   fireEvent.click(addButton());
   fireEvent.change(within(group).getByLabelText("Year of item 2"), { target: { value: "2031" } });
   fireEvent.change(within(group).getByLabelText("Amount of item 2"), { target: { value: "0" } });
   fireEvent.click(within(draft()).getByRole("button", { name: "Add item" }));
   expect(latest!.spending.one_off).toEqual([
-    { year: 2027, amount: "12500.50", label: "Car" },
-    { year: 2031, amount: "0", label: "" },
+    { year: 2027, amount: "12500.50", label: "Car", todays_dollars: true },
+    { year: 2031, amount: "0", label: "", todays_dollars: true },
   ]);
   openDrawer("Car (2027)");
   fireEvent.click(within(group).getByRole("button", { name: "Delete item" }));
-  expect(latest!.spending.one_off).toEqual([{ year: 2031, amount: "0", label: "" }]);
+  expect(latest!.spending.one_off).toEqual([
+    { year: 2031, amount: "0", label: "", todays_dollars: true },
+  ]);
   // Nothing else in the scenario changed.
   expect({ ...latest!, spending: { ...latest!.spending, one_off: undefined } }).toEqual({
     ...withItems(undefined),
@@ -265,4 +269,16 @@ test("Add item opens a draft in the next year; Duplicate copies it to the next y
   expect(latest).toBeNull();
   fireEvent.click(within(group).getByRole("button", { name: "Duplicate Roof (2030)" }));
   expect(latest!.spending.one_off!.at(-1)).toEqual({ year: 2031, amount: "9000", label: "Roof" });
+});
+
+test("a saved item keeps its nominal meaning until the box is ticked", () => {
+  const group = openSpending(withItems([{ year: 2030, amount: "9000", label: "Roof" }]));
+  openDrawer("Roof (2030)");
+  const box = within(group).getByRole("checkbox", { name: /today's dollars/ });
+  expect(box).not.toBeChecked();
+  expect(latest).toBeNull();
+  fireEvent.click(box);
+  expect(latest!.spending.one_off).toEqual([
+    { year: 2030, amount: "9000", label: "Roof", todays_dollars: true },
+  ]);
 });

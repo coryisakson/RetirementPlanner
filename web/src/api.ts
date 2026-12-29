@@ -457,11 +457,13 @@ export interface LocationEntry {
   disputed?: { path: string; label: string; todo: string; kind?: ValueKind }[];
 }
 
-/** A one-time spending item (engine OneOffSpending): nominal dollars of `year`; label may be "". */
+/** A one-time spending item (engine OneOffSpending): nominal dollars of `year`, or start-year
+ * dollars when `todays_dollars` (absent on items saved earlier: nominal); label may be "". */
 export interface OneOffSpending {
   year: number;
   amount: Dec;
   label: string;
+  todays_dollars?: boolean;
 }
 
 export interface Scenario {
