@@ -7,7 +7,7 @@ import PhoneCards from "./PhoneCards";
 import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
 import { Trace } from "./YearTable";
 
-const WHO: Record<string, string> = { taxpayer: "Taxpayer", spouse: "Spouse" };
+const WHO: Record<string, string> = { taxpayer: "You", spouse: "Your spouse" };
 
 function Schedule({ a }: { a: InheritedAccount }) {
   if (a.schedule.length === 0) return null;

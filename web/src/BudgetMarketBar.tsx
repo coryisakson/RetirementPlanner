@@ -264,6 +264,7 @@ export default function BudgetMarketBar({
             <MoneyInput
               label="Yearly spending (today's $)"
               help="spending.annual"
+              per="yr"
               value={scenario.spending.annual}
               onChange={(v) => setSpending({ annual: v })}
             />

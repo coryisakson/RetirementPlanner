@@ -48,7 +48,8 @@ test("accounts are summary rows: name, type, owner, balance, and a total", () =>
   expect(within(table).getByRole("columnheader", { name: "Balance ($)" })).toHaveClass("num");
   const row = within(table).getByRole("row", { name: /Joint brokerage/ });
   expect(row).toHaveTextContent("Taxable brokerage");
-  expect(row).toHaveTextContent("Taxpayer");
+  // Owners by name; "You" while the name is blank (I-S4: names, not roles).
+  expect(within(row).getByRole("cell", { name: "You" })).toBeInTheDocument();
   expect(within(row).getByRole("cell", { name: "$380,000" })).toHaveClass("num");
   expect(within(table).getByRole("row", { name: /Total/ })).toHaveTextContent("$420,000");
   // The fields live in the drawer, not on the page.

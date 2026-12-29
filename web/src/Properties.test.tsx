@@ -55,11 +55,12 @@ test("renders N properties with their fields", () => {
   expect(screen.getByRole("row", { name: /Total/ })).toHaveTextContent("$550,000");
   openDrawer("Synthetic lot");
   expect(screen.getByDisplayValue("Synthetic lot")).toBeTruthy();
-  expect(screen.getByDisplayValue("400000.00")).toBeTruthy();
+  // A money box drops ".00" (and shows "$400,000" while not focused).
+  expect(screen.getByDisplayValue("400000")).toBeTruthy();
   expect(screen.getByLabelText("Property 1 located at")).toBeTruthy();
   openDrawer("Synthetic cabin");
   expect(screen.getByDisplayValue("Synthetic cabin")).toBeTruthy();
-  expect(screen.getByDisplayValue("150000.00")).toBeTruthy();
+  expect(screen.getByDisplayValue("150000")).toBeTruthy();
   expect(screen.getByLabelText("Property 2 located at")).toBeTruthy();
 });
 
@@ -89,7 +90,8 @@ test("add, edit and remove round-trip through the scenario", () => {
   fireEvent.change(screen.getByLabelText("Property 1 located at"), {
     target: { value: "us-id-mccall" },
   });
-  fireEvent.change(screen.getByLabelText("Property 1 growth"), { target: { value: "0.03" } });
+  // Growth is typed as a percent (I-S4) and stored as the same decimal as before.
+  fireEvent.change(screen.getByLabelText("Property 1 growth"), { target: { value: "3" } });
   fireEvent.change(screen.getByLabelText("Property 1 sold year"), { target: { value: "2045" } });
   fireEvent.click(screen.getByLabelText("Property 1 rented"));
   expect(last.properties![0]).toEqual({

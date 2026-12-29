@@ -21,8 +21,8 @@ import HealthCostsFields, {
   OOP_MEDICAL_ID,
 } from "./HealthCosts";
 import { confirmRemoveSpouse, withoutSpouse, workingMedical } from "./medical";
-import { isAmount, money } from "./format";
-import { COVERAGE_LABELS, capitalize, personName, personNames } from "./labels";
+import { ageInYearText, ageOnText, isAmount, money } from "./format";
+import { COVERAGE_LABELS, personName, personNames } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
 import AlternativeFields from "./AlternativeFields";
@@ -35,7 +35,7 @@ import Sidebar from "./Sidebar";
 import { TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
 
-type Owner = "taxpayer" | "spouse";
+export type Owner = "taxpayer" | "spouse";
 
 const KIND_LABELS: Record<string, string> = {
   cash: "Cash",
@@ -76,30 +76,40 @@ const BALANCE_FIELDS: Record<string, [string, string, string][]> = {
 // Plan balances that need the "after-tax contributions" feature (the engine rejects them without).
 const AFTER_TAX_BALANCES = new Set(["after_tax_basis", "after_tax_earnings"]);
 
+/** A person's name as the inputs show it: the name entered, else "You" / "Your spouse". */
+export const personLabel = (owner: Owner, person: PersonPlan | null | undefined) =>
+  person?.name?.trim() || (owner === "spouse" ? "Your spouse" : "You");
+
+/** The year a person reaches an age, as "in 2060" (the hint beside an age box), or "". */
+function yearOfAge(person: PersonPlan, age: number | null | undefined): string {
+  if (!/^\d{4}/.test(person.birth_date ?? "") || age == null || !Number.isFinite(age)) return "";
+  return `in ${Number(person.birth_date.slice(0, 4)) + age}`;
+}
+
 export function PersonFields({
-  title,
+  owner,
   person,
   onChange,
+  startYear,
   basic = false,
 }: {
-  title: string;
+  owner: Owner;
   person: PersonPlan;
   onChange: (p: PersonPlan) => void;
+  /** The plan's first year: the birth date shows the age reached in it. */
+  startYear?: number;
   /** Leave out the death year and age at death (the guided wizard asks for life expectancy only). */
   basic?: boolean;
 }) {
   const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
-  const owner = title === "Spouse" ? "spouse" : "taxpayer";
+  const name = personLabel(owner, person);
   return (
-    <fieldset
-      data-owner={owner}
-      data-issue-prefix={person.name?.trim() || (owner === "spouse" ? "Your spouse" : "You")}
-    >
-      <legend>{title}</legend>
+    <fieldset data-owner={owner} data-issue-prefix={name}>
+      <legend>{name}</legend>
       <Field label="Name (for labels)">
         <input value={person.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
       </Field>
-      <Field label="Birth date">
+      <Field label="Birth date" hint={ageInYearText(person.birth_date, startYear)}>
         <input
           type="date"
           required
@@ -108,7 +118,11 @@ export function PersonFields({
           onChange={(e) => set({ birth_date: e.target.value })}
         />
       </Field>
-      <Field label="Retirement date (first day not working)" help="taxpayer.retirement_date">
+      <Field
+        label="Retirement date (first day not working)"
+        help="taxpayer.retirement_date"
+        hint={ageOnText(person.birth_date, person.retirement_date)}
+      >
         <input
           type="date"
           data-path={`${owner}.retirement_date`}
@@ -116,10 +130,15 @@ export function PersonFields({
           onChange={(e) => set({ retirement_date: e.target.value || null })}
         />
       </Field>
-      <Field label="Life expectancy (age)" help="taxpayer.life_expectancy">
+      <Field
+        label="Life expectancy (age)"
+        help="taxpayer.life_expectancy"
+        hint={yearOfAge(person, person.life_expectancy)}
+      >
         <NumberInput
           min={50}
           max={120}
+          inputMode="numeric"
           data-path={`${owner}.life_expectancy`}
           value={person.life_expectancy}
           onValue={(n) => set({ life_expectancy: n })}
@@ -135,6 +154,7 @@ export function PersonFields({
               nullable
               min={1900}
               max={9999}
+              inputMode="numeric"
               value={person.death_year}
               onValue={(n) => set({ death_year: n })}
             />
@@ -144,6 +164,7 @@ export function PersonFields({
               nullable
               min={0}
               max={120}
+              inputMode="numeric"
               value={
                 person.death_year ? person.death_year - Number(person.birth_date.slice(0, 4)) : ""
               }
@@ -160,15 +181,19 @@ export function PersonFields({
   );
 }
 
+/** "Alex: wages and Social Security", "You: wages and Social Security". */
+export const incomeTitle = (owner: Owner, person: PersonPlan | null | undefined) =>
+  `${personLabel(owner, person)}: wages and Social Security`;
+
 /** Wages and Social Security for one person (the Income and Social Security tab). */
 export function PersonIncomeFields({
-  title,
+  owner,
   person,
   onChange,
   ssOff = false,
   claimLocked = false,
 }: {
-  title: string;
+  owner: Owner;
   person: PersonPlan;
   onChange: (p: PersonPlan) => void;
   /** The plan never claims Social Security: the entries stay saved but are ignored. */
@@ -180,17 +205,19 @@ export function PersonIncomeFields({
   const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
   const locked = claimLocked && ss?.pia_monthly != null; // a benefit already received is unchanged
   return (
-    <fieldset>
-      <legend>{title}</legend>
+    <fieldset data-owner={owner}>
+      <legend>{incomeTitle(owner, person)}</legend>
       <MoneyInput
         label="Annual wages (today's $)"
         help="taxpayer.wages"
+        per="yr"
         value={person.wages}
         onChange={(v) => set({ wages: v })}
       />
       <MoneyInput
         label="Social Security PIA, monthly (today's $)"
         help="taxpayer.social_security.pia_monthly"
+        per="mo"
         value={ss?.pia_monthly ?? ""}
         disabled={ssOff}
         onChange={(v) =>
@@ -212,6 +239,7 @@ export function PersonIncomeFields({
             <NumberInput
               min={62}
               max={70}
+              inputMode="numeric"
               value={locked ? 62 : ss.claim_age_years}
               disabled={ssOff || locked}
               onValue={(n) => set({ social_security: { ...ss, claim_age_years: n } })}
@@ -221,6 +249,7 @@ export function PersonIncomeFields({
             <NumberInput
               min={0}
               max={11}
+              inputMode="numeric"
               label="Claim age months"
               value={locked ? 0 : ss.claim_age_months}
               disabled={ssOff || locked}
@@ -379,6 +408,7 @@ function EmployerPlanFields({
           nullable
           min={1900}
           max={9999}
+          inputMode="numeric"
           value={separation}
           onValue={(year) => {
             // Still working there: the engine uses the owner's retirement year.
@@ -513,6 +543,7 @@ function PlanAfterTaxFields({
       <MoneyInput
         label="Yearly after-tax contribution while working"
         help={allowsAfterTax ? "after_tax_contribution" : "after_tax_contribution_off"}
+        per="yr"
         value={contributions.after_tax ?? "0"}
         disabled={!allowsAfterTax}
         onChange={(v) => onChange({ ...plan, contributions: { ...contributions, after_tax: v } })}
@@ -553,7 +584,7 @@ function PlanAfterTaxFields({
       </p>
       {applied && (
         <p className="total-additions">
-          Applied in {applied.year} (last run, nominal):{" "}
+          Applied in {applied.year} (last run, that year&apos;s dollars):{" "}
           <strong>{money(applied.split.accepted)}</strong>{" "}
           <span className="muted">
             of {money(applied.split.requested)} requested — deferral {money(applied.split.deferral)}
@@ -684,6 +715,7 @@ function AccountFields({
               : "Yearly contribution while working"
           }
           help="account.contribution"
+          per="yr"
           value={contributions[contributionField] ?? "0"}
           onChange={(v) =>
             onChange({ ...plan, contributions: { ...contributions, [contributionField]: v } })
@@ -698,6 +730,7 @@ function AccountFields({
         <MoneyInput
           label="Yearly employer match"
           help="account.employer_match"
+          per="yr"
           value={contributions.employer ?? "0"}
           onChange={(v) => onChange({ ...plan, contributions: { ...contributions, employer: v } })}
         />
@@ -804,22 +837,33 @@ function CoverageFields({
         </select>
       </Field>
       <Field label="From year">
-        <NumberInput value={period.start_year} onValue={(n) => set({ start_year: n })} />
+        <NumberInput
+          inputMode="numeric"
+          value={period.start_year}
+          onValue={(n) => set({ start_year: n })}
+        />
       </Field>
       <Field label="To year (blank: end)">
-        <NumberInput nullable value={period.end_year} onValue={(n) => set({ end_year: n })} />
+        <NumberInput
+          nullable
+          inputMode="numeric"
+          value={period.end_year}
+          onValue={(n) => set({ end_year: n })}
+        />
       </Field>
       {period.kind === "aca" && (
         <>
           <MoneyInput
             label="Benchmark SLCSP premium, yearly (today's $)"
             help="coverage.slcsp"
+            per="yr"
             value={period.slcsp_annual ?? "0"}
             onChange={(v) => set({ slcsp_annual: v })}
           />
           <MoneyInput
             label="Your plan's premium, yearly (blank: use benchmark)"
             help="coverage.premium"
+            per="yr"
             nullable
             value={period.premium_annual ?? ""}
             onChange={(v) => set({ premium_annual: Number(v) > 0 ? v : null })}
@@ -896,7 +940,9 @@ function HsaMedicalField({
           min={0}
           max={max}
           step={1}
-          inputMode="decimal"
+          grouped
+          prefix="$"
+          suffix="/yr"
           disabled={none}
           value={none ? "" : saved}
           onValue={(n, text) => send(n === null ? null : text)}
@@ -1114,6 +1160,7 @@ function HealthAdvanced({
             nullable
             min={1}
             max={20}
+            inputMode="numeric"
             value={health.household_size}
             onValue={(n) => setHealth({ household_size: n })}
           />
@@ -1144,7 +1191,8 @@ export const INPUT_TABS = [
     id: "household",
     label: "Household",
     short: "Household",
-    sections: ["Household", "Taxpayer", "Spouse"],
+    // Plus one section per person (`data-owner`), headed by the person's name.
+    sections: ["Household"],
   },
   {
     id: "accounts",
@@ -1156,7 +1204,8 @@ export const INPUT_TABS = [
     id: "income",
     label: "Income and Social Security",
     short: "Income",
-    sections: ["Taxpayer wages and Social Security", "Spouse wages and Social Security"],
+    // One section per person (`data-owner`): "Alex: wages and Social Security".
+    sections: [],
   },
   {
     id: "health",
@@ -1292,7 +1341,12 @@ export function HouseholdFields({
       </Field>
       {!basic && (
         <Field label="End year (blank: last life expectancy)" help="end_year">
-          <NumberInput nullable value={scenario.end_year} onValue={(n) => set({ end_year: n })} />
+          <NumberInput
+            nullable
+            inputMode="numeric"
+            value={scenario.end_year}
+            onValue={(n) => set({ end_year: n })}
+          />
         </Field>
       )}
     </fieldset>
@@ -1325,6 +1379,7 @@ export function SpendingFields({
       <MoneyInput
         label="Annual spending (today's $)"
         help="spending.annual"
+        per="yr"
         value={scenario.spending.annual}
         onChange={(v) => set({ spending: { ...scenario.spending, annual: v } })}
       />
@@ -1433,7 +1488,10 @@ export function AccountsFields({
         columns={[
           { header: "Name", cell: (p) => p.account.name || p.account.id },
           { header: "Type", cell: (p) => KIND_LABELS[p.account.kind] ?? p.account.kind },
-          { header: "Owner", cell: (p) => capitalize(p.account.owner) },
+          {
+            header: "Owner",
+            cell: (p) => personName(personNames(scenario), p.account.owner),
+          },
           { header: "Balance ($)", cell: (p) => money(accountBalance(p)), numeric: true },
         ]}
         totals={(all) => [
@@ -1561,14 +1619,16 @@ export default function ScenarioForm({
             <HouseholdFields scenario={scenario} set={set} />
 
             <PersonFields
-              title="Taxpayer"
+              owner="taxpayer"
               person={scenario.taxpayer}
+              startYear={scenario.start_year}
               onChange={(p) => set({ taxpayer: p })}
             />
             {scenario.spouse && (
               <PersonFields
-                title="Spouse"
+                owner="spouse"
                 person={scenario.spouse}
+                startYear={scenario.start_year}
                 onChange={(p) => set({ spouse: p })}
               />
             )}
@@ -1580,7 +1640,7 @@ export default function ScenarioForm({
           <>
             <Explainer id="income" />
             <PersonIncomeFields
-              title="Taxpayer wages and Social Security"
+              owner="taxpayer"
               person={scenario.taxpayer}
               ssOff={scenario.never_claim_social_security ?? false}
               claimLocked={scenario.ss_claim_early_reinvest ?? false}
@@ -1588,7 +1648,7 @@ export default function ScenarioForm({
             />
             {scenario.spouse && (
               <PersonIncomeFields
-                title="Spouse wages and Social Security"
+                owner="spouse"
                 person={scenario.spouse}
                 ssOff={scenario.never_claim_social_security ?? false}
                 claimLocked={scenario.ss_claim_early_reinvest ?? false}

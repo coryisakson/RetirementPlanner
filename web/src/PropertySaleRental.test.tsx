@@ -93,7 +93,8 @@ test("rental fields are stored with their units", () => {
   wrap(<Harness start={plan([LOT])} onScenario={(s) => (last = s)} />);
   openDrawer("Synthetic lot");
   fireEvent.change(screen.getByLabelText("Property 1 monthly rent"), { target: { value: "2500" } });
-  fireEvent.change(screen.getByLabelText("Property 1 rent growth"), { target: { value: "0.03" } });
+  // Typed as a percent (I-S4), stored as the same decimal as before.
+  fireEvent.change(screen.getByLabelText("Property 1 rent growth"), { target: { value: "3" } });
   fireEvent.change(screen.getByLabelText("Property 1 vacancy"), { target: { value: "8" } });
   fireEvent.change(screen.getByLabelText("Property 1 rental expenses"), {
     target: { value: "4200" },

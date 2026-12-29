@@ -42,7 +42,7 @@ test("About you: name, filing status, taxpayer fields and the spouse toggle upda
   fireEvent.click(screen.getByLabelText("Add a spouse"));
   await waitFor(() => expect(stored().spouse).not.toBeNull());
   expect(stored().filing_status).toBe("mfj");
-  expect(screen.getByText("Spouse")).toBeInTheDocument();
+  expect(screen.getByRole("group", { name: "Your spouse" })).toBeInTheDocument();
 
   fireEvent.click(screen.getByLabelText("Add a spouse"));
   await waitFor(() => expect(stored().spouse).toBeNull());

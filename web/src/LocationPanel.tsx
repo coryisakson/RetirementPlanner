@@ -17,7 +17,7 @@ import { BUCKET_LABEL, BUCKETS, budgetBuckets, type Bucket } from "./costBuckets
 import CostNotices from "./CostNotices";
 import { effectiveTimeline, housingNotices, planEnd } from "./costWarnings";
 import Explainer from "./Explainer";
-import { Field } from "./FormFields";
+import { Field, MoneyBox, MoneyInput, PercentBox, type MoneyPer } from "./FormFields";
 import { isAmount, money } from "./format";
 import HelpTip from "./HelpTip";
 import NumberInput from "./NumberInput";
@@ -512,21 +512,34 @@ function MortgageFields({
   return (
     <>
       <div className="row">
+        <MoneyInput
+          label="Balance owed"
+          help="mortgage.balance"
+          value={m.balance}
+          onChange={(v) => setM({ balance: v })}
+        />
+        <Field label="Annual rate (%)" help="mortgage.annual_rate">
+          <PercentBox min={0} value={m.annual_rate} onChange={(v) => setM({ annual_rate: v })} />
+        </Field>
         {(
           [
-            ["balance", "Balance owed", "mortgage.balance"],
-            ["annual_rate", "Annual rate (0.065 = 6.5%)", "mortgage.annual_rate"],
-            ["monthly_payment", "Monthly payment (P&I)", "mortgage.monthly_payment"],
-            ["escrow_annual", "Escrow a year (tax + insurance)", "mortgage.escrow_annual"],
-            ["escrow_property_tax", "of which property tax", "mortgage.escrow_property_tax"],
-          ] as [keyof MortgageDraft, string, string][]
-        ).map(([k, label, help]) => (
-          <Field key={k} label={label} help={help}>
-            <NumberInput value={String(m[k] ?? "")} onValue={(_, text) => setM({ [k]: text })} />
-          </Field>
+            ["monthly_payment", "Monthly payment (P&I)", "mortgage.monthly_payment", "mo"],
+            ["escrow_annual", "Escrow a year (tax + insurance)", "mortgage.escrow_annual", "yr"],
+            ["escrow_property_tax", "of which property tax", "mortgage.escrow_property_tax", "yr"],
+          ] as [keyof MortgageDraft, string, string, MoneyPer][]
+        ).map(([k, label, help, per]) => (
+          <MoneyInput
+            key={k}
+            label={label}
+            help={help}
+            per={per}
+            value={m[k] ?? ""}
+            onChange={(v) => setM({ [k]: v })}
+          />
         ))}
         <Field label="Months left" help="mortgage.remaining_months">
           <NumberInput
+            inputMode="numeric"
             value={m.remaining_months ?? ""}
             onValue={(n) => setM({ remaining_months: n })}
           />
@@ -547,16 +560,21 @@ function MortgageFields({
         </Field>
         {m.policy === "accelerate" && (
           <Field label="Extra principal a month" help="mortgage.extra_monthly">
-            <NumberInput
+            <MoneyBox
+              per="mo"
               value={m.extra_monthly}
-              onValue={(_, text) => setM({ extra_monthly: text })}
+              onChange={(v) => setM({ extra_monthly: v })}
             />
           </Field>
         )}
         {m.policy === "payoff" && (
           <>
             <Field label="Payoff year" help="mortgage.payoff_year">
-              <NumberInput value={m.payoff_year} onValue={(n) => setM({ payoff_year: n })} />
+              <NumberInput
+                inputMode="numeric"
+                value={m.payoff_year}
+                onValue={(n) => setM({ payoff_year: n })}
+              />
             </Field>
             <Field label="Paid from account" help="mortgage.payoff_account">
               <select
@@ -592,9 +610,12 @@ function HomeFields({
 }) {
   return (
     <>
-      <Field label="Home value (today's $)" help="home.value">
-        <NumberInput value={home.value} onValue={(_, text) => onSet({ value: text })} />
-      </Field>
+      <MoneyInput
+        label="Home value (today's $)"
+        help="home.value"
+        value={home.value}
+        onChange={(v) => onSet({ value: v })}
+      />
       <AssessedField
         label="Assessed / market value (%)"
         help="home.assessed_ratio"
@@ -655,6 +676,7 @@ function AssessedField({
         min={1}
         max={150}
         strict
+        suffix="%"
         aria-label={ariaLabel}
         value={toPct(ratio)}
         onValue={(pct) => onRatio(String(Number((pct / 100).toFixed(4))))}
@@ -694,6 +716,7 @@ function PctField({
         min={min}
         max={max}
         strict
+        suffix="%"
         aria-label={ariaLabel}
         value={toShown(value)}
         onValue={(pct) => onValue(String(Number((pct / 100).toFixed(4))))}
@@ -731,11 +754,11 @@ function SaleFields({
     >
       <div className="row">
         <Field label="Cost basis (today's $, blank: value)" help="sale.basis">
-          <NumberInput
+          <MoneyBox
             nullable
             aria-label={`${name} cost basis`}
             value={x.purchase_basis}
-            onValue={(n, text) => onSet({ purchase_basis: n === null ? null : text })}
+            onChange={(v) => onSet({ purchase_basis: v === "" ? null : v })}
           />
         </Field>
         <PctField
@@ -780,6 +803,7 @@ function SaleFields({
           <Field label="Sold in (blank: never)" help="sale.sold_year">
             <NumberInput
               nullable
+              inputMode="numeric"
               aria-label={`${name} sold year`}
               value={x.sold_year}
               onValue={(n) => onSet({ sold_year: n })}
@@ -827,19 +851,19 @@ function RentalFields({
     >
       <div className="row">
         <Field label="Monthly rent (today's $)" help="rental.rent">
-          <NumberInput
+          <MoneyBox
+            per="mo"
             aria-label={`${name} monthly rent`}
             value={x.monthly_rent ?? "0"}
-            onValue={(_, text) => onSet({ monthly_rent: text })}
+            onChange={(v) => onSet({ monthly_rent: v })}
           />
         </Field>
-        <Field label="Rent growth (blank: inflation)" help="rental.growth">
-          <NumberInput
+        <Field label="Rent growth (%, blank: inflation)" help="rental.growth">
+          <PercentBox
             nullable
-            step={0.001}
             aria-label={`${name} rent growth`}
             value={x.rent_growth}
-            onValue={(n, text) => onSet({ rent_growth: n === null ? null : text })}
+            onChange={(v) => onSet({ rent_growth: v === "" ? null : v })}
           />
         </Field>
         <PctField
@@ -853,10 +877,11 @@ function RentalFields({
           onValue={(v) => onSet({ vacancy_pct: v })}
         />
         <Field label="Expenses a year (today's $)" help="rental.expenses">
-          <NumberInput
+          <MoneyBox
+            per="yr"
             aria-label={`${name} rental expenses`}
             value={x.rental_expenses_annual ?? "0"}
-            onValue={(_, text) => onSet({ rental_expenses_annual: text })}
+            onChange={(v) => onSet({ rental_expenses_annual: v })}
           />
         </Field>
         <Field label="Depreciate" help="rental.depreciate">
@@ -868,11 +893,11 @@ function RentalFields({
           />
         </Field>
         <Field label="Depreciable basis (blank: 80%)" help="rental.basis">
-          <NumberInput
+          <MoneyBox
             nullable
             aria-label={`${name} depreciable basis`}
             value={x.depreciable_basis}
-            onValue={(n, text) => onSet({ depreciable_basis: n === null ? null : text })}
+            onChange={(v) => onSet({ depreciable_basis: v === "" ? null : v })}
           />
         </Field>
       </div>
@@ -988,19 +1013,18 @@ function PropertiesBlock({
                   </select>
                 </Field>
                 <Field label="Value (today's $)" help="properties.value">
-                  <NumberInput
+                  <MoneyBox
                     aria-label={`Property ${n} value`}
                     value={x.value}
-                    onValue={(_, text) => set({ value: text })}
+                    onChange={(v) => set({ value: v })}
                   />
                 </Field>
-                <Field label="Growth (blank: inflation)" help="properties.growth">
-                  <NumberInput
+                <Field label="Growth (%, blank: inflation)" help="properties.growth">
+                  <PercentBox
                     nullable
-                    step={0.001}
                     aria-label={`Property ${n} growth`}
                     value={x.growth}
-                    onValue={(g, text) => set({ growth: g === null ? null : text })}
+                    onChange={(v) => set({ growth: v === "" ? null : v })}
                   />
                 </Field>
                 <AssessedField
@@ -1013,6 +1037,7 @@ function PropertiesBlock({
                 <Field label="Sold in (blank: never)" help="properties.sold_year">
                   <NumberInput
                     nullable
+                    inputMode="numeric"
                     aria-label={`Property ${n} sold year`}
                     value={x.sold_year}
                     onValue={(year) => set({ sold_year: year })}

@@ -13,6 +13,7 @@ import {
 } from "./api";
 import { MoneyInput } from "./FormFields";
 import { SPENDING_NOTE } from "./help";
+import { personNames } from "./labels";
 import {
   PHASE_ORDER,
   PHASE_TITLE,
@@ -244,6 +245,7 @@ function OopGrid({
                   <MoneyInput
                     label={`${people.length > 1 ? `${name}, ${lower(PHASE_TITLE[phase])}` : PHASE_TITLE[phase]}: out-of-pocket per year (today's $)`}
                     help="health.costs.out_of_pocket"
+                    per="yr"
                     nullable
                     placeholder="0"
                     value={entry[phase]?.out_of_pocket_annual ?? ""}
@@ -337,6 +339,7 @@ function OutOfPocketSection({
         <MoneyInput
           label="Household out-of-pocket medical per year (today's $)"
           help="health.medical"
+          per="yr"
           value={scenario.spending.medical_annual ?? "0"}
           onChange={(v) => set({ spending: { ...scenario.spending, medical_annual: v } })}
         />
@@ -456,6 +459,7 @@ function PremiumsSection({
                   <MoneyInput
                     label={`${people.length > 1 ? `${name}: ` : ""}${row.label}`}
                     help={row.help}
+                    per="yr"
                     nullable
                     placeholder="not entered"
                     value={entry[row.phase]?.premium_annual ?? ""}
@@ -524,8 +528,9 @@ export default function HealthCostsFields({
   collapsePremiums?: boolean;
 }) {
   const library = useQuery({ queryKey: ["locations"], queryFn: listLocations }).data ?? [];
-  const people: [Owner, string][] = [["taxpayer", scenario.taxpayer.name || "Taxpayer"]];
-  if (scenario.spouse) people.push(["spouse", scenario.spouse.name || "Spouse"]);
+  const names = personNames(scenario);
+  const people: [Owner, string][] = [["taxpayer", names.taxpayer]];
+  if (scenario.spouse) people.push(["spouse", names.spouse]);
   const shown = owners ? people.filter(([o]) => owners.includes(o)) : people;
   const premiums = (
     <PremiumsSection scenario={scenario} set={set} people={shown} library={library} />

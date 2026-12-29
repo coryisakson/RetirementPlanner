@@ -34,7 +34,9 @@ test("account labels show owner, account and employer", () => {
       owners,
     ),
   ).toBe("Dana Roth IRA");
-  expect(accountLabel("x", undefined, k401("x", "401k", "", "spouse"), {})).toBe("Spouse 401k");
+  expect(accountLabel("x", undefined, k401("x", "401k", "", "spouse"), {})).toBe(
+    "Your spouse's 401k",
+  );
 });
 
 test("series by account keep their colors; by type groups accounts of a kind", () => {
@@ -116,7 +118,7 @@ test("results show the waterfall, RMD threshold, legend; levers run and store", 
   openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
 
-  expect(screen.getByLabelText("Chart legend")).toHaveTextContent("Taxpayer Joint brokerage");
+  expect(screen.getByLabelText("Chart legend")).toHaveTextContent("Your Joint brokerage");
   fireEvent.click(screen.getByLabelText("By type"));
   expect(screen.getByLabelText("Chart legend")).toHaveTextContent("Brokerage (taxable)");
 

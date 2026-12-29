@@ -75,7 +75,7 @@ test("timeline editor adds segments, ticks the regime checklist and sets the mor
   const add = within(draft).getByRole("button", { name: "Add mortgage" });
   for (const [label, value] of [
     [/^Balance owed/, "250000"],
-    [/^Annual rate/, "0.06"],
+    [/^Annual rate/, "6"], // typed as a percent (I-S4), stored as 0.06
     [/^Monthly payment/, "1800"],
     [/^Months left/, "200"],
   ] as const) {

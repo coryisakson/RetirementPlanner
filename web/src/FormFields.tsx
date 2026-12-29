@@ -30,10 +30,41 @@ export function Field({
   label,
   help,
   inline,
+  hint,
   children,
 }: {
   label: string;
   /** Id of the field's entry in the help registry. */
+  help?: string;
+  inline?: boolean;
+  /** A short grey line under the box ("age 62"), outside the label so the field's name stays
+   * its label. */
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  const field = (
+    <FieldBody label={label} help={help} inline={inline}>
+      {children}
+    </FieldBody>
+  );
+  // A field given a hint keeps the wrapper while the hint is empty, so the box is not remounted
+  // (and does not lose focus) when the hint appears.
+  if (hint === undefined) return field;
+  return (
+    <div className="field-with-hint">
+      {field}
+      {hint !== null && hint !== "" && <span className="field-hint">{hint}</span>}
+    </div>
+  );
+}
+
+function FieldBody({
+  label,
+  help,
+  inline,
+  children,
+}: {
+  label: string;
   help?: string;
   inline?: boolean;
   children: ReactNode;
@@ -126,18 +157,60 @@ export function Check({
   );
 }
 
-export function MoneyInput({
-  label,
+/** How often a money amount recurs, shown inside the box ("/yr", "/mo"); none for a one-off
+ * amount or a balance. */
+export type MoneyPer = "yr" | "mo";
+
+/** The money box without its label: "$" in front, thousands separators while not focused, and
+ * "/yr" or "/mo" at the end. Commits the decimal text ("11000.5"), or "" when blank and
+ * `nullable`. */
+export function MoneyBox({
   value,
   onChange,
+  per,
+  min = 0,
   disabled = false,
   nullable = false,
-  help,
   placeholder,
+  ...rest
+}: {
+  value: unknown;
+  onChange: (v: string) => void;
+  per?: MoneyPer;
+  min?: number;
+  disabled?: boolean;
+  nullable?: boolean;
+  placeholder?: string;
+  "data-path"?: string;
+  "aria-label"?: string;
+}) {
+  return (
+    <NumberInput
+      {...rest}
+      min={min}
+      step={1}
+      grouped
+      prefix="$"
+      suffix={per && `/${per}`}
+      disabled={disabled}
+      nullable={nullable}
+      placeholder={placeholder}
+      // Whole dollars stored as "11000.00" show as "11000", like the boxes typed in by hand.
+      value={value == null ? "" : String(value).replace(/\.00$/, "")}
+      onValue={(_, text) => onChange(text)}
+    />
+  );
+}
+
+export function MoneyInput({
+  label,
+  help,
+  ...box
 }: {
   label: string;
   value: unknown;
   onChange: (v: string) => void;
+  per?: MoneyPer;
   disabled?: boolean;
   /** Blank is allowed and passed on as "" (default: a blank box is an error). */
   nullable?: boolean;
@@ -146,18 +219,43 @@ export function MoneyInput({
 }) {
   return (
     <Field label={label} help={help}>
-      <NumberInput
-        min={0}
-        step={1}
-        inputMode="decimal"
-        disabled={disabled}
-        nullable={nullable}
-        placeholder={placeholder}
-        // Whole dollars stored as "11000.00" show as "11000", like the boxes typed in by hand.
-        value={value == null ? "" : String(value).replace(/\.00$/, "")}
-        onValue={(_, text) => onChange(text)}
-      />
+      <MoneyBox {...box} />
     </Field>
+  );
+}
+
+/** The percent box without its label: typed as a percent ("6.5"), committed as the decimal
+ * fraction ("0.065"), or "" when blank and `nullable`. */
+export function PercentBox({
+  value,
+  onChange,
+  min = -100,
+  max = 100,
+  nullable = false,
+  placeholder,
+  ...rest
+}: {
+  value: string | null | undefined;
+  onChange: (v: string) => void;
+  min?: number;
+  max?: number;
+  nullable?: boolean;
+  placeholder?: string;
+  "data-path"?: string;
+  "aria-label"?: string;
+}) {
+  return (
+    <NumberInput
+      {...rest}
+      step="any"
+      min={min}
+      max={max}
+      suffix="%"
+      nullable={nullable}
+      placeholder={placeholder}
+      value={toPercent(value)}
+      onValue={(_, text) => onChange(text === "" ? "" : fromPercent(text))}
+    />
   );
 }
 
@@ -180,14 +278,12 @@ export function PercentInput({
 }) {
   return (
     <Field label={`${label} (%)`} help={help}>
-      <NumberInput
-        step="any"
+      <PercentBox
+        value={value}
+        onChange={onChange}
         min={min}
-        max={100}
         nullable={nullable}
         placeholder={placeholder}
-        value={toPercent(value)}
-        onValue={(_, text) => onChange(text === "" ? "" : fromPercent(text))}
       />
     </Field>
   );

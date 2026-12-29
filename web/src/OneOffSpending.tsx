@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { OneOffSpending, Scenario } from "./api";
 import { planEnd } from "./costWarnings";
-import { Field } from "./FormFields";
+import { Field, MoneyBox, MoneyInput } from "./FormFields";
 import { fromPercent, isAmount, money } from "./format";
 import NumberInput, { useNumberBlocked } from "./NumberInput";
 import RepeatingList from "./RepeatingList";
@@ -104,20 +104,18 @@ function RepeatHelper({
             onValue={(_, text) => setTo(text)}
           />
         </Field>
-        <Field label="First-year amount (nominal $)" help="oneoff.repeat_amount">
-          <NumberInput
-            min={0}
-            step={1}
-            inputMode="decimal"
-            value={first}
-            onValue={(_, text) => setFirst(text)}
-          />
-        </Field>
+        <MoneyInput
+          label="First-year amount (that year's dollars)"
+          help="oneoff.repeat_amount"
+          value={first}
+          onChange={setFirst}
+        />
         <Field label="Yearly growth (%)" help="oneoff.repeat_growth">
           <NumberInput
             step="any"
             min={-100}
             max={100}
+            suffix="%"
             value={growth}
             onValue={(_, text) => setGrowth(text)}
           />
@@ -152,7 +150,8 @@ export default function OneOffSpendingFields({
     <fieldset className="one-off">
       <legend>One-time spending items</legend>
       <p className="muted help">
-        Extra spending in a single year (a car, a roof), in that year&apos;s nominal dollars.
+        Extra spending in a single year (a car, a roof), in that year&apos;s dollars (not adjusted
+        for inflation).
       </p>
       <RepeatingList<OneOffSpending>
         label="One-time spending items"
@@ -164,7 +163,7 @@ export default function OneOffSpendingFields({
         columns={[
           { header: "Year", cell: (o) => o.year },
           { header: "Label", cell: (o) => o.label || "—" },
-          { header: "Amount (nominal $)", cell: (o) => money(Number(o.amount)), numeric: true },
+          { header: "Amount (that year's $)", cell: (o) => money(Number(o.amount)), numeric: true },
         ]}
         warn={(o) =>
           !Number.isFinite(Number(o.amount)) || Number(o.amount) < 0
@@ -179,19 +178,17 @@ export default function OneOffSpendingFields({
           <>
             <Field label="Year" help="oneoff.year">
               <NumberInput
+                inputMode="numeric"
                 aria-label={`Year of item ${i + 1}`}
                 value={o.year}
                 onValue={(n) => update({ ...o, year: n })}
               />
             </Field>
-            <Field label="Amount (nominal $)" help="oneoff.amount">
-              <NumberInput
-                min={0}
-                step={1}
-                inputMode="decimal"
+            <Field label="Amount (that year's dollars)" help="oneoff.amount">
+              <MoneyBox
                 aria-label={`Amount of item ${i + 1}`}
                 value={o.amount}
-                onValue={(_, text) => update({ ...o, amount: text })}
+                onChange={(v) => update({ ...o, amount: v })}
               />
             </Field>
             <Field label="Label">
@@ -207,8 +204,8 @@ export default function OneOffSpendingFields({
       />
       {items.length > 0 && (
         <p className="muted help">
-          {items.length} item{items.length === 1 ? "" : "s"}, {money(total)} in total (nominal, not
-          inflation-adjusted).
+          {items.length} item{items.length === 1 ? "" : "s"}, {money(total)} in total (in each
+          item&apos;s year&apos;s dollars, not adjusted for inflation).
         </p>
       )}
       <RepeatHelper

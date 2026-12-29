@@ -163,11 +163,11 @@ test("repeat helper form adds rows and reports skipped duplicate years", () => {
   const set = (label: string, value: string) =>
     fireEvent.change(within(helper).getByLabelText(label), { target: { value } });
   const add = within(helper).getByRole("button", { name: "Add one item per year" });
-  set("First-year amount (nominal $)", "");
+  set("First-year amount (that year's dollars)", "");
   expect(add).toBeDisabled();
   set("Start year", "2060");
   set("End year", "2062");
-  set("First-year amount (nominal $)", "10000");
+  set("First-year amount (that year's dollars)", "10000");
   set("Yearly growth (%)", "3");
   fireEvent.click(add);
   expect(latest!.spending.one_off).toEqual([

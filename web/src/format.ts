@@ -16,6 +16,30 @@ export function isAmount(value: unknown): boolean {
   return Number.isFinite(n) && n >= 0;
 }
 
+const isoDate = (s: string | null | undefined) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? "");
+
+/** Whole years from a birth date to a date (both "YYYY-MM-DD"): the age on that day, counting
+ * the birthday itself. Null when either date is missing or incomplete. */
+export function ageOn(birth: string | null | undefined, day: string | null | undefined) {
+  if (!isoDate(birth) || !isoDate(day)) return null;
+  const years = Number(day!.slice(0, 4)) - Number(birth!.slice(0, 4));
+  const age = day!.slice(5) < birth!.slice(5) ? years - 1 : years;
+  return age >= 0 ? age : null;
+}
+
+/** "age 62" for the age on a date, or "" while it cannot be told (the hint next to a date box). */
+export const ageOnText = (birth: string | null | undefined, day: string | null | undefined) => {
+  const age = ageOn(birth, day);
+  return age === null ? "" : `age ${age}`;
+};
+
+/** "age 62 in 2030": the age reached during a year (the year minus the birth year), or "". */
+export function ageInYearText(birth: string | null | undefined, year: number | null | undefined) {
+  if (!isoDate(birth) || year == null || !Number.isInteger(year)) return "";
+  const age = year - Number(birth!.slice(0, 4));
+  return age >= 0 && age <= 130 ? `age ${age} in ${year}` : "";
+}
+
 /** A stored UTC timestamp in the browser's local time, minutes precision. */
 export function when(iso: string): string {
   return new Date(iso).toLocaleString("en-US", {
@@ -73,7 +97,7 @@ export function fromPercent(input: string): string {
 }
 
 export function toPercent(fraction: string | null | undefined): string {
-  if (fraction == null) return "";
+  if (fraction == null || fraction === "") return "";
   return String(Number((Number(fraction) * 100).toFixed(4)));
 }
 

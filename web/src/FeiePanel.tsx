@@ -8,6 +8,7 @@ import {
 } from "./api";
 import { Check, Field } from "./FormFields";
 import { money } from "./format";
+import { personNames } from "./labels";
 import NumberInput from "./NumberInput";
 
 type Owner = "taxpayer" | "spouse";
@@ -60,8 +61,9 @@ export function FeieSegmentFields({
 }) {
   const seg = (scenario.location_timeline ?? [])[index];
   if (!seg || !profile || profile.us_resident) return null;
-  const people: [Owner, string][] = [["taxpayer", scenario.taxpayer.name || "Taxpayer"]];
-  if (scenario.spouse) people.push(["spouse", scenario.spouse.name || "Spouse"]);
+  const names = personNames(scenario);
+  const people: [Owner, string][] = [["taxpayer", names.taxpayer]];
+  if (scenario.spouse) people.push(["spouse", names.spouse]);
   // Only for someone with wages in these years (most people abroad are retired); a claim already
   // saved stays visible so it can be seen and unticked.
   const claimed = Object.values(seg.feie ?? {}).some((c) => c?.claim_feie);
@@ -153,6 +155,7 @@ export function FeieSegmentFields({
                   >
                     <NumberInput
                       nullable
+                      inputMode="numeric"
                       min={0}
                       max={366}
                       value={c.physical_presence_full_days}

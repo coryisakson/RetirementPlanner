@@ -4,7 +4,14 @@ import CostNotices from "./CostNotices";
 import { effectiveTimeline, housingNotices, locationNotice } from "./costWarnings";
 import { money, percent } from "./format";
 import { SPENDING_NOTE } from "./help";
-import { COVERAGE_LABELS, KIND_LABELS, capitalize, humanize } from "./labels";
+import {
+  COVERAGE_LABELS,
+  KIND_LABELS,
+  capitalize,
+  humanize,
+  personName,
+  personNames,
+} from "./labels";
 import {
   PHASE_ORDER,
   PHASE_TITLE,
@@ -153,8 +160,7 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
   const changes = saved ? diffScenarios(saved, s) : [];
   const people: [string, PersonPlan][] = [["taxpayer", s.taxpayer]];
   if (s.spouse) people.push(["spouse", s.spouse]);
-  const nameOf = (role: string) =>
-    (role === "spouse" ? s.spouse?.name : s.taxpayer.name) || capitalize(role);
+  const nameOf = (role: string) => personName(personNames(s), role);
   const locationName = (id: string) =>
     [...(s.locations ?? []), ...(s.location ? [s.location] : [])].find((l) => l.id === id)?.name ??
     id;
@@ -235,7 +241,7 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
             ["Life expectancy (years)", true],
           ]}
           rows={people.map(([role, p]) => [
-            capitalize(role),
+            role === "spouse" ? "Your spouse" : "You",
             p.name || dash,
             p.birth_date || dash,
             p.birth_date ? s.start_year - Number(p.birth_date.slice(0, 4)) : dash,

@@ -7,9 +7,9 @@ import {
   type Scenario,
 } from "./api";
 import Explainer from "./Explainer";
-import { Check, Field } from "./FormFields";
-import { fromPercent, isAmount, money, toPercent } from "./format";
-import NumberInput from "./NumberInput";
+import { Check, Field, MoneyInput, PercentBox } from "./FormFields";
+import { ageInYearText, isAmount, money } from "./format";
+import { personNames } from "./labels";
 import RepeatingList from "./RepeatingList";
 
 const REL_LABELS: Record<string, string> = {
@@ -49,6 +49,7 @@ export default function EstateFields({
   const estate: EstatePlan = { ...DEFAULT_ESTATE, ...(scenario.estate ?? {}) };
   const setEstate = (patch: Partial<EstatePlan>) => onChange({ estate: { ...estate, ...patch } });
   const heirs = estate.heirs;
+  const spouse = personNames(scenario).spouse;
   const freshId = () => {
     let n = heirs.length + 1;
     while (heirs.some((h) => h.id === `heir-${n}`)) n += 1;
@@ -133,20 +134,20 @@ export default function EstateFields({
                 ))}
               </select>
             </Field>
-            <Field label="Birth date">
+            <Field label="Birth date" hint={ageInYearText(h.birth_date, scenario.start_year)}>
               <input
                 type="date"
                 value={h.birth_date}
                 onChange={(e) => update({ ...h, birth_date: e.target.value })}
               />
             </Field>
-            <Field label="Other income (today's $)" help="heir.income">
-              <NumberInput
-                min={0}
-                value={h.income}
-                onValue={(_, text) => update({ ...h, income: text })}
-              />
-            </Field>
+            <MoneyInput
+              label="Other income (today's $)"
+              help="heir.income"
+              per="yr"
+              value={h.income}
+              onChange={(v) => update({ ...h, income: v })}
+            />
             <Field label="Filing status" help="heir.filing_status">
               <select
                 value={h.filing_status}
@@ -199,21 +200,18 @@ export default function EstateFields({
             onChange={(on) => setEstate({ survivor_dependent_child: on })}
           />
           <Field label="Survivor spending (% of the couple's)" help="estate.survivor_spending">
-            <NumberInput
+            <PercentBox
               min={1}
               max={200}
-              step="any"
-              value={toPercent(estate.survivor_spending_share ?? "1")}
-              onValue={(_, text) => setEstate({ survivor_spending_share: fromPercent(text) })}
+              value={estate.survivor_spending_share ?? "1"}
+              onChange={(v) => setEstate({ survivor_spending_share: v })}
             />
           </Field>
           <Field label="Pension continued to the survivor (%)" help="estate.pension_survivor">
-            <NumberInput
+            <PercentBox
               min={0}
-              max={100}
-              step="any"
-              value={toPercent(estate.pension_survivor_share ?? "0")}
-              onValue={(_, text) => setEstate({ pension_survivor_share: fromPercent(text) })}
+              value={estate.pension_survivor_share ?? "0"}
+              onChange={(v) => setEstate({ pension_survivor_share: v })}
             />
           </Field>
           <Check
@@ -238,9 +236,9 @@ export default function EstateFields({
             onChange={(e) => designate(a.account.id, e.target.value)}
           >
             <option value="default">
-              {scenario.spouse ? "Spouse, then the heirs equally" : "The heirs equally"}
+              {spouse ? `${spouse}, then the heirs equally` : "The heirs equally"}
             </option>
-            {scenario.spouse && <option value="spouse">Spouse only</option>}
+            {spouse && <option value="spouse">{spouse} only</option>}
             {heirs.length > 1 && <option value="heirs">The heirs equally (skip the spouse)</option>}
             {heirs.map((h) => (
               <option key={h.id} value={h.id}>

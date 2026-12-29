@@ -121,10 +121,11 @@ test("every input section is reachable through exactly one input tab", async () 
       expect(within(panel).getByText(section, { selector: "legend, button" })).toBeVisible();
       seen.push(section);
     }
-    // No top-level section in the panel is missing from the list.
-    const legends = Array.from(panel.querySelectorAll(".tab-grid > fieldset > legend")).map(
-      (l) => l.textContent,
-    );
+    // No top-level section in the panel is missing from the list. A person's section is headed by
+    // their name (I-S4: names, not roles), so it is told by `data-owner` instead.
+    const legends = Array.from(
+      panel.querySelectorAll(".tab-grid > fieldset:not([data-owner]) > legend"),
+    ).map((l) => l.textContent);
     for (const l of legends) expect(tab.sections as readonly string[]).toContain(l);
   }
   expect(new Set(seen).size).toBe(seen.length);

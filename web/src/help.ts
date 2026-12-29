@@ -619,7 +619,7 @@ export const HELP: Record<string, HelpEntry> = {
   // Housing
   "mortgage.balance": { short: "Amount still owed, in dollars." },
   "mortgage.annual_rate": {
-    short: "Yearly interest rate as a decimal: 0.065 means 6.5%.",
+    short: "Yearly interest rate, in % (for example 6.5).",
   },
   "mortgage.monthly_payment": {
     short: "Principal and interest per month, in dollars, without escrow.",
@@ -655,7 +655,7 @@ export const HELP: Record<string, HelpEntry> = {
     short: "What the property is worth today, in dollars.",
   },
   "properties.growth": {
-    short: "Yearly value growth as a decimal (0.03 is 3%). Blank: inflation.",
+    short: "Yearly value growth, in % (for example 3). Blank: inflation.",
   },
   "properties.assessed_ratio": {
     short:
@@ -736,7 +736,7 @@ export const HELP: Record<string, HelpEntry> = {
     sourceKey: "rental",
   },
   "rental.growth": {
-    short: "Yearly rent growth as a decimal (0.03 is 3%). Blank: inflation.",
+    short: "Yearly rent growth, in % (for example 3). Blank: inflation.",
   },
   "rental.vacancy": {
     short: "Share of the year the property is empty, 0 to 100%.",

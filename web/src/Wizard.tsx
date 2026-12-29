@@ -187,8 +187,9 @@ function StepBody({
         <>
           <HouseholdFields scenario={scenario} set={set} basic />
           <PersonFields
-            title="Taxpayer"
+            owner="taxpayer"
             person={scenario.taxpayer}
+            startYear={scenario.start_year}
             onChange={(p) => set({ taxpayer: p })}
             basic
           />
@@ -203,8 +204,9 @@ function StepBody({
           />
           {scenario.spouse && (
             <PersonFields
-              title="Spouse"
+              owner="spouse"
               person={scenario.spouse}
+              startYear={scenario.start_year}
               onChange={(p) => set({ spouse: p })}
               basic
             />
@@ -218,7 +220,7 @@ function StepBody({
         <>
           <Explainer id="income" />
           <PersonIncomeFields
-            title="Taxpayer wages and Social Security"
+            owner="taxpayer"
             person={scenario.taxpayer}
             ssOff={ssOff}
             claimLocked={claimLocked}
@@ -226,7 +228,7 @@ function StepBody({
           />
           {scenario.spouse && (
             <PersonIncomeFields
-              title="Spouse wages and Social Security"
+              owner="spouse"
               person={scenario.spouse}
               ssOff={ssOff}
               claimLocked={claimLocked}

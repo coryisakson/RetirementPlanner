@@ -71,7 +71,7 @@ function Costs({ initial }: { initial: Scenario }) {
 
 test("a blank premium box says 'not entered' and carries the counted-as-$0 note; a typed 0 does not", () => {
   wrap(<Costs initial={HEALTH} />);
-  const name = SAMPLE.taxpayer.name || "Taxpayer";
+  const name = SAMPLE.taxpayer.name || "You";
   const box = screen.getByLabelText(`${name}: Other premium: retiree, COBRA or dental (not ACA)`);
   expect(box).toHaveAttribute("placeholder", "not entered");
   const cell = box.closest(".oop-cell") as HTMLElement;
@@ -91,8 +91,8 @@ test("a phase the person never reaches gets no not-entered note", () => {
   wrap(<Costs initial={{ ...HEALTH, end_year: 2027 }} />);
   const notes = screen.queryAllByText("Not entered, counted as $0.");
   expect(notes.map((n) => n.closest(".oop-cell")!.querySelector("input")!.id)).toEqual([
-    screen.getByLabelText("Taxpayer: Employee share of employer premium").id,
-    screen.getByLabelText("Spouse: Other premium: retiree, COBRA or dental (not ACA)").id,
+    screen.getByLabelText("You: Employee share of employer premium").id,
+    screen.getByLabelText("Your spouse: Other premium: retiree, COBRA or dental (not ACA)").id,
   ]);
 });
 
@@ -148,12 +148,15 @@ test("Plan summary: coverage names as on the Health tab, the benchmark when the 
 test("Plan summary lists the other premiums per person and phase, blanks as not entered", () => {
   render(<PlanSummary scenario={HEALTH} onOpenInput={() => {}} />);
   const table = screen.getByRole("table", { name: "Other premiums" });
-  const name = SAMPLE.taxpayer.name || "Taxpayer";
-  const medigap = within(table).getByRole("row", { name: new RegExp(`${name}.*65 and over`) });
+  const name = SAMPLE.taxpayer.name || "You";
+  // "You" is a prefix of "Your spouse": match the whole word.
+  const medigap = within(table).getByRole("row", {
+    name: new RegExp(`^${name}\\b.*65 and over`),
+  });
   expect(medigap).toHaveTextContent("Medigap and Part D");
   expect(medigap).toHaveTextContent("$2,400");
   const retiree = within(table).getByRole("row", {
-    name: new RegExp(`${name}.*Retired before 65`),
+    name: new RegExp(`^${name}\\b.*Retired before 65`),
   });
   expect(retiree).toHaveTextContent("not entered (counted as $0)");
 });

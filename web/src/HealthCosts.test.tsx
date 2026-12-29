@@ -92,14 +92,14 @@ test("a by-person plan opens in by-person mode: the grid and never the household
   expect(screen.getByRole("radio", { name: "By person and phase" })).toBeChecked();
   expect(screen.queryByLabelText(HOUSEHOLD_LABEL)).toBeNull();
   expect(
-    screen.getByLabelText("Taxpayer, while working: out-of-pocket per year (today's $)"),
+    screen.getByLabelText("You, while working: out-of-pocket per year (today's $)"),
   ).toHaveValue(1500);
   expect(
-    screen.getByLabelText("Spouse, retired before 65: out-of-pocket per year (today's $)"),
+    screen.getByLabelText("Your spouse, retired before 65: out-of-pocket per year (today's $)"),
   ).toHaveValue(null);
   // A blank cell shows 0 as a placeholder, not prose.
   expect(
-    screen.getByLabelText("Spouse, retired before 65: out-of-pocket per year (today's $)"),
+    screen.getByLabelText("Your spouse, retired before 65: out-of-pocket per year (today's $)"),
   ).toHaveAttribute("placeholder", "0");
   expect(screen.getByTestId("oop-total")).toHaveTextContent("Household total today: $1,500.");
   expect(latest).toBeNull();
@@ -122,8 +122,8 @@ test("with one person there is no person heading and one column group", () => {
     { person: "taxpayer", working: { out_of_pocket_annual: "900" } },
   ]);
   render(<Harness initial={solo} />);
-  expect(screen.queryByRole("heading", { name: "Taxpayer", level: 4 })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "Spouse", level: 4 })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "You", level: 4 })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Your spouse", level: 4 })).toBeNull();
   expect(cells().length).toBe(3);
   expect(screen.getByLabelText("While working: out-of-pocket per year (today's $)")).toHaveValue(
     900,
@@ -141,7 +141,7 @@ test("household -> by person writes nothing until Apply; Apply keeps the househo
   ).toBeInTheDocument();
   // 10,000 / 2 people, in every phase each person reaches, as ordinary editable values.
   const alexWorking = screen.getByLabelText(
-    "Taxpayer, while working: out-of-pocket per year (today's $)",
+    "You, while working: out-of-pocket per year (today's $)",
   );
   expect(alexWorking).toHaveValue(5000);
   fireEvent.change(alexWorking, { target: { value: "6000" } });
@@ -254,7 +254,7 @@ test("the premiums grid uses the new labels, hints and an ACA pointer; premiums 
   };
   render(<Harness initial={withAca} />);
   expect(screen.getByRole("heading", { name: "Other premiums" })).toBeInTheDocument();
-  const label = "Taxpayer: Other premium: retiree, COBRA or dental (not ACA)";
+  const label = "You: Other premium: retiree, COBRA or dental (not ACA)";
   fireEvent.change(screen.getByLabelText(label), { target: { value: "3000" } });
   expect(latest!.health!.costs).toEqual([
     { person: "taxpayer", before_65: { premium_annual: "3000" } },

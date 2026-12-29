@@ -205,6 +205,84 @@ legend {
   min-width: 0;
 }
 
+.field-with-hint > .field,
+.field-with-hint > .has-help > .field {
+  margin-bottom: 0;
+}
+
+.field-hint {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--fg-muted);
+  font-size: 0.85rem;
+}
+
+/* A number box with its unit inside: "$ 11,000 /yr", "6.5 %". */
+.affix {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.affix > input {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+/* The unit sits where the browser's arrows would be. */
+.affix > input {
+  appearance: textfield;
+}
+
+.affix > input::-webkit-inner-spin-button,
+.affix > input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* "11,000" drawn over the box's own "11000" while it is not focused. */
+.affix > input.shows-grouped {
+  color: transparent;
+}
+
+.affix-shown::after {
+  content: attr(data-shown);
+  position: absolute;
+  top: 50%;
+  left: calc(0.4rem + 1px);
+  transform: translateY(-50%);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+.affix-shown.after-prefix::after {
+  left: calc(1.2rem + 1px);
+}
+
+.affix > input.has-prefix {
+  padding-left: 1.2rem;
+}
+
+.affix[data-prefix]::before,
+.affix[data-suffix]::after {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fg-muted);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+.affix[data-prefix]::before {
+  content: attr(data-prefix);
+  left: 0.45rem;
+}
+
+.affix[data-suffix]::after {
+  content: attr(data-suffix);
+  right: 0.45rem;
+}
+
 .row {
   display: grid;
   grid-template-columns: 1fr 1fr;
