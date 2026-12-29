@@ -361,7 +361,7 @@ function duplicateAccount(plan: AccountPlan, scenario: Scenario): AccountPlan {
   return copy;
 }
 
-const accountBalance = (p: AccountPlan) => buckets(p.account).reduce((s, [, v]) => s + v, 0);
+export const accountBalance = (p: AccountPlan) => buckets(p.account).reduce((s, [, v]) => s + v, 0);
 
 /** The row warning for an account: a negative balance or contribution (the form rejects both). */
 function accountWarning(p: AccountPlan): string | null {
@@ -1358,11 +1358,14 @@ export function SpendingFields({
   scenario,
   set,
   onOpenHealthCosts,
+  guided = false,
 }: {
   scenario: Scenario;
   set: SetScenario;
   /** Goes to the Health costs area (the Health tab, or the wizard's own copy of it). */
   onOpenHealthCosts?: () => void;
+  /** The guided wizard: no working-years floor note and no pointer to a panel it lacks. */
+  guided?: boolean;
 }) {
   return (
     <fieldset className="spending">
@@ -1372,9 +1375,11 @@ export function SpendingFields({
         <p className="spending-note" data-testid="spending-note">
           {SPENDING_NOTE}
         </p>
-        <p className="spending-note" data-testid="spending-floor-note">
-          {SPENDING_FLOOR_NOTE}
-        </p>
+        {!guided && (
+          <p className="spending-note" data-testid="spending-floor-note">
+            {SPENDING_FLOOR_NOTE}
+          </p>
+        )}
       </PhoneFold>
       <MoneyInput
         label="Annual spending (today's $)"
@@ -1389,7 +1394,9 @@ export function SpendingFields({
         checked={scenario.spending.indexed}
         onChange={(on) => set({ spending: { ...scenario.spending, indexed: on } })}
       />
-      <p className="muted help">The spending strategy is in the Budget and Market panel.</p>
+      {!guided && (
+        <p className="muted help">The spending strategy is in the Budget and Market panel.</p>
+      )}
       {onOpenHealthCosts && (
         <p className="muted help">
           Health premiums and out-of-pocket medical are not part of this amount:{" "}
@@ -1407,8 +1414,16 @@ export function SpendingFields({
   );
 }
 
-/** Inflation and the four fixed returns. */
-export function AssumptionsFields({ scenario, set }: { scenario: Scenario; set: SetScenario }) {
+/** Inflation and the four fixed returns (`realEstate` false: the wizard, which has no property). */
+export function AssumptionsFields({
+  scenario,
+  set,
+  realEstate = true,
+}: {
+  scenario: Scenario;
+  set: SetScenario;
+  realEstate?: boolean;
+}) {
   const returns = scenario.assumptions.returns;
   const setReturn = (cls: string, v: string) =>
     set({ assumptions: { ...scenario.assumptions, returns: { ...returns, [cls]: v } } });
@@ -1450,12 +1465,14 @@ export function AssumptionsFields({ scenario, set }: { scenario: Scenario; set: 
         value={returns.cash}
         onChange={(v) => setReturn("cash", v)}
       />
-      <PercentInput
-        label="Real estate return"
-        help="assumptions.returns.real_estate"
-        value={returns.real_estate}
-        onChange={(v) => setReturn("real_estate", v)}
-      />
+      {realEstate && (
+        <PercentInput
+          label="Real estate return"
+          help="assumptions.returns.real_estate"
+          value={returns.real_estate}
+          onChange={(v) => setReturn("real_estate", v)}
+        />
+      )}
     </fieldset>
   );
 }

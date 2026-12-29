@@ -3,6 +3,19 @@ import type { Scenario } from "./api";
 export const DRAFT_KEY = "rp.wizard.draft";
 export const STEP_KEY = "rp.wizard.step";
 
+/** The guided new plan's steps (the server keeps the step index of an unfinished one). */
+export const WIZARD_STEPS = [
+  { id: "household", title: "About you" },
+  { id: "accounts", title: "Your savings" },
+  { id: "income", title: "Income and Social Security" },
+  { id: "spending", title: "Your spending" },
+  { id: "assumptions", title: "Markets" },
+  { id: "review", title: "Review and create" },
+] as const;
+
+/** "Delete this unfinished plan?": Cancel in the wizard and Delete on the home card. */
+export const DELETE_UNFINISHED = "Delete this unfinished plan?";
+
 /** A scenario with nothing entered about the household (UX I-S2, owner decision D1): the person
  * starts empty (no name, birth date, retirement date, wages or Social Security), and accounts,
  * spouse, heirs, health coverage, one-off items, properties, places, mortgage and home are

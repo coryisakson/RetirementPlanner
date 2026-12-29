@@ -277,3 +277,18 @@ class ProjectionCacheRow(Base):
     result_json: Mapped[str] = mapped_column(Text)
     engine_version: Mapped[str] = mapped_column(Text)
     created_at: Mapped[str] = mapped_column(Text)  # ISO-8601 UTC text
+
+
+class WizardDraft(Base):
+    """The unfinished guided new plan (UX I-S6, owner decision D2): one row at most, written once
+    step 1 is done and deleted on Create or Cancel. Not a `Plan`, so it never shows in the plans
+    list; home shows it as "Finish your new plan". Not validated (a half-filled wizard may not be
+    a valid scenario yet)."""
+
+    __tablename__ = "wizard_draft"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scenario_json: Mapped[str] = mapped_column(Text)
+    step: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

@@ -1539,6 +1539,27 @@ export async function undoPlan(id: number): Promise<UndoResult> {
   return parse<UndoResult>(await fetch(`/api/plans/${id}/undo`, send("POST")));
 }
 
+/** The unfinished guided new plan, kept on the server (UX I-S6, owner decision D2). */
+export interface WizardDraft {
+  scenario: Scenario;
+  step: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getWizardDraft(): Promise<WizardDraft | null> {
+  return parse<WizardDraft | null>(await fetch("/api/wizard-draft"));
+}
+
+export async function putWizardDraft(scenario: Scenario, step: number): Promise<WizardDraft> {
+  return parse<WizardDraft>(await fetch("/api/wizard-draft", send("PUT", { scenario, step })));
+}
+
+export async function deleteWizardDraft(): Promise<void> {
+  const res = await fetch("/api/wizard-draft", send("DELETE"));
+  if (!res.ok) throw new ApiError(`Delete failed (${res.status})`, res.status);
+}
+
 export async function discardDraft(id: number): Promise<PlanDetail> {
   return parse<PlanDetail>(await fetch(`/api/plans/${id}/draft`, send("DELETE")));
 }

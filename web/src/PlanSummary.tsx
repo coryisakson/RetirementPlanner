@@ -32,6 +32,10 @@ export interface PlanSummaryProps {
   onOpenInput: (id: string) => void;
   /** The last SAVED version's scenario: the change list at the top compares against it. */
   saved?: Scenario | null;
+  /** Which tab ids `onOpenInput` can open; the other section headings are plain text. */
+  canOpen?: (id: string) => boolean;
+  /** Show the Print button (default true; the wizard's folded copy leaves it out). */
+  printable?: boolean;
 }
 
 const FILING: Record<string, string> = {
@@ -66,19 +70,25 @@ function Section({
   title,
   tab,
   onOpenInput,
+  canOpen,
   children,
 }: {
   title: string;
   tab: string;
   onOpenInput: (id: string) => void;
+  canOpen?: (id: string) => boolean;
   children: ReactNode;
 }) {
   return (
     <section className="summary-section" aria-label={`${title} summary`}>
       <h3>
-        <button type="button" className="link summary-link" onClick={() => onOpenInput(tab)}>
-          {title}
-        </button>
+        {canOpen && !canOpen(tab) ? (
+          title
+        ) : (
+          <button type="button" className="link summary-link" onClick={() => onOpenInput(tab)}>
+            {title}
+          </button>
+        )}
       </h3>
       {children}
     </section>
@@ -156,7 +166,13 @@ export function buckets(a: AccountPlan["account"]): [string, number][] {
 }
 
 /** A read-only, printable one-page summary of every input of the current scenario. */
-export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSummaryProps) {
+export default function PlanSummary({
+  scenario: s,
+  onOpenInput,
+  saved,
+  canOpen,
+  printable = true,
+}: PlanSummaryProps) {
   const changes = saved ? diffScenarios(saved, s) : [];
   const people: [string, PersonPlan][] = [["taxpayer", s.taxpayer]];
   if (s.spouse) people.push(["spouse", s.spouse]);
@@ -192,7 +208,7 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
   const timeline = effectiveTimeline(s);
   const coverage = s.health?.coverage ?? [];
   const oneOff = s.spending.one_off ?? [];
-  const link = { onOpenInput };
+  const link = { onOpenInput, canOpen };
 
   return (
     <section className="plan-summary" aria-label="Plan summary">
@@ -205,9 +221,11 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
       </PageAnswer>
       <div className="summary-head">
         <h3>{s.name || "Plan summary"}</h3>
-        <button type="button" className="secondary no-print" onClick={() => window.print()}>
-          Print
-        </button>
+        {printable && (
+          <button type="button" className="secondary no-print" onClick={() => window.print()}>
+            Print
+          </button>
+        )}
       </div>
 
       {saved && (

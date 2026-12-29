@@ -1367,13 +1367,67 @@ td.winner {
   color: var(--fg-muted);
 }
 
-.wizard-steps li.visited::before {
+/* The guided new plan: one centred column, so no box stretches across a wide screen. */
+.wizard {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.wizard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.wizard > progress {
+  width: 100%;
+}
+
+.wizard-steps li.done::before {
   content: "\2713  ";
   color: var(--color-ok);
 }
 
-.wizard-steps li.visited button {
+.wizard-steps li.skipped::before {
+  content: "\2013  ";
   color: var(--fg-muted);
+}
+
+.wizard-steps li.done button,
+.wizard-steps li.skipped button {
+  color: var(--fg-muted);
+}
+
+.wizard-choice {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.wizard-choice .radio {
+  display: block;
+}
+
+.wizard-question {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+}
+
+.wizard-total {
+  font-weight: 600;
+}
+
+.ready-list {
+  list-style: none;
+  padding: 0;
+}
+
+.wizard-continue {
+  margin-left: auto;
+}
+
+.wizard-later {
+  margin-top: 0.5rem;
 }
 
 .wizard-steps li[aria-current="step"] button {
@@ -1392,6 +1446,8 @@ td.winner {
 }
 
 .wizard-nav {
+  display: flex;
+  justify-content: space-between;
   margin-top: 1rem;
 }
 
@@ -3626,6 +3682,15 @@ button.move-row:hover {
   .wizard-nav {
     flex-direction: row;
     align-items: center;
+  }
+
+  /* Create plan stays in reach while the checklist and details scroll. */
+  .wizard-create {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 0.5rem 0;
+    background: #fff;
   }
 }
 

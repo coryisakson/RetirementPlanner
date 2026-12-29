@@ -3,50 +3,53 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { barePath, plainError, serverIssue, validationErrors } from "./errors";
 import {
   createPlan,
+  deleteWizardDraft,
   fetchSample,
+  getWizardDraft,
   listLocations,
+  putWizardDraft,
   runProjection,
   type PersonPlan,
   type ProjectionResult,
   type Scenario,
 } from "./api";
-import Explainer from "./Explainer";
 import { Check, Field } from "./FormFields";
 import HealthCostsFields, { HEALTH_COSTS_ID } from "./HealthCosts";
 import { confirmRemoveSpouse, withoutSpouse } from "./medical";
-import { money } from "./format";
-import { TYPICAL_VALUES } from "./help";
-import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
+import { ageInYearText, ageOn, ageOnText, money, toPercent } from "./format";
+import NumberInput, { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
 import { placeTitle } from "./placeLabels";
 import PlanSummary from "./PlanSummary";
 import { DRAFT_DELAY_MS } from "./ProjectionPage";
-import SocialSecurityCard from "./PlanSwitches";
 import {
   AccountsFields,
   AssumptionsFields,
-  HouseholdFields,
-  PersonFields,
   PersonIncomeFields,
   SpendingFields,
+  accountBalance,
   inputTabOf,
+  startYearBounds,
 } from "./ScenarioForm";
-import { blankDraft, clearDraft, loadDraft, loadStep, saveDraft } from "./wizardDraft";
+import {
+  DELETE_UNFINISHED,
+  WIZARD_STEPS,
+  blankDraft,
+  clearDraft,
+  loadDraft,
+  loadStep,
+  saveDraft,
+} from "./wizardDraft";
 import { shortfallLabel } from "./shortfall";
 import PhoneFold from "./PhoneFold";
 import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
 
-export const WIZARD_STEPS = [
-  { id: "household", title: "About you" },
-  { id: "accounts", title: "Accounts" },
-  { id: "income", title: "Income and Social Security" },
-  { id: "spending", title: "Spending" },
-  { id: "assumptions", title: "Assumptions" },
-  { id: "review", title: "Review and create" },
-] as const;
+export { WIZARD_STEPS } from "./wizardDraft";
 
 const LAST = WIZARD_STEPS.length - 1;
 
-/** A person with nothing entered yet, for "Add a spouse" (D1: no date copied from the taxpayer). */
+type Owner = "taxpayer" | "spouse";
+
+/** A person with nothing entered yet, for "Me and my spouse/partner" (D1: no date copied). */
 function newSpouse(s: Scenario): PersonPlan {
   return {
     name: "",
@@ -58,8 +61,8 @@ function newSpouse(s: Scenario): PersonPlan {
   };
 }
 
-/** "Where do you live now?" (I-S2): a place from the library becomes the plan's own place and
- * its only listed one; none picked leaves the plan with no state or local tax. */
+/** "Where do you live?" (I-S2): a place from the library becomes the plan's own place and its
+ * only listed one; none picked leaves the plan with no state or local tax. */
 function WhereYouLiveNow({
   scenario,
   set,
@@ -73,7 +76,7 @@ function WhereYouLiveNow({
     .sort((a, b) => placeTitle(a).localeCompare(placeTitle(b)));
   return (
     <>
-      <Field label="Where do you live now?">
+      <Field label="Where do you live?" hint="Sets state and local income tax and property tax.">
         <select
           value={scenario.location?.id ?? ""}
           onChange={(e) => {
@@ -90,8 +93,7 @@ function WhereYouLiveNow({
         </select>
       </Field>
       <p className="muted help">
-        Sets state and local income tax and property tax. Not listed? Leave it, and add your place
-        under Where you live once the plan is made.
+        Not listed? Leave it, and add your place under Where you live once the plan is made.
       </p>
     </>
   );
@@ -103,6 +105,19 @@ function medicareYear(p: PersonPlan): number {
 }
 
 const isZero = (v: string | null | undefined) => !v || Number(v) === 0;
+
+/** "Are you working?" before anything is chosen: a stop date or wages say yes; neither, no
+ * answer yet (an unanswered person counts as retired, and Review says so). */
+function workingOf(p: PersonPlan | null): boolean | null {
+  if (!p) return null;
+  return p.retirement_date || !isZero(p.wages) ? true : null;
+}
+
+/** True when the draft's inflation and returns are still the starting ("Middle") values. */
+function middleMarket(s: Scenario, blank: Scenario | null): boolean {
+  if (!blank) return true;
+  return JSON.stringify(s.assumptions) === JSON.stringify(blank.assumptions);
+}
 
 /** What a wizard draft still lacks: `needed` stops Create (the server needs it), `check` are
  * warnings, including every value still at the sample's starting value (criterion 1). */
@@ -170,72 +185,329 @@ export function draftChecks(
   return { needed, check };
 }
 
+/** Whether a step holds what it asks for: ✓ once passed, else "–" (skipped). Spending and
+ * Markets always hold values, so passing them is enough. */
+function stepFilled(i: number, s: Scenario): boolean {
+  const people = s.spouse ? [s.taxpayer, s.spouse] : [s.taxpayer];
+  switch (WIZARD_STEPS[i].id) {
+    case "household":
+      return people.every((p) => !!p.birth_date);
+    case "accounts":
+      return s.accounts.length > 0;
+    case "income":
+      return people.some((p) => !isZero(p.wages) || p.social_security !== null);
+    case "review":
+      return false;
+    default:
+      return true;
+  }
+}
+
+/** One person on step 1: first name, date of birth, working or retired, plan-until age. */
+function AboutPerson({
+  owner,
+  person,
+  startYear,
+  working,
+  onWorking,
+  onChange,
+}: {
+  owner: Owner;
+  person: PersonPlan;
+  startYear: number;
+  working: boolean | null;
+  onWorking: (on: boolean) => void;
+  onChange: (p: PersonPlan) => void;
+}) {
+  const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
+  const you = owner === "taxpayer";
+  return (
+    <fieldset data-owner={owner} data-issue-prefix={you ? "You" : "Your spouse"}>
+      <legend>{you ? "You" : "Your spouse or partner"}</legend>
+      <Field label={you ? "Your first name" : "Your spouse's first name"}>
+        <input value={person.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
+      </Field>
+      <Field label="Date of birth" hint={ageInYearText(person.birth_date, startYear)}>
+        <input
+          type="date"
+          required
+          data-path={`${owner}.birth_date`}
+          value={person.birth_date}
+          onChange={(e) => set({ birth_date: e.target.value })}
+        />
+      </Field>
+      <div
+        role="radiogroup"
+        aria-label={you ? "Are you working?" : "Is your spouse working?"}
+        className="wizard-choice"
+      >
+        <p className="wizard-question">{you ? "Are you working?" : "Is your spouse working?"}</p>
+        <label className="radio">
+          <input
+            type="radio"
+            name={`working-${owner}`}
+            checked={working === true}
+            onChange={() => onWorking(true)}
+          />{" "}
+          Yes
+        </label>
+        <label className="radio">
+          <input
+            type="radio"
+            name={`working-${owner}`}
+            checked={working === false}
+            onChange={() => {
+              onWorking(false);
+              set({ retirement_date: null, wages: "0.00" });
+            }}
+          />{" "}
+          No, already retired
+        </label>
+      </div>
+      {working === true && (
+        <Field
+          label="I plan to stop on"
+          help="taxpayer.retirement_date"
+          hint={ageOnText(person.birth_date, person.retirement_date)}
+        >
+          <input
+            type="date"
+            data-path={`${owner}.retirement_date`}
+            value={person.retirement_date ?? ""}
+            onChange={(e) => set({ retirement_date: e.target.value || null })}
+          />
+        </Field>
+      )}
+      <Field label="Plan until age" help="taxpayer.life_expectancy" hint="Most plans use 90–95.">
+        <NumberInput
+          min={50}
+          max={120}
+          inputMode="numeric"
+          data-path={`${owner}.life_expectancy`}
+          value={person.life_expectancy}
+          onValue={(n) => set({ life_expectancy: n })}
+        />
+      </Field>
+    </fieldset>
+  );
+}
+
+/** Step 1: the people, who is in the plan (this decides the filing status), where they live, and
+ * the plan name, first year and head of household folded under More options. */
+function AboutYouStep({
+  scenario,
+  set,
+  working,
+  setWorking,
+}: {
+  scenario: Scenario;
+  set: (patch: Partial<Scenario>) => void;
+  working: Record<Owner, boolean | null>;
+  setWorking: (owner: Owner, on: boolean) => void;
+}) {
+  const [years] = useState(() => startYearBounds(scenario.start_year));
+  const couple = scenario.spouse !== null;
+  const person = (owner: Owner, p: PersonPlan) => (
+    <AboutPerson
+      owner={owner}
+      person={p}
+      startYear={scenario.start_year}
+      working={working[owner]}
+      onWorking={(on) => setWorking(owner, on)}
+      onChange={(next) => set(owner === "taxpayer" ? { taxpayer: next } : { spouse: next })}
+    />
+  );
+  return (
+    <>
+      {person("taxpayer", scenario.taxpayer)}
+      <div role="radiogroup" aria-label="Who's in this plan?" className="wizard-choice">
+        <p className="wizard-question">Who&apos;s in this plan?</p>
+        <label className="radio">
+          <input
+            type="radio"
+            name="who"
+            checked={!couple}
+            onChange={() => {
+              if (confirmRemoveSpouse(scenario)) set(withoutSpouse(scenario, "single"));
+            }}
+          />{" "}
+          Just me
+        </label>
+        <label className="radio">
+          <input
+            type="radio"
+            name="who"
+            checked={couple}
+            onChange={() => set({ filing_status: "mfj", spouse: newSpouse(scenario) })}
+          />{" "}
+          Me and my spouse/partner
+        </label>
+      </div>
+      {scenario.spouse && person("spouse", scenario.spouse)}
+      <WhereYouLiveNow scenario={scenario} set={set} />
+      <details className="wizard-more">
+        <summary>
+          More options: plan name “{scenario.name}”, first year {scenario.start_year}
+          {scenario.filing_status === "hoh" ? ", head of household" : ""}
+        </summary>
+        <Field label="Plan name">
+          <input value={scenario.name} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label="First plan year" help="start_year">
+          <NumberInput
+            min={years.min}
+            max={years.max}
+            inputMode="numeric"
+            data-path="start_year"
+            value={scenario.start_year}
+            onValue={(n) => set({ start_year: n })}
+          />
+        </Field>
+        {!couple && (
+          <Check
+            label="File as head of household"
+            help="filing_status"
+            checked={scenario.filing_status === "hoh"}
+            onChange={(on) => set({ filing_status: on ? "hoh" : "single" })}
+          />
+        )}
+      </details>
+    </>
+  );
+}
+
+/** "Wages stop 07/2030 (change)": step 1's stop date, read-only on the income step. */
+function WagesStop({
+  owner,
+  person,
+  goTo,
+}: {
+  owner: Owner;
+  person: PersonPlan;
+  goTo: (step: number) => void;
+}) {
+  const d = person.retirement_date;
+  if (!d) return null;
+  const who = owner === "taxpayer" ? "your" : "your spouse's";
+  const wages = owner === "taxpayer" ? "Wages" : "Your spouse's wages";
+  return (
+    <p className="muted help">
+      {`${wages} stop ${d.slice(5, 7)}/${d.slice(0, 4)} (`}
+      <button
+        type="button"
+        className="link"
+        aria-label={`Change ${who} stop date`}
+        onClick={() => goTo(0)}
+      >
+        change
+      </button>
+      )
+    </p>
+  );
+}
+
+/** Step 5: "Middle of the road" (today's starting values) or "My own numbers". Owner decision
+ * D4: Cautious and Hopeful need a cited source per set, and none is agreed, so only these two. */
+function MarketsStep({
+  scenario,
+  blank,
+  set,
+}: {
+  scenario: Scenario;
+  blank: Scenario | null;
+  set: (patch: Partial<Scenario>) => void;
+}) {
+  const [own, setOwn] = useState(() => !middleMarket(scenario, blank));
+  const b = (blank ?? scenario).assumptions;
+  return (
+    <>
+      <div role="radiogroup" aria-label="How should markets behave?" className="wizard-choice">
+        <p className="wizard-question">How should markets behave?</p>
+        <label className="radio">
+          <input
+            type="radio"
+            name="markets"
+            checked={!own}
+            onChange={() => {
+              setOwn(false);
+              if (blank) set({ assumptions: blank.assumptions });
+            }}
+          />{" "}
+          Middle of the road{" "}
+          <span className="muted">
+            inflation {toPercent(b.inflation)}% · stocks {toPercent(b.returns.stocks)}% · bonds{" "}
+            {toPercent(b.returns.bonds)}%
+          </span>
+        </label>
+        <label className="radio">
+          <input type="radio" name="markets" checked={own} onChange={() => setOwn(true)} /> My own
+          numbers
+        </label>
+      </div>
+      <p className="muted help">
+        Returns are before inflation; these are assumptions, not forecasts. You can change them
+        later under Assumptions.
+      </p>
+      {own && <AssumptionsFields scenario={scenario} set={set} realEstate={false} />}
+    </>
+  );
+}
+
 function StepBody({
   id,
   scenario,
+  blank,
   set,
+  goTo,
+  working,
+  setWorking,
 }: {
   id: (typeof WIZARD_STEPS)[number]["id"];
   scenario: Scenario;
+  blank: Scenario | null;
   set: (patch: Partial<Scenario>) => void;
+  goTo: (step: number) => void;
+  working: Record<Owner, boolean | null>;
+  setWorking: (owner: Owner, on: boolean) => void;
 }) {
-  const ssOff = scenario.never_claim_social_security ?? false;
-  const claimLocked = scenario.ss_claim_early_reinvest ?? false;
   switch (id) {
     case "household":
       return (
+        <AboutYouStep scenario={scenario} set={set} working={working} setWorking={setWorking} />
+      );
+    case "accounts": {
+      const total = scenario.accounts.reduce((n, p) => n + accountBalance(p), 0);
+      return (
         <>
-          <HouseholdFields scenario={scenario} set={set} basic />
-          <PersonFields
-            owner="taxpayer"
-            person={scenario.taxpayer}
-            startYear={scenario.start_year}
-            onChange={(p) => set({ taxpayer: p })}
-            basic
-          />
-          <WhereYouLiveNow scenario={scenario} set={set} />
-          <Check
-            label="Add a spouse"
-            checked={scenario.spouse !== null}
-            onChange={(on) => {
-              if (on) set({ filing_status: "mfj", spouse: newSpouse(scenario) });
-              else if (confirmRemoveSpouse(scenario)) set(withoutSpouse(scenario, "single"));
-            }}
-          />
-          {scenario.spouse && (
-            <PersonFields
-              owner="spouse"
-              person={scenario.spouse}
-              startYear={scenario.start_year}
-              onChange={(p) => set({ spouse: p })}
-              basic
-            />
-          )}
+          <p>Use your most recent statement (Dec 31, {scenario.start_year - 1}).</p>
+          <AccountsFields scenario={scenario} set={set} />
+          <p className="wizard-total">Total so far: {money(total)}</p>
         </>
       );
-    case "accounts":
-      return <AccountsFields scenario={scenario} set={set} />;
+    }
     case "income":
       return (
         <>
-          <Explainer id="income" />
-          <PersonIncomeFields
-            owner="taxpayer"
-            person={scenario.taxpayer}
-            ssOff={ssOff}
-            claimLocked={claimLocked}
-            onChange={(p) => set({ taxpayer: p })}
-          />
-          {scenario.spouse && (
-            <PersonIncomeFields
-              owner="spouse"
-              person={scenario.spouse}
-              ssOff={ssOff}
-              claimLocked={claimLocked}
-              onChange={(p) => set({ spouse: p })}
-            />
-          )}
-          <SocialSecurityCard scenario={scenario} set={set} />
+          <p className="muted help">
+            Wages are paid until the stop date, then end. Social Security starts at the claim age
+            you enter.
+          </p>
+          {(["taxpayer", "spouse"] as const).map((owner) => {
+            const p = owner === "taxpayer" ? scenario.taxpayer : scenario.spouse;
+            if (!p) return null;
+            return (
+              <div key={owner}>
+                <WagesStop owner={owner} person={p} goTo={goTo} />
+                <PersonIncomeFields
+                  owner={owner}
+                  person={p}
+                  onChange={(next) =>
+                    set(owner === "taxpayer" ? { taxpayer: next } : { spouse: next })
+                  }
+                />
+              </div>
+            );
+          })}
         </>
       );
     case "spending":
@@ -244,6 +516,7 @@ function StepBody({
           <SpendingFields
             scenario={scenario}
             set={set}
+            guided
             onOpenHealthCosts={() =>
               document.getElementById(HEALTH_COSTS_ID)?.scrollIntoView?.({ block: "start" })
             }
@@ -252,12 +525,7 @@ function StepBody({
         </>
       );
     case "assumptions":
-      return (
-        <>
-          <AssumptionsFields scenario={scenario} set={set} />
-          <p className="muted help">{TYPICAL_VALUES}</p>
-        </>
-      );
+      return <MarketsStep scenario={scenario} blank={blank} set={set} />;
     default:
       return null;
   }
@@ -283,15 +551,9 @@ function validationItems(error: Error | null): { path: string; msg: string }[] {
 }
 
 function GoToStep({ step, goTo }: { step: number; goTo: (step: number) => void }) {
-  const title = WIZARD_STEPS[step].title;
   return (
-    <button
-      type="button"
-      className="link go-to-step"
-      aria-label={`Go to step ${title}`}
-      onClick={() => goTo(step)}
-    >
-      Go to step
+    <button type="button" className="link go-to-step" onClick={() => goTo(step)}>
+      Go to {WIZARD_STEPS[step].title}
     </button>
   );
 }
@@ -304,13 +566,44 @@ function ProjectionStrip({ result }: { result: ProjectionResult }) {
     <section className="wizard-strip" aria-label="Projection so far">
       <strong>Projection so far:</strong>{" "}
       {shortfall > 0 ? shortfallLabel(s.shortfall_years) : `Funded through ${result.end_year}`}
-      {" · "}Net to heirs {s.net_to_heirs == null ? "-" : money(Number(s.net_to_heirs))}
+      {" · "}Left at the end {money(Number(s.ending_balance))}
     </section>
   );
 }
 
-/** Last step: the read-only plan summary, what is still unfinished (warnings, not blockers),
- * the server's validation paths when a create failed, and the Create button. */
+/** One line of the Review checklist: ✓ when the step holds what it asks, ⚠ with a way back. */
+function ReadyLine({
+  ok,
+  text,
+  step,
+  goTo,
+}: {
+  ok: boolean;
+  text: string;
+  step: number;
+  goTo: (step: number) => void;
+}) {
+  return (
+    <li className={ok ? "ready-ok" : "ready-warn"}>
+      <span aria-hidden="true">{ok ? "✓ " : "⚠ "}</span>
+      <span>{text}</span> {!ok && <GoToStep step={step} goTo={goTo} />}
+    </li>
+  );
+}
+
+function personLine(who: string, p: PersonPlan, s: Scenario): string {
+  const age = p.birth_date ? `${s.start_year - Number(p.birth_date.slice(0, 4))}` : "no birth date";
+  const stopAge = ageOn(p.birth_date, p.retirement_date);
+  const work = p.retirement_date
+    ? `stops work${stopAge === null ? "" : ` at ${stopAge}`}`
+    : "already retired";
+  const place = s.location ? `, ${placeTitle(s.location)}` : "";
+  return `${who}: ${p.name || "no name"}, ${age}, ${work}, plan to ${p.life_expectancy}${place}`;
+}
+
+/** Last step: Create plan first (sticky on a phone), a checklist naming each step, what is still
+ * unfinished (warnings, not blockers), the server's validation paths when a create failed, and
+ * the full plan summary folded. */
 function ReviewStep({
   scenario,
   blank,
@@ -331,15 +624,69 @@ function ReviewStep({
   // Create with something the server needs still empty lists it here instead of posting.
   const [tried, setTried] = useState(false);
   const items = validationItems(error);
+  const s = scenario;
+  const people: [string, PersonPlan][] = [["You", s.taxpayer]];
+  if (s.spouse) people.push(["Your spouse", s.spouse]);
+  const total = s.accounts.reduce((n, p) => n + accountBalance(p), 0);
+  const wages = people.reduce((n, [, p]) => n + Number(p.wages || 0), 0);
+  const noSs = people.filter(([, p]) => !p.social_security).map(([who]) => who);
+  const n = s.accounts.length;
   return (
     <div className="wizard-review">
+      <p>
+        <strong>Ready to create “{s.name.trim() || "New plan"}”</strong>
+      </p>
+      <ul aria-label="Ready to create" className="ready-list">
+        {people.map(([who, p]) => (
+          <ReadyLine
+            key={who}
+            ok={!!p.birth_date}
+            text={personLine(who, p, s)}
+            step={0}
+            goTo={goTo}
+          />
+        ))}
+        <ReadyLine
+          ok={n > 0}
+          text={
+            n > 0
+              ? `Savings: ${n} account${n === 1 ? "" : "s"}, ${money(total)}`
+              : "Savings: no accounts entered"
+          }
+          step={1}
+          goTo={goTo}
+        />
+        <ReadyLine
+          ok={noSs.length === 0}
+          text={
+            `Income: ${wages > 0 ? `wages ${money(wages)} a year` : "no wages"}, ` +
+            (noSs.length === 0
+              ? "Social Security entered"
+              : `Social Security not entered (${noSs.join(", ").toLowerCase()})`)
+          }
+          step={2}
+          goTo={goTo}
+        />
+        <ReadyLine
+          ok
+          text={`Spending: ${money(Number(s.spending.annual))} a year + health costs`}
+          step={3}
+          goTo={goTo}
+        />
+        <ReadyLine
+          ok
+          text={`Markets: ${middleMarket(s, blank) ? "middle of the road" : "your own numbers"}`}
+          step={4}
+          goTo={goTo}
+        />
+      </ul>
       {needed.length > 0 && (
         <div role={tried ? "alert" : undefined} className={tried ? "error" : "notice"}>
           <p>Fill these in first:</p>
           <ul>
-            {needed.map((n) => (
-              <li key={n.text}>
-                {n.text} <GoToStep step={n.step} goTo={goTo} />
+            {needed.map((x) => (
+              <li key={x.text}>
+                {x.text} <GoToStep step={x.step} goTo={goTo} />
               </li>
             ))}
           </ul>
@@ -368,6 +715,19 @@ function ReviewStep({
           )}
         </div>
       )}
+      <div className="actions wizard-create">
+        <button
+          type="button"
+          disabled={pending || blocked}
+          onClick={() => {
+            setTried(true);
+            if (needed.length === 0) onCreate();
+          }}
+        >
+          Create plan
+        </button>
+        <BlockedNote what="Creating the plan" />
+      </div>
       {warnings.length > 0 && (
         <>
           <p>Still to check (you can create the plan anyway):</p>
@@ -381,32 +741,64 @@ function ReviewStep({
           </ul>
         </>
       )}
-      <PlanSummary
-        scenario={scenario}
-        onOpenInput={(id) => {
-          const step = STEP_OF_TAB[id];
-          if (step !== undefined) goTo(step);
-        }}
-      />
-      <div className="actions">
-        <button
-          type="button"
-          disabled={pending || blocked}
-          onClick={() => {
-            setTried(true);
-            if (needed.length === 0) onCreate();
+      <details className="wizard-full-details">
+        <summary>Full details (every input of the new plan)</summary>
+        <PlanSummary
+          scenario={scenario}
+          printable={false}
+          canOpen={(id) => STEP_OF_TAB[id] !== undefined}
+          onOpenInput={(id) => {
+            const step = STEP_OF_TAB[id];
+            if (step !== undefined) goTo(step);
           }}
-        >
-          Create plan
-        </button>
-        <BlockedNote what="Creating the plan" />
-      </div>
+        />
+      </details>
     </div>
   );
 }
 
-/** The guided new-plan page (`#/new`): nothing is saved to the server until the last step. The
- * draft lives in state and in sessionStorage, so a reload keeps it. */
+/** The step list: ✓ for a passed step that holds what it asks, "–" for a passed empty one, the
+ * current step bold. The links wait while a field is invalid; Back never does. */
+function Stepper({
+  draft,
+  step,
+  reached,
+  blocked,
+  goTo,
+}: {
+  draft: Scenario;
+  step: number;
+  reached: number;
+  blocked: boolean;
+  goTo: (step: number) => void;
+}) {
+  return (
+    <ol className="wizard-steps" aria-label="Steps">
+      {WIZARD_STEPS.map((s, i) => {
+        const passed = i !== step && i < Math.max(reached, step);
+        const state = passed ? (stepFilled(i, draft) ? "done" : "skipped") : undefined;
+        return (
+          <li key={s.id} className={state} aria-current={i === step ? "step" : undefined}>
+            <button
+              type="button"
+              className="link"
+              disabled={blocked && i !== step}
+              onClick={() => goTo(i)}
+            >
+              {s.title}
+            </button>
+            {i === step && <span className="visually-hidden"> (current step)</span>}
+            {state && <span className="visually-hidden"> ({state})</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The guided new-plan page (`#/new`). The draft lives in state and sessionStorage (a reload keeps
+ * it) and, once step 1 is done, on the server (owner decision D2), so it survives a closed tab and
+ * home offers "Finish your new plan". Create or Cancel deletes it. */
 export default function Wizard({
   onCancel,
   onCreated,
@@ -419,21 +811,74 @@ export default function Wizard({
   const sample = useQuery({ queryKey: ["sample"], queryFn: fetchSample });
   // The draft is the stored one, else the blank one built from the sample; edits replace it.
   const [edited, setDraft] = useState<Scenario | null>(loadDraft);
-  // A draft found in the browser when the page opened: say so, and offer a fresh start.
-  const [restored, setRestored] = useState(() => edited !== null);
+  const [fromBrowser] = useState(() => edited !== null);
+  // The server's copy, read only when this browser has none (a closed tab, another device).
+  const stored = useQuery({
+    queryKey: ["wizard-draft"],
+    queryFn: getWizardDraft,
+    enabled: !fromBrowser,
+    retry: false,
+  });
+  const [adopted, setAdopted] = useState(fromBrowser);
+  // A draft found when the page opened: say so, and offer a fresh start.
+  const [restored, setRestored] = useState(fromBrowser);
   const blank = useMemo(() => (sample.data ? blankDraft(sample.data) : null), [sample.data]);
   const draft = edited ?? blank;
   const [step, setStep] = useState(() => Math.min(loadStep(), LAST));
+  const [reached, setReached] = useState(step);
+  const [working, setWorkingState] = useState<Record<Owner, boolean | null>>(() => ({
+    taxpayer: workingOf(edited?.taxpayer ?? null),
+    spouse: workingOf(edited?.spouse ?? null),
+  }));
   const phone = useMediaQuery(PHONE_QUERY);
   const blocked = useNumberBlocked();
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const finished = useRef(false); // created or cancelled: the draft must not be written again
+  // The server holds this draft (written once step 1 was passed, or it was resumed).
+  const onServer = useRef(fromBrowser);
+  const [serverError, setServerError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (adopted || stored.isPending) return;
+    const d = stored.data;
+    if (d) {
+      const s = Math.min(Math.max(d.step, 0), LAST);
+      /* eslint-disable react-hooks/set-state-in-effect -- adopt the server's copy once it arrives */
+      setDraft(d.scenario);
+      setStep(s);
+      setReached(s);
+      setWorkingState({
+        taxpayer: workingOf(d.scenario.taxpayer),
+        spouse: workingOf(d.scenario.spouse),
+      });
+      setRestored(true);
+      onServer.current = true;
+    }
+    setAdopted(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [adopted, stored.isPending, stored.data]);
 
   useEffect(() => {
     // An untouched blank draft is not stored, so reopening it later is not "an unfinished plan".
-    if (draft && !finished.current && (edited !== null || step > 0)) saveDraft(draft, step);
-  }, [draft, edited, step]);
+    if (draft && adopted && !finished.current && (edited !== null || step > 0))
+      saveDraft(draft, step);
+  }, [draft, edited, step, adopted]);
+  useEffect(() => {
+    // The server copy starts once step 1 is passed; later edits follow it, a moment after typing.
+    if (!draft || !adopted || finished.current || !(step > 0 || onServer.current)) return;
+    const t = setTimeout(() => {
+      if (finished.current) return;
+      onServer.current = true;
+      putWizardDraft(draft, step)
+        .then(() => {
+          setServerError(null);
+          void client.invalidateQueries({ queryKey: ["wizard-draft"] });
+        })
+        .catch((e: Error) => setServerError(e));
+    }, 200);
+    return () => clearTimeout(t);
+  }, [draft, step, adopted, client]);
   useEffect(() => {
     if (moved.current) heading.current?.focus();
     moved.current = true;
@@ -459,31 +904,62 @@ export default function Wizard({
     placeholderData: keepPreviousData,
   });
 
+  const forgetServerDraft = async () => {
+    await deleteWizardDraft().catch(() => undefined);
+    onServer.current = false;
+    await client.invalidateQueries({ queryKey: ["wizard-draft"] });
+  };
+
   const create = useMutation({
     mutationFn: (s: Scenario) => createPlan(s.name.trim() || "New plan", s),
     onSuccess: async (plan) => {
       finished.current = true;
       clearDraft();
+      await forgetServerDraft();
       await client.invalidateQueries({ queryKey: ["plans"] });
       onCreated?.(plan.id);
     },
   });
 
+  const later = useMutation({
+    mutationFn: ({ s, at }: { s: Scenario; at: number }) => putWizardDraft(s, at),
+    onSuccess: async () => {
+      finished.current = true;
+      clearDraft(); // the server copy is the one home offers to finish
+      await client.invalidateQueries({ queryKey: ["wizard-draft"] });
+      onCancel();
+    },
+  });
+
+  const goTo = (i: number) => {
+    setStep(i);
+    setReached((r) => Math.max(r, i));
+  };
+
   const startOver = () => {
     clearDraft();
+    void forgetServerDraft();
     setDraft(null);
     setStep(0);
+    setReached(0);
+    setWorkingState({ taxpayer: null, spouse: null });
     setSettled(null);
     setRestored(false);
   };
 
   const cancel = () => {
+    const entered = edited !== null || step > 0 || onServer.current;
+    if (entered && !window.confirm(DELETE_UNFINISHED)) return;
     finished.current = true;
     clearDraft();
-    onCancel();
+    if (!entered) {
+      onCancel();
+      return;
+    }
+    void forgetServerDraft().then(onCancel);
   };
 
-  if (!draft) {
+  if (!draft || !adopted) {
     return sample.error ? (
       <p role="alert" className="error">
         Could not load the starting values: {plainError(sample.error)}
@@ -494,14 +970,23 @@ export default function Wizard({
   }
 
   const set = (patch: Partial<Scenario>) => setDraft({ ...draft, ...patch });
+  const setWorking = (owner: Owner, on: boolean) => setWorkingState((w) => ({ ...w, [owner]: on }));
   const current = WIZARD_STEPS[step];
+  const progress = `Step ${step + 1} of ${WIZARD_STEPS.length} · ${current.title}`;
+  const stepper = (
+    <Stepper draft={draft} step={step} reached={reached} blocked={blocked} goTo={goTo} />
+  );
   return (
     <div className="wizard">
-      <h2 className="page-title">New plan</h2>
-      {(!phone || step === 0) && (
+      <div className="wizard-head">
+        <h2 className="page-title">New plan</h2>
+        <span id="wizard-progress-text">{progress}</span>
+      </div>
+      <progress max={WIZARD_STEPS.length} value={step + 1} aria-labelledby="wizard-progress-text" />
+      {step === 0 && (
         <p className="muted">
-          About 5 minutes. Your answers stay in this browser until you finish; then the plan is
-          saved on your server. Returns, inflation, spending and the plan-until age start from
+          About 5 minutes. After this first step your answers are saved on your server as you go, so
+          you can finish later. Returns, inflation, spending and the plan-until age start from
           typical values to replace; everything about you, your savings and heirs starts empty.
         </p>
       )}
@@ -513,55 +998,18 @@ export default function Wizard({
           </button>
         </p>
       )}
+      {serverError && (
+        <p className="notice" role="status">
+          Could not save the unfinished plan on your server ({plainError(serverError)}); it stays in
+          this browser for now.
+        </p>
+      )}
       {phone ? (
-        <PhoneFold
-          className="wizard-steps-fold"
-          summary={`Step ${step + 1} of ${WIZARD_STEPS.length}: ${current.title}`}
-        >
-          <ol className="wizard-steps" aria-label="Steps">
-            {WIZARD_STEPS.map((s, i) => (
-              <li
-                key={s.id}
-                className={i < step ? "visited" : undefined}
-                aria-current={i === step ? "step" : undefined}
-              >
-                <button type="button" className="link" onClick={() => setStep(i)}>
-                  {s.title}
-                </button>
-                {i === step && <span className="visually-hidden"> (current step)</span>}
-                {i < step && <span className="visually-hidden"> (completed)</span>}
-              </li>
-            ))}
-          </ol>
+        <PhoneFold className="wizard-steps-fold" summary={`${progress} ▾`}>
+          {stepper}
         </PhoneFold>
       ) : (
-        <>
-          <p>
-            <progress
-              max={WIZARD_STEPS.length}
-              value={step + 1}
-              aria-labelledby="wizard-progress-text"
-            />{" "}
-            <span id="wizard-progress-text">
-              Step {step + 1} of {WIZARD_STEPS.length}
-            </span>
-          </p>
-          <ol className="wizard-steps" aria-label="Steps">
-            {WIZARD_STEPS.map((s, i) => (
-              <li
-                key={s.id}
-                className={i < step ? "visited" : undefined}
-                aria-current={i === step ? "step" : undefined}
-              >
-                <button type="button" className="link" onClick={() => setStep(i)}>
-                  {s.title}
-                </button>
-                {i === step && <span className="visually-hidden"> (current step)</span>}
-                {i < step && <span className="visually-hidden"> (completed)</span>}
-              </li>
-            ))}
-          </ol>
-        </>
+        stepper
       )}
       {projection.data && settled && settled.accounts.length > 0 && (
         <>
@@ -577,7 +1025,7 @@ export default function Wizard({
           <ReviewStep
             scenario={draft}
             blank={blank}
-            goTo={setStep}
+            goTo={goTo}
             error={create.error}
             pending={create.isPending}
             onCreate={() => create.mutate(draft)}
@@ -588,47 +1036,55 @@ export default function Wizard({
             aria-label={current.title}
             onSubmit={(e) => e.preventDefault()}
           >
-            <StepBody id={current.id} scenario={draft} set={set} />
+            <StepBody
+              id={current.id}
+              scenario={draft}
+              blank={blank}
+              set={set}
+              goTo={goTo}
+              working={working}
+              setWorking={setWorking}
+            />
           </form>
         )}
       </section>
       <BlockedNote what="Moving on" />
+      {later.error && (
+        <p role="alert" className="error">
+          Could not save the unfinished plan: {plainError(later.error)}
+        </p>
+      )}
       <div className="actions wizard-nav">
+        {step > 0 && (
+          <button type="button" className="secondary" onClick={() => setStep(step - 1)}>
+            Back
+          </button>
+        )}
+        {step < LAST && (
+          <button
+            type="button"
+            className="wizard-continue"
+            disabled={blocked}
+            onClick={() => goTo(step + 1)}
+          >
+            Continue <span aria-hidden="true">→</span>
+          </button>
+        )}
+      </div>
+      <p className="wizard-later">
         <button
           type="button"
-          className="secondary"
-          disabled={step === 0}
-          onClick={() => setStep(step - 1)}
+          className="link"
+          disabled={later.isPending}
+          onClick={() => later.mutate({ s: draft, at: step })}
         >
-          Back
+          Save and finish later
         </button>
-        {step < LAST && (
-          <>
-            <button type="button" disabled={blocked} onClick={() => setStep(step + 1)}>
-              Next
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              disabled={blocked}
-              onClick={() => setStep(step + 1)}
-            >
-              Skip this step
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              disabled={blocked}
-              onClick={() => setStep(LAST)}
-            >
-              Skip to review
-            </button>
-          </>
-        )}
-        <button type="button" className="secondary" onClick={cancel}>
+        {" · "}
+        <button type="button" className="link" onClick={cancel}>
           Cancel
         </button>
-      </div>
+      </p>
     </div>
   );
 }

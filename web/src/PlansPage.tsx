@@ -14,6 +14,7 @@ import {
 import { importErrorText, plainError } from "./errors";
 import CopyToNewPlan from "./CopyToNewPlan";
 import EmptyState from "./EmptyState";
+import FinishPlanCard from "./FinishPlanCard";
 import { relativeTime, when } from "./format";
 import WelcomeBand, { type BandState } from "./WelcomeBand";
 
@@ -400,6 +401,7 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
   return (
     <div className="plans home">
       <WelcomeBand state={band} />
+      <FinishPlanCard />
       {(create.error ?? doImport.error) && (
         <p role="alert" className="error">
           {doImport.error ? importErrorText(doImport.error) : plainError(create.error)}

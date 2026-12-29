@@ -13,6 +13,7 @@ import type {
   Scenario,
   VersionDetail,
   VersionDiff,
+  WizardDraft,
 } from "./api";
 import { SIMULATION_DEFAULTS, simulationJob } from "./testSimulation";
 import { PRESETS, REC_DIFF, recommendationRun } from "./testRecommend";
@@ -101,6 +102,8 @@ export interface FakeServer {
   compareBodies: unknown[];
   recRuns: Map<number, RecommendationRun>;
   recRequests: unknown[];
+  /** The unfinished guided new plan (`/api/wizard-draft`). */
+  wizardDraft: WizardDraft | null;
 }
 
 export const CUMULATIVE: CumulativeBenefits = {
@@ -323,6 +326,7 @@ export function fakeServer(): FakeServer {
     compareBodies: [],
     recRuns: new Map(),
     recRequests: [],
+    wizardDraft: null,
   };
 
   server.fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -333,6 +337,23 @@ export function fakeServer(): FakeServer {
     let m: RegExpExecArray | null;
 
     if (path === "/api/health") return json({ status: "ok", engine_version: "0.0.1" });
+    if (path === "/api/wizard-draft") {
+      if (method === "PUT") {
+        const b = body as { scenario: Scenario; step: number };
+        const now = "2026-12-29T12:00:00Z";
+        server.wizardDraft = {
+          ...b,
+          created_at: server.wizardDraft?.created_at ?? now,
+          updated_at: now,
+        };
+        return json(server.wizardDraft);
+      }
+      if (method === "DELETE") {
+        server.wizardDraft = null;
+        return new Response(null, { status: 204 });
+      }
+      return json(server.wizardDraft);
+    }
     if (path === "/api/projection/sample") return json(SAMPLE);
     if (path === "/api/projection/run") return server.run();
     if (path === "/api/plans" && method === "GET") {
