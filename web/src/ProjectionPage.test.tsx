@@ -399,6 +399,7 @@ test("edits are autosaved to the server as a draft and reopened after a reload",
   openHistory();
   expect(screen.getByRole("table", { name: "Versions" })).toHaveTextContent("v1");
 
+  vi.spyOn(window, "confirm").mockReturnValue(true); // Discard asks first
   fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
   await waitFor(() => expect(server.plans.get(1)!.detail.draft).toBeNull());
   await screen.findByRole("form", { name: "Scenario", hidden: true });

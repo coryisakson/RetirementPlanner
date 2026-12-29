@@ -41,6 +41,15 @@ def version_scenario(plan: Plan) -> tuple[dict[str, Any], int | None]:
     return upgrade_scenario(data, v.schema_version), v.number
 
 
+def _saved_scenario(plan: Plan, number: int | None) -> dict[str, Any] | None:
+    """Version `number`'s scenario (upgraded to the current schema), or None if there is none."""
+    for v in plan.versions:
+        if v.number == number:
+            data: dict[str, Any] = json.loads(v.scenario_json)
+            return upgrade_scenario(data, v.schema_version)
+    return None
+
+
 def effective_scenario(plan: Plan) -> tuple[dict[str, Any], int | None]:
     """What the plan is right now: the draft if there is one, else the latest version."""
     if plan.draft_json is not None:
@@ -69,14 +78,25 @@ def write_draft(
 ) -> DraftChange | None:
     """Replace the draft, bump its revision and log the change. A write that leaves an existing
     draft as it is does nothing and returns None. `base_version` defaults to the draft's own, or
-    the latest version when there is no draft yet."""
+    the latest version when there is no draft yet. A write equal to its base version (edits typed
+    back) drops the draft, as an undo back to the version does; with no draft it does nothing."""
     before, before_base = effective_scenario(plan)
     if plan.draft_json is not None and dump(before) == dump(scenario):
         return None
+    target = base_version if base_version is not None else before_base
+    saved = _saved_scenario(plan, target)
+    back = saved is not None and dump(saved) == dump(scenario)
+    if back and plan.draft_json is None:
+        return None
     changes = diff_json(before, scenario)
-    plan.draft_json = dump(scenario)
-    plan.draft_base_version = base_version if base_version is not None else before_base
-    plan.draft_updated_at = utcnow()
+    if back:
+        plan.draft_json = None
+        plan.draft_base_version = None
+        plan.draft_updated_at = None
+    else:
+        plan.draft_json = dump(scenario)
+        plan.draft_base_version = target
+        plan.draft_updated_at = utcnow()
     plan.draft_rev += 1
     paths = [c.path for c in changes]
     if ops is None:

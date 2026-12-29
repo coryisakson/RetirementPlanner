@@ -275,7 +275,9 @@ function PlanRow({
               className="secondary"
               onClick={() => {
                 closeMenu();
-                update.mutate({ archived: !plan.archived });
+                const ask = `Archive "${plan.name}"? It leaves the plans list; tick "Show archived" to see it and unarchive it.`;
+                if (plan.archived || window.confirm(ask))
+                  update.mutate({ archived: !plan.archived });
               }}
             >
               {plan.archived ? "Unarchive" : "Archive"}

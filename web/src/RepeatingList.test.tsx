@@ -91,7 +91,7 @@ test("Edit opens the drawer, edits apply live, Close and Esc close it and focus 
   const edit = screen.getByRole("button", { name: "Edit Alpha" });
   fireEvent.click(edit);
   const drawer = screen.getByRole("dialog", { name: "Alpha" });
-  expect(drawer).toHaveFocus();
+  expect(within(drawer).getByLabelText("Name")).toHaveFocus(); // the first field
   fireEvent.change(within(drawer).getByLabelText("Name"), { target: { value: "Alpha 2" } });
   expect(latest[0].name).toBe("Alpha 2");
   expect(screen.getByRole("dialog", { name: "Alpha 2" })).toBeInTheDocument();
@@ -101,7 +101,7 @@ test("Edit opens the drawer, edits apply live, Close and Esc close it and focus 
   expect(screen.getByRole("button", { name: "Edit Alpha 2" })).toHaveFocus();
 
   fireEvent.click(screen.getByRole("button", { name: "Edit Beta" }));
-  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" }); // Esc in the panel
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("button", { name: "Edit Beta" })).toHaveFocus();
 });

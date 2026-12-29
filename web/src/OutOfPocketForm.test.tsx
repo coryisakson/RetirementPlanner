@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import css from "./styles.css?raw";
@@ -9,6 +9,8 @@ import { SAMPLE } from "./testFixtures";
 import { fakeServer, openTab } from "./testServer";
 
 let latest: Scenario | null = null;
+
+afterEach(() => vi.restoreAllMocks());
 
 function Harness({ initial }: { initial: Scenario }) {
   const [scenario, setScenario] = useState(initial);
@@ -72,7 +74,9 @@ test("the Health tab holds the coverage card, then out-of-pocket, then premiums,
 test("removing the spouse drops their coverage and health costs, which the engine rejects otherwise", () => {
   open(COUPLE);
   openTab("Household");
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.change(screen.getByLabelText("Filing status"), { target: { value: "single" } });
+  expect(ask.mock.calls[0][0]).toMatch(/health rows/); // named in the question first
   expect(latest!.spouse).toBeNull();
   expect(latest!.health!.coverage.map((c) => c.person)).toEqual(["taxpayer"]);
   expect(latest!.health!.costs).toEqual([

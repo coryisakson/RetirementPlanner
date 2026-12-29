@@ -294,7 +294,8 @@ test("Esc closes the issues fly-out and returns focus to the chip", async () => 
   const chip = screen.getByRole("button", { name: "2 issues to review, open the first" });
   fireEvent.click(chip);
   expect(screen.getByRole("dialog", { name: "Issues" })).toBeInTheDocument();
-  fireEvent.keyDown(document, { key: "Escape" });
+  // Esc works where focus is: the fly-out took it when it opened.
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(screen.queryByRole("dialog", { name: "Issues" })).toBeNull();
   expect(chip).toHaveFocus();
 });

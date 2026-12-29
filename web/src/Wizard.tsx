@@ -12,7 +12,7 @@ import {
 import Explainer from "./Explainer";
 import { Check } from "./FormFields";
 import HealthCostsFields, { HEALTH_COSTS_ID } from "./HealthCosts";
-import { healthWithoutSpouse } from "./medical";
+import { confirmRemoveSpouse, withoutSpouse } from "./medical";
 import { money } from "./format";
 import { TYPICAL_VALUES } from "./help";
 import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
@@ -81,18 +81,10 @@ function StepBody({
           <Check
             label="Add a spouse"
             checked={scenario.spouse !== null}
-            onChange={(on) =>
-              set(
-                on
-                  ? { filing_status: "mfj", spouse: newSpouse(scenario) }
-                  : {
-                      filing_status: "single",
-                      spouse: null,
-                      accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
-                      ...healthWithoutSpouse(scenario),
-                    },
-              )
-            }
+            onChange={(on) => {
+              if (on) set({ filing_status: "mfj", spouse: newSpouse(scenario) });
+              else if (confirmRemoveSpouse(scenario)) set(withoutSpouse(scenario, "single"));
+            }}
           />
           {scenario.spouse && (
             <PersonFields
@@ -476,7 +468,7 @@ export default function Wizard({
         <button
           type="button"
           className="secondary"
-          disabled={step === 0 || blocked}
+          disabled={step === 0}
           onClick={() => setStep(step - 1)}
         >
           Back

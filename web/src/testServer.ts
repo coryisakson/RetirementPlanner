@@ -350,14 +350,26 @@ export function fakeServer(): FakeServer {
             409,
           );
         }
+        // As the server: a draft equal to the version it is based on is no draft.
+        const sorted = (v: unknown): string =>
+          JSON.stringify(v, (_k, x: unknown) =>
+            x && typeof x === "object" && !Array.isArray(x)
+              ? Object.fromEntries(Object.entries(x).sort(([a], [z]) => (a < z ? -1 : 1)))
+              : x,
+          );
+        const base = p.scenarios.get(b.base_version ?? p.detail.latest_version ?? 0);
+        const back = base !== undefined && sorted(base) === sorted(b.scenario);
+        if (back && p.detail.draft === null) return json(p.detail);
         p.detail.draft_rev = (p.detail.draft_rev ?? 0) + 1;
-        p.detail.draft = {
-          scenario: b.scenario,
-          base_version: b.base_version,
-          updated_at: now(),
-          rev: p.detail.draft_rev,
-        };
-        p.detail.has_draft = true;
+        p.detail.draft = back
+          ? null
+          : {
+              scenario: b.scenario,
+              base_version: b.base_version,
+              updated_at: now(),
+              rev: p.detail.draft_rev,
+            };
+        p.detail.has_draft = !back;
       } else {
         p.detail.draft = null;
         p.detail.has_draft = false;

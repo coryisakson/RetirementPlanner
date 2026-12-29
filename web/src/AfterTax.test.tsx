@@ -112,6 +112,7 @@ test("Total annual additions sums deferral + employer + after-tax and follows ed
 
 test("after-tax input is disabled unless the plan allows after-tax money", () => {
   const card = openCard(withAccounts(EMPOWER), "Empower 401(k)");
+  vi.spyOn(window, "confirm").mockReturnValue(true); // "This clears $1,500 of after-tax balance…"
   fireEvent.click(within(card).getByLabelText("Plan allows after-tax (non-Roth) contributions"));
   expect(within(card).getByLabelText(AFTER_TAX)).toBeDisabled();
   expect(within(card).getByLabelText("After-tax basis")).toBeDisabled();

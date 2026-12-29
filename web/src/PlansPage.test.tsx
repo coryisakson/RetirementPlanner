@@ -72,7 +72,10 @@ test("rename, archive and delete with confirmation", async () => {
   expect(await screen.findByRole("link", { name: "New name" })).toBeInTheDocument();
   expect(server.plans.get(1)!.detail.name).toBe("New name");
 
+  const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(true);
   fireEvent.click(within(openMenu("New name")).getByRole("button", { name: "Archive" }));
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining('Archive "New name"'));
+  ask.mockRestore();
   await waitFor(() => expect(screen.queryByRole("link", { name: "New name" })).toBeNull());
   fireEvent.click(screen.getByLabelText("Show archived"));
   expect(await screen.findByRole("link", { name: "New name" })).toBeInTheDocument();

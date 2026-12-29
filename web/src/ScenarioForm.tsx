@@ -20,7 +20,7 @@ import HealthCostsFields, {
   NEAR_CLIFF_MARGIN_ID,
   OOP_MEDICAL_ID,
 } from "./HealthCosts";
-import { healthWithoutSpouse, workingMedical } from "./medical";
+import { confirmRemoveSpouse, withoutSpouse, workingMedical } from "./medical";
 import { money } from "./format";
 import { COVERAGE_LABELS, capitalize, personName, personNames } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
@@ -449,8 +449,17 @@ function PlanAfterTaxFields({
       },
     };
     let next = plan.contributions;
-    // Unticking removes the money the feature allows: the engine rejects it otherwise.
+    // Unticking removes the money the feature allows: the engine rejects it otherwise. Say how
+    // much first.
     if (!on && key === "allows_after_tax") {
+      const balance = Number(a.after_tax_basis ?? 0) + Number(a.after_tax_earnings ?? 0);
+      const yearly = Number(next?.after_tax ?? 0);
+      const lost = [
+        balance > 0 && `${money(balance)} of after-tax balance`,
+        yearly > 0 && `the ${money(yearly)} yearly after-tax contribution`,
+      ].filter(Boolean);
+      if (lost.length > 0 && !window.confirm(`This clears ${lost.join(" and ")}. Continue?`))
+        return;
       account.after_tax_basis = "0";
       account.after_tax_earnings = "0";
       if (next) next = { ...next, after_tax: "0" };
@@ -1160,13 +1169,7 @@ export function HouseholdFields({
           onChange={(e) => {
             const status = e.target.value;
             if (status === "mfj") set({ filing_status: status });
-            else
-              set({
-                filing_status: status,
-                spouse: null,
-                accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
-                ...healthWithoutSpouse(scenario),
-              });
+            else if (confirmRemoveSpouse(scenario)) set(withoutSpouse(scenario, status));
           }}
         >
           <option value="mfj">Married filing jointly</option>

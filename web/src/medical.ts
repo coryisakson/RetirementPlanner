@@ -146,3 +146,36 @@ export function healthWithoutSpouse(s: Scenario): Partial<Scenario> {
     },
   };
 }
+
+/** The patch for a plan without its spouse: the filing status, and the spouse with their accounts
+ * and health rows removed. */
+export function withoutSpouse(s: Scenario, filing_status: string): Partial<Scenario> {
+  return {
+    filing_status,
+    spouse: null,
+    accounts: s.accounts.filter((a) => a.account.owner !== "spouse"),
+    ...healthWithoutSpouse(s),
+  };
+}
+
+/** Asks before the spouse and what is entered for them are removed; true to go ahead. A spouse
+ * with nothing entered yet (no name, accounts or health rows) goes without asking. */
+export function confirmRemoveSpouse(s: Scenario): boolean {
+  if (!s.spouse) return true;
+  const accounts = s.accounts.filter((a) => a.account.owner === "spouse");
+  const health =
+    (s.health?.coverage ?? []).filter((c) => c.person === "spouse").length +
+    (s.health?.costs ?? []).filter((c) => c.person === "spouse").length;
+  const name = (s.spouse.name ?? "").trim();
+  if (!name && accounts.length === 0 && health === 0) return true;
+  const who = name || "your spouse";
+  const lost = [
+    accounts.length > 0 &&
+      `${accounts.length === 1 ? "1 account" : `${accounts.length} accounts`} (${accounts
+        .map((a) => a.account.name || a.account.id)
+        .join(", ")})`,
+    health > 0 && (health === 1 ? "1 health row" : `${health} health rows`),
+  ].filter(Boolean);
+  const also = lost.length > 0 ? ` This also removes ${lost.join(" and ")}.` : "";
+  return window.confirm(`Remove ${who} from the plan?${also}`);
+}

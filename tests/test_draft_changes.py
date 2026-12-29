@@ -96,6 +96,28 @@ def test_undo_to_the_saved_version_drops_the_draft(client: TestClient) -> None:
     assert _annual(client, pid) == "91000.00"
 
 
+def test_write_back_to_the_saved_version_drops_the_draft(client: TestClient) -> None:
+    """UX I-S0 (I9): edits typed back to the saved values leave no draft to reopen; the change is
+    logged, so undo brings the edit back."""
+    pid = _plan(client)
+    saved = str(_STORED["spending"]["annual"])
+    _put(client, pid, "91000.00")
+    r = _put(client, pid, saved)
+    assert r.status_code == 200
+    d = client.get(f"/api/plans/{pid}").json()
+    assert d["draft"] is None and d["has_draft"] is False and d["draft_rev"] == 2
+    assert client.get(f"/api/plans/{pid}/changes").json()[0]["rev"] == 2
+    client.post(f"/api/plans/{pid}/undo")
+    assert _annual(client, pid) == "91000.00"
+
+
+def test_write_of_the_saved_version_without_a_draft_is_not_a_change(client: TestClient) -> None:
+    pid = _plan(client)
+    r = _put(client, pid, str(_STORED["spending"]["annual"]))
+    assert r.json()["draft"] is None and r.json()["draft_rev"] == 0
+    assert client.get(f"/api/plans/{pid}/changes").json() == []
+
+
 def test_undo_is_refused_when_there_is_nothing_to_undo(client: TestClient) -> None:
     pid = _plan(client)
     assert client.post(f"/api/plans/{pid}/undo").status_code == 409

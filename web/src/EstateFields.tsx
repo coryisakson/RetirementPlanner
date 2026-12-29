@@ -162,8 +162,8 @@ export default function EstateFields({
               checked={h.disabled_or_chronically_ill ?? false}
               onChange={(on) => update({ ...h, disabled_or_chronically_ill: on })}
             />
-            <button type="button" onClick={remove}>
-              Remove heir
+            <button type="button" className="danger" onClick={remove}>
+              Delete heir
             </button>
           </div>
         )}

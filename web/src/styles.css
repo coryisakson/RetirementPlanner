@@ -280,6 +280,12 @@ legend {
   padding-right: 1.6rem;
 }
 
+/* The label line is as tall as the 1.5rem "?" circle, so the circle sits on it and never reaches
+   the input below. */
+.has-help > .field > span:first-child {
+  line-height: 1.5rem;
+}
+
 .has-help > .helptip {
   position: absolute;
   top: 0;
@@ -1201,7 +1207,12 @@ button.save.dirty .dot {
   text-decoration: none;
 }
 
+/* Focus moves to the step heading by script: an outline only for keyboard users. */
 .wizard-step h3:focus {
+  outline: none;
+}
+
+.wizard-step h3:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
@@ -2575,6 +2586,11 @@ html {
   flex: 1;
   overflow-y: auto;
   padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+/* A 28rem panel has no room for two field columns: one column, and nothing wider than it. */
+.drawer-body .row {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Issues fly-out rows: full-width wrapping text, never truncated. */

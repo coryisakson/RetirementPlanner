@@ -168,7 +168,7 @@ test("heirs and beneficiary designations are edited into the scenario", () => {
   expect(last.estate?.designations).toEqual([
     { account_id: account.id, primary: [{ beneficiary: heir.id, share: "1" }] },
   ]);
-  fireEvent.click(screen.getAllByText("Remove heir").slice(-1)[0]);
+  fireEvent.click(screen.getAllByText("Delete heir").slice(-1)[0]);
   expect(last.estate?.designations).toEqual([]);
 });
 

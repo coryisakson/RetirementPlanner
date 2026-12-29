@@ -107,6 +107,19 @@ function canonical(value: unknown): string {
   );
 }
 
+const discardQuestion = (n: number) =>
+  `Discard your changes since version ${n}? They are not saved as a version and cannot be brought back.`;
+
+/** Asks before opening or restoring another version drops unsaved changes; true to go ahead. */
+function confirmLeaveChanges(unsaved: boolean, what: string): boolean {
+  return (
+    !unsaved ||
+    window.confirm(
+      `You have unsaved changes. ${what} Save them as a version first to keep them. Continue?`,
+    )
+  );
+}
+
 /** The scenario as the projection sees it. The recommendation weights, floor and path count are
  * saved with the plan but only steer the recommender, so editing them must not rerun the
  * projection or mark its result stale. */
@@ -388,8 +401,9 @@ function Editor({
   history,
 }: {
   onOpenPlan: (id: number) => void;
-  /** The version history panel (it needs the plan's version list, which lives above the editor). */
-  history: ReactNode;
+  /** The version history panel (it needs the plan's version list, which lives above the editor),
+   * told whether there are unsaved changes. */
+  history: (unsaved: boolean) => ReactNode;
   plan: PlanDetail;
   version: VersionDetail;
   initial: Scenario;
@@ -581,28 +595,60 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer revision matters
   }, [plan.draft_rev]);
   const firstRender = useRef(true);
+  // The draft write waiting out the delay; written at once if the editor closes first.
+  const pendingDraft = useRef<Scenario | null>(null);
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
       return;
     }
-    if (!dirty) return;
-    const t = setTimeout(() => draft.mutate(scenario), DRAFT_DELAY_MS);
+    // Typed back to the saved version while the server holds a draft: send the version itself, so
+    // the server drops the draft instead of keeping an edit that is no longer there.
+    const next = dirty
+      ? scenario
+      : canonical(serverScenario.current) !== canonical(version.scenario)
+        ? version.scenario
+        : null;
+    pendingDraft.current = next;
+    if (next === null) return;
+    const t = setTimeout(() => {
+      pendingDraft.current = null;
+      draft.mutate(next);
+    }, DRAFT_DELAY_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm only when the inputs change
   }, [scenario]);
+  useEffect(
+    () => () => {
+      const s = pendingDraft.current;
+      if (s === null) return;
+      saveDraft(plan.id, s, version.number, draftRev.current).then(
+        (p) => client.setQueryData(["plan", plan.id], p),
+        () => {}, // a newer draft (409) or a lost connection: the next open shows what was kept
+      );
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor closes
+    [],
+  );
 
   const afterSave = async (n: number) => {
     await client.invalidateQueries({ queryKey: ["plan", plan.id] });
     await client.invalidateQueries({ queryKey: ["plans"] });
     onSaved(n);
   };
+  // A save or discard replaces the draft: a write still waiting must not bring it back.
   const save = useMutation({
-    mutationFn: () => saveVersion(plan.id, scenario, note),
+    mutationFn: () => {
+      pendingDraft.current = null;
+      return saveVersion(plan.id, scenario, note);
+    },
     onSuccess: (v) => afterSave(v.number),
   });
   const discard = useMutation({
-    mutationFn: () => discardDraft(plan.id),
+    mutationFn: () => {
+      pendingDraft.current = null;
+      return discardDraft(plan.id);
+    },
     onSuccess: (p) => {
       draftRev.current = p.draft_rev ?? draftRev.current;
       client.setQueryData(["plan", plan.id], p);
@@ -722,6 +768,7 @@ function Editor({
   const pin = useMutation({
     mutationFn: async () => {
       if (!dirty) return version.number;
+      pendingDraft.current = null;
       const v = await saveVersion(plan.id, scenario, note || `Pinned: ${strategyLabel(scenario)}`);
       return v.number;
     },
@@ -1012,9 +1059,11 @@ function Editor({
                   <button
                     type="button"
                     className="secondary"
-                    onClick={() =>
-                      draftSavedAt ? discard.mutate() : setScenario(version.scenario)
-                    }
+                    onClick={() => {
+                      if (!window.confirm(discardQuestion(version.number))) return;
+                      if (draftSavedAt) discard.mutate();
+                      else setScenario(version.scenario);
+                    }}
                   >
                     Discard changes
                   </button>
@@ -1446,7 +1495,7 @@ function Editor({
 
             {/* Opened from the toolbar, not a sidebar tab: a plain panel, not a tabpanel. */}
             <div id={`output-panel-${HISTORY_TAB.id}`} hidden={tab !== HISTORY_TAB.id}>
-              {shown(HISTORY_TAB.id) && history}
+              {shown(HISTORY_TAB.id) && history(dirty || draftSavedAt !== null)}
             </div>
           </section>
         </div>
@@ -1532,7 +1581,7 @@ export default function ProjectionPage({
         lastRun={lastRun}
         onRan={setLastRun}
         onOpenPlan={onOpenPlan}
-        history={
+        history={(unsaved) => (
           <>
             {restore.error && (
               <p role="alert" className="error">
@@ -1546,13 +1595,19 @@ export default function ProjectionPage({
               versions={p.versions}
               current={number}
               onOpen={(n) => {
+                // Reopening the version on screen keeps its draft: nothing to ask.
+                const what = `Opening version ${n} sets them aside, and an edit there replaces them.`;
+                if (n !== number && !confirmLeaveChanges(unsaved, what)) return;
                 setOpened(n);
                 setEpoch((e) => e + 1);
               }}
-              onRestore={(n) => restore.mutate(n)}
+              onRestore={(n) => {
+                if (confirmLeaveChanges(unsaved, `Restoring version ${n} discards them.`))
+                  restore.mutate(n);
+              }}
             />
           </>
-        }
+        )}
       />
     </div>
   );
