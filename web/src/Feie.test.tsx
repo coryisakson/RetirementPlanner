@@ -45,9 +45,9 @@ test("FEIE checkboxes per person on a segment abroad, warning without wages", ()
   let last: Scenario = PLAN;
   wrap(<Harness onScenario={(s) => (last = s)} />);
   // Only the Stuttgart segment (abroad) has the boxes.
-  fireEvent.click(screen.getByRole("button", { name: "Edit Move 1, from 2026" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Now: McCall/ }));
   expect(screen.queryByLabelText(/claim foreign earned income exclusion.*move 1/)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Edit Move 2, from 2027" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Move in 2027/ }));
   fireEvent.click(
     screen.getByLabelText("Cory: claim foreign earned income exclusion (Form 2555), move 2"),
   );

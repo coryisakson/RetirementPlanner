@@ -84,8 +84,8 @@ test("the Where you live tab shows no codes and none of the old words", () => {
   expect(text).not.toMatch(OLD_WORDS);
   expect(text).not.toMatch(/end of plan|-end\b|9999/);
   expect(screen.getByRole("button", { name: "Stuttgart (copy), Germany" })).toBeTruthy();
-  const moves = screen.getByRole("table", { name: "Moves" });
-  expect(within(moves).getByText("onward")).toBeTruthy();
+  const moves = screen.getByRole("list", { name: "Where you live, year by year" });
+  expect(within(moves).getByText("2035 onward")).toBeTruthy();
 });
 
 test("the places library shows labels, not paths, and no old words outside the JSON editor", async () => {

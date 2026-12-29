@@ -47,10 +47,10 @@ test("Add a move opens an empty draft; Cancel and Esc leave the scenario untouch
   const calls: Scenario[] = [];
   wrap(<Harness start={PLAN} calls={calls} />);
   fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
-  let dialog = screen.getByRole("dialog", { name: "New move" });
+  let dialog = screen.getByRole("dialog", { name: "Add a move" });
   expect(within(dialog).getByLabelText("New move place")).toHaveValue("");
-  expect(within(dialog).getByLabelText("New move start year")).toHaveValue(null);
-  expect(within(dialog).getByRole("button", { name: "Add this move" })).toBeDisabled();
+  expect(within(dialog).getByLabelText("New move start year")).toHaveValue("");
+  expect(within(dialog).getByRole("button", { name: "Add move" })).toBeDisabled();
   fireEvent.change(within(dialog).getByLabelText("New move place"), {
     target: { value: STUTTGART.id },
   });
@@ -58,12 +58,12 @@ test("Add a move opens an empty draft; Cancel and Esc leave the scenario untouch
   expect(screen.queryByRole("dialog")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
-  dialog = screen.getByRole("dialog", { name: "New move" });
+  dialog = screen.getByRole("dialog", { name: "Add a move" });
   expect(within(dialog).getByLabelText("New move place")).toHaveValue(""); // a fresh draft
   fireEvent.keyDown(within(dialog).getByLabelText("New move place"), { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(calls).toEqual([]);
-  expect(screen.getByText(/No move saved: McCall, Idaho counts as where you live/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^Now: McCall, Idaho, 2026 onward/ })).toBeTruthy();
 });
 
 test("a draft is added only with a place and a year after the start year, inside the plan", () => {
@@ -71,22 +71,28 @@ test("a draft is added only with a place and a year after the start year, inside
   const calls: Scenario[] = [];
   wrap(<Harness start={PLAN} calls={calls} />);
   fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
-  const dialog = screen.getByRole("dialog", { name: "New move" });
-  const add = within(dialog).getByRole("button", { name: "Add this move" });
+  const dialog = screen.getByRole("dialog", { name: "Add a move" });
+  const add = within(dialog).getByRole("button", { name: "Add move" });
   const year = within(dialog).getByLabelText("New move start year");
-  fireEvent.change(year, { target: { value: "2031" } });
+  // The year commits on blur or Enter, not per keystroke.
+  const type = (v: string) => {
+    fireEvent.change(year, { target: { value: v } });
+    fireEvent.blur(year);
+  };
+  type("2031");
   expect(add).toBeDisabled(); // no place yet
   fireEvent.change(within(dialog).getByLabelText("New move place"), {
     target: { value: STUTTGART.id },
   });
   // The start year is where you live now: an Add never replaces it.
-  fireEvent.change(year, { target: { value: "2026" } });
+  type("2026");
   expect(add).toBeDisabled();
-  expect(within(dialog).getByRole("status")).toHaveTextContent("Enter a year from 2027 to 2060.");
-  fireEvent.change(year, { target: { value: "2061" } });
+  expect(within(dialog).getByText("Enter a year from 2027 to 2060.")).toBeTruthy();
+  type("2061");
   expect(add).toBeDisabled();
-  fireEvent.change(year, { target: { value: "2031" } });
+  type("2031");
   expect(add).toBeEnabled();
+  expect(within(dialog).getByText(/You live in McCall, Idaho until then/)).toBeTruthy();
   expect(calls).toEqual([]);
   fireEvent.click(add);
   expect(calls).toHaveLength(1);
@@ -95,15 +101,15 @@ test("a draft is added only with a place and a year after the start year, inside
 
   // A second entry in the same year would overlap: blocked in the draft.
   fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
-  const again = screen.getByRole("dialog", { name: "New move" });
+  const again = screen.getByRole("dialog", { name: "Add a move" });
   fireEvent.change(within(again).getByLabelText("New move place"), {
     target: { value: MCCALL.id },
   });
-  fireEvent.change(within(again).getByLabelText("New move start year"), {
-    target: { value: "2031" },
-  });
-  expect(within(again).getByRole("button", { name: "Add this move" })).toBeDisabled();
-  expect(within(again).getByRole("status")).toHaveTextContent("A move already starts in 2031.");
+  const second = within(again).getByLabelText("New move start year");
+  fireEvent.change(second, { target: { value: "2031" } });
+  fireEvent.blur(second);
+  expect(within(again).getByRole("button", { name: "Add move" })).toBeDisabled();
+  expect(within(again).getByText("A move already starts in 2031.")).toBeTruthy();
 });
 
 test("no code path picks the first listed place", () => {
@@ -132,7 +138,13 @@ test("with a saved entry from the start year, that entry's place is where you li
 
 test("the home and domicile lists include the plan's own place when it is not a plan copy", () => {
   fakeServer();
-  const own = { ...PLAN, locations: [STUTTGART], home: { value: "1.00", location_id: MCCALL.id } };
+  // A move abroad: the domicile line shows (L-S3).
+  const own = {
+    ...PLAN,
+    locations: [STUTTGART],
+    location_timeline: [{ location_id: STUTTGART.id, start_year: 2031 }],
+    home: { value: "1.00", location_id: MCCALL.id },
+  };
   wrap(<Harness start={own} calls={[]} />);
   const options = (name: string) =>
     within(screen.getByRole("combobox", { name }))

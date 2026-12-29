@@ -490,7 +490,7 @@ test("locations, each profile and the mortgage collapse to a summary and remembe
     "Stuttgart (copy) 2035 onward, FEIE on",
   );
   // The other place stays open.
-  expect(screen.getByRole("button", { name: /McCall/ })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: /^McCall/ })).toHaveAttribute("aria-expanded", "true");
 
   const mortgage = screen.getByRole("button", { name: "Mortgage" });
   fireEvent.click(mortgage);

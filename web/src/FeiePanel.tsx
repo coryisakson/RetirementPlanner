@@ -62,6 +62,10 @@ export function FeieSegmentFields({
   if (!seg || !profile || profile.us_resident) return null;
   const people: [Owner, string][] = [["taxpayer", scenario.taxpayer.name || "Taxpayer"]];
   if (scenario.spouse) people.push(["spouse", scenario.spouse.name || "Spouse"]);
+  // Only for someone with wages in these years (most people abroad are retired); a claim already
+  // saved stays visible so it can be seen and unticked.
+  const claimed = Object.values(seg.feie ?? {}).some((c) => c?.claim_feie);
+  if (!claimed && !people.some(([owner]) => worksDuring(scenario, owner, index))) return null;
   const set = (owner: Owner, next: Partial<FeieClaim>) => {
     const cur: FeieClaim = seg.feie?.[owner] ?? { claim_feie: false };
     onChange({ ...seg, feie: { ...(seg.feie ?? {}), [owner]: { ...cur, ...next } } });
@@ -161,14 +165,17 @@ export function FeieSegmentFields({
           </div>
         );
       })}
-      <p className="help">
-        {EARNED_ONLY} The rest of your income is taxed at the rates it would have with the excluded
-        income included (stacking), and no foreign tax credit is allowed on the foreign tax on
-        excluded income (simplified pro rata). Excluded wages are not compensation for IRA or Roth
-        IRA contributions. Housing uses the IRS notice limit for{" "}
-        {profile.feie_housing_location ?? "this place (general limit)"}.
-      </p>
-      <p className="help">{REVOCATION_NOTE}</p>
+      <details className="fold feie-why">
+        <summary>Why?</summary>
+        <p className="help">
+          {EARNED_ONLY} The rest of your income is taxed at the rates it would have with the
+          excluded income included (stacking), and no foreign tax credit is allowed on the foreign
+          tax on excluded income (simplified pro rata). Excluded wages are not compensation for IRA
+          or Roth IRA contributions. Housing uses the IRS notice limit for{" "}
+          {profile.feie_housing_location ?? "this place (general limit)"}.
+        </p>
+        <p className="help">{REVOCATION_NOTE}</p>
+      </details>
     </fieldset>
   );
 }

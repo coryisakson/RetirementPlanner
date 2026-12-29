@@ -7,7 +7,7 @@ import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
 import LocationsPage, { sourcedLeaves } from "./LocationsPage";
 import { MCCALL, RESULT, SAMPLE, STUTTGART, SULMONA, TIMELINES } from "./testFixtures";
 import ScenarioForm from "./ScenarioForm";
-import { fakeServer, openDrawer, openTab, showHelp } from "./testServer";
+import { fakeServer, openTab, showHelp } from "./testServer";
 import YearTable from "./YearTable";
 
 afterEach(() => vi.restoreAllMocks());
@@ -48,14 +48,16 @@ test("timeline editor adds segments, ticks the regime checklist and sets the mor
   let last: Scenario = PLAN;
   wrap(<Harness onScenario={(s) => (last = s)} />);
   // The fixture has no plan location: with no entry, federal tax only.
-  expect(screen.getByText(/No place to live chosen: US federal tax only/)).toBeTruthy();
-  // A new entry is a draft: written on "Add this move" (the fixture's plan ends in 2027).
+  expect(screen.getByText("No place chosen: US federal tax only")).toBeTruthy();
+  // A new entry is a draft: written on "Add move" (the fixture's plan ends in 2027).
   fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
   fireEvent.change(screen.getByLabelText("New move place"), {
     target: { value: "it-sulmona" },
   });
-  fireEvent.change(screen.getByLabelText("New move start year"), { target: { value: "2027" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add this move" }));
+  const year = screen.getByLabelText("New move start year");
+  fireEvent.change(year, { target: { value: "2027" } });
+  fireEvent.blur(year);
+  fireEvent.click(screen.getByRole("button", { name: "Add move" }));
   expect(last.location_timeline).toEqual([{ location_id: "it-sulmona", start_year: 2027 }]);
   fireEvent.click(screen.getByLabelText("Town population not over 20,000"));
   expect(last.locations![1].special_regime!.checklist[0].ticked).toBe(true);
@@ -72,36 +74,45 @@ test("location sub-headings are h3, not h4 (no skipped heading level)", () => {
   fakeServer();
   wrap(<Harness onScenario={() => {}} />);
   expect(screen.getByRole("heading", { level: 3, name: "Places in this plan" })).toBeTruthy();
-  expect(screen.getByRole("heading", { level: 3, name: "Moves" })).toBeTruthy();
   expect(screen.queryAllByRole("heading", { level: 4 })).toEqual([]);
 });
 
-test("timeline segments are rows; editing a start year re-sorts and the drawer follows it", () => {
+test("Now and each move are rows; a move's year commits on blur and never passes a neighbour", () => {
   fakeServer();
   const start: Scenario = {
     ...PLAN,
+    end_year: 2060,
     location_timeline: [
       { location_id: "us-id-mccall", start_year: 2026 },
-      { location_id: "it-sulmona", start_year: 2027 },
+      { location_id: "it-sulmona", start_year: 2031 },
+      { location_id: "us-id-mccall", start_year: 2040 },
     ],
   };
   let last: Scenario = start;
   wrap(<Harness start={start} onScenario={(s) => (last = s)} />);
-  const table = screen.getByRole("table", { name: "Moves" });
-  expect(within(table).getAllByRole("row")).toHaveLength(3); // header + 2 moves
-  expect(within(table).getByRole("columnheader", { name: "Until year" })).toBeTruthy();
+  const rows = screen.getByRole("list", { name: "Where you live, year by year" });
+  expect(within(rows).getAllByRole("listitem")).toHaveLength(3); // Now + 2 moves
+  expect(within(rows).getByRole("button", { name: /^Now: McCall, Idaho, 2026 – 2030/ }));
   // L-S2: the last move runs "onward", never "end of plan".
-  expect(within(table).getByText("onward")).toBeTruthy();
-  const years = () => last.location_timeline!.map((s) => s.start_year);
-  const [first, second] = years();
-  // Move 1 is reopened and moved after the second one (within the plan's years).
-  openDrawer(`Move 1, from ${first}`);
-  fireEvent.change(screen.getByLabelText("Move 1 start year"), {
-    target: { value: String(second + 2) },
-  });
-  expect(years()).toEqual([second, second + 2]);
-  expect(screen.getByRole("dialog", { name: `Move 2, from ${second + 2}` })).toBeTruthy();
-  expect(screen.getByLabelText("Move 2 start year")).toHaveValue(second + 2);
+  expect(within(rows).getByText("2040 onward")).toBeTruthy();
+  fireEvent.click(within(rows).getByRole("button", { name: /^Move in 2031/ }));
+  const dialog = screen.getByRole("dialog", { name: "Move to Sulmona, Italy, 2031" });
+  const year = within(dialog).getByLabelText("Move 2 start year");
+  // Typing passes through 2, 20, 204: nothing is written, the title stays.
+  for (const v of ["2", "20", "204"]) fireEvent.change(year, { target: { value: v } });
+  expect(last).toBe(start);
+  expect(screen.getByRole("dialog", { name: "Move to Sulmona, Italy, 2031" })).toBeTruthy();
+  fireEvent.change(year, { target: { value: "2041" } });
+  fireEvent.blur(year);
+  expect(last).toBe(start); // would pass the 2040 move
+  expect(within(dialog).getByText("Move it before 2040 or delete the 2040 move first."));
+  fireEvent.change(year, { target: { value: "2026" } });
+  fireEvent.keyDown(year, { key: "Enter" });
+  expect(last).toBe(start);
+  fireEvent.change(year, { target: { value: "2033" } });
+  fireEvent.keyDown(year, { key: "Enter" });
+  expect(last.location_timeline!.map((s) => s.start_year)).toEqual([2026, 2033, 2040]);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("timeline comparison lists results and blocked timelines with the values to fill", async () => {
@@ -263,12 +274,13 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
     );
   }
   wrap(<Own />);
-  // The segment's fields are in its drawer: open each segment in turn.
-  fireEvent.click(screen.getByRole("button", { name: "Edit Move 1, from 2026" }));
+  // The move's fields are in its sheet: open each row in turn.
+  const open = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  open(/^Now: McCall/);
   expect(screen.queryByLabelText("Move 1 SOFA exemption")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Edit Move 4, from 2040" }));
+  open(/^Move in 2040/);
   expect(screen.queryByLabelText("Move 4 SOFA exemption")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Edit Move 2, from 2030" }));
+  open(/^Move in 2030/);
   const second = screen.getByLabelText("Move 2 SOFA exemption") as HTMLInputElement;
   expect(second.checked).toBe(false);
   fireEvent.click(second);
@@ -278,10 +290,12 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
     false,
     false,
   ]);
-  fireEvent.click(screen.getByRole("button", { name: "Edit Move 3, from 2035" }));
+  // A saved second entry at the same place reads as a change of tax settings (D-L3).
+  open(/^Move in 2035/);
+  expect(screen.getByRole("button", { name: /^Move in 2035/ })).toHaveTextContent("Change in 2035");
   const third = screen.getByLabelText("Move 3 SOFA exemption") as HTMLInputElement;
   expect(third.checked).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "Edit Move 2, from 2030" }));
+  open(/^Move in 2030/);
   fireEvent.click(screen.getByLabelText("Move 2 SOFA exemption"));
   expect(last.location_timeline![1].sofa_exemption).toBe(false);
 });
@@ -290,7 +304,15 @@ test("state of domicile (Locations tab) lists only US-resident profiles and roun
   fakeServer();
   let last: Scenario = PLAN;
   function Own() {
-    const [s, setS] = useState<Scenario>({ ...PLAN, locations: [MCCALL, SULMONA, STUTTGART] });
+    // The domicile line shows once a move leaves the first place (L-S3).
+    const [s, setS] = useState<Scenario>({
+      ...PLAN,
+      locations: [MCCALL, SULMONA, STUTTGART],
+      location_timeline: [
+        { location_id: MCCALL.id, start_year: 2026 },
+        { location_id: STUTTGART.id, start_year: 2027 },
+      ],
+    });
     return (
       <ScenarioForm
         scenario={s}

@@ -8,7 +8,7 @@ import OverviewPage, { type OverviewPageProps } from "./OverviewPage";
 import PlanSummary from "./PlanSummary";
 import ScenarioForm from "./ScenarioForm";
 import { MCCALL, RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openDrawer, openTab } from "./testServer";
+import { fakeServer, openTab } from "./testServer";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -110,17 +110,14 @@ test("Housing tab: no notices without a home or mortgage", () => {
 test("Locations: with no entry the plan location is the open-ended entry", () => {
   fakeServer();
   wrap(<LocationPanel scenario={PLAN} onChange={() => {}} />);
-  expect(
-    screen.getByText(/No move saved: McCall, Idaho counts as where you live from 2026/),
-  ).toBeTruthy();
-  const note = screen.getByRole("note", { name: "Where you live note" });
-  expect(note).toHaveTextContent("state income tax and home property tax are included");
-  expect(note).not.toHaveTextContent("⚠");
+  // L-S3: "Now" is the row; the info note no longer renders on this tab (Review keeps it).
+  expect(screen.getByRole("button", { name: /^Now: McCall, Idaho, 2026 onward/ })).toBeTruthy();
+  expect(screen.queryByRole("note", { name: "Where you live note" })).toBeNull();
 });
 
-test("Locations: two entries in the same year are flagged with the plain overlap message", () => {
+test("Locations: a saved same-year pair is flagged at its row; an edit cannot make one", () => {
   fakeServer();
-  // A new entry can't take a used year (L-S1), so the overlap comes from editing a saved one.
+  // Editing a move's year into another move's year is rejected at the field (L-S3).
   const two = {
     ...PLAN,
     location_timeline: [
@@ -128,15 +125,28 @@ test("Locations: two entries in the same year are flagged with the plain overlap
       { location_id: MC.id, start_year: 2031 },
     ],
   };
-  wrap(
+  const { unmount } = wrap(
     <Editable initial={two}>{(s, set) => <LocationPanel scenario={s} onChange={set} />}</Editable>,
   );
+  fireEvent.click(screen.getByRole("button", { name: /^Move in 2031/ }));
+  const year = screen.getByLabelText("Move 2 start year");
+  fireEvent.change(year, { target: { value: "2026" } });
+  fireEvent.blur(year);
   expect(screen.queryByRole("alert")).toBeNull();
-  openDrawer("Move 2, from 2031");
-  fireEvent.change(screen.getByLabelText("Move 2 start year"), { target: { value: "2026" } });
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "Two moves start in 2026. Moves cannot overlap: change one start year or remove one.",
-  );
+  expect(screen.getByRole("button", { name: /^Move in 2031/ })).toBeTruthy();
+  unmount();
+
+  // A saved plan with the anomaly loads unchanged and says how to fix it, at the row.
+  const saved = {
+    ...two,
+    location_timeline: [
+      { location_id: MC.id, start_year: 2031 },
+      { location_id: MC.id, start_year: 2031 },
+    ],
+  };
+  wrap(<LocationPanel scenario={saved} onChange={() => {}} />);
+  expect(screen.getAllByText("⚠ Two moves start in 2031. Fix: change one year.")).toHaveLength(2);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 // --- Health tab ----------------------------------------------------------------------------

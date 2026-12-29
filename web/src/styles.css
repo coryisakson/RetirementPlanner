@@ -2601,6 +2601,150 @@ html {
   margin-top: var(--space-4);
 }
 
+/* A sheet's footer stays in view while its fields scroll (locations-ui.md §4). */
+.drawer-foot.sheet-foot {
+  position: sticky;
+  bottom: 0;
+  padding: 0.5rem 0;
+  background: #fff;
+  border-top: 1px solid var(--border);
+}
+
+/* Delete in a footer: red text on the left, apart from Done. */
+button.danger-text {
+  margin-right: auto;
+  background: none;
+  border-color: transparent;
+  color: var(--color-danger);
+  text-decoration: underline;
+}
+
+/* --- where you live: Now and the moves (locations-ui.md §2.1) ------------------------- */
+.year-strip {
+  display: flex;
+  margin: 0 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.year-strip-part {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border-left: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.year-strip-part:first-child {
+  border-left: none;
+}
+
+.year-strip-year {
+  font-weight: 600;
+}
+
+.move-rows {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}
+
+.move-rows > li {
+  border-bottom: 1px solid var(--border);
+}
+
+/* The whole row opens its sheet: when, place, years, then "Change" or ›; notes wrap below. */
+button.move-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto auto;
+  gap: 0.15rem 1rem;
+  align-items: baseline;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.25rem;
+  background: #fff;
+  border: none;
+  border-radius: 0;
+  color: var(--fg);
+  font-weight: normal;
+  text-align: left;
+}
+
+button.move-row:hover {
+  background: var(--bg-selected);
+}
+
+.move-when {
+  font-weight: 600;
+}
+
+.move-place {
+  overflow-wrap: anywhere;
+}
+
+.move-open {
+  color: var(--color-action);
+}
+
+.move-note {
+  grid-column: 2 / -1;
+  font-size: 0.85rem;
+}
+
+.move-problem {
+  margin: 0 0 0.5rem;
+}
+
+.quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+/* An empty exchange rate on a place card: amber, never folded away. */
+.needed-field {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid #d4a72c;
+  border-radius: 4px;
+  background: #fff8e5;
+}
+
+@media (max-width: 899px) {
+  .year-strip {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Each row becomes a card: place on its own line, wrapping, never cut. */
+  button.move-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .move-place,
+  .move-years,
+  .move-note {
+    grid-column: 1 / -1;
+  }
+
+  .move-open {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  button.add-move {
+    width: 100%;
+  }
+
+  .quick-picks button {
+    min-height: 2.75rem;
+  }
+}
+
 /* Issues fly-out rows: full-width wrapping text, never truncated. */
 .issue-list {
   list-style: none;

@@ -88,7 +88,8 @@ test("the taxable yields, exchange rates and living costs are folded away too", 
   expect(yields.open).toBe(false);
   expect(within(yields).getByLabelText("Average dividend yield (%)")).toBeInTheDocument();
   openTab("Where you live");
-  expect(fold(/^Advanced: exchange rates/).open).toBe(false);
+  // L-S3: an empty exchange rate is not folded: it is asked for on the place's card.
+  expect(screen.getByLabelText("US dollars per EUR").closest("details")).toBeNull();
   for (const d of screen.getAllByText(/^Advanced: living costs/))
     expect((d.closest("details") as HTMLDetailsElement).open).toBe(false);
 });
