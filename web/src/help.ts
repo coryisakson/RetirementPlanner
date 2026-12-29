@@ -562,6 +562,15 @@ export const HELP: Record<string, HelpEntry> = {
     short:
       "Yearly German property-tax base in EUR, from your Grundsteuermessbescheid. It is not a percentage of the home's value.",
   },
+  "move.home_keep": {
+    short:
+      "You still own the home after the move. Its own property tax is charged each year you live elsewhere, until a sale year set here or on the Housing tab.",
+  },
+  "move.home_sell": {
+    short:
+      "Sets the home's sale year to the move year: no property tax from that year on. The money from the sale is spent that year unless you put it into an account.",
+    sourceKey: "home_sale",
+  },
   "timeline.start_year": {
     short:
       "First calendar year you live in this place. A segment lasts until the next one starts; the last has no end. Two segments cannot start in the same year.",

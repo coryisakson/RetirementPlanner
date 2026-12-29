@@ -1548,7 +1548,14 @@ export default function ScenarioForm({
 
         {panel("locations", <LocationsSection scenario={scenario} onChange={onChange} />)}
 
-        {panel("mortgage", <MortgageSection scenario={scenario} onChange={onChange} />)}
+        {panel(
+          "mortgage",
+          <MortgageSection
+            scenario={scenario}
+            onChange={onChange}
+            onOpenMoves={() => setTab("locations")}
+          />,
+        )}
 
         {panel(
           "accounts",

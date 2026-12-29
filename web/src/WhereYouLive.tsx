@@ -1,9 +1,9 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
-import type { LocationProfile, LocationSegment, Scenario } from "./api";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import type { HomePlan, LocationProfile, LocationSegment, Scenario } from "./api";
 import { planEnd } from "./costWarnings";
 import Drawer from "./Drawer";
 import { FeieSegmentFields } from "./FeiePanel";
-import { Check, Field } from "./FormFields";
+import { Check, Field, WithHelp } from "./FormFields";
 
 // Where you live as "Now" plus moves (locations-ui.md §2.0-§3, slice L-S3). No schema change:
 // Now is the saved entry in force in the start year, else `scenario.location`; moves are the
@@ -43,6 +43,78 @@ export function placeIdAt(s: Scenario, year: number): string {
   for (const e of sortedEntries(s)) if (e.seg.start_year <= year) id = e.seg.location_id;
   return id;
 }
+
+/** A run of years with the same key: `to` is undefined when it runs to the plan's end. */
+export interface Stretch {
+  key: string;
+  from: number;
+  to: number | undefined;
+}
+
+/** The runs of consecutive years from the start year to the plan's end where `key(year)` is the
+ * same non-null value. Without a plan end, the years after the last saved change run onward. */
+export function stretches(s: Scenario, key: (year: number) => string | null): Stretch[] {
+  const end = planEnd(s);
+  const last =
+    end ??
+    Math.max(
+      s.start_year,
+      ...(s.location_timeline ?? []).map((x) => x.start_year),
+      s.home?.sold_year ?? 0,
+    ) + 1;
+  const out: Stretch[] = [];
+  for (let y = s.start_year; y <= last; y++) {
+    const k = key(y);
+    const run = out.at(-1);
+    if (k !== null && run && run.key === k && run.to === y - 1) run.to = y;
+    else if (k !== null) out.push({ key: k, from: y, to: y });
+  }
+  for (const r of out) if (r.to === last) r.to = undefined;
+  return out;
+}
+
+/** "2026 – 2030", "2031", "2040 onward". */
+export const yearsText = (r: Stretch) =>
+  `${r.from}${r.to === undefined ? " onward" : r.to === r.from ? "" : ` – ${r.to}`}`;
+
+/** The home is still owned in `year` (it is sold at the start of its sale year). */
+const homeOwned = (h: HomePlan, year: number) => h.sold_year == null || year < h.sold_year;
+
+/** The runs of years the household lives somewhere other than the home while still owning it,
+ * keyed by the place it lives at (the home's own property tax is charged in those years). */
+export function homeAway(s: Scenario): Stretch[] {
+  const h = s.home;
+  if (!h) return [];
+  return stretches(s, (y) => {
+    const at = placeIdAt(s, y);
+    return at && at !== h.location_id && homeOwned(h, y) ? at : null;
+  });
+}
+
+/** One line on a row that moves away from the home, saying what happens to it; null when there
+ * is no home, the row is at the home's place, or the home is sold before the row starts. */
+export function homeFate(
+  s: Scenario,
+  seg: LocationSegment,
+  name: (id: string) => string,
+): string | null {
+  const h = s.home;
+  if (!h || seg.location_id === h.location_id) return null;
+  const sold = h.sold_year ?? null;
+  if (sold !== null && sold < seg.start_year) return null;
+  const where = `Home in ${name(h.location_id)}`;
+  if (sold === seg.start_year) {
+    const acct = s.accounts.find((a) => a.account.id === h.sale_proceeds_to)?.account;
+    const share = Number(h.sale_reinvest_pct ?? "1");
+    const into = acct
+      ? `${share < 1 ? `${Number((share * 100).toFixed(2))}% of the ` : ""}money into ${acct.name || acct.id}`
+      : "money spent";
+    return `${where}: sold in ${sold}, ${into}`;
+  }
+  return `${where}: kept${sold !== null ? ` until its sale in ${sold}` : ""} ${AWAY}`;
+}
+
+const AWAY = "(property tax still charged while you're away)";
 
 /** Why a move at sorted position `pos` cannot start in `year`, or null. It must start after the
  * entry before it (and after the start year) and before the entry after it, inside the plan. */
@@ -355,6 +427,12 @@ export default function WhereYouLive({
     if (seg.sofa_exemption) out.push("US forces (SOFA) status");
     if (pos > 0 && entries[pos - 1].seg.location_id === seg.location_id)
       out.push(`(tax settings change in ${seg.start_year})`);
+    const fate = homeFate(
+      scenario,
+      { ...seg, start_year: Math.max(seg.start_year, scenario.start_year) },
+      name,
+    );
+    if (fate) out.push(fate);
     return out;
   };
   const rowProblem = (e: Entry, pos: number): string | null => {
@@ -390,8 +468,20 @@ export default function WhereYouLive({
                 (entered as {now.seg.start_year}, counts from {scenario.start_year})
               </span>
             )}
-            {now &&
-              consequence(now.seg, nowPos).map((c) => (
+            {(now
+              ? consequence(now.seg, nowPos)
+              : nowId
+                ? [
+                    homeFate(
+                      scenario,
+                      { location_id: nowId, start_year: scenario.start_year },
+                      name,
+                    ),
+                  ]
+                : []
+            )
+              .filter((c): c is string => !!c)
+              .map((c) => (
                 <span key={c} className="move-note muted">
                   {c}
                 </span>
@@ -482,13 +572,19 @@ export default function WhereYouLive({
           scenario={scenario}
           places={places}
           library={library}
+          byId={byId}
           name={name}
           onCancel={() => setSheet(null)}
-          onAdd={(seg) => {
+          onAdd={(seg, home) => {
             const next = [...timeline];
             const at = next.findIndex((x) => x.start_year > seg.start_year);
             next.splice(at < 0 ? next.length : at, 0, seg);
-            onChange(withPlace({ ...scenario, location_timeline: next }, seg.location_id));
+            onChange(
+              withPlace(
+                { ...scenario, location_timeline: next, ...(home ? { home } : {}) },
+                seg.location_id,
+              ),
+            );
             setSheet(null);
           }}
         />
@@ -505,6 +601,7 @@ export default function WhereYouLive({
             places={places}
             library={library}
             byId={byId}
+            name={name}
             onSet={(seg, s = scenario) =>
               onChange({
                 ...s,
@@ -561,6 +658,106 @@ function TaxSettings({
       )}
       <FeieSegmentFields scenario={scenario} index={index} profile={profile} onChange={onSeg} />
     </>
+  );
+}
+
+/** The home question asks only when there is a home, the move goes elsewhere and the home is not
+ * sold before the move. */
+const asksHome = (
+  s: Scenario,
+  placeId: string,
+  year: number | null,
+): s is Scenario & {
+  home: HomePlan;
+} =>
+  !!s.home &&
+  !!placeId &&
+  year !== null &&
+  placeId !== s.home.location_id &&
+  (s.home.sold_year == null || s.home.sold_year >= year);
+
+/** Keep or sell the home in the move year ("Rent it out" waits on owner decision D-L4). Selling
+ * spends the money unless "Put the money into an account" is ticked (off by default). */
+function HomeQuestion({
+  scenario,
+  home,
+  year,
+  name,
+  sell,
+  into,
+  onSell,
+  onInto,
+}: {
+  scenario: Scenario;
+  home: HomePlan;
+  year: number;
+  name: (id: string) => string;
+  sell: boolean;
+  into: string | null;
+  onSell: (sell: boolean) => void;
+  onInto: (account: string | null) => void;
+}) {
+  const group = useId();
+  const sinks = scenario.accounts.filter((a) => ["taxable", "cash"].includes(a.account.kind));
+  const later = home.sold_year != null && home.sold_year > year ? home.sold_year : null;
+  const acct = sinks.find((a) => a.account.id === into)?.account;
+  return (
+    <fieldset className="home-question">
+      <legend>Your home in {name(home.location_id)} when you move</legend>
+      <WithHelp help="move.home_keep" label="Keep the home">
+        <label className="check">
+          <input type="radio" name={group} checked={!sell} onChange={() => onSell(false)} />
+          Keep it{later !== null ? ` until its sale in ${later}` : ""} {AWAY}
+        </label>
+      </WithHelp>
+      <WithHelp help="move.home_sell" label="Sell the home">
+        <label className="check">
+          <input type="radio" name={group} checked={sell} onChange={() => onSell(true)} />
+          Sell it in {year}
+        </label>
+      </WithHelp>
+      {sell && sinks.length > 0 && (
+        <Check
+          label="Put the money into an account"
+          help="sale.proceeds"
+          checked={into !== null}
+          onChange={(on) => onInto(on ? sinks[0].account.id : null)}
+        />
+      )}
+      {sell && into !== null && (
+        <select
+          aria-label="Account for the sale money"
+          value={into}
+          onChange={(e) => onInto(e.target.value)}
+        >
+          {!acct && <option value={into}>Choose an account…</option>}
+          {sinks.map((a) => (
+            <option key={a.account.id} value={a.account.id}>
+              {a.account.name || a.account.id}
+            </option>
+          ))}
+        </select>
+      )}
+      {sell && (
+        <p className="muted small">
+          {acct
+            ? `The money from the sale goes into ${acct.name || acct.id} at the end of ${year}.`
+            : `The money from the sale is spent in ${year}, as extra spending.`}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** One honest line about housing at the new place: there is no rent input. */
+function HousingLine({ profile }: { profile: LocationProfile | undefined }) {
+  if (!profile) return null;
+  const pct = Number((Number(profile.living_cost?.multiplier ?? "1") * 100).toFixed(2));
+  return (
+    <p className="muted help">
+      Rent at the new place is counted in your spending, times this place&apos;s living costs ({pct}
+      %). Buying there: add it as an Other property on the Housing tab.
+    </p>
   );
 }
 
@@ -626,6 +823,7 @@ function MoveFields({
   places,
   library,
   byId,
+  name,
   onSet,
   withPlace,
 }: {
@@ -635,6 +833,7 @@ function MoveFields({
   places: LocationProfile[];
   library: LocationProfile[];
   byId: (id: string) => LocationProfile | undefined;
+  name: (id: string) => string;
   onSet: (seg: LocationSegment, s?: Scenario) => void;
   withPlace: (s: Scenario, id: string) => Scenario;
 }) {
@@ -673,10 +872,42 @@ function MoveFields({
           if (year === seg.start_year) return null;
           const p = moveYearProblem(scenario, entries, pos, year);
           if (p) return p;
-          onSet({ ...seg, start_year: year! });
+          // A sale chosen here ("Sell it in the move year") follows the move.
+          const home = scenario.home;
+          const follows =
+            home && home.sold_year === seg.start_year && home.location_id !== seg.location_id;
+          onSet(
+            { ...seg, start_year: year! },
+            follows ? { ...scenario, home: { ...home, sold_year: year! } } : scenario,
+          );
           return null;
         }}
       />
+      {asksHome(scenario, seg.location_id, seg.start_year) && (
+        <HomeQuestion
+          scenario={scenario}
+          home={scenario.home}
+          year={seg.start_year}
+          name={name}
+          sell={scenario.home.sold_year === seg.start_year}
+          into={scenario.home.sale_proceeds_to ?? null}
+          onSell={(sell) => {
+            const sold = scenario.home!.sold_year;
+            // Keep clears only this move's sale; a later sale set on the Housing tab stays.
+            if (!sell && sold !== seg.start_year) return;
+            onSet(seg, {
+              ...scenario,
+              home: { ...scenario.home!, sold_year: sell ? seg.start_year : null },
+            });
+          }}
+          onInto={(account) =>
+            onSet(seg, { ...scenario, home: { ...scenario.home!, sale_proceeds_to: account } })
+          }
+        />
+      )}
+      {scenario.home?.location_id !== seg.location_id && (
+        <HousingLine profile={byId(seg.location_id)} />
+      )}
       <TaxSettings
         scenario={scenario}
         entry={entry}
@@ -692,6 +923,7 @@ function AddMoveSheet({
   scenario,
   places,
   library,
+  byId,
   name,
   onCancel,
   onAdd,
@@ -699,12 +931,16 @@ function AddMoveSheet({
   scenario: Scenario;
   places: LocationProfile[];
   library: LocationProfile[];
+  byId: (id: string) => LocationProfile | undefined;
   name: (id: string) => string;
   onCancel: () => void;
-  onAdd: (seg: LocationSegment) => void;
+  /** `home` is the home with its sale set, when "Sell it" was chosen. */
+  onAdd: (seg: LocationSegment, home?: HomePlan) => void;
 }) {
   const [placeId, setPlaceId] = useState("");
   const [year, setYear] = useState<number | null>(null);
+  const [sell, setSell] = useState(false);
+  const [into, setInto] = useState<string | null>(scenario.home?.sale_proceeds_to ?? null);
   const yearProblem = year === null ? null : newMoveYearProblem(scenario, year);
   const placeProblem =
     placeId && year !== null && !yearProblem
@@ -714,6 +950,9 @@ function AddMoveSheet({
   const end = planEnd(scenario);
   const allowed = `Allowed: ${scenario.start_year + 1}${end === undefined ? " onward" : ` – ${end}`}.`;
   const before = year !== null && !yearProblem ? placeIdAt(scenario, year - 1) : "";
+  const asks = !yearProblem && asksHome(scenario, placeId, year);
+  const sold =
+    asks && sell ? { ...scenario.home!, sold_year: year!, sale_proceeds_to: into } : undefined;
   return (
     <Drawer title="Add a move" onClose={onCancel}>
       <Field label="Where to?" help="timeline.location">
@@ -762,6 +1001,19 @@ function AddMoveSheet({
           ))}
         </div>
       )}
+      {asks && (
+        <HomeQuestion
+          scenario={scenario}
+          home={scenario.home!}
+          year={year!}
+          name={name}
+          sell={sell}
+          into={into}
+          onSell={setSell}
+          onInto={setInto}
+        />
+      )}
+      {placeId && scenario.home?.location_id !== placeId && <HousingLine profile={byId(placeId)} />}
       <p className="muted help">Nothing changes until you add the move.</p>
       <div className="drawer-foot sheet-foot">
         <button type="button" className="secondary" onClick={onCancel}>
@@ -770,7 +1022,7 @@ function AddMoveSheet({
         <button
           type="button"
           disabled={!ok}
-          onClick={() => ok && onAdd({ location_id: placeId, start_year: year! })}
+          onClick={() => ok && onAdd({ location_id: placeId, start_year: year! }, sold)}
         >
           Add move
         </button>

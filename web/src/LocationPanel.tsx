@@ -27,7 +27,13 @@ import PhoneCards from "./PhoneCards";
 import { blockedLabel, placeTitle } from "./placeLabels";
 import { ProfileFacts } from "./ProfileFacts";
 import RepeatingList from "./RepeatingList";
-import WhereYouLive, { planPlaces } from "./WhereYouLive";
+import WhereYouLive, {
+  homeAway,
+  placeIdAt,
+  planPlaces,
+  stretches,
+  yearsText,
+} from "./WhereYouLive";
 import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
 import { Collapsible } from "./Tabs";
 
@@ -125,6 +131,16 @@ export function suggestedMoveYear(scenario: Scenario): number {
   const year = Math.max(first, retired.length ? Math.min(...retired) : first);
   const end = planEnd(scenario);
   return end === undefined ? year : Math.min(year, end);
+}
+
+/** "You live here 2026 – 2030, 2040 onward." under the home's place (locations-ui.md §2.8). */
+function livesHere(scenario: Scenario, home: HomePlan): string {
+  const here = stretches(scenario, (y) =>
+    placeIdAt(scenario, y) === home.location_id ? "here" : null,
+  );
+  return here.length
+    ? `You live here ${here.map(yearsText).join(", ")}.`
+    : "You don't live here in this plan.";
 }
 
 function homeSummary(scenario: Scenario): string {
@@ -333,11 +349,15 @@ export function LocationsSection({
 export function MortgageSection({
   scenario,
   onChange,
+  onOpenMoves,
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
+  /** Opens the Where you live tab (where a move sells the home). */
+  onOpenMoves?: () => void;
 }) {
   const places = planPlaces(scenario);
+  const placeOf = (id: string) => places.find((p) => p.id === id);
   const m = scenario.mortgage ?? null;
   const setM = (next: Partial<MortgagePlan>) =>
     onChange({ ...scenario, mortgage: { ...(m ?? NEW_MORTGAGE), ...next } });
@@ -454,8 +474,9 @@ export function MortgageSection({
                   onChange({ ...scenario, home: { ...scenario.home!, assessed_ratio: r } })
                 }
               />
-              <Field label="Located at" help="home.location">
+              <Field label="Where is the home?" help="home.location">
                 <select
+                  aria-label="Where is the home?"
                   value={scenario.home.location_id}
                   onChange={(e) =>
                     onChange({
@@ -473,6 +494,7 @@ export function MortgageSection({
                     </option>
                   ))}
                 </select>
+                <span className="muted small">{livesHere(scenario, scenario.home)}</span>
               </Field>
               <button
                 type="button"
@@ -482,6 +504,21 @@ export function MortgageSection({
                 Remove home
               </button>
             </div>
+            {homeAway(scenario).map((r) => (
+              <p key={r.from} className="muted help home-away">
+                {yearsText(r)} you live in {nameOf(placeOf(r.key), r.key)}:{" "}
+                {nameOf(placeOf(scenario.home!.location_id), scenario.home!.location_id)} property
+                tax is still charged.
+                {onOpenMoves && (
+                  <>
+                    {" "}
+                    <button type="button" className="link" onClick={onOpenMoves}>
+                      Sell it on your move ›
+                    </button>
+                  </>
+                )}
+              </p>
+            ))}
             <SaleFields
               scenario={scenario}
               x={scenario.home}

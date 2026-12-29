@@ -150,8 +150,8 @@ test("the home and domicile lists include the plan's own place when it is not a 
     within(screen.getByRole("combobox", { name }))
       .getAllByRole("option")
       .map((o) => o.textContent);
-  expect(options("Located at")).toEqual(["Stuttgart (copy)", "McCall, Idaho"]);
-  expect(screen.getByRole("combobox", { name: "Located at" })).toHaveValue(MCCALL.id);
+  expect(options("Where is the home?")).toEqual(["Stuttgart (copy)", "McCall, Idaho"]);
+  expect(screen.getByRole("combobox", { name: "Where is the home?" })).toHaveValue(MCCALL.id);
   expect(options("A state that still taxes you after you leave")).toEqual([
     "None",
     "McCall, Idaho",
