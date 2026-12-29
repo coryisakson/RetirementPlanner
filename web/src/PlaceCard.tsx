@@ -10,6 +10,7 @@ import {
 import { Field } from "./FormFields";
 import NumberInput from "./NumberInput";
 import { placeTitle, valueLabel } from "./placeLabels";
+import { libraryHref } from "./placesRoute";
 import { homeMultiplier, ProfileFacts } from "./ProfileFacts";
 import { Collapsible } from "./Tabs";
 import { placeIdAt, sortedEntries, yearsText } from "./WhereYouLive";
@@ -211,8 +212,8 @@ function FillIn({
   if (kind === "other")
     box = (
       <p className="muted small">
-        A table of values: fill it in on your copy in the <a href="#/locations">Places library</a>,
-        then add that copy to this plan.
+        A table of values: fill it in on your copy in the <a href={libraryHref()}>Places library</a>
+        , then add that copy to this plan.
       </p>
     );
   else if (kind === "yes_no")

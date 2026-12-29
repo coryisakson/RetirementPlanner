@@ -159,23 +159,30 @@ test("with the property and wealth tax columns a blocked timeline spans every co
 
 test("location library shows sources, unverified values and assumptions", async () => {
   fakeServer();
-  wrap(<LocationsPage />);
-  expect(await screen.findByText("1 unverified value(s): Income tax rates (table 1)")).toBeTruthy();
+  wrap(<LocationsPage route={{ plan: null, edit: null }} />);
+  expect(await screen.findByText("To fill in: Income tax rates (table 1)")).toBeTruthy();
   expect(screen.getByText(/Assumption: Roth distributions/)).toBeTruthy();
-  expect(screen.getAllByText("built-in").length).toBe(2);
+  expect(screen.getByText("Assumptions (1)")).toBeTruthy();
+  const ready = screen.getByRole("region", { name: "Ready-made places" });
+  expect(within(ready).getAllByRole("heading", { level: 4 }).length).toBe(2);
   const leaves = sourcedLeaves(MCCALL);
   expect(leaves.map((l) => l.path)).toContain("local_tax.tables[0].schedule");
 });
 
 test("library shows user-provided and disputed values and asks for the Messbetrag", async () => {
   fakeServer();
-  wrap(<LocationsPage />);
+  const { unmount } = wrap(<LocationsPage route={{ plan: null, edit: null }} />);
   const section = await screen.findByRole("region", { name: "Stuttgart (copy)" });
   expect(within(section).getByText(/official source says 1.67%/)).toBeTruthy();
   expect(within(section).getByText(/Grundsteuermessbetrag not entered/)).toBeTruthy();
   expect(within(section).getAllByText("user-provided").length).toBe(4);
   expect(within(section).getByText(/Cross-check: Confirmed: Hebesatz 160/)).toBeTruthy();
-  fireEvent.click(within(section).getByRole("button", { name: "Edit" }));
+  expect(within(section).getByRole("link", { name: "Edit" })).toHaveAttribute(
+    "href",
+    "#/places/de-stuttgart-copy/edit",
+  );
+  unmount();
+  wrap(<LocationsPage route={{ plan: null, edit: "de-stuttgart-copy" }} />);
   const box = (await screen.findByLabelText("Place JSON")) as HTMLTextAreaElement;
   expect(screen.getByText(/Blank: the property tax for a home here is unknown/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Stuttgart (copy): Grundsteuermessbetrag"), {

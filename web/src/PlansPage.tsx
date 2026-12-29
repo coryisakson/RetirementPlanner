@@ -622,7 +622,7 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
               Compare plans side by side<span aria-hidden="true"> →</span>
             </a>
           )}
-          <a href="#/locations">
+          <a href="#/places">
             <svg
               width="20"
               height="20"

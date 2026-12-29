@@ -142,7 +142,7 @@ test("the secondary links sit at the bottom as prompts; Compare needs two active
   const nav = screen.getByRole("navigation", { name: "More to explore" });
   expect(within(nav).getByRole("link", { name: "Places you might live" })).toHaveAttribute(
     "href",
-    "#/locations",
+    "#/places",
   );
   expect(within(nav).queryByRole("link", { name: /compare/i })).toBeNull();
   // The prompts come after the list and Other ways to start.

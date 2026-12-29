@@ -8,6 +8,7 @@ import { overAcaText } from "./incomeCliff";
 import { INCOME_TAX_LABEL, incomeTaxParts, lifetimeIncomeTax } from "./incomeTax";
 import { LEFTOVER_HOW, leftoverLine } from "./leftoverNote";
 import { balanceLine, overviewAnswer } from "./overviewSummary";
+import { libraryHref } from "./placesRoute";
 import ProjectionStatus from "./ProjectionStatus";
 import { whyTrace } from "./why";
 import WhereMoneyGoes from "./WhereMoneyGoes";
@@ -584,7 +585,7 @@ export default function OverviewPage({
           </li>
         </ul>
         <p className="small">
-          <a href="#/locations">Source and rules</a>
+          <a href={libraryHref()}>Source and rules</a>
         </p>
       </details>
     </section>

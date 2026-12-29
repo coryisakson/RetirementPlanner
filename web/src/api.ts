@@ -447,7 +447,7 @@ export interface LocationEntry {
   assumptions: string[];
   updated_at: string | null;
   /** Values that run but an official source disagrees with (TODO(verify) on a set value). */
-  disputed?: { path: string; label: string; todo: string }[];
+  disputed?: { path: string; label: string; todo: string; kind?: ValueKind }[];
 }
 
 /** A one-time spending item (engine OneOffSpending): nominal dollars of `year`; label may be "". */

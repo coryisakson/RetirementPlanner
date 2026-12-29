@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   compareTimelines,
   listLocations,
@@ -25,6 +25,7 @@ import PageAnswer from "./PageAnswer";
 import PhoneCards from "./PhoneCards";
 import { blockedLabel, placeTitle } from "./placeLabels";
 import PlaceCard from "./PlaceCard";
+import { libraryHref, takeAddPlace } from "./placesRoute";
 import RepeatingList from "./RepeatingList";
 import WhereYouLive, {
   homeAway,
@@ -150,6 +151,29 @@ export function LocationsSection({
     const t = setTimeout(() => setRemoved(null), UNDO_MS);
     return () => clearTimeout(t);
   }, [removed]);
+  // "Use in my plan" in the library opens this tab with `add_place`: add that place (once).
+  const asked = useRef<string | null>(null);
+  const [added, setAdded] = useState<{ id: string; text: string; found: boolean } | null>(null);
+  const [moveTo, setMoveTo] = useState<{ placeId: string; n: number } | null>(null);
+  useEffect(() => {
+    asked.current ??= takeAddPlace();
+    const id = asked.current;
+    if (id === null || !library.data) return;
+    asked.current = null;
+    const e = library.data.find((x) => x.profile.id === id);
+    if (!e) {
+      setAdded({ id, text: "That place is no longer in the library.", found: false });
+      return;
+    }
+    const title = placeTitle(e.profile);
+    if (planPlaces(scenario).some((p) => p.id === id)) {
+      setAdded({ id, text: `${title} is already in this plan.`, found: true });
+      return;
+    }
+    setAdded({ id, text: `${title} added.`, found: true });
+    onChange({ ...scenario, locations: [...profiles, e.profile] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the library has loaded
+  }, [library.data]);
   const setProfile = (p: LocationProfile) =>
     onChange({ ...scenario, locations: profiles.map((x) => (x.id === p.id ? p : x)) });
   const fx = scenario.assumptions.fx ?? {};
@@ -183,7 +207,25 @@ export function LocationsSection({
         scenario={scenario}
         library={(library.data ?? []).map((e) => e.profile)}
         onChange={onChange}
+        moveTo={moveTo}
       />
+      {added && (
+        <p className="muted undo-toast" role="status">
+          {added.text}{" "}
+          {added.found && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setMoveTo({ placeId: added.id, n: (moveTo?.n ?? 0) + 1 });
+                setAdded(null);
+              }}
+            >
+              Add a move there
+            </button>
+          )}
+        </p>
+      )}
       <h3>Places in this plan</h3>
       <ul className="profiles">
         {profiles.map((p) => (
@@ -244,6 +286,9 @@ export function LocationsSection({
           Add to plan
         </button>
       </div>
+      <p className="muted">
+        <a href={libraryHref()}>Find or make a place in the Places library</a>
+      </p>
 
       {more.length > 0 && (
         <details className="fold more-options">

@@ -87,8 +87,8 @@ test("the Where you live tab shows no codes and none of the old words", () => {
 
 test("the places library shows labels, not paths, and no old words outside the JSON editor", async () => {
   fakeServer();
-  const { container } = wrap(<LocationsPage />);
-  await screen.findByText("1 unverified value(s): Income tax rates (table 1)");
+  const { container } = wrap(<LocationsPage route={{ plan: null, edit: null }} />);
+  await screen.findByText("To fill in: Income tax rates (table 1)");
   for (const d of container.querySelectorAll("details")) d.open = true;
   const text = visible(container);
   expect(text).not.toMatch(CODE);

@@ -319,20 +319,28 @@ function quickPicks(s: Scenario): [string, number][] {
   return out.filter(([, y]) => !newMoveYearProblem(s, y));
 }
 
-type Sheet = { kind: "now" } | { kind: "add" } | { kind: "edit"; index: number };
+type Sheet = { kind: "now" } | { kind: "add"; placeId?: string } | { kind: "edit"; index: number };
 
 /** Now and the moves: one row each, opening a sheet; a desktop year strip above them. */
 export default function WhereYouLive({
   scenario,
   library,
   onChange,
+  moveTo = null,
 }: {
   scenario: Scenario;
   /** The library's places (to add from a picker). */
   library: LocationProfile[];
   onChange: (s: Scenario) => void;
+  /** Open "Add a move" with this place picked ("Add a move there"); `n` asks again. */
+  moveTo?: { placeId: string; n: number } | null;
 }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [askedMove, setAskedMove] = useState(moveTo);
+  if (moveTo !== askedMove) {
+    setAskedMove(moveTo);
+    if (moveTo) setSheet({ kind: "add", placeId: moveTo.placeId });
+  }
   const [undo, setUndo] = useState<{ prior: LocationSegment[]; text: string } | null>(null);
   useEffect(() => {
     if (undo === null) return;
@@ -569,6 +577,7 @@ export default function WhereYouLive({
       )}
       {sheet?.kind === "add" && (
         <AddMoveSheet
+          initialPlace={sheet.placeId ?? ""}
           scenario={scenario}
           places={places}
           library={library}
@@ -920,6 +929,7 @@ function MoveFields({
 
 /** A new move: a draft with an empty place and year; nothing is written until "Add move". */
 function AddMoveSheet({
+  initialPlace,
   scenario,
   places,
   library,
@@ -928,6 +938,8 @@ function AddMoveSheet({
   onCancel,
   onAdd,
 }: {
+  /** The place picked when the sheet opens ("" for none). */
+  initialPlace: string;
   scenario: Scenario;
   places: LocationProfile[];
   library: LocationProfile[];
@@ -937,7 +949,7 @@ function AddMoveSheet({
   /** `home` is the home with its sale set, when "Sell it" was chosen. */
   onAdd: (seg: LocationSegment, home?: HomePlan) => void;
 }) {
-  const [placeId, setPlaceId] = useState("");
+  const [placeId, setPlaceId] = useState(initialPlace);
   const [year, setYear] = useState<number | null>(null);
   const [sell, setSell] = useState(false);
   const [into, setInto] = useState<string | null>(scenario.home?.sale_proceeds_to ?? null);
