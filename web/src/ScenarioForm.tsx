@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { DEFAULT_ESTATE } from "./api";
 import type {
   AccountPlan,
   CoverageKind,
   CoveragePeriod,
   HealthPlan,
+  PensionPlan,
   PersonPlan,
   PlanFeatures,
   ProjectionResult,
@@ -11,7 +13,7 @@ import type {
 } from "./api";
 import EstateFields from "./EstateFields";
 import PhoneFold from "./PhoneFold";
-import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
+import { Check, Field, MoneyInput, PercentBox, PercentInput } from "./FormFields";
 import NumberInput from "./NumberInput";
 import Advanced from "./Advanced";
 import Explainer from "./Explainer";
@@ -272,6 +274,100 @@ export function PersonIncomeFields({
   );
 }
 
+/** The year a person's pension starts by default: the year they stop working, else the first plan
+ * year. */
+function pensionStartYear(person: PersonPlan, startYear: number): number {
+  const year = Number((person.retirement_date ?? "").slice(0, 4));
+  return year >= startYear ? year : startYear;
+}
+
+/** Pensions and annuities (Income tab): one per person, a new input. A plan without one is
+ * unchanged. The survivor share is the Estate setting, edited here too (same value). */
+export function PensionsCard({ scenario, set }: { scenario: Scenario; set: SetScenario }) {
+  const names = personNames(scenario);
+  const owners: Owner[] = scenario.spouse ? ["taxpayer", "spouse"] : ["taxpayer"];
+  const setPension = (owner: Owner, pension: PensionPlan | null) =>
+    set({ [owner]: { ...scenario[owner]!, pension } } as Partial<Scenario>);
+  const anyPension = owners.some((o) => scenario[o]?.pension);
+  const estate = { ...DEFAULT_ESTATE, ...(scenario.estate ?? {}) };
+  return (
+    <fieldset className="pensions">
+      <legend>Pensions and annuities</legend>
+      {!anyPension && <p className="muted">No pensions.</p>}
+      {owners.map((o) => {
+        const person = scenario[o];
+        const pension = person?.pension;
+        const who = personName(names, o);
+        if (!person) return null;
+        if (!pension)
+          return (
+            <p key={o}>
+              <button
+                type="button"
+                onClick={() =>
+                  setPension(o, {
+                    annual: "0",
+                    start_year: pensionStartYear(person, scenario.start_year),
+                    indexed: false,
+                  })
+                }
+              >
+                {`Add a pension for ${who}`}
+              </button>
+            </p>
+          );
+        return (
+          <fieldset key={o} data-owner={o} className="pension">
+            <legend>{`${who}: pension`}</legend>
+            <MoneyInput
+              label={`${who}: pension per year`}
+              per="yr"
+              value={pension.annual}
+              onChange={(v) => setPension(o, { ...pension, annual: v })}
+            />
+            <Field label={`${who}: pension starts in`}>
+              <NumberInput
+                min={1900}
+                max={9999}
+                inputMode="numeric"
+                data-path={`${o}.pension.start_year`}
+                value={pension.start_year}
+                onValue={(n) => setPension(o, { ...pension, start_year: n })}
+              />
+            </Field>
+            <Check
+              label={`${who}: pension rises with inflation`}
+              checked={pension.indexed}
+              onChange={(on) => setPension(o, { ...pension, indexed: on })}
+            />
+            <p className="muted help">
+              {pension.indexed
+                ? `The amount is in ${scenario.start_year} dollars and rises with the inflation assumption from then on.`
+                : "A fixed dollar amount every year from the start year, with no cost-of-living rise."}
+            </p>
+            <button type="button" onClick={() => setPension(o, null)}>
+              {`Remove ${who}'s pension`}
+            </button>
+          </fieldset>
+        );
+      })}
+      {anyPension && scenario.spouse && (
+        <Field label="Pension continued to the survivor (%)" help="estate.pension_survivor">
+          <PercentBox
+            min={0}
+            value={estate.pension_survivor_share ?? "0"}
+            onChange={(v) => set({ estate: { ...estate, pension_survivor_share: v } })}
+          />
+        </Field>
+      )}
+      <p className="muted help">
+        Rental income is entered under Home and property. Other income (such as part-time work after
+        you retire) is not modelled yet.
+      </p>
+    </fieldset>
+  );
+}
+
 // Prefix for new account names: "401(k) 2", "Roth IRA 1".
 const NAME_PREFIX: Record<string, string> = { ...KIND_LABELS, employer_plan: "401(k)" };
 
@@ -300,13 +396,15 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
           ...base,
           contributions: "0",
           earnings: "0",
-          first_contribution_year: scenario.start_year,
+          // Existing Roth money is usually more than 5 years old (input-screens.md D6). The year
+          // is a field on the editor; saved accounts keep theirs.
+          first_contribution_year: scenario.start_year - 5,
         }
       : kind === "taxable"
         ? {
             ...base,
             balance: "0",
-            cost_basis: "0",
+            cost_basis: "", // what you paid: asked, never a made-up $0
             dividend_yield: "0",
             qualified_dividend_share: "1",
             realized_gain_yield: "0",
@@ -322,6 +420,7 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
                 roth_contributions: "0",
                 roth_earnings: "0",
                 roth_percentage: "0",
+                roth_first_contribution_year: scenario.start_year - 5,
                 separation_year: null,
                 after_tax_basis: "0",
                 after_tax_earnings: "0",
@@ -640,6 +739,8 @@ function AccountFields({
   const contributions = plan.contributions ?? {};
   const contributionField = a.kind === "employer_plan" ? "employee_deferral" : "amount";
   const name = a.name || a.id;
+  const rothYearField =
+    a.kind === "employer_plan" ? "roth_first_contribution_year" : "first_contribution_year";
   return (
     <fieldset className="account">
       <legend>
@@ -671,6 +772,27 @@ function AccountFields({
           onChange={(v) => setAccount({ [field]: v })}
         />
       ))}
+      {(a.kind === "roth_ira" ||
+        (a.kind === "employer_plan" && Number(a.roth_contributions) > 0)) && (
+        <Field
+          label="Year of first Roth contribution"
+          help="account.roth_first_year"
+          hint={
+            Number(a[rothYearField]) <= startYear - 5
+              ? "More than 5 years ago: earnings can come out tax-free once you are 59½"
+              : "Earnings are tax-free only 5 years after this year, and from age 59½"
+          }
+        >
+          <NumberInput
+            min={1950}
+            max={startYear}
+            inputMode="numeric"
+            data-path={`${a.id}.${rothYearField}`}
+            value={(a[rothYearField] as number | undefined) ?? startYear}
+            onValue={(n) => setAccount({ [rothYearField]: n })}
+          />
+        </Field>
+      )}
       {a.kind === "taxable" && (
         <>
           <Advanced id="taxable-yields" title="Advanced: dividends and gains paid out">
@@ -1201,7 +1323,7 @@ export const INPUT_TABS = [
     label: "Income",
     short: "Income",
     // One section per person (`data-owner`): "Alex: wages and Social Security".
-    sections: [],
+    sections: ["Pensions and annuities"],
   },
   {
     id: "accounts",
@@ -1556,7 +1678,10 @@ export function AccountsFields({
         empty="No accounts yet. Add each cash, brokerage, IRA, 401(k) and HSA balance you hold."
         newItem={(kind) => newAccount(kind ?? "cash", scenario)}
         duplicate={(p) => duplicateAccount(p, scenario)}
-        ready={(p) => isAmount(p.account[mainBalance(p.account.kind)])}
+        ready={(p) =>
+          isAmount(p.account[mainBalance(p.account.kind)]) &&
+          (p.account.kind !== "taxable" || isAmount(p.account.cost_basis))
+        }
         renderEditor={(plan, update) => (
           <AccountFields
             plan={plan}
@@ -1697,6 +1822,7 @@ export default function ScenarioForm({
                 onChange={(p) => set({ spouse: p })}
               />
             )}
+            <PensionsCard scenario={scenario} set={set} />
           </>,
         )}
 

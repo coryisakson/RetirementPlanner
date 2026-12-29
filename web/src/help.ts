@@ -355,6 +355,11 @@ export const HELP: Record<string, HelpEntry> = {
       "What you have put into the Roth IRA, in dollars (not growth). Contributions can come out without tax.",
     sourceKey: "rmd",
   },
+  "account.roth_first_year": {
+    short:
+      "The first year anything went into any Roth IRA you own. Earnings are tax-free after age 59½ and five years from this year.",
+    sourceKey: "rmd",
+  },
   "account.roth_ira_earnings": {
     short:
       "Growth inside the Roth IRA, in dollars. Tax-free after age 59½ and five years; before that, tax and a 10% penalty can apply.",

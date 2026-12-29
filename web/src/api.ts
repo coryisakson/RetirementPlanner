@@ -129,6 +129,13 @@ export interface SocialSecurityPlan {
   current_monthly_benefit?: Dec | null;
 }
 
+/** A pension or annuity: yearly dollars from `start_year`; start-year dollars when `indexed`. */
+export interface PensionPlan {
+  annual: Dec;
+  start_year: number;
+  indexed: boolean;
+}
+
 export interface PersonPlan {
   name?: string;
   birth_date: string;
@@ -137,7 +144,7 @@ export interface PersonPlan {
   wage_growth?: Dec | null;
   life_expectancy: number;
   social_security?: SocialSecurityPlan | null;
-  pension?: unknown;
+  pension?: PensionPlan | null;
   /** Step 11: the year this person dies (end of the year); null = lives to the end. */
   death_year?: number | null;
 }
