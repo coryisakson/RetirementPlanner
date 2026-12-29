@@ -1000,14 +1000,28 @@ function CoverageFields({
             value={period.slcsp_annual ?? "0"}
             onChange={(v) => set({ slcsp_annual: v })}
           />
-          <MoneyInput
-            label="Your plan's premium, yearly (blank: use benchmark)"
+          <Check
+            label="Use the benchmark as my premium"
             help="coverage.premium"
-            per="yr"
-            nullable
-            value={period.premium_annual ?? ""}
-            onChange={(v) => set({ premium_annual: Number(v) > 0 ? v : null })}
+            checked={period.premium_annual == null}
+            onChange={(on) =>
+              set({
+                premium_annual: on
+                  ? null
+                  : isAmount(period.slcsp_annual)
+                    ? period.slcsp_annual
+                    : "0",
+              })
+            }
           />
+          {period.premium_annual != null && (
+            <MoneyInput
+              label="Your plan's premium, yearly (0 is allowed)"
+              per="yr"
+              value={period.premium_annual}
+              onChange={(v) => set({ premium_annual: isAmount(v) ? v : "0" })}
+            />
+          )}
         </>
       )}
       {period.kind === "medicare" && (

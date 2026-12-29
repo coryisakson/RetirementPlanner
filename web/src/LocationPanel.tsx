@@ -20,6 +20,7 @@ import Explainer from "./Explainer";
 import { Check, Field, MoneyBox, MoneyInput, PercentBox, type MoneyPer } from "./FormFields";
 import { isAmount, money } from "./format";
 import HelpTip from "./HelpTip";
+import { calcPayment, paymentMismatch } from "./mortgageMath";
 import NumberInput from "./NumberInput";
 import PageAnswer from "./PageAnswer";
 import PhoneCards from "./PhoneCards";
@@ -499,6 +500,47 @@ export function MortgageSection({
   );
 }
 
+/** The payment worked out from balance, rate and months left (offered, never filled in silently),
+ * and a note when the entered payment does not pay the loan off in those months. */
+function PaymentHint({
+  m,
+  setM,
+}: {
+  m: MortgageDraft;
+  setM: (next: Partial<MortgageDraft>) => void;
+}) {
+  const balance = Number(m.balance);
+  const rate = Number(m.annual_rate);
+  const months = m.remaining_months ?? 0;
+  const calc = calcPayment(balance, rate, months);
+  if (calc === null || !isAmount(m.balance)) return null;
+  const rounded = Math.round(calc * 100) / 100;
+  const entered = Number(m.monthly_payment);
+  const mismatch = entered > 0 ? paymentMismatch(balance, rate, entered, months) : null;
+  return (
+    <>
+      {rounded !== entered && (
+        <p className="muted help" data-testid="mortgage-calculated">
+          Calculated payment for {months} months: $
+          {rounded.toLocaleString("en-US", { minimumFractionDigits: 2 })} a month.{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => setM({ monthly_payment: rounded.toFixed(2) })}
+          >
+            Use it
+          </button>
+        </p>
+      )}
+      {mismatch && (
+        <p className="field-error" role="status">
+          {mismatch}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** A mortgage's own fields (payments, escrow, policy): an existing one's, or a new draft's. */
 function MortgageFields({
   m,
@@ -545,6 +587,7 @@ function MortgageFields({
           />
         </Field>
       </div>
+      <PaymentHint m={m} setM={setM} />
       <div className="row">
         <Field label="Policy" help="mortgage.policy">
           <select

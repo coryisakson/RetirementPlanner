@@ -6,9 +6,10 @@ import { useState } from "react";
 import { expect, test } from "vitest";
 import type { Scenario } from "./api";
 import EstateFields from "./EstateFields";
-import { LocationPanel } from "./LocationPanel";
+import { LocationPanel, MortgageSection } from "./LocationPanel";
+import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE } from "./testFixtures";
-import { fakeServer, openDrawer } from "./testServer";
+import { fakeServer, openDrawer, openTab } from "./testServer";
 
 function EstateHarness({
   start,
@@ -118,4 +119,85 @@ test("a saved sale keeps its reinvest account; a new one starts with reinvesting
   expect(screen.getByLabelText(/^Reinvest the proceeds/)).toBeChecked();
   expect(screen.getByLabelText("Property 1 proceeds account")).toHaveValue("cash");
   expect(last).toBeNull();
+});
+
+// UX I-S9 part 2 (health premium and mortgage payment).
+const ACA_PLAN: Scenario = {
+  ...SAMPLE,
+  health: {
+    coverage: [
+      { person: "taxpayer", kind: "aca", start_year: 2031, slcsp_annual: "9000" },
+      {
+        person: "taxpayer",
+        kind: "aca",
+        start_year: 2040,
+        slcsp_annual: "9000",
+        premium_annual: "0",
+      },
+    ],
+    prior_magi: {},
+    near_cliff_margin: "5000",
+    costs: [],
+  },
+};
+
+function Form({ start, onScenario }: { start: Scenario; onScenario: (s: Scenario) => void }) {
+  const [s, setS] = useState(start);
+  return (
+    <ScenarioForm
+      scenario={s}
+      onChange={(n) => {
+        setS(n);
+        onScenario(n);
+      }}
+    />
+  );
+}
+
+test("a premium of $0 is kept as $0 and a blank one still means the benchmark", () => {
+  fakeServer();
+  let last: Scenario | null = null;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Form start={ACA_PLAN} onScenario={(s) => (last = s)} />
+    </QueryClientProvider>,
+  );
+  openTab("Health care");
+  const boxes = screen.getAllByLabelText("Use the benchmark as my premium");
+  expect(boxes[0]).toBeChecked(); // saved plan: unchanged meaning
+  expect(boxes[1]).not.toBeChecked(); // an explicit $0 stays $0, not the benchmark
+  expect(screen.getByLabelText(/^Your plan's premium/)).toHaveValue(0);
+  expect(last).toBeNull();
+  fireEvent.click(boxes[0]);
+  expect(last!.health!.coverage[0].premium_annual).toBe("9000");
+  fireEvent.click(screen.getAllByLabelText("Use the benchmark as my premium")[0]);
+  expect(last!.health!.coverage[0].premium_annual).toBeNull();
+});
+
+test("a mortgage offers the calculated payment and names a mismatch, writing nothing itself", () => {
+  const base: Scenario = {
+    ...SAMPLE,
+    locations: [MCCALL],
+    mortgage: {
+      balance: "300000",
+      annual_rate: "0.06",
+      monthly_payment: "2000",
+      remaining_months: 360,
+      escrow_annual: "0",
+      escrow_property_tax: "0",
+      policy: "keep",
+    } as Scenario["mortgage"],
+  };
+  fakeServer();
+  let last: Scenario | null = null;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MortgageSection scenario={base} onChange={(s) => (last = s)} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByTestId("mortgage-calculated").textContent).toMatch(/\$1,798\.65 a month/);
+  expect(screen.getByText(/pays this off in 23\.2 years, not 30 years/)).toBeTruthy();
+  expect(last).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Use it" }));
+  expect(last!.mortgage!.monthly_payment).toBe("1798.65");
 });

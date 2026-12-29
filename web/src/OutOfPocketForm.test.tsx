@@ -65,10 +65,8 @@ test("the Health tab holds the coverage card, then out-of-pocket, then premiums,
     const before = order[i - 1]!.compareDocumentPosition(order[i]!);
     expect(before & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }
-  // The coverage card's plan premium is named so it cannot be mistaken for the premiums grid.
-  expect(
-    screen.getAllByLabelText("Your plan's premium, yearly (blank: use benchmark)"),
-  ).toHaveLength(2);
+  // The coverage card's premium choice is named so it cannot be mistaken for the premiums grid.
+  expect(screen.getAllByLabelText("Use the benchmark as my premium")).toHaveLength(2);
 });
 
 test("removing the spouse drops their coverage and health costs, which the engine rejects otherwise", () => {
