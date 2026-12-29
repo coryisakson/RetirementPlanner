@@ -1942,9 +1942,7 @@ def project_fixed(
                 account_returns.overrides[year] = decision.mix
         one_off = sum(
             (
-                (o.amount * infl(year - scenario.start_year)).quantize(Decimal("0.01"))
-                if o.todays_dollars
-                else o.amount
+                cents(o.amount * infl(year - scenario.start_year)) if o.todays_dollars else o.amount
                 for o in scenario.spending.one_off
                 if o.year == year
             ),

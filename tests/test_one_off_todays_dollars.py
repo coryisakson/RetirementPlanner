@@ -46,6 +46,18 @@ def test_todays_dollars_item_is_indexed_by_inflation() -> None:
     assert got > Decimal("10000.00")
 
 
+def test_todays_dollars_rounds_half_up_to_the_cent() -> None:
+    # Hand calculation: $100.50 at 1% inflation one year on is $101.505, which rounds half up to
+    # $101.51, as every other indexed amount in the engine (`cents`); half-even would give $101.50.
+    s = copy.deepcopy(sample_scenario())
+    year = Scenario.model_validate(s).start_year + 1
+    s["assumptions"]["inflation"] = "0.01"
+    s["spending"]["one_off"] = [
+        {"year": year, "amount": "100.50", "label": "", "todays_dollars": True}
+    ]
+    assert _one_off(Scenario.model_validate(s), year) == Decimal("101.51")
+
+
 def test_todays_dollars_in_the_start_year_is_unchanged() -> None:
     base = Scenario.model_validate(sample_scenario())
     item = {"year": base.start_year, "amount": "10000.00", "label": "", "todays_dollars": True}

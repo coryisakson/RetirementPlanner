@@ -188,7 +188,8 @@ export function MoneyBox({
     <NumberInput
       {...rest}
       min={min}
-      step={1}
+      // Cents are allowed ("1896.20"): step 1 would mark them "Enter a whole number".
+      step="any"
       grouped
       prefix="$"
       suffix={per && `/${per}`}

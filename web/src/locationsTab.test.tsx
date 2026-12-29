@@ -196,6 +196,32 @@ test("Change Now to a library place keeps the old place in the plan", async () =
   expect(last.locations!.map((p) => p.id)).toEqual([STUTTGART.id, MCCALL.id, SULMONA.id]);
 });
 
+test("Now abroad with no saved entry still offers SOFA and FEIE; ticking one saves the entry", () => {
+  fakeServer();
+  const calls: Scenario[] = [];
+  // The plan's own place is not in `locations` (an imported plan): the entry brings it in, or the
+  // server would refuse the timeline.
+  const abroad: Scenario = {
+    ...PLAN,
+    location: STUTTGART,
+    locations: [],
+    location_timeline: [],
+    taxpayer: { ...PLAN.taxpayer, retirement_date: "2035-01-01" },
+  };
+  wrap(<Harness start={abroad} calls={calls} />);
+  fireEvent.click(screen.getByRole("button", { name: /^Now: Stuttgart/ }));
+  const sheet = screen.getByRole("dialog", { name: "Where you live now" });
+  expect(within(sheet).getByRole("group", { name: "Move 1 FEIE" })).toBeTruthy();
+  expect(calls).toEqual([]);
+  fireEvent.click(within(sheet).getByLabelText("Move 1 SOFA exemption"));
+  const last = calls.at(-1)!;
+  expect(last.location_timeline).toEqual([
+    { location_id: STUTTGART.id, start_year: 2026, sofa_exemption: true },
+  ]);
+  expect(last.locations!.map((p) => p.id)).toEqual([STUTTGART.id]);
+  expect(last.location).toBe(STUTTGART);
+});
+
 test("domicile only once a move leaves; an empty rate on the card; a set one in More options", () => {
   fakeServer();
   const stay = {

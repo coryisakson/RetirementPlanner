@@ -364,13 +364,26 @@ export default function WhereYouLive({
   };
   const nowYears = `${scenario.start_year}${firstMove ? ` – ${firstMove.seg.start_year - 1}` : " onward"}`;
 
-  /** `s` with the place in its locations (a library place is copied in when picked). */
+  /** `s` with the place in its locations (a library place is copied in when picked). The plan's
+   * own place is copied too when missing: the server checks timeline places against `locations`. */
   const withPlace = (s: Scenario, id: string): Scenario => {
     const list = s.locations ?? [];
-    if (list.some((p) => p.id === id) || s.location?.id === id) return s;
-    const p = byId(id);
+    if (list.some((p) => p.id === id)) return s;
+    const p = s.location?.id === id ? s.location : byId(id);
     return p ? { ...s, locations: [...list, p] } : s;
   };
+  // With no entry in the start year, Now's tax settings (SOFA, FEIE) are shown on an entry for
+  // the plan's own place; the first setting changed saves that entry at the start of the timeline.
+  const nowSeg: LocationSegment | null =
+    !now && nowId ? { location_id: nowId, start_year: scenario.start_year } : null;
+  const nowEntry: Entry | null = now ?? (nowSeg ? { seg: nowSeg, index: 0 } : null);
+  const nowScenario = nowSeg ? { ...scenario, location_timeline: [nowSeg, ...timeline] } : scenario;
+  const setNowSeg = (index: number, seg: LocationSegment) =>
+    now
+      ? setSeg(index, seg)
+      : onChange(
+          withPlace({ ...scenario, location_timeline: [seg, ...timeline] }, seg.location_id),
+        );
   const setSeg = (index: number, seg: LocationSegment) =>
     onChange({ ...scenario, location_timeline: timeline.map((x, j) => (j === index ? seg : x)) });
 
@@ -563,14 +576,14 @@ export default function WhereYouLive({
       {sheet?.kind === "now" && (
         <Drawer title="Where you live now" onClose={() => setSheet(null)}>
           <NowSheet
-            scenario={scenario}
+            scenario={nowScenario}
             nowId={nowId}
             places={places}
             library={library}
-            entry={now}
+            entry={nowEntry}
             byId={byId}
             onPick={changeNow}
-            onSeg={setSeg}
+            onSeg={setNowSeg}
             onDone={() => setSheet(null)}
           />
         </Drawer>

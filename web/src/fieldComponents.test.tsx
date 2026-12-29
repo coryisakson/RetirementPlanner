@@ -51,6 +51,13 @@ test("a money box shows $, the unit and thousands separators, and keeps the plai
   expect(affix.querySelector(".affix-shown")).toHaveAttribute("data-shown", "1,234,567.5");
 });
 
+test("a money box with cents is valid (a mortgage payment of $1,896.20 is not 'a whole number')", () => {
+  render(<Money start="1896.20" />);
+  const box = screen.getByLabelText("Yearly spending") as HTMLInputElement;
+  expect(box.value).toBe("1896.20");
+  expect(box.validity.valid).toBe(true);
+});
+
 test("groupDigits groups the whole part only and leaves other text alone", () => {
   expect(groupDigits("1000")).toBe("1,000");
   expect(groupDigits("999")).toBe("999");
