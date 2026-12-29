@@ -8,7 +8,7 @@ import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
 import BudgetMarketBar from "./BudgetMarketBar";
 import SpendingTab from "./SpendingTab";
-import { fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
+import { chooseAccountType, fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
 
 // Synthetic household only.
 function Harness({ initial }: { initial: Scenario }) {
@@ -77,7 +77,7 @@ test("every account type's drawer fields have a ? or are exempt", () => {
   open({ ...SAMPLE, accounts: [] });
   openTab("Savings and accounts");
   for (const kind of ["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"]) {
-    fireEvent.change(screen.getByLabelText("Add account"), { target: { value: kind } });
+    chooseAccountType(kind);
     const drawer = screen.getByRole("dialog");
     if (kind === "employer_plan") {
       for (const box of [

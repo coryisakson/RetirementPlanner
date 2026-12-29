@@ -234,6 +234,14 @@ export default function PlanSummary({
               tab: "health",
             }));
         }),
+        // D7: no typical dividend yield is assumed, so a brokerage left at 0 is listed.
+        ...accounts
+          .filter((a) => a.kind === "taxable" && num(a.dividend_yield as string | undefined) === 0)
+          .map((a) => ({
+            key: `dividends:${a.id}`,
+            text: `${a.name || a.id}: dividends not entered (counted as 0% a year)`,
+            tab: "accounts",
+          })),
         ...[...housingNotices(s), locationNotice(s)]
           .filter((n): n is CostNotice => n !== null && n.level === "warn")
           .map((n) => ({ key: `notice:${n.key}`, text: n.text, tab: n.tab })),

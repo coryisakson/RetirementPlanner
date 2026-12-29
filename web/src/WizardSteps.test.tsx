@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import Wizard from "./Wizard";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { chooseAccountType, fakeServer } from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
 
 // Synthetic scenarios only.
@@ -58,7 +58,7 @@ test("About you: name, filing status, taxpayer fields and who is in the plan upd
 test("Accounts: Add account opens the drawer and the account lands in the draft", async () => {
   await openStep("Your savings");
   expect(screen.getByText(/No accounts yet/)).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "cash" } });
+  chooseAccountType("cash");
   const drawer = screen.getByRole("dialog", { name: "New account" });
   fireEvent.change(within(drawer).getByLabelText("Balance"), { target: { value: "25000" } });
   fireEvent.click(within(drawer).getByRole("button", { name: "Add account" }));

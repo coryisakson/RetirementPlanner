@@ -51,6 +51,17 @@ const KIND_LABELS: Record<string, string> = {
   alternative: "Alternative holding",
 };
 
+/** The "What kind of account?" choices (input-screens.md §6.2): kind, plain name, what it covers. */
+const ACCOUNT_CHOICES: [string, string, string][] = [
+  ["cash", "Bank and cash", "checking, savings, CDs, money market"],
+  ["taxable", "Brokerage", "regular investment account, taxed each year"],
+  ["traditional_ira", "Traditional IRA", "incl. rollover, SEP, SIMPLE"],
+  ["roth_ira", "Roth IRA", ""],
+  ["employer_plan", "Workplace plan", "401(k), 403(b), 457(b), TSP"],
+  ["hsa", "HSA", "health savings account"],
+  ["alternative", "Other", "gold, collectibles, crypto"],
+];
+
 // Balance fields shown for each account kind: [field, label].
 const BALANCE_FIELDS: Record<string, [string, string, string][]> = {
   cash: [["balance", "Balance", "account.balance"]],
@@ -758,6 +769,11 @@ function AccountFields({
           ))}
         </select>
       </Field>
+      {a.kind === "taxable" && owners.length > 1 && (
+        <p className="muted small">
+          For a joint account pick either owner; it only decides whose name appears.
+        </p>
+      )}
       {a.kind === "alternative" && <AlternativeFields account={a} setAccount={setAccount} />}
       {a.kind === "employer_plan" && (
         <EmployerPlanFields plan={plan} setAccount={setAccount} onChange={onChange} />
@@ -1624,6 +1640,24 @@ export function AssumptionsFields({
   );
 }
 
+/** How much of the savings is taxed when withdrawn, tax-free (Roth) or neither (input-screens.md §6.1). */
+function TaxTypeTotals({ accounts }: { accounts: readonly AccountPlan[] }) {
+  if (accounts.length === 0) return null;
+  const sums = { pre: 0, roth: 0, other: 0 };
+  for (const p of accounts)
+    for (const [b, v] of buckets(p.account)) {
+      if (b === "Pre-tax") sums.pre += v;
+      else if (b === "Roth") sums.roth += v;
+      else sums.other += v;
+    }
+  return (
+    <p className="muted" data-testid="tax-type-totals">
+      Taxed when withdrawn {money(sums.pre)} · Tax-free (Roth) {money(sums.roth)} · Other{" "}
+      {money(sums.other)}
+    </p>
+  );
+}
+
 /** The accounts list with its Add button and drawer. */
 export function AccountsFields({
   scenario,
@@ -1642,10 +1676,11 @@ export function AccountsFields({
     <fieldset className="accounts">
       <legend>Accounts (balances at December 31 before the start year)</legend>
       <Explainer id="accounts" />
+      <TaxTypeTotals accounts={scenario.accounts} />
       <RepeatingList<AccountPlan>
         label="Accounts"
         noun="account"
-        addLabel="Add account"
+        addLabel="Add an account"
         items={scenario.accounts}
         onChange={(accounts) => set({ accounts })}
         itemName={(p) => p.account.name || p.account.id}
@@ -1666,15 +1701,11 @@ export function AccountsFields({
         ]}
         warn={accountWarning}
         reorder
-        types={[
-          "cash",
-          "taxable",
-          "traditional_ira",
-          "roth_ira",
-          "employer_plan",
-          "hsa",
-          "alternative",
-        ].map((k) => [k, KIND_LABELS[k]])}
+        types={ACCOUNT_CHOICES}
+        chooser={{
+          question: "What kind of account?",
+          note: "Pensions and annuities go under Income.",
+        }}
         empty="No accounts yet. Add each cash, brokerage, IRA, 401(k) and HSA balance you hold."
         newItem={(kind) => newAccount(kind ?? "cash", scenario)}
         duplicate={(p) => duplicateAccount(p, scenario)}

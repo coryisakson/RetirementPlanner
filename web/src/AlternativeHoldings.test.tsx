@@ -8,7 +8,7 @@ import ScenarioForm from "./ScenarioForm";
 import { HELP } from "./help";
 import { RESULT, SAMPLE } from "./testFixtures";
 import YearTable from "./YearTable";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { chooseAccountType, fakeServer, legacyLanding, openTab } from "./testServer";
 
 // Synthetic holdings only; presets come from the mocked /api/alt-presets.
 let latest: Scenario | null = null;
@@ -44,7 +44,7 @@ afterEach(() => vi.restoreAllMocks());
 
 /** Adds a holding through its draft (the value is required), then opens it to edit live. */
 async function addHolding() {
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "alternative" } });
+  chooseAccountType("alternative");
   const draft = screen.getByRole("dialog", { name: "New account" });
   // The defaults arrive from the API and are stored on the holding.
   await within(draft).findByDisplayValue("0.6");

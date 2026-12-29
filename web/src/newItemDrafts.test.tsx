@@ -11,7 +11,7 @@ import type { Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import SpendingTab from "./SpendingTab";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { chooseAccountType, fakeServer, legacyLanding, openTab } from "./testServer";
 
 const PLAN: Scenario = {
   ...SAMPLE,
@@ -94,12 +94,7 @@ afterEach(() => vi.restoreAllMocks());
 /** Each new item: the tab, how to open its draft, the draft's title, and a required money field
  * that must start empty (null when the draft has none). */
 const NEW_ITEMS: [string, () => void, string, RegExp | null][] = [
-  [
-    "Savings and accounts",
-    () => fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "taxable" } }),
-    "New account",
-    /^Balance/,
-  ],
+  ["Savings and accounts", () => chooseAccountType("taxable"), "New account", /^Balance/],
   [
     "Heirs",
     () => fireEvent.click(screen.getByRole("button", { name: "Add heir" })),

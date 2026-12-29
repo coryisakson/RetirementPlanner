@@ -591,10 +591,17 @@ const MAIN_BALANCE: Record<string, RegExp> = {
   alternative: /^Current value/,
 };
 
+/** Open "Add an account" and pick a kind ("cash", "roth_ira", ...) in the chooser: the draft opens. */
+export function chooseAccountType(kind: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Add an account" }));
+  const choice = screen.getByRole("group", { name: "What kind of account?" });
+  fireEvent.click(choice.querySelector(`[data-kind="${kind}"]`) as HTMLElement);
+}
+
 /** Add an account through its draft (input-screens.md §14): pick the type, type the required
  * balance, press "Add account". The drawer closes; open the account with `openDrawer`. */
 export function addAccount(kind: string, balance = "0") {
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: kind } });
+  chooseAccountType(kind);
   const draft = screen.getByRole("dialog", { name: "New account" });
   fireEvent.change(within(draft).getByLabelText(MAIN_BALANCE[kind] ?? /^Balance/), {
     target: { value: balance },

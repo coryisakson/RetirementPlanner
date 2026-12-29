@@ -6,7 +6,7 @@ import { DEFAULT_ESTATE, type Scenario } from "./api";
 import type { FieldIssue } from "./issues";
 import ScenarioForm from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
+import { chooseAccountType, fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
 
 // Synthetic accounts only.
 let latest: Scenario | null = null;
@@ -60,7 +60,7 @@ test("Add account picks a type and opens a draft; the balance starts empty and i
   latest = null;
   open({ ...SAMPLE, accounts: [] });
   expect(screen.getByText(/No accounts yet/)).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "roth_ira" } });
+  chooseAccountType("roth_ira");
   const drawer = screen.getByRole("dialog", { name: "New account" });
   const contributions = within(drawer).getByLabelText("Contributions (basis)");
   expect(contributions).toHaveValue(null); // empty, not a made-up $0
@@ -74,11 +74,41 @@ test("Add account picks a type and opens a draft; the balance starts empty and i
   expect(latest!.accounts[0].account.contributions).toBe("20000");
 });
 
+test("Add an account opens a chooser of plain types; picking none writes nothing (I-S8)", () => {
+  latest = null;
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Add an account" }));
+  const choice = screen.getByRole("group", { name: "What kind of account?" });
+  expect(within(choice).getByRole("button", { name: "Workplace plan" })).toBeInTheDocument();
+  expect(choice).toHaveTextContent("401(k), 403(b), 457(b), TSP");
+  expect(choice).toHaveTextContent("Pensions and annuities go under Income.");
+  fireEvent.click(within(choice).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("group", { name: "What kind of account?" })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(latest).toBeNull();
+});
+
+test("the total says how much is taxed when withdrawn, tax-free and other", () => {
+  open();
+  // SAMPLE: a brokerage and cash only, so nothing is pre-tax or Roth.
+  expect(screen.getByTestId("tax-type-totals")).toHaveTextContent(
+    "Taxed when withdrawn $0 · Tax-free (Roth) $0 · Other $420,000",
+  );
+});
+
+test("a brokerage owner hint says a joint account only decides whose name appears", () => {
+  open({ ...SAMPLE, spouse: SAMPLE.spouse ?? SAMPLE.taxpayer });
+  openDrawer("Joint brokerage");
+  expect(
+    within(screen.getByRole("dialog")).getByText(/For a joint account pick either/),
+  ).toBeTruthy();
+});
+
 test("a new account's draft: Cancel and Esc write nothing", () => {
   latest = null;
   open();
   for (const close of ["Cancel", "Escape"]) {
-    fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "cash" } });
+    chooseAccountType("cash");
     const drawer = screen.getByRole("dialog", { name: "New account" });
     fireEvent.change(within(drawer).getByLabelText("Balance"), { target: { value: "5" } });
     if (close === "Cancel") fireEvent.click(within(drawer).getByRole("button", { name: "Cancel" }));

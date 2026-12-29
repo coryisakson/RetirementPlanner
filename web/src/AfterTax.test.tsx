@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { AccountPlan, ProjectionResult, Scenario, YearRow } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openTab, openDrawer, showHelp } from "./testServer";
+import { chooseAccountType, fakeServer, openTab, openDrawer, showHelp } from "./testServer";
 import YearTable from "./YearTable";
 
 // Shaped like plan 4's "Empower 401(k)" (after-tax + in-plan conversion on, Roth employer off).
@@ -331,7 +331,7 @@ test("a new 401(k) defaults to conversion off and shows no warning", () => {
     </QueryClientProvider>,
   );
   openTab("Savings and accounts");
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
+  chooseAccountType("employer_plan");
   const draft = screen.getByRole("dialog", { name: "New account" });
   fireEvent.change(within(draft).getByLabelText(/^Pre-tax/), { target: { value: "1000" } });
   fireEvent.click(within(draft).getByRole("button", { name: "Add account" }));

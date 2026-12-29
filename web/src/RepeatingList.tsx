@@ -45,6 +45,7 @@ export default function RepeatingList<T, D = never>({
   renderEditor,
   empty,
   types,
+  chooser,
   addLabel,
   addDisabled = false,
   totals,
@@ -79,7 +80,10 @@ export default function RepeatingList<T, D = never>({
   /** One line that says what the list is for; shown with the Add button when empty. */
   empty: string;
   /** Types to pick from when adding; renders a picker labelled `addLabel` instead of a button. */
-  types?: [value: string, label: string][];
+  types?: [value: string, label: string, hint?: string][];
+  /** With `types`: a button opens a chooser (a question, then each type with its hint) instead of
+   * a select; nothing is created until the editor's Add. `note` is a line under the choices. */
+  chooser?: { question: string; note?: string };
   addLabel?: string;
   /** Disable the Add control (for example, when the item needs something not set up yet). */
   addDisabled?: boolean;
@@ -97,6 +101,7 @@ export default function RepeatingList<T, D = never>({
   draft?: DraftAdd<T, D>;
 }) {
   const [open, setOpen] = useState<number | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [drafting, setDrafting] = useState<{ value: D } | null>(null);
   /** A new item being filled in (not in the list yet). */
   const [fresh, setFresh] = useState<{ item: T } | null>(null);
@@ -299,7 +304,49 @@ export default function RepeatingList<T, D = never>({
           </button>
         </p>
       )}
-      {types ? (
+      {types && chooser ? (
+        <>
+          <button
+            type="button"
+            className="secondary"
+            ref={addButton}
+            disabled={addDisabled}
+            aria-expanded={choosing}
+            onClick={() => setChoosing(!choosing)}
+          >
+            {add}
+          </button>
+          {choosing && (
+            <div role="group" aria-label={chooser.question} className="type-chooser">
+              <p>
+                <strong>{chooser.question}</strong>
+              </p>
+              <ul className="plain-list">
+                {types.map(([v, l, hint]) => (
+                  <li key={v}>
+                    <button
+                      type="button"
+                      className="secondary"
+                      data-kind={v}
+                      onClick={() => {
+                        setChoosing(false);
+                        startNew(v);
+                      }}
+                    >
+                      {l}
+                    </button>
+                    {hint && <span className="muted small"> {hint}</span>}
+                  </li>
+                ))}
+              </ul>
+              {chooser.note && <p className="muted small">{chooser.note}</p>}
+              <button type="button" className="link" onClick={() => setChoosing(false)}>
+                Cancel
+              </button>
+            </div>
+          )}
+        </>
+      ) : types ? (
         <label className="field">
           <span>{add}</span>
           <select

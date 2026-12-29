@@ -98,6 +98,12 @@ function props(over: Partial<PlanSummaryProps> = {}): PlanSummaryProps {
   return { scenario: FULL, onOpenInput: () => {}, ...over };
 }
 
+test("Review lists a brokerage whose dividends were never entered (I-S8, D7)", () => {
+  render(<PlanSummary {...props({ problems: [] })} />);
+  const list = screen.getByRole("region", { name: "Checklist" });
+  expect(list).toHaveTextContent("Joint brokerage: dividends not entered (counted as 0% a year)");
+});
+
 test("key values from every section appear: balances, bucket totals, claim age, property flags", () => {
   render(<PlanSummary {...props()} />);
   const accounts = screen.getByRole("table", { name: "Accounts" });

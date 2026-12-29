@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
+import { chooseAccountType, fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
 
 let latest: Scenario | null = null;
 
@@ -73,7 +73,7 @@ test("a saved plan without a pension is untouched by opening Income", () => {
 
 test("a new Roth IRA starts 'more than 5 years ago' with the year shown", () => {
   open("Savings and accounts", { ...SAMPLE, accounts: [] });
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "roth_ira" } });
+  chooseAccountType("roth_ira");
   const drawer = screen.getByRole("dialog", { name: "New account" });
   expect(within(drawer).getByLabelText("Year of first Roth contribution")).toHaveValue(2021);
   expect(drawer).toHaveTextContent("More than 5 years ago");
@@ -111,7 +111,7 @@ test("a saved Roth IRA keeps its first year", () => {
 
 test("a new brokerage account asks for its cost basis instead of assuming $0", () => {
   open("Savings and accounts");
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "taxable" } });
+  chooseAccountType("taxable");
   const drawer = screen.getByRole("dialog", { name: "New account" });
   const basis = within(drawer).getByLabelText("Cost basis") as HTMLInputElement;
   expect(basis.value).toBe("");
