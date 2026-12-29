@@ -1,3 +1,5 @@
+import { plainError } from "./errors";
+
 /** What a results page shows while it has no projection to draw: the background run is pending, it
  * failed, or nothing was requested yet. With a result it renders nothing (the header shows a rerun). */
 export default function ProjectionStatus({
@@ -27,7 +29,7 @@ export default function ProjectionStatus({
   if (error) {
     return (
       <p className="needs-run" role="status">
-        <span className="error">The projection did not finish: {error.message}</span>{" "}
+        <span className="error">The projection did not finish: {plainError(error)}</span>{" "}
         <button type="button" className="secondary" onClick={onRun}>
           Re-run
         </button>

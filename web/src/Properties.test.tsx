@@ -55,30 +55,43 @@ test("renders N properties with their fields", () => {
   expect(screen.getByRole("row", { name: /Total/ })).toHaveTextContent("$550,000");
   openDrawer("Synthetic lot");
   expect(screen.getByDisplayValue("Synthetic lot")).toBeTruthy();
-  expect(screen.getByDisplayValue("400000.00")).toBeTruthy();
+  // A money box drops ".00" (and shows "$400,000" while not focused).
+  expect(screen.getByDisplayValue("400000")).toBeTruthy();
   expect(screen.getByLabelText("Property 1 located at")).toBeTruthy();
   openDrawer("Synthetic cabin");
   expect(screen.getByDisplayValue("Synthetic cabin")).toBeTruthy();
-  expect(screen.getByDisplayValue("150000.00")).toBeTruthy();
+  expect(screen.getByDisplayValue("150000")).toBeTruthy();
   expect(screen.getByLabelText("Property 2 located at")).toBeTruthy();
 });
 
 test("add, edit and remove round-trip through the scenario", () => {
   fakeServer();
-  let last: Scenario = plan();
-  wrap(<Harness start={plan()} onScenario={(s) => (last = s)} />);
+  // Stuttgart is listed first; the new property starts where you live now (L-S1).
+  const start = { ...plan(), location: MCCALL };
+  let last: Scenario = start;
+  wrap(<Harness start={start} onScenario={(s) => (last = s)} />);
   fireEvent.click(screen.getByRole("button", { name: "Add a property" }));
+  // A draft: the value starts empty (no made-up $400,000) and nothing is written before Add.
+  expect(screen.getByLabelText("Property 1 value")).toHaveValue(null);
+  expect(screen.getByLabelText("Property 1 located at")).toHaveValue(MCCALL.id);
+  const add = screen.getByRole("button", { name: "Add property" });
+  expect(add).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Property 1 value"), { target: { value: "425000" } });
+  expect(last.properties ?? []).toHaveLength(0);
+  fireEvent.click(add);
   expect(last.properties).toHaveLength(1);
   const added = last.properties![0];
   expect(added.rented).toBe(false);
-  expect(added.location_id).toBe(STUTTGART.id);
+  expect(added.location_id).toBe(MCCALL.id);
+  expect(added.value).toBe("425000");
+  openDrawer("Property 1");
 
   fireEvent.change(screen.getByLabelText("Property 1 label"), { target: { value: "Lake lot" } });
   fireEvent.change(screen.getByLabelText("Property 1 located at"), {
     target: { value: "us-id-mccall" },
   });
-  fireEvent.change(screen.getByLabelText("Property 1 value"), { target: { value: "425000" } });
-  fireEvent.change(screen.getByLabelText("Property 1 growth"), { target: { value: "0.03" } });
+  // Growth is typed as a percent (I-S4) and stored as the same decimal as before.
+  fireEvent.change(screen.getByLabelText("Property 1 growth"), { target: { value: "3" } });
   fireEvent.change(screen.getByLabelText("Property 1 sold year"), { target: { value: "2045" } });
   fireEvent.click(screen.getByLabelText("Property 1 rented"));
   expect(last.properties![0]).toEqual({
@@ -99,9 +112,11 @@ test("add, edit and remove round-trip through the scenario", () => {
   expect(last.properties![0].sold_year).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Add a property" }));
+  fireEvent.change(screen.getByLabelText("Property 2 value"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add property" }));
   expect(new Set(last.properties!.map((p) => p.id)).size).toBe(2);
   openDrawer("Lake lot");
-  fireEvent.click(screen.getByRole("button", { name: "Remove property 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete property" }));
   expect(last.properties).toHaveLength(1);
   expect(last.properties![0].id).not.toBe(added.id);
 });

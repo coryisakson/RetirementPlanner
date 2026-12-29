@@ -149,7 +149,7 @@ test("Locations compare: the cost-model rows per timeline, blocked ones named", 
     TIMELINES.rows[1],
   ];
   render(<TimelineCostTable rows={rows} />);
-  const table = screen.getByRole("table", { name: "Lifetime costs by timeline" });
+  const table = screen.getByRole("table", { name: "Lifetime costs by place" });
   const names = within(table)
     .getAllByRole("rowheader")
     .map((h) => h.textContent);

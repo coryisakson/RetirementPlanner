@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   compareTimelines,
   listLocations,
@@ -13,22 +13,37 @@ import {
   type TimelineCandidate,
   type TimelineRow,
 } from "./api";
-import Advanced from "./Advanced";
 import { BUCKET_LABEL, BUCKETS, budgetBuckets, type Bucket } from "./costBuckets";
 import CostNotices from "./CostNotices";
-import { housingNotices, locationNotice, OVERLAP_TEXT, overlappingYears } from "./costWarnings";
+import { effectiveTimeline, housingNotices, planEnd } from "./costWarnings";
 import Explainer from "./Explainer";
-import { FeieSegmentFields } from "./FeiePanel";
-import { Check, Field } from "./FormFields";
-import { money } from "./format";
+import { Check, Field, MoneyBox, MoneyInput, PercentBox, type MoneyPer } from "./FormFields";
+import { isAmount, money } from "./format";
 import HelpTip from "./HelpTip";
+import { calcPayment, paymentMismatch } from "./mortgageMath";
 import NumberInput from "./NumberInput";
 import PageAnswer from "./PageAnswer";
 import PhoneCards from "./PhoneCards";
-import { ProfileFacts } from "./ProfileFacts";
-import RepeatingList from "./RepeatingList";
+import { blockedLabel, placeTitle } from "./placeLabels";
+import PlaceCard from "./PlaceCard";
+import { libraryHref, takeAddPlace } from "./placesRoute";
+import RepeatingList, { AddDrawer } from "./RepeatingList";
+import WhereYouLive, {
+  homeAway,
+  PlacePicker,
+  placeIdAt,
+  planPlaces,
+  sortedEntries,
+  stretches,
+  YearField,
+  yearsText,
+} from "./WhereYouLive";
 import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
 import { Collapsible } from "./Tabs";
+
+export { planPlaces };
+
+const UNDO_MS = 5000;
 
 const POLICIES: [MortgagePolicy, string][] = [
   ["keep", "Keep (contract payments)"],
@@ -36,50 +51,43 @@ const POLICIES: [MortgagePolicy, string][] = [
   ["payoff", "Pay off in one sum in a chosen year"],
 ];
 
-const NEW_MORTGAGE: MortgagePlan = {
-  balance: "300000.00",
-  annual_rate: "0.065",
-  monthly_payment: "2275.00",
-  remaining_months: 240,
+/** A mortgage being filled in: the months left may still be blank. */
+type MortgageDraft = Omit<MortgagePlan, "remaining_months"> & { remaining_months: number | null };
+
+/** A new mortgage starts with its loan figures empty (input-screens.md §14), never a sample loan. */
+const NEW_MORTGAGE: MortgageDraft = {
+  balance: "",
+  annual_rate: "",
+  monthly_payment: "",
+  remaining_months: null,
   escrow_annual: "0.00",
   escrow_property_tax: "0.00",
   policy: "keep",
 };
 
+/** The mortgage to add, or null while a loan figure is missing. */
+function mortgageOf(d: MortgageDraft): MortgagePlan | null {
+  const months = d.remaining_months;
+  if (months === null || !Number.isInteger(months) || months < 1) return null;
+  if (![d.balance, d.annual_rate, d.monthly_payment].every(isAmount)) return null;
+  return { ...d, remaining_months: months };
+}
+
 export function nameOf(p: LocationProfile | undefined, id: string): string {
   return p ? p.name || p.id : id;
-}
-
-/** The years a profile is in force on the timeline: "2035-2045", "2046-end". */
-function yearsAt(scenario: Scenario, id: string): string[] {
-  const t = scenario.location_timeline ?? [];
-  return t
-    .map((s, i) => ({ s, end: i + 1 < t.length ? t[i + 1].start_year - 1 : scenario.end_year }))
-    .filter(({ s }) => s.location_id === id)
-    .map(({ s, end }) => (end == null ? `${s.start_year}-end` : `${s.start_year}-${end}`));
-}
-
-/** One-line summary of a profile for its collapsed header: "Stuttgart 2035-2045, FEIE on". */
-export function profileSummary(scenario: Scenario, p: LocationProfile): string {
-  const years = yearsAt(scenario, p.id);
-  const feie = (scenario.location_timeline ?? []).some(
-    (s) => s.location_id === p.id && Object.values(s.feie ?? {}).some((c) => c?.claim_feie),
-  );
-  const where = years.length ? years.join(", ") : "not on the timeline";
-  return `${nameOf(p, p.id)} ${where}${p.us_resident ? "" : `, FEIE ${feie ? "on" : "off"}`}`;
 }
 
 export function locationsSummary(scenario: Scenario): string {
   const profiles = scenario.locations ?? [];
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const t = scenario.location_timeline ?? [];
-  const n = `${profiles.length} profile${profiles.length === 1 ? "" : "s"}`;
-  if (!profiles.length && !scenario.location) return "No location profiles (US federal tax only)";
+  const n = `${profiles.length} place${profiles.length === 1 ? "" : "s"}`;
+  if (!profiles.length && !scenario.location) return "No places (US federal tax only)";
   if (!t.length)
     return scenario.location
-      ? `${n}; ${nameOf(scenario.location, scenario.location.id)} from ${scenario.start_year} (no entry saved)`
-      : `${n}; no timeline (US federal tax only)`;
-  return `${n}; ${t.map((s) => `${nameOf(byId[s.location_id], s.location_id)} from ${s.start_year}`).join(", then ")}`;
+      ? `${n}; ${nameOf(scenario.location, scenario.location.id)} from ${scenario.start_year} onward`
+      : `${n}; no place to live chosen (US federal tax only)`;
+  return `${n}; ${t.map((s, i) => `${nameOf(byId[s.location_id], s.location_id)} from ${s.start_year}${i + 1 === t.length ? " onward" : ""}`).join(", then ")}`;
 }
 
 export function mortgageSummary(m: MortgagePlan | null | undefined): string {
@@ -91,15 +99,57 @@ export function mortgageSummary(m: MortgagePlan | null | undefined): string {
   return `${money(Number(m.balance))} at ${(Number(m.annual_rate) * 100).toFixed(2)}%, ${m.remaining_months} months left, ${policy}${m.policy === "payoff" && m.payoff_year ? ` in ${m.payoff_year}` : ""}`;
 }
 
+/** Where the household lives in the start year: a saved entry from then, else the plan's
+ * location, else the first entry; "" when there is no place at all. */
+export function nowPlaceId(scenario: Scenario): string {
+  const t = scenario.location_timeline ?? [];
+  if (t.length && t[0].start_year <= scenario.start_year) return t[0].location_id;
+  return scenario.location?.id ?? t[0]?.location_id ?? "";
+}
+
+/** The place a new home or property starts at: where you live now, when it is one of `places`;
+ * else none (the user picks). Never whichever place happens to be listed first. */
+function newItemPlace(scenario: Scenario, places: LocationProfile[]): string {
+  const now = nowPlaceId(scenario);
+  return places.some((p) => p.id === now) ? now : "";
+}
+
+/** The year a suggested move starts: the first full year after the first retirement (a
+ * retirement on January 1 makes that year full), at least the year after the start year and at
+ * most the plan's last year. Never a fixed calendar year. */
+export function suggestedMoveYear(scenario: Scenario): number {
+  const people = [scenario.taxpayer, ...(scenario.spouse ? [scenario.spouse] : [])];
+  const retired = people.flatMap((p) => {
+    const d = p.retirement_date ?? "";
+    if (!/^\d{4}-\d{2}-\d{2}/.test(d)) return [];
+    const y = Number(d.slice(0, 4));
+    return [d.slice(5, 10) === "01-01" ? y : y + 1];
+  });
+  const first = scenario.start_year + 1;
+  const year = Math.max(first, retired.length ? Math.min(...retired) : first);
+  const end = planEnd(scenario);
+  return end === undefined ? year : Math.min(year, end);
+}
+
+/** "You live here 2026 – 2030, 2040 onward." under the home's place (locations-ui.md §2.8). */
+function livesHere(scenario: Scenario, home: HomePlan): string {
+  const here = stretches(scenario, (y) =>
+    placeIdAt(scenario, y) === home.location_id ? "here" : null,
+  );
+  return here.length
+    ? `You live here ${here.map(yearsText).join(", ")}.`
+    : "You don't live here in this plan.";
+}
+
 function homeSummary(scenario: Scenario): string {
   const h = scenario.home;
   if (!h) return "No home entered";
-  const p = (scenario.locations ?? []).find((x) => x.id === h.location_id);
+  const p = planPlaces(scenario).find((x) => x.id === h.location_id);
   return `${money(Number(h.value))} at ${nameOf(p, h.location_id)}`;
 }
 
-/** Timeline editor, plan copies of location profiles, FX and the regime checklist. Each profile
- * collapses to a summary line. */
+/** Where you live (locations-ui.md §2.1): Now and the moves, then the plan's places, then the
+ * options that apply (domicile, exchange rates), then how this works. */
 export function LocationsSection({
   scenario,
   onChange,
@@ -109,108 +159,126 @@ export function LocationsSection({
 }) {
   const library = useQuery({ queryKey: ["locations"], queryFn: listLocations });
   const profiles = scenario.locations ?? [];
-  const timeline = scenario.location_timeline ?? [];
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const [pick, setPick] = useState("");
-  const overlaps = overlappingYears(timeline);
-  const setTimeline = (t: LocationSegment[]) => onChange({ ...scenario, location_timeline: t });
+  const [removed, setRemoved] = useState<{ prior: LocationProfile[]; text: string } | null>(null);
+  useEffect(() => {
+    if (removed === null) return;
+    const t = setTimeout(() => setRemoved(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [removed]);
+  // "Use in my plan" in the library opens this tab with `add_place`: add that place (once).
+  const asked = useRef<string | null>(null);
+  const [added, setAdded] = useState<{ id: string; text: string; found: boolean } | null>(null);
+  const [moveTo, setMoveTo] = useState<{ placeId: string; n: number } | null>(null);
+  useEffect(() => {
+    asked.current ??= takeAddPlace();
+    const id = asked.current;
+    if (id === null || !library.data) return;
+    asked.current = null;
+    const e = library.data.find((x) => x.profile.id === id);
+    if (!e) {
+      setAdded({ id, text: "That place is no longer in the library.", found: false });
+      return;
+    }
+    const title = placeTitle(e.profile);
+    if (planPlaces(scenario).some((p) => p.id === id)) {
+      setAdded({ id, text: `${title} is already in this plan.`, found: true });
+      return;
+    }
+    setAdded({ id, text: `${title} added.`, found: true });
+    onChange({ ...scenario, locations: [...profiles, e.profile] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the library has loaded
+  }, [library.data]);
   const setProfile = (p: LocationProfile) =>
     onChange({ ...scenario, locations: profiles.map((x) => (x.id === p.id ? p : x)) });
-  const currencies = Array.from(
-    new Set(profiles.map((p) => p.currency ?? "USD").filter((c) => c !== "USD")),
-  );
   const fx = scenario.assumptions.fx ?? {};
+  const setFx = (c: string, text: string) =>
+    onChange({ ...scenario, assumptions: { ...scenario.assumptions, fx: { ...fx, [c]: text } } });
+  // An empty rate shows on its place's card, unfolded, and stays there while it is typed in
+  // (moving it into More options mid-typing would take the focus away).
+  const currencies = Array.from(new Set(planPlaces(scenario).map((p) => p.currency ?? "USD")));
+  const [onCard, setOnCard] = useState<string[]>([]);
+  const missing = currencies.filter(
+    (c) => c !== "USD" && !String(fx[c] ?? "").trim() && !onCard.includes(c),
+  );
+  if (missing.length) setOnCard([...onCard, ...missing]);
+  const cardFx = (c: string | undefined) => !!c && (onCard.includes(c) || missing.includes(c));
+  const folded = currencies.filter((c) => c !== "USD" && !cardFx(c));
+  // The domicile only matters once a move leaves the first place (or when one is already set).
+  const lived = new Set(effectiveTimeline(scenario).map((x) => x.location_id));
+  const showDomicile = lived.size > 1 || !!scenario.domicile_state_id;
+  const domicile = planPlaces(scenario).find((p) => p.id === scenario.domicile_state_id);
+  const more = [
+    showDomicile
+      ? `A state still taxes you after you leave: ${scenario.domicile_state_id ? nameOf(domicile, scenario.domicile_state_id) : "none"}`
+      : null,
+    ...folded.map((c) => `Exchange rate: 1 ${c} = $${fx[c]}`),
+  ].filter((x) => x !== null);
 
   return (
-    <Collapsible id="locations" title="Locations and timeline" summary={locationsSummary(scenario)}>
-      <Explainer id="locations" />
-      <CostNotices notices={[locationNotice(scenario)].filter((n) => n !== null)} />
-      <Field label="State of domicile" help="domicile_state">
-        <select
-          value={scenario.domicile_state_id ?? ""}
-          onChange={(e) => onChange({ ...scenario, domicile_state_id: e.target.value || null })}
-        >
-          <option value="">None</option>
-          {profiles
-            .filter((p) => p.us_resident)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {nameOf(p, p.id)}
-              </option>
-            ))}
-        </select>
-      </Field>
-      <p className="muted help">The state that keeps taxing you as a resident, even abroad.</p>
-      <p className="help">
-        Where you live each year: your tax home. Each entry runs from its year until the next entry
-        starts; the last one has no end. With no entry, the plan&apos;s location counts as one entry
-        from the start year, with its state income tax and home property tax.
-      </p>
-      <h3>Profiles in this plan</h3>
+    <Collapsible id="locations" title="Where you live" summary={locationsSummary(scenario)}>
+      <p className="muted tab-intro">Your tax and health costs follow where you live each year.</p>
+      <WhereYouLive
+        scenario={scenario}
+        library={(library.data ?? []).map((e) => e.profile)}
+        onChange={onChange}
+        moveTo={moveTo}
+      />
+      {added && (
+        <p className="muted undo-toast" role="status">
+          {added.text}{" "}
+          {added.found && (
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setMoveTo({ placeId: added.id, n: (moveTo?.n ?? 0) + 1 });
+                setAdded(null);
+              }}
+            >
+              Add a move there
+            </button>
+          )}
+        </p>
+      )}
+      <h3>Places in this plan</h3>
       <ul className="profiles">
         {profiles.map((p) => (
           <li key={p.id}>
-            <Collapsible
-              id={`location.${p.id}`}
-              title={`${nameOf(p, p.id)} (${p.country}, ${p.currency ?? "USD"})`}
-              summary={profileSummary(scenario, p)}
-            >
-              {p.special_regime && (
-                <details className="regime-checklist">
-                  <summary>{p.special_regime.name}: eligibility checklist</summary>
-                  {p.special_regime.checklist.map((c, i) => (
-                    <label key={c.key} className="check">
-                      <input
-                        type="checkbox"
-                        checked={c.ticked}
-                        onChange={(e) =>
-                          setProfile({
-                            ...p,
-                            special_regime: {
-                              ...p.special_regime!,
-                              checklist: p.special_regime!.checklist.map((x, j) =>
-                                j === i ? { ...x, ticked: e.target.checked } : x,
-                              ),
-                            },
-                          })
-                        }
-                      />
-                      {c.label}
-                    </label>
-                  ))}
-                  <p className="muted">
-                    The regime applies only when every item is ticked; then for{" "}
-                    {p.special_regime.duration_years.value ?? "?"} years from the move, after which
-                    the normal settings apply.
-                  </p>
-                </details>
-              )}
-              <ProfileFacts profile={p} onChange={setProfile} />
-              <Advanced id="profile" title="Advanced: living costs">
-                <Field label="Living-cost multiplier" help="location.living_cost_multiplier" inline>
-                  <NumberInput
-                    step={0.05}
-                    min={0.1}
-                    value={p.living_cost?.multiplier ?? "1"}
-                    onValue={(_, text) =>
-                      setProfile({
-                        ...p,
-                        living_cost: {
-                          extra_annual: "0",
-                          ...p.living_cost,
-                          multiplier: text,
-                        },
-                      })
-                    }
-                  />
-                </Field>
-              </Advanced>
-            </Collapsible>
+            <PlaceCard
+              scenario={scenario}
+              profile={p}
+              library={library.data?.find((e) => e.profile.id === p.id)}
+              fxShown={!!p.currency && cardFx(p.currency)}
+              fx={p.currency ? fx[p.currency] : undefined}
+              onFx={(text) => setFx(p.currency!, text)}
+              onChange={setProfile}
+              onRemove={() => {
+                setRemoved({ prior: profiles, text: `${placeTitle(p)} removed from this plan.` });
+                onChange({ ...scenario, locations: profiles.filter((x) => x.id !== p.id) });
+              }}
+            />
           </li>
         ))}
       </ul>
+      {removed && (
+        <p className="muted undo-toast" role="status">
+          {removed.text}{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              onChange({ ...scenario, locations: removed.prior });
+              setRemoved(null);
+            }}
+          >
+            Undo
+          </button>
+        </p>
+      )}
       <div className="row">
-        <Field label="Add a profile from the library" help="location.add_profile">
+        <Field label="Add a place from the library" help="location.add_profile">
           <select value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">Choose…</option>
             {(library.data ?? [])
@@ -234,123 +302,52 @@ export function LocationsSection({
           Add to plan
         </button>
       </div>
+      <p className="muted">
+        <a href={libraryHref()}>Find or make a place in the Places library</a>
+      </p>
 
-      <h3>Timeline</h3>
-      <RepeatingList<LocationSegment>
-        label="Location timeline"
-        noun="segment"
-        addLabel="Add segment"
-        addDisabled={profiles.length === 0}
-        items={timeline}
-        onChange={setTimeline}
-        sort={(t) => [...t].sort((x, y) => x.start_year - y.start_year)}
-        itemName={(seg, i) => `Segment ${i + 1}, from ${seg.start_year}`}
-        columns={[
-          { header: "From year", cell: (seg) => seg.start_year },
-          {
-            header: "Until year",
-            cell: (_seg, i, all) =>
-              i + 1 < all.length ? all[i + 1].start_year - 1 : "end of plan",
-          },
-          {
-            header: "Lives at",
-            cell: (seg) =>
-              byId[seg.location_id]
-                ? nameOf(byId[seg.location_id], seg.location_id)
-                : seg.location_id,
-          },
-        ]}
-        warn={(seg) =>
-          overlaps.includes(seg.start_year)
-            ? OVERLAP_TEXT(seg.start_year)
-            : byId[seg.location_id]
-              ? null
-              : "Its location is not in this plan"
-        }
-        empty={
-          scenario.location
-            ? `No entry saved: ${nameOf(scenario.location, scenario.location.id)} counts as where you live from ${scenario.start_year}, with no end date. Add a segment to say where you live from a given year.`
-            : "No timeline: US federal tax only. Add a segment to say where you live from a given year."
-        }
-        newItem={() => ({
-          location_id: profiles[0]?.id ?? "",
-          start_year: timeline.length
-            ? timeline[timeline.length - 1].start_year + 5
-            : scenario.start_year,
-        })}
-        duplicate={(seg) => ({ ...structuredClone(seg), start_year: seg.start_year + 5 })}
-        renderEditor={(seg, update, i, remove) => (
-          <div>
-            <div className="row">
-              <Field label="From year" help="timeline.start_year">
-                <NumberInput
-                  aria-label={`Segment ${i + 1} start year`}
-                  value={seg.start_year}
-                  onValue={(n) => update({ ...seg, start_year: n })}
-                />
-              </Field>
-              <Field label="Live at" help="timeline.location">
+      {more.length > 0 && (
+        <details className="fold more-options">
+          <summary>
+            More options <span className="muted small">{more.join(" · ")}</span>
+          </summary>
+          {showDomicile && (
+            <>
+              <Field label="A state that still taxes you after you leave" help="domicile_state">
                 <select
-                  aria-label={`Segment ${i + 1} location`}
-                  value={seg.location_id}
-                  onChange={(e) => update({ ...seg, location_id: e.target.value })}
+                  value={scenario.domicile_state_id ?? ""}
+                  onChange={(e) =>
+                    onChange({ ...scenario, domicile_state_id: e.target.value || null })
+                  }
                 >
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {nameOf(p, p.id)}
-                    </option>
-                  ))}
+                  <option value="">None</option>
+                  {planPlaces(scenario)
+                    .filter((p) => p.us_resident)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {nameOf(p, p.id)}
+                      </option>
+                    ))}
                 </select>
               </Field>
-              <button type="button" className="secondary" onClick={remove}>
-                Remove
-              </button>
-            </div>
-            {byId[seg.location_id]?.country === "DE" && (
-              <Check
-                label="SOFA exemption (no local health premiums or German income tax for these years)"
-                help="timeline.sofa"
-                ariaLabel={`Segment ${i + 1} SOFA exemption`}
-                checked={seg.sofa_exemption ?? false}
-                onChange={(on) => update({ ...seg, sofa_exemption: on })}
-              />
-            )}
-            <FeieSegmentFields
-              scenario={scenario}
-              index={i}
-              profile={byId[seg.location_id]}
-              onChange={update}
-            />
-          </div>
-        )}
-      />
-      {overlaps.map((y) => (
-        <p key={y} className="warn" role="alert">
-          ⚠ {OVERLAP_TEXT(y)} The plan cannot run until then.
-        </p>
-      ))}
-      {currencies.length > 0 && (
-        <Advanced id="fx" title="Advanced: exchange rates">
-          {currencies.map((c) => (
-            <Field
-              key={c}
-              label={`US dollars per ${c} (fixed FX assumption)`}
-              help="assumptions.fx"
-            >
+              <p className="muted help">
+                The state that keeps taxing you as a resident, even abroad.
+              </p>
+            </>
+          )}
+          {folded.map((c) => (
+            <Field key={c} label={`Exchange rate: 1 ${c} = $`} help="assumptions.fx">
               <NumberInput
                 step={0.0001}
+                aria-label={`US dollars per ${c}`}
                 value={fx[c]}
-                onValue={(_, text) =>
-                  onChange({
-                    ...scenario,
-                    assumptions: { ...scenario.assumptions, fx: { ...fx, [c]: text } },
-                  })
-                }
+                onValue={(_, text) => setFx(c, text)}
               />
             </Field>
           ))}
-        </Advanced>
+        </details>
       )}
+      <Explainer id="locations" />
     </Collapsible>
   );
 }
@@ -360,14 +357,25 @@ export function LocationsSection({
 export function MortgageSection({
   scenario,
   onChange,
+  onOpenMoves,
 }: {
   scenario: Scenario;
   onChange: (s: Scenario) => void;
+  /** Opens the Where you live tab (where a move sells the home). */
+  onOpenMoves?: () => void;
 }) {
-  const profiles = scenario.locations ?? [];
+  const places = planPlaces(scenario);
+  const placeOf = (id: string) => places.find((p) => p.id === id);
   const m = scenario.mortgage ?? null;
-  const setM = (next: Partial<MortgagePlan>) =>
-    onChange({ ...scenario, mortgage: { ...(m ?? NEW_MORTGAGE), ...next } });
+  const setM = (next: Partial<MortgageDraft>) =>
+    m &&
+    onChange({
+      ...scenario,
+      mortgage: { ...m, ...next, remaining_months: next.remaining_months ?? m.remaining_months },
+    });
+  // A new mortgage or home is a draft until its Add button (nothing is written before).
+  const [newM, setNewM] = useState<MortgageDraft | null>(null);
+  const [newHome, setNewHome] = useState<HomePlan | null>(null);
   return (
     <>
       <p className="muted tab-intro" data-testid="housing-guide">
@@ -379,125 +387,50 @@ export function MortgageSection({
       <CostNotices notices={housingNotices(scenario)} />
       <Collapsible id="mortgage" title="Mortgage" summary={mortgageSummary(m)}>
         {m === null ? (
-          <button type="button" className="secondary" onClick={() => setM({})}>
+          <button type="button" className="secondary" onClick={() => setNewM(NEW_MORTGAGE)}>
             Add a mortgage
           </button>
         ) : (
           <>
-            <div className="row">
-              {(
-                [
-                  ["balance", "Balance owed", "mortgage.balance"],
-                  ["annual_rate", "Annual rate (0.065 = 6.5%)", "mortgage.annual_rate"],
-                  ["monthly_payment", "Monthly payment (P&I)", "mortgage.monthly_payment"],
-                  ["escrow_annual", "Escrow a year (tax + insurance)", "mortgage.escrow_annual"],
-                  ["escrow_property_tax", "of which property tax", "mortgage.escrow_property_tax"],
-                ] as [keyof MortgagePlan, string, string][]
-              ).map(([k, label, help]) => (
-                <Field key={k} label={label} help={help}>
-                  <NumberInput
-                    value={String(m[k] ?? "")}
-                    onValue={(_, text) => setM({ [k]: text })}
-                  />
-                </Field>
-              ))}
-              <Field label="Months left" help="mortgage.remaining_months">
-                <NumberInput
-                  value={m.remaining_months}
-                  onValue={(n) => setM({ remaining_months: n })}
-                />
-              </Field>
-            </div>
-            <div className="row">
-              <Field label="Policy" help="mortgage.policy">
-                <select
-                  value={m.policy}
-                  onChange={(e) => setM({ policy: e.target.value as MortgagePolicy })}
-                >
-                  {POLICIES.map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {m.policy === "accelerate" && (
-                <Field label="Extra principal a month" help="mortgage.extra_monthly">
-                  <NumberInput
-                    value={m.extra_monthly}
-                    onValue={(_, text) => setM({ extra_monthly: text })}
-                  />
-                </Field>
-              )}
-              {m.policy === "payoff" && (
-                <>
-                  <Field label="Payoff year" help="mortgage.payoff_year">
-                    <NumberInput value={m.payoff_year} onValue={(n) => setM({ payoff_year: n })} />
-                  </Field>
-                  <Field label="Paid from account" help="mortgage.payoff_account">
-                    <select
-                      value={m.payoff_account_id ?? ""}
-                      onChange={(e) => setM({ payoff_account_id: e.target.value })}
-                    >
-                      <option value="">Choose…</option>
-                      {scenario.accounts.map((a) => (
-                        <option key={a.account.id} value={a.account.id}>
-                          {a.account.name || a.account.id}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                </>
-              )}
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => onChange({ ...scenario, mortgage: null })}
-              >
-                Remove mortgage
-              </button>
-            </div>
+            <MortgageFields m={m} setM={setM} accounts={scenario.accounts} />
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => onChange({ ...scenario, mortgage: null })}
+            >
+              Remove mortgage
+            </button>
           </>
+        )}
+        {newM && (
+          <AddDrawer
+            title="New mortgage"
+            addText="Add mortgage"
+            canAdd={mortgageOf(newM) !== null}
+            onCancel={() => setNewM(null)}
+            onAdd={() => {
+              onChange({ ...scenario, mortgage: mortgageOf(newM) });
+              setNewM(null);
+            }}
+          >
+            <MortgageFields
+              m={newM}
+              setM={(next) => setNewM({ ...newM, ...next })}
+              accounts={scenario.accounts}
+            />
+          </AddDrawer>
         )}
       </Collapsible>
       <Collapsible id="home" title="Home (property taxes)" summary={homeSummary(scenario)}>
         {scenario.home ? (
           <>
             <div className="row">
-              <Field label="Home value (today's $)" help="home.value">
-                <NumberInput
-                  value={scenario.home.value}
-                  onValue={(_, text) =>
-                    onChange({ ...scenario, home: { ...scenario.home!, value: text } })
-                  }
-                />
-              </Field>
-              <AssessedField
-                label="Assessed / market value (%)"
-                help="home.assessed_ratio"
-                ariaLabel="Home assessed ratio"
-                ratio={scenario.home.assessed_ratio}
-                onRatio={(r) =>
-                  onChange({ ...scenario, home: { ...scenario.home!, assessed_ratio: r } })
-                }
+              <HomeFields
+                home={scenario.home}
+                places={places}
+                scenario={scenario}
+                onSet={(next) => onChange({ ...scenario, home: { ...scenario.home!, ...next } })}
               />
-              <Field label="Located at" help="home.location">
-                <select
-                  value={scenario.home.location_id}
-                  onChange={(e) =>
-                    onChange({
-                      ...scenario,
-                      home: { ...scenario.home!, location_id: e.target.value },
-                    })
-                  }
-                >
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {nameOf(p, p.id)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
               <button
                 type="button"
                 className="secondary"
@@ -506,6 +439,21 @@ export function MortgageSection({
                 Remove home
               </button>
             </div>
+            {homeAway(scenario).map((r) => (
+              <p key={r.from} className="muted help home-away">
+                {yearsText(r)} you live in {nameOf(placeOf(r.key), r.key)}:{" "}
+                {nameOf(placeOf(scenario.home!.location_id), scenario.home!.location_id)} property
+                tax is still charged.
+                {onOpenMoves && (
+                  <>
+                    {" "}
+                    <button type="button" className="link" onClick={onOpenMoves}>
+                      Sell it on your move ›
+                    </button>
+                  </>
+                )}
+              </p>
+            ))}
             <SaleFields
               scenario={scenario}
               x={scenario.home}
@@ -519,16 +467,222 @@ export function MortgageSection({
           <button
             type="button"
             className="secondary"
-            disabled={profiles.length === 0}
-            onClick={() =>
-              onChange({ ...scenario, home: { value: "500000.00", location_id: profiles[0].id } })
-            }
+            disabled={places.length === 0}
+            onClick={() => setNewHome({ value: "", location_id: newItemPlace(scenario, places) })}
           >
             Add a home
           </button>
         )}
+        {newHome && (
+          <AddDrawer
+            title="New home"
+            addText="Add home"
+            canAdd={isAmount(newHome.value) && places.some((p) => p.id === newHome.location_id)}
+            onCancel={() => setNewHome(null)}
+            onAdd={() => {
+              onChange({ ...scenario, home: newHome });
+              setNewHome(null);
+            }}
+          >
+            <div className="row">
+              <HomeFields
+                home={newHome}
+                places={places}
+                scenario={scenario}
+                onSet={(next) => setNewHome({ ...newHome, ...next })}
+              />
+            </div>
+          </AddDrawer>
+        )}
       </Collapsible>
       <PropertiesBlock scenario={scenario} onChange={onChange} />
+    </>
+  );
+}
+
+/** The payment worked out from balance, rate and months left (offered, never filled in silently),
+ * and a note when the entered payment does not pay the loan off in those months. */
+function PaymentHint({
+  m,
+  setM,
+}: {
+  m: MortgageDraft;
+  setM: (next: Partial<MortgageDraft>) => void;
+}) {
+  const balance = Number(m.balance);
+  const rate = Number(m.annual_rate);
+  const months = m.remaining_months ?? 0;
+  const calc = calcPayment(balance, rate, months);
+  if (calc === null || !isAmount(m.balance)) return null;
+  const rounded = Math.round(calc * 100) / 100;
+  const entered = Number(m.monthly_payment);
+  const mismatch = entered > 0 ? paymentMismatch(balance, rate, entered, months) : null;
+  return (
+    <>
+      {rounded !== entered && (
+        <p className="muted help" data-testid="mortgage-calculated">
+          Calculated payment for {months} months: $
+          {rounded.toLocaleString("en-US", { minimumFractionDigits: 2 })} a month.{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => setM({ monthly_payment: rounded.toFixed(2) })}
+          >
+            Use it
+          </button>
+        </p>
+      )}
+      {mismatch && (
+        <p className="field-error" role="status">
+          {mismatch}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** A mortgage's own fields (payments, escrow, policy): an existing one's, or a new draft's. */
+function MortgageFields({
+  m,
+  setM,
+  accounts,
+}: {
+  m: MortgageDraft;
+  setM: (next: Partial<MortgageDraft>) => void;
+  accounts: Scenario["accounts"];
+}) {
+  return (
+    <>
+      <div className="row">
+        <MoneyInput
+          label="Balance owed"
+          help="mortgage.balance"
+          value={m.balance}
+          onChange={(v) => setM({ balance: v })}
+        />
+        <Field label="Annual rate (%)" help="mortgage.annual_rate">
+          <PercentBox min={0} value={m.annual_rate} onChange={(v) => setM({ annual_rate: v })} />
+        </Field>
+        {(
+          [
+            ["monthly_payment", "Monthly payment (P&I)", "mortgage.monthly_payment", "mo"],
+            ["escrow_annual", "Escrow a year (tax + insurance)", "mortgage.escrow_annual", "yr"],
+            ["escrow_property_tax", "of which property tax", "mortgage.escrow_property_tax", "yr"],
+          ] as [keyof MortgageDraft, string, string, MoneyPer][]
+        ).map(([k, label, help, per]) => (
+          <MoneyInput
+            key={k}
+            label={label}
+            help={help}
+            per={per}
+            value={m[k] ?? ""}
+            onChange={(v) => setM({ [k]: v })}
+          />
+        ))}
+        <Field label="Months left" help="mortgage.remaining_months">
+          <NumberInput
+            inputMode="numeric"
+            value={m.remaining_months ?? ""}
+            onValue={(n) => setM({ remaining_months: n })}
+          />
+        </Field>
+      </div>
+      <PaymentHint m={m} setM={setM} />
+      <div className="row">
+        <Field label="Policy" help="mortgage.policy">
+          <select
+            value={m.policy}
+            onChange={(e) => setM({ policy: e.target.value as MortgagePolicy })}
+          >
+            {POLICIES.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {m.policy === "accelerate" && (
+          <Field label="Extra principal a month" help="mortgage.extra_monthly">
+            <MoneyBox
+              per="mo"
+              value={m.extra_monthly}
+              onChange={(v) => setM({ extra_monthly: v })}
+            />
+          </Field>
+        )}
+        {m.policy === "payoff" && (
+          <>
+            <Field label="Payoff year" help="mortgage.payoff_year">
+              <NumberInput
+                inputMode="numeric"
+                value={m.payoff_year}
+                onValue={(n) => setM({ payoff_year: n })}
+              />
+            </Field>
+            <Field label="Paid from account" help="mortgage.payoff_account">
+              <select
+                value={m.payoff_account_id ?? ""}
+                onChange={(e) => setM({ payoff_account_id: e.target.value })}
+              >
+                <option value="">Choose…</option>
+                {accounts.map((a) => (
+                  <option key={a.account.id} value={a.account.id}>
+                    {a.account.name || a.account.id}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The home's value, assessed ratio and place: the plan's home, or a new draft's. */
+function HomeFields({
+  home,
+  places,
+  scenario,
+  onSet,
+}: {
+  home: HomePlan;
+  places: LocationProfile[];
+  scenario: Scenario;
+  onSet: (next: Partial<HomePlan>) => void;
+}) {
+  return (
+    <>
+      <MoneyInput
+        label="Home value (today's $)"
+        help="home.value"
+        value={home.value}
+        onChange={(v) => onSet({ value: v })}
+      />
+      <AssessedField
+        label="Assessed / market value (%)"
+        help="home.assessed_ratio"
+        ariaLabel="Home assessed ratio"
+        ratio={home.assessed_ratio}
+        onRatio={(r) => onSet({ assessed_ratio: r })}
+      />
+      <Field label="Where is the home?" help="home.location">
+        <select
+          aria-label="Where is the home?"
+          value={home.location_id}
+          onChange={(e) => onSet({ location_id: e.target.value })}
+        >
+          {!places.some((p) => p.id === home.location_id) && (
+            <option value={home.location_id}>Choose a place…</option>
+          )}
+          {places.map((p) => (
+            <option key={p.id} value={p.id}>
+              {nameOf(p, p.id)}
+            </option>
+          ))}
+        </select>
+        <span className="muted small">{livesHere(scenario, home)}</span>
+      </Field>
     </>
   );
 }
@@ -565,6 +719,7 @@ function AssessedField({
         min={1}
         max={150}
         strict
+        suffix="%"
         aria-label={ariaLabel}
         value={toPct(ratio)}
         onValue={(pct) => onRatio(String(Number((pct / 100).toFixed(4))))}
@@ -604,6 +759,7 @@ function PctField({
         min={min}
         max={max}
         strict
+        suffix="%"
         aria-label={ariaLabel}
         value={toShown(value)}
         onValue={(pct) => onValue(String(Number((pct / 100).toFixed(4))))}
@@ -633,6 +789,7 @@ function SaleFields({
     <Collapsible
       id={collapseId}
       title={`${name}: sale`}
+      defaultOpen={false}
       summary={
         x.sold_year
           ? `Sold in ${x.sold_year}, ${Number(x.selling_cost_pct ?? "0.06") * 100}% costs`
@@ -641,11 +798,11 @@ function SaleFields({
     >
       <div className="row">
         <Field label="Cost basis (today's $, blank: value)" help="sale.basis">
-          <NumberInput
+          <MoneyBox
             nullable
             aria-label={`${name} cost basis`}
             value={x.purchase_basis}
-            onValue={(n, text) => onSet({ purchase_basis: n === null ? null : text })}
+            onChange={(v) => onSet({ purchase_basis: v === "" ? null : v })}
           />
         </Field>
         <PctField
@@ -658,22 +815,33 @@ function SaleFields({
           help="sale.costs"
           onValue={(v) => onSet({ selling_cost_pct: v })}
         />
-        <Field label="Reinvest proceeds in" help="sale.proceeds">
-          <select
-            aria-label={`${name} proceeds account`}
-            value={x.sale_proceeds_to ?? ""}
-            onChange={(e) =>
-              onSet({ sale_proceeds_to: e.target.value === "" ? null : e.target.value })
+        {sinks.length > 0 && (
+          <Check
+            label="Reinvest the proceeds (off: they are spent in the year of the sale)"
+            help="sale.proceeds"
+            checked={!!x.sale_proceeds_to}
+            onChange={(on) =>
+              onSet({
+                sale_proceeds_to: on ? (x.sale_proceeds_to ?? sinks[0].account.id) : null,
+              })
             }
-          >
-            <option value="">Do not reinvest (spend the proceeds)</option>
-            {sinks.map((a) => (
-              <option key={a.account.id} value={a.account.id}>
-                {a.account.name || a.account.id}
-              </option>
-            ))}
-          </select>
-        </Field>
+          />
+        )}
+        {x.sale_proceeds_to && (
+          <Field label="Reinvest proceeds in">
+            <select
+              aria-label={`${name} proceeds account`}
+              value={x.sale_proceeds_to}
+              onChange={(e) => onSet({ sale_proceeds_to: e.target.value })}
+            >
+              {sinks.map((a) => (
+                <option key={a.account.id} value={a.account.id}>
+                  {a.account.name || a.account.id}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         {x.sale_proceeds_to && (
           <PctField
             label="Share reinvested (%)"
@@ -690,6 +858,7 @@ function SaleFields({
           <Field label="Sold in (blank: never)" help="sale.sold_year">
             <NumberInput
               nullable
+              inputMode="numeric"
               aria-label={`${name} sold year`}
               value={x.sold_year}
               onValue={(n) => onSet({ sold_year: n })}
@@ -697,14 +866,12 @@ function SaleFields({
           </Field>
         )}
         {home && (
-          <Field label="Primary residence" help="sale.primary">
-            <input
-              type="checkbox"
-              aria-label={`${name} primary residence`}
-              checked={(x as HomePlan).primary_residence ?? true}
-              onChange={(e) => onSet({ primary_residence: e.target.checked })}
-            />
-          </Field>
+          <Check
+            label="Primary residence"
+            help="sale.primary"
+            checked={(x as HomePlan).primary_residence ?? true}
+            onChange={(on) => onSet({ primary_residence: on })}
+          />
         )}
       </div>
       <p className="help">
@@ -737,19 +904,19 @@ function RentalFields({
     >
       <div className="row">
         <Field label="Monthly rent (today's $)" help="rental.rent">
-          <NumberInput
+          <MoneyBox
+            per="mo"
             aria-label={`${name} monthly rent`}
             value={x.monthly_rent ?? "0"}
-            onValue={(_, text) => onSet({ monthly_rent: text })}
+            onChange={(v) => onSet({ monthly_rent: v })}
           />
         </Field>
-        <Field label="Rent growth (blank: inflation)" help="rental.growth">
-          <NumberInput
+        <Field label="Rent growth (%, blank: inflation)" help="rental.growth">
+          <PercentBox
             nullable
-            step={0.001}
             aria-label={`${name} rent growth`}
             value={x.rent_growth}
-            onValue={(n, text) => onSet({ rent_growth: n === null ? null : text })}
+            onChange={(v) => onSet({ rent_growth: v === "" ? null : v })}
           />
         </Field>
         <PctField
@@ -763,10 +930,11 @@ function RentalFields({
           onValue={(v) => onSet({ vacancy_pct: v })}
         />
         <Field label="Expenses a year (today's $)" help="rental.expenses">
-          <NumberInput
+          <MoneyBox
+            per="yr"
             aria-label={`${name} rental expenses`}
             value={x.rental_expenses_annual ?? "0"}
-            onValue={(_, text) => onSet({ rental_expenses_annual: text })}
+            onChange={(v) => onSet({ rental_expenses_annual: v })}
           />
         </Field>
         <Field label="Depreciate" help="rental.depreciate">
@@ -778,11 +946,11 @@ function RentalFields({
           />
         </Field>
         <Field label="Depreciable basis (blank: 80%)" help="rental.basis">
-          <NumberInput
+          <MoneyBox
             nullable
             aria-label={`${name} depreciable basis`}
             value={x.depreciable_basis}
-            onValue={(n, text) => onSet({ depreciable_basis: n === null ? null : text })}
+            onChange={(v) => onSet({ depreciable_basis: v === "" ? null : v })}
           />
         </Field>
       </div>
@@ -801,7 +969,7 @@ function PropertiesBlock({
   scenario: Scenario;
   onChange: (s: Scenario) => void;
 }) {
-  const profiles = scenario.locations ?? [];
+  const profiles = planPlaces(scenario);
   const list = scenario.properties ?? [];
   const setList = (properties: PropertyPlan[]) => onChange({ ...scenario, properties });
   const freshId = () => {
@@ -854,8 +1022,8 @@ function PropertiesBlock({
           return {
             id: `property-${n}`,
             label: `Property ${n}`,
-            location_id: profiles[0].id,
-            value: "400000.00",
+            location_id: newItemPlace(scenario, profiles),
+            value: "",
             growth: null,
             sold_year: null,
             rented: false,
@@ -867,7 +1035,8 @@ function PropertiesBlock({
           id: `property-${freshId()}`,
           label: `${x.label} copy`,
         })}
-        renderEditor={(x, update, i, remove) => {
+        ready={(x) => isAmount(x.value) && profiles.some((p) => p.id === x.location_id)}
+        renderEditor={(x, update, i) => {
           const n = i + 1;
           const set = (next: Partial<PropertyPlan>) => update({ ...x, ...next });
           return (
@@ -886,6 +1055,9 @@ function PropertiesBlock({
                     value={x.location_id}
                     onChange={(e) => set({ location_id: e.target.value })}
                   >
+                    {!profiles.some((p) => p.id === x.location_id) && (
+                      <option value={x.location_id}>Choose a place…</option>
+                    )}
                     {profiles.map((p) => (
                       <option key={p.id} value={p.id}>
                         {nameOf(p, p.id)}
@@ -894,19 +1066,18 @@ function PropertiesBlock({
                   </select>
                 </Field>
                 <Field label="Value (today's $)" help="properties.value">
-                  <NumberInput
+                  <MoneyBox
                     aria-label={`Property ${n} value`}
                     value={x.value}
-                    onValue={(_, text) => set({ value: text })}
+                    onChange={(v) => set({ value: v })}
                   />
                 </Field>
-                <Field label="Growth (blank: inflation)" help="properties.growth">
-                  <NumberInput
+                <Field label="Growth (%, blank: inflation)" help="properties.growth">
+                  <PercentBox
                     nullable
-                    step={0.001}
                     aria-label={`Property ${n} growth`}
                     value={x.growth}
-                    onValue={(g, text) => set({ growth: g === null ? null : text })}
+                    onChange={(v) => set({ growth: v === "" ? null : v })}
                   />
                 </Field>
                 <AssessedField
@@ -919,6 +1090,7 @@ function PropertiesBlock({
                 <Field label="Sold in (blank: never)" help="properties.sold_year">
                   <NumberInput
                     nullable
+                    inputMode="numeric"
                     aria-label={`Property ${n} sold year`}
                     value={x.sold_year}
                     onValue={(year) => set({ sold_year: year })}
@@ -932,14 +1104,6 @@ function PropertiesBlock({
                     onChange={(e) => set({ rented: e.target.checked })}
                   />
                 </Field>
-                <button
-                  type="button"
-                  className="secondary"
-                  aria-label={`Remove property ${n}`}
-                  onClick={remove}
-                >
-                  Remove
-                </button>
               </div>
               <SaleFields
                 scenario={scenario}
@@ -1025,12 +1189,12 @@ export function TimelineCostTable({ rows }: { rows: TimelineRow[] }) {
   return (
     <>
       <PhoneCards
-        label="Lifetime costs by timeline"
+        label="Lifetime costs by place"
         caption="Lifetime costs, nominal dollars"
         cards={cards}
       />
       <div className="table-wrap has-phone-cards">
-        <table className="mini compare" aria-label="Lifetime costs by timeline">
+        <table className="mini compare" aria-label="Lifetime costs by place">
           <caption>Lifetime costs, nominal dollars</caption>
           <thead>
             <tr>
@@ -1065,14 +1229,187 @@ export function TimelineCostTable({ rows }: { rows: TimelineRow[] }) {
   );
 }
 
+/** An option the user built in Compare (locations-ui.md §2.9): move to `placeId` in `year`. */
+export interface PlaceOption {
+  key: number;
+  placeId: string;
+  year: number | null;
+}
+
+/** The plan's moves under "move to `placeId` in `year`": the saved ones before that year, then
+ * the move, which runs onward. It is what the comparison runs and what "Use in my plan" writes. */
+export function optionTimeline(s: Scenario, placeId: string, year: number): LocationSegment[] {
+  return [
+    ...sortedEntries(s)
+      .map((e) => e.seg)
+      .filter((seg) => seg.start_year < year),
+    { location_id: placeId, start_year: year },
+  ];
+}
+
+function optionYearProblem(s: Scenario, year: number | null): string | null {
+  const end = planEnd(s);
+  if (
+    year === null ||
+    !Number.isInteger(year) ||
+    year <= s.start_year ||
+    (end !== undefined && year > end)
+  )
+    return `Enter a year from ${s.start_year + 1}${end === undefined ? " on" : ` to ${end}`}.`;
+  return null;
+}
+
+/** Why an option cannot be compared, or null. */
+export function optionProblem(s: Scenario, o: PlaceOption): string | null {
+  if (!o.placeId) return "Choose a place.";
+  const year = optionYearProblem(s, o.year);
+  if (year) return year;
+  if (placeIdAt(s, o.year! - 1) === o.placeId)
+    return `You already live in ${nameOf(
+      planPlaces(s).find((p) => p.id === o.placeId),
+      o.placeId,
+    )} then.`;
+  return null;
+}
+
+/** The one suggested option (decision D-L5): a move to the plan's only other place in the first
+ * full year after the first retirement. None when there are several others, or none. */
+export function defaultOptions(s: Scenario): PlaceOption[] {
+  const now = nowPlaceId(s);
+  const others = planPlaces(s).filter((p) => p.id !== now);
+  if (others.length !== 1) return [];
+  const o = { key: 1, placeId: others[0]!.id, year: suggestedMoveYear(s) };
+  return optionProblem(s, o) || placeIdAt(s, o.year) === o.placeId ? [] : [o];
+}
+
+/** "Stay in McCall" or "McCall, then Sulmona from 2031": the plan's own Now and moves. */
+function planText(s: Scenario): string {
+  const name = (id: string) =>
+    nameOf(
+      planPlaces(s).find((p) => p.id === id),
+      id,
+    );
+  const moves = sortedEntries(s).filter((e) => e.seg.start_year > s.start_year);
+  const nowId = placeIdAt(s, s.start_year);
+  const now = nowId ? name(nowId) : "No place chosen";
+  return moves.length
+    ? [now, ...moves.map((e) => `${name(e.seg.location_id)} from ${e.seg.start_year}`)].join(
+        ", then ",
+      )
+    : nowId
+      ? `Stay in ${now}`
+      : "No place chosen: US federal tax only";
+}
+
+/** One option as run: its letter (A is the plan), its words and the moves it ran with. */
+export interface RanOption {
+  letter: string;
+  text: string;
+  timeline: LocationSegment[];
+}
+
+const LOWER: Record<Bucket, string> = {
+  living: "living costs",
+  health: "health care",
+  housing: "housing",
+  taxes: "taxes",
+  other: "other costs",
+};
+
+const leftAtEnd = (r: TimelineRow) => Number(r.after_tax_ending_balance ?? 0);
+
+/** ", mainly lower taxes": the cost bucket where `best` saves most against `other`. */
+function mainly(best: TimelineRow, other: TimelineRow): string {
+  const a = budgetBuckets(best.lifetime_budget);
+  const b = budgetBuckets(other.lifetime_budget);
+  if (!a || !b) return "";
+  const k = BUCKETS.reduce((m, x) => (b[x] - a[x] > b[m] - a[m] ? x : m), BUCKETS[0]);
+  return b[k] - a[k] > 0 ? `, mainly lower ${LOWER[k]}` : "";
+}
+
+/** The answer sentence (results-pages §11): the option that leaves the most after tax without
+ * running short, against the plan (or the runner-up when the plan is best), and why. */
+export function whereAnswer(rows: TimelineRow[], ran: RanOption[]): string {
+  const name = (i: number, mid = false) => {
+    const o = ran[i];
+    if (!o) return rows[i]!.label;
+    if (i === 0) return mid ? "your plan today" : "Your plan today";
+    return `${mid ? "option" : "Option"} ${o.letter} (${o.text})`;
+  };
+  const blocked = rows.filter((r) => !r.ran).length;
+  const tail = blocked
+    ? ` ${blocked === 1 ? "1 option can't" : `${blocked} options can't`} run yet: fill in ${blocked === 1 ? "its" : "their"} values below.`
+    : "";
+  const ok = rows
+    .map((r, i) => ({ r, i }))
+    .filter((x) => x.r.ran && !x.r.shortfall_years)
+    .sort((x, y) => leftAtEnd(y.r) - leftAtEnd(x.r));
+  if (!ok.length) return `No option runs without running short of money.${tail}`;
+  const best = ok[0]!;
+  if (ok.length === 1)
+    return `${name(best.i)} leaves ${money(leftAtEnd(best.r))} at the end, after tax; no other option runs without running short of money.${tail}`;
+  const other = best.i === 0 ? ok[1]! : (ok.find((x) => x.i === 0) ?? ok[1]!);
+  const gap = Math.round(leftAtEnd(best.r) - leftAtEnd(other.r));
+  if (gap === 0)
+    return `${name(best.i)} and ${name(other.i, true)} leave the same at the end, after tax.${tail}`;
+  const why = mainly(best.r, other.r);
+  return best.i === 0
+    ? `Your plan today leaves the most at the end: ${money(gap)} more than ${name(other.i, true)}${why}.${tail}`
+    : `${name(best.i)} leaves ${money(gap)} more at the end than ${name(other.i, true)}${why}.${tail}`;
+}
+
+/** A blocked option's line: how many values to fill in, in words, and a link per place. */
+function BlockedOption({
+  row: r,
+  places,
+  onFillIn,
+}: {
+  row: TimelineRow;
+  places: LocationProfile[];
+  onFillIn?: (placeId: string) => void;
+}) {
+  if (!r.blocked_paths.length) return <p className="warn">Can&apos;t run: {r.blocked}</p>;
+  const n = r.blocked_paths.length;
+  const perPlace = new Map<string, number>();
+  for (const b of r.blocked_paths) {
+    const id = /^location:([^.\s]+)\./.exec(b)?.[1];
+    if (id) perPlace.set(id, (perPlace.get(id) ?? 0) + 1);
+  }
+  return (
+    <>
+      <p className="warn">
+        Can&apos;t run yet: fill in {n} value{n === 1 ? "" : "s"} (
+        {r.blocked_paths.map((b) => blockedLabel(b, places)).join("; ")}).
+      </p>
+      {onFillIn &&
+        [...perPlace].map(([id, k]) => (
+          <button key={id} type="button" className="link" onClick={() => onFillIn(id)}>
+            Fill in {k} value{k === 1 ? "" : "s"} for{" "}
+            {nameOf(
+              places.find((p) => p.id === id),
+              id,
+            )}{" "}
+            ›
+          </button>
+        ))}
+    </>
+  );
+}
+
 export function TimelineComparePanel({
   scenario,
   onAddTimeline,
+  onChange,
+  onFillIn,
   nested = false,
 }: {
   scenario: Scenario;
-  /** Open the Locations input tab (the empty state's one action). */
+  /** Open the Where you live input tab (the empty state's one action). */
   onAddTimeline?: () => void;
+  /** "Use option X in my plan" writes the option's moves into the plan (not saved). */
+  onChange?: (s: Scenario) => void;
+  /** Open the place's "To fill in" on the Where you live tab. */
+  onFillIn?: (placeId: string) => void;
   /** Shown as a mode of the Compare tab, under its page answer: this panel's own answer is then
    * a plain lead sentence, so the page keeps one answer. */
   nested?: boolean;
@@ -1086,40 +1423,98 @@ export function TimelineComparePanel({
       <PageAnswer live={live}>{children}</PageAnswer>
     );
   const profiles = scenario.locations ?? [];
-  const candidates: TimelineCandidate[] = [];
-  if (scenario.location_timeline?.length)
-    candidates.push({ label: "Plan timeline", timeline: scenario.location_timeline });
-  for (const p of profiles)
-    candidates.push({
-      label: `${nameOf(p, p.id)} throughout`,
-      timeline: [{ location_id: p.id, start_year: scenario.start_year }],
+  const places = planPlaces(scenario);
+  const [options, setOptions] = useState<PlaceOption[]>(() => defaultOptions(scenario));
+  const setOption = (key: number, o: Partial<PlaceOption>) =>
+    setOptions(options.map((x) => (x.key === key ? { ...x, ...o } : x)));
+  const letter = (i: number) => String.fromCharCode(66 + i); // B, C, … (A is the plan)
+  const run = useMutation({
+    mutationFn: async (ran: RanOption[]) => ({
+      ran,
+      result: await compareTimelines(
+        scenario,
+        ran.map((o): TimelineCandidate => ({
+          label: `${o.letter}: ${o.text}`,
+          timeline: o.timeline,
+        })),
+      ),
+    }),
+  });
+  const [used, setUsed] = useState<{ prior: LocationSegment[] | undefined; text: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (used === null) return;
+    const t = setTimeout(() => setUsed(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [used]);
+  const ready = options.filter((o) => !optionProblem(scenario, o));
+  const compare = () =>
+    run.mutate([
+      // Option A is the plan's own moves exactly as saved, so it runs as the plan does.
+      { letter: "A", text: planText(scenario), timeline: scenario.location_timeline ?? [] },
+      ...options.flatMap((o, i) =>
+        optionProblem(scenario, o)
+          ? []
+          : [
+              {
+                letter: letter(i),
+                text: `Move to ${nameOf(
+                  places.find((p) => p.id === o.placeId),
+                  o.placeId,
+                )} in ${o.year}`,
+                timeline: optionTimeline(scenario, o.placeId, o.year!),
+              },
+            ],
+      ),
+    ]);
+  const use = (o: RanOption) => {
+    setUsed({
+      prior: scenario.location_timeline,
+      text: `Your moves now follow option ${o.letter}: ${o.text}. Save to keep them.`,
     });
-  const us = profiles.find((p) => p.us_resident);
-  if (us)
-    for (const p of profiles.filter((x) => !x.us_resident))
-      candidates.push({
-        label: `${nameOf(us, us.id)} to 2035, then ${nameOf(p, p.id)}`,
-        timeline: [
-          { location_id: us.id, start_year: scenario.start_year },
-          { location_id: p.id, start_year: 2036 },
-        ],
-      });
-  const run = useMutation({ mutationFn: () => compareTimelines(scenario, candidates) });
-  // One timeline (the plan's own place) leaves nothing to compare.
-  if (candidates.length < 2)
+    onChange?.({ ...scenario, location_timeline: o.timeline });
+    run.reset(); // the plan is now that option: its old results no longer say "your plan today"
+  };
+  const undo = () => {
+    if (!used) return;
+    const next = { ...scenario, location_timeline: used.prior };
+    if (used.prior === undefined) delete next.location_timeline; // as saved: no key at all
+    onChange?.(next);
+    setUsed(null);
+  };
+  const undoToast = used && (
+    <p className="muted undo-toast" role="status">
+      {used.text}{" "}
+      <button type="button" className="link" onClick={undo}>
+        Undo
+      </button>
+    </p>
+  );
+  // Only the plan's own place: nothing to move to yet.
+  const now = nowPlaceId(scenario);
+  if (!places.some((p) => p.id !== now) && !options.length)
     return (
-      <section aria-label="Compare locations">
+      <section aria-label="Compare where to live">
         {answer(
-          "You have no location timelines to compare yet. Add places on Inputs › Locations to compare what living in each one costs after tax and health care.",
+          "You have no other places in this plan yet. Add one to compare what living there costs after tax and health care.",
         )}
-        {onAddTimeline && (
-          <button type="button" onClick={onAddTimeline}>
-            Add a place
-          </button>
-        )}
+        <div className="row-actions">
+          {onAddTimeline && (
+            <button type="button" onClick={onAddTimeline}>
+              Add a place
+            </button>
+          )}
+          <a className="button secondary" href={libraryHref()}>
+            Find one in the library
+          </a>
+        </div>
+        {undoToast}
       </section>
     );
-  const hasBuckets = run.data?.rows.some((r) => budgetBuckets(r.lifetime_budget)) ?? false;
+  const data = run.data?.result;
+  const ran = run.data?.ran ?? [];
+  const hasBuckets = data?.rows.some((r) => budgetBuckets(r.lifetime_budget)) ?? false;
   const detailCols = [
     "US tax",
     "Local tax",
@@ -1131,36 +1526,134 @@ export function TimelineComparePanel({
     "Medicare surcharge",
     "Left at the end, after tax",
   ];
+  const end = planEnd(scenario);
+  const allowed = `Allowed: ${scenario.start_year + 1}${end === undefined ? " onward" : ` – ${end}`}.`;
   return (
-    <section aria-label="Compare locations">
+    <section aria-label="Compare where to live">
       {answer(
-        run.data
-          ? run.data.reason
-          : `Not run yet: runs the same plan under ${candidates.length} timelines and compares tax, health costs and what is left at the end.`,
+        data
+          ? whereAnswer(data.rows, ran)
+          : ready.length
+            ? `Not run yet: compares your plan today with ${ready.length} other option${ready.length === 1 ? "" : "s"} of where to live, on tax, health costs and what is left at the end.`
+            : "Add an option below: a place in this plan and the year you would move there.",
         true,
       )}
-      <p className="help">
-        The same plan under each timeline. A timeline that needs an unverified value is listed with
-        the values to fill in the profile.
-      </p>
-      <button type="button" onClick={() => run.mutate()} disabled={run.isPending}>
-        {run.isPending ? "Comparing…" : "Compare timelines"}
+      <h3>Compare where to live</h3>
+      <ol className="where-options" aria-label="Options">
+        <li className="where-option">
+          <span className="where-letter">A</span>
+          <span>
+            {planText(scenario)} <span className="muted small">(your plan today)</span>
+          </span>
+        </li>
+        {options.map((o, i) => {
+          const L = letter(i);
+          const problem = optionProblem(scenario, o);
+          return (
+            <li key={o.key} className="where-option">
+              <span className="where-letter">{L}</span>
+              <Field label="Move to" help="location.add_profile">
+                <PlacePicker
+                  ariaLabel={`Option ${L}: move to`}
+                  value={o.placeId}
+                  places={places}
+                  library={[]}
+                  onPick={(id) => setOption(o.key, { placeId: id })}
+                />
+              </Field>
+              <YearField
+                label="In"
+                ariaLabel={`Option ${L}: move year`}
+                value={o.year}
+                help="timeline.start_year"
+                hint={allowed}
+                onCommit={(year) => {
+                  const p = optionYearProblem(scenario, year);
+                  setOption(o.key, { year });
+                  return p;
+                }}
+              />
+              <button
+                type="button"
+                className="link where-remove"
+                aria-label={`Remove option ${L}`}
+                onClick={() => setOptions(options.filter((x) => x.key !== o.key))}
+              >
+                ×
+              </button>
+              {problem && o.placeId && !optionYearProblem(scenario, o.year) && (
+                <p className="field-error where-problem">{problem}</p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="row-actions">
+        <button
+          type="button"
+          className="secondary"
+          onClick={() =>
+            setOptions([
+              ...options,
+              {
+                key: Math.max(0, ...options.map((o) => o.key)) + 1,
+                placeId: "",
+                year: suggestedMoveYear(scenario),
+              },
+            ])
+          }
+        >
+          + Add an option
+        </button>
+        <span className="muted small">
+          From places in this plan · <a href={libraryHref()}>library…</a>
+        </span>
+      </div>
+      <p className="muted small">Runs each option on a copy; your plan is not changed.</p>
+      <button type="button" onClick={compare} disabled={run.isPending || !ready.length}>
+        {run.isPending ? "Comparing…" : "Compare"}
       </button>
+      {undoToast}
       {run.error && (
         <p role="alert" className="error">
           {run.error.message}
         </p>
       )}
-      {run.data && (
+      {data && (
         <>
-          <TimelineCostTable rows={run.data.rows} />
+          <ul className="where-results" aria-label="Options compared">
+            {data.rows.map((r, i) => {
+              const o = ran[i];
+              return (
+                <li key={r.label} className="where-result">
+                  <p className="where-result-title">{o ? `${o.letter}: ${o.text}` : r.label}</p>
+                  {r.ran ? (
+                    <p>
+                      {money(leftAtEnd(r))} left at the end, after tax
+                      {r.shortfall_years
+                        ? ` · runs short of money in ${r.shortfall_years} year${r.shortfall_years === 1 ? "" : "s"}`
+                        : ""}
+                    </p>
+                  ) : (
+                    <BlockedOption row={r} places={places} onFillIn={onFillIn} />
+                  )}
+                  {r.ran && o && i > 0 && onChange && (
+                    <button type="button" className="secondary" onClick={() => use(o)}>
+                      Use option {o.letter} in my plan
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <TimelineCostTable rows={data.rows} />
           <details className="fold" open={!hasBuckets}>
-            <summary>Tax and health details by timeline</summary>
+            <summary>Tax and health details by place</summary>
             <div className="table-wrap">
-              <table className="mini stack-table" aria-label="Timeline details" {...stackTable}>
+              <table className="mini stack-table" aria-label="Details by place" {...stackTable}>
                 <thead {...rowgroup}>
                   <tr {...row}>
-                    <th {...colHead}>Timeline</th>
+                    <th {...colHead}>Where you live</th>
                     {detailCols.map((h) => (
                       <th key={h} {...colHead}>
                         {h}
@@ -1169,7 +1662,7 @@ export function TimelineComparePanel({
                   </tr>
                 </thead>
                 <tbody {...rowgroup}>
-                  {run.data.rows.map((r) => {
+                  {data.rows.map((r) => {
                     const b = r.lifetime_budget;
                     // One cell per header column, for a blocked row's span too.
                     const assets = hasBuckets
@@ -1199,7 +1692,9 @@ export function TimelineComparePanel({
                           ))
                         ) : (
                           <td colSpan={cells.length} className="warn" role="cell">
-                            Blocked: {r.blocked_paths.join("; ") || r.blocked}
+                            Blocked: needs{" "}
+                            {r.blocked_paths.map((b) => blockedLabel(b, profiles)).join("; ") ||
+                              r.blocked}
                           </td>
                         )}
                       </tr>

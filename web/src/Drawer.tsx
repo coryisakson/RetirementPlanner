@@ -1,9 +1,15 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+
+import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
+
+const FOCUSABLE =
+  "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], summary";
 
 /** A right-side panel for editing one list item. Not modal: no backdrop, so the header and the page
- * stay visible and the projection keeps updating as fields change. Focus moves into it when it
- * opens; Esc or the close button calls `onClose` (the opener puts focus back). It renders in place
- * (not in a portal) so edits still reach the form's change handler. */
+ * stay visible and the projection keeps updating as fields change. Focus moves to its first field
+ * when it opens and Tab cycles inside it; Esc (with focus in the panel) or the close button calls
+ * `onClose` (the opener puts focus back). It renders in place (not in a portal) so edits still
+ * reach the form's change handler. */
 export default function Drawer({
   title,
   onClose,
@@ -14,25 +20,44 @@ export default function Drawer({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const headingId = useId();
+  const phone = useMediaQuery(PHONE_QUERY);
   useEffect(() => {
-    ref.current?.focus();
+    const first = body.current?.querySelector<HTMLElement>("input, select, textarea");
+    (first ?? ref.current)?.focus();
   }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (e.key !== "Tab" || !ref.current) return;
+    const all = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    if (all.length === 0) return;
+    const first = all[0];
+    const last = all[all.length - 1];
+    if (
+      e.shiftKey &&
+      (document.activeElement === first || document.activeElement === ref.current)
+    ) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
   return (
     <aside
       ref={ref}
       className="drawer"
       role="dialog"
-      aria-modal="false"
+      aria-modal={phone ? "true" : "false"}
       aria-labelledby={headingId}
       tabIndex={-1}
+      onKeyDown={onKeyDown}
     >
       <header className="drawer-head">
         <h3 id={headingId}>{title}</h3>
@@ -40,7 +65,9 @@ export default function Drawer({
           Close
         </button>
       </header>
-      <div className="drawer-body">{children}</div>
+      <div className="drawer-body" ref={body}>
+        {children}
+      </div>
     </aside>
   );
 }

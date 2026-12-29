@@ -4,6 +4,8 @@ import { vi, type MockInstance } from "vitest";
 import type {
   AcaMetrics,
   CumulativeBenefits,
+  LocationEntry,
+  LocationProfile,
   OptimizerJob,
   RecommendationRun,
   RecommendationWeights,
@@ -11,6 +13,7 @@ import type {
   Scenario,
   VersionDetail,
   VersionDiff,
+  WizardDraft,
 } from "./api";
 import { SIMULATION_DEFAULTS, simulationJob } from "./testSimulation";
 import { PRESETS, REC_DIFF, recommendationRun } from "./testRecommend";
@@ -23,6 +26,31 @@ import {
   SAMPLE,
   TIMELINES,
 } from "./testFixtures";
+import { valueLabel } from "./placeLabels";
+
+/** The server's place check, simplified: every empty value (Medicaid only for a US place), an
+ * amount unless it is the Medicaid yes/no or a list of bands (a table). */
+export function inspectPlace(p: LocationProfile): LocationEntry {
+  const unverified: LocationEntry["unverified"] = [];
+  const walk = (node: unknown, path: string) => {
+    if (node === null || typeof node !== "object") return;
+    if (!Array.isArray(node) && "value" in node) {
+      const leaf = node as { value: unknown; todo?: string | null };
+      if (leaf.value === null && (p.us_resident || path !== "medicaid_expansion"))
+        unverified.push({
+          path,
+          label: valueLabel(path),
+          todo: leaf.todo ?? "",
+          kind: path === "medicaid_expansion" ? "yes_no" : /bands$/.test(path) ? "other" : "amount",
+        });
+      return;
+    }
+    if (Array.isArray(node)) node.forEach((x, i) => walk(x, `${path}[${i}]`));
+    else for (const [k, x] of Object.entries(node)) walk(x, path ? `${path}.${k}` : k);
+  };
+  walk(p, "");
+  return { profile: p, builtin: false, unverified, assumptions: [], updated_at: null };
+}
 
 /** Synthetic ACA metrics for the two sides of the fake strategy comparison. */
 export const ACA_A: AcaMetrics = {
@@ -51,6 +79,8 @@ export const ACA_B: AcaMetrics = {
 interface FakePlan {
   detail: PlanDetail;
   scenarios: Map<number, Scenario>;
+  /** The draft before each draft write or discard, newest last, for `/undo`. */
+  undo?: PlanDetail["draft"][];
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -72,6 +102,8 @@ export interface FakeServer {
   compareBodies: unknown[];
   recRuns: Map<number, RecommendationRun>;
   recRequests: unknown[];
+  /** The unfinished guided new plan (`/api/wizard-draft`). */
+  wizardDraft: WizardDraft | null;
 }
 
 export const CUMULATIVE: CumulativeBenefits = {
@@ -198,6 +230,7 @@ export function fakeServer(): FakeServer {
     p.detail.version_count = number;
     p.detail.draft = null;
     p.detail.has_draft = false;
+    p.undo = []; // as the server: a new version leaves nothing to undo
   };
 
   const addPlan = (
@@ -293,6 +326,7 @@ export function fakeServer(): FakeServer {
     compareBodies: [],
     recRuns: new Map(),
     recRequests: [],
+    wizardDraft: null,
   };
 
   server.fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -303,6 +337,23 @@ export function fakeServer(): FakeServer {
     let m: RegExpExecArray | null;
 
     if (path === "/api/health") return json({ status: "ok", engine_version: "0.0.1" });
+    if (path === "/api/wizard-draft") {
+      if (method === "PUT") {
+        const b = body as { scenario: Scenario; step: number };
+        const now = "2026-12-29T12:00:00Z";
+        server.wizardDraft = {
+          ...b,
+          created_at: server.wizardDraft?.created_at ?? now,
+          updated_at: now,
+        };
+        return json(server.wizardDraft);
+      }
+      if (method === "DELETE") {
+        server.wizardDraft = null;
+        return new Response(null, { status: 204 });
+      }
+      return json(server.wizardDraft);
+    }
     if (path === "/api/projection/sample") return json(SAMPLE);
     if (path === "/api/projection/run") return server.run();
     if (path === "/api/plans" && method === "GET") {
@@ -350,20 +401,49 @@ export function fakeServer(): FakeServer {
             409,
           );
         }
+        // As the server: a draft equal to the version it is based on is no draft.
+        const sorted = (v: unknown): string =>
+          JSON.stringify(v, (_k, x: unknown) =>
+            x && typeof x === "object" && !Array.isArray(x)
+              ? Object.fromEntries(Object.entries(x).sort(([a], [z]) => (a < z ? -1 : 1)))
+              : x,
+          );
+        const base = p.scenarios.get(b.base_version ?? p.detail.latest_version ?? 0);
+        const back = base !== undefined && sorted(base) === sorted(b.scenario);
+        if (back && p.detail.draft === null) return json(p.detail);
+        // As the server: a write that leaves the draft as it is changes nothing.
+        if (p.detail.draft && sorted(p.detail.draft.scenario) === sorted(b.scenario))
+          return json(p.detail);
+        (p.undo ??= []).push(p.detail.draft ?? null);
         p.detail.draft_rev = (p.detail.draft_rev ?? 0) + 1;
-        p.detail.draft = {
-          scenario: b.scenario,
-          base_version: b.base_version,
-          updated_at: now(),
-          rev: p.detail.draft_rev,
-        };
-        p.detail.has_draft = true;
+        p.detail.draft = back
+          ? null
+          : {
+              scenario: b.scenario,
+              base_version: b.base_version,
+              updated_at: now(),
+              rev: p.detail.draft_rev,
+            };
+        p.detail.has_draft = !back;
       } else {
+        if (p.detail.draft) (p.undo ??= []).push(p.detail.draft);
         p.detail.draft = null;
         p.detail.has_draft = false;
         p.detail.draft_rev = (p.detail.draft_rev ?? 0) + 1;
       }
       return json(p.detail);
+    }
+    if ((m = /^\/api\/plans\/(\d+)\/undo$/.exec(path)) && method === "POST") {
+      const p = plans.get(Number(m[1]))!;
+      if (!p.undo?.length) return json({ detail: "nothing to undo" }, 409);
+      const prior = p.undo.pop()!;
+      p.detail.draft_rev = (p.detail.draft_rev ?? 0) + 1;
+      p.detail.draft = prior && { ...prior, rev: p.detail.draft_rev, updated_at: now() };
+      p.detail.has_draft = prior !== null;
+      return json({
+        change: { rev: p.detail.draft_rev, source: "ui", summary: "Undid: a change" },
+        plan: p.detail,
+      });
     }
     if ((m = /^\/api\/plans\/(\d+)\/versions$/.exec(path)) && method === "POST") {
       const id = Number(m[1]);
@@ -372,6 +452,12 @@ export function fakeServer(): FakeServer {
       return json(version(id, plans.get(id)!.detail.latest_version!), 201);
     }
     if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)$/.exec(path))) {
+      if (method === "PATCH") {
+        const v = plans.get(Number(m[1]))!.detail.versions[Number(m[2]) - 1];
+        const b = body as { note?: string; label?: string };
+        if (b.note !== undefined) v.note = b.note;
+        if (b.label !== undefined) v.label = b.label;
+      }
       return json(version(Number(m[1]), Number(m[2])));
     }
     if ((m = /^\/api\/plans\/(\d+)\/versions\/(\d+)\/restore$/.exec(path))) {
@@ -401,6 +487,8 @@ export function fakeServer(): FakeServer {
         better: "b",
       });
     }
+    if (path === "/api/locations/inspect" && method === "POST")
+      return json(inspectPlace(body as LocationProfile));
     if (path === "/api/locations" && method === "GET") return json(LOCATIONS);
     if (path === "/api/locations" && method === "POST")
       return json({ profile: body, builtin: false, unverified: [], assumptions: [] }, 201);
@@ -496,6 +584,37 @@ export function openDrawer(name: string) {
   fireEvent.click(screen.getByRole("button", { name: `Edit ${name}` }));
 }
 
+/** The box a new account cannot be added without (its balance), by kind. */
+const MAIN_BALANCE: Record<string, RegExp> = {
+  employer_plan: /^Pre-tax/,
+  roth_ira: /^Contributions \(basis\)/,
+  alternative: /^Current value/,
+};
+
+/** Open "Add an account" and pick a kind ("cash", "roth_ira", ...) in the chooser: the draft opens. */
+export function chooseAccountType(kind: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Add an account" }));
+  const choice = screen.getByRole("group", { name: "What kind of account?" });
+  fireEvent.click(choice.querySelector(`[data-kind="${kind}"]`) as HTMLElement);
+}
+
+/** Add an account through its draft (input-screens.md §14): pick the type, type the required
+ * balance, press "Add account". The drawer closes; open the account with `openDrawer`. */
+export function addAccount(kind: string, balance = "0") {
+  chooseAccountType(kind);
+  const draft = screen.getByRole("dialog", { name: "New account" });
+  fireEvent.change(within(draft).getByLabelText(MAIN_BALANCE[kind] ?? /^Balance/), {
+    target: { value: balance },
+  });
+  fireEvent.click(within(draft).getByRole("button", { name: "Add account" }));
+}
+
+/** Press a draft's add button ("Add heir") in the open "New …" drawer. */
+export function confirmAdd(noun: string) {
+  const draft = screen.getByRole("dialog", { name: `New ${noun}` });
+  fireEvent.click(within(draft).getByRole("button", { name: `Add ${noun}` }));
+}
+
 /** Open the "?" popover of a field (by the field's label text) inside `scope`, and return the
  * popover. Keyboard focus opens it, as it does for a keyboard user. */
 export function showHelp(scope: HTMLElement | null, field: string): HTMLElement {
@@ -508,7 +627,26 @@ export function showHelp(scope: HTMLElement | null, field: string): HTMLElement 
 /** Select an input or output tab on the plan page by the start of its label. */
 export function openTab(label: string) {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${escaped}`) }));
+  const tabs = screen.getAllByRole("tab", { name: new RegExp(`^${escaped}`) });
+  // An input tab and a results tab can share a name ("Heirs"): the inputs one wins.
+  fireEvent.click(tabs.find((t) => t.closest('[aria-label="Inputs"]')) ?? tabs[0]);
+}
+
+/** Select a results tab by the start of its label, even when an input tab shares the name ("Heirs"). */
+export function openResultsTab(label: string) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tabs = screen.getAllByRole("tab", { name: new RegExp(`^${escaped}`) });
+  fireEvent.click(tabs.find((t) => !t.closest('[aria-label="Inputs"]')) ?? tabs[0]);
+}
+
+/** The toolbar's "Save as version N" button (UX I-S5). */
+export const SAVE_BUTTON = { name: /^Save as version \d+$/ };
+
+/** A button in the "More save options" menu (note, copy, undo, discard, export); opens it. */
+export function saveMenuButton(name: string | RegExp) {
+  const toggle = screen.getByRole("button", { name: "More save options" });
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+  return within(document.getElementById("save-menu") as HTMLElement).getByRole("button", { name });
 }
 
 /** Version history is a toolbar button, not a sidebar tab. */

@@ -99,8 +99,8 @@ test("AC-5/7: columns, no Open button or version column, v<N> only past one vers
   const one = within(t).getByRole("link", { name: "One" }).closest("tr")!;
   expect(one).not.toHaveTextContent(/v\d/);
   // No saved version: nothing to duplicate.
-  expect(within(one).queryByRole("button", { name: "Duplicate One" })).toBeNull();
-  expect(within(many).getByRole("button", { name: "Duplicate Many" })).toBeInTheDocument();
+  expect(within(one).queryByRole("button", { name: "Make a copy of One" })).toBeNull();
+  expect(within(many).getByRole("button", { name: "Make a copy of Many" })).toBeInTheDocument();
   expect(within(many).getByText("Most recent")).toBeInTheDocument();
 });
 
@@ -137,7 +137,8 @@ test("AC-9/21: one list request, with archived included; nothing else is fetched
   renderPage();
   await table();
   const urls = server.fetchMock.mock.calls.map((c) => String(c[0]));
-  expect(urls).toEqual(["/api/plans?include_archived=true"]);
+  // One plans list request; the only other fetch is the unfinished wizard plan (I-S6).
+  expect([...urls].sort()).toEqual(["/api/plans?include_archived=true", "/api/wizard-draft"]);
   const other = screen.getByText("Other ways to start").closest("details")!;
   expect(other).not.toHaveAttribute("open");
   expect(other).toContainElement(screen.getByLabelText("New plan name"));
@@ -227,7 +228,7 @@ test("AC-15: a failed list shows a retryable alert and no create or import contr
   renderPage();
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("We couldn't load your plans.");
-  expect(alert).toHaveTextContent("database is locked");
+  expect(alert).toHaveTextContent(/database is locked/i);
   expect(
     screen.getByRole("heading", { level: 2, name: "Welcome to your retirement plans." }),
   ).toBeInTheDocument();
@@ -258,7 +259,7 @@ test("AC-17: same-named plans get distinct button names and show where a copy ca
   renderPage();
   const t = await table();
   const names = within(t)
-    .getAllByRole("button", { name: /^Duplicate / })
+    .getAllByRole("button", { name: /^Make a copy of / })
     .map((b) => b.getAttribute("aria-label"));
   expect(new Set(names).size).toBe(2);
   const more = within(t)
@@ -279,7 +280,7 @@ test("AC-22: the old per-row actions are all still reachable", async () => {
     expect(within(row).getByRole("button", { name })).toBeInTheDocument();
   }
   expect(within(row).getByRole("link", { name: "Export" })).toBeInTheDocument();
-  expect(within(row).getByRole("button", { name: "Duplicate Baseline" })).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "Make a copy of Baseline" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "New plan (guided)" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "New plan from sample" })).toBeInTheDocument();
   expect(screen.getByLabelText("Import plan file")).toBeInTheDocument();

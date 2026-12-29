@@ -145,10 +145,10 @@ test("a plan page on the newest version follows a version saved by the chat auto
   window.location.hash = "#/plans/1";
   renderApp();
   await screen.findByRole("form", { name: "Scenario", hidden: true });
-  expect(await screen.findByText(/Saved as version 1\./)).toBeInTheDocument();
+  expect(await screen.findByText(/All saved · version 1/)).toBeInTheDocument();
   const edited = { ...SAMPLE, spending: { ...SAMPLE.spending, annual: "91000" } };
   server.saveVersion(1, edited, "Auto-saved after chat edit: x");
   FakeEventSource.last!.emit("draft.changed", change({ rev: 2, saved_version: 2 }));
-  expect(await screen.findByText(/Saved as version 2\./)).toBeInTheDocument();
+  expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
   expect(screen.getByLabelText("Yearly spending (today's $)")).toHaveValue(91000);
 });

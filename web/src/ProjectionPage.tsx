@@ -15,6 +15,7 @@ import {
   wasCached,
   saveDraft,
   saveVersion,
+  undoPlan,
   type AccountPlan,
   type PlanDetail,
   type ProjectionResult,
@@ -29,14 +30,14 @@ import CliffChart from "./CliffChart";
 import { Icon } from "./icons";
 import IssuesPanel from "./IssuesPanel";
 import {
-  parseServerErrors,
+  issuePrefix,
   pathLabel,
-  plainMessage,
   projectionWarnings,
   type FieldIssue,
   type IssueRow,
-  type ServerError,
 } from "./issues";
+import { barePath, plainError, serverIssue, validationErrors } from "./errors";
+import { errorText, useNumberErrors } from "./numberErrors";
 import { CapStrategyCompare } from "./ComparePage";
 import CompareModes, {
   COMPARE_PART,
@@ -47,8 +48,8 @@ import CompareModes, {
 import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { keepMine, mergeDraft, type DraftConflict as FieldConflict } from "./draftMerge";
-import { describeReturnPath, money, when } from "./format";
-import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
+import { describeReturnPath, money } from "./format";
+import { StaleResultsNote } from "./NumberInput";
 import { markChanged, snapshotFields } from "./highlightChanged";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
@@ -56,6 +57,7 @@ import PlanSummary from "./PlanSummary";
 import ProjectionStatus from "./ProjectionStatus";
 import { FeieResults } from "./FeiePanel";
 import { TimelineComparePanel } from "./LocationPanel";
+import { revealPlace } from "./placesRoute";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
 import PageAnswer from "./PageAnswer";
@@ -70,6 +72,7 @@ import RecommendationsPanel from "./RecommendationsPanel";
 import ScenarioForm, {
   INPUT_TAB_IDS,
   BUDGET_MARKET_AREAS,
+  attentionMark,
   inputTabDefs,
   inputTabOf,
 } from "./ScenarioForm";
@@ -89,14 +92,18 @@ import {
   WaterfallView,
 } from "./StrategyViews";
 import { Badge, TabPanel, useStoredFlag, useTabState } from "./Tabs";
-import PhoneFold from "./PhoneFold";
 import BudgetMarketBar, { essentialsError } from "./BudgetMarketBar";
+import SaveMenu, { saveChip } from "./SaveMenu";
+import { suggestNote } from "./scenarioDiff";
+import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
 import VersionHistory from "./VersionHistory";
 import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
 import YearTable from "./YearTable";
 
 /** Edits are autosaved to the server as the plan's draft after this pause (ms). */
 export const DRAFT_DELAY_MS = 600;
+/** A draft write that failed for a passing reason is tried again after this pause (ms). */
+export const DRAFT_RETRY_MS = 5000;
 
 /** JSON with sorted keys, so two scenarios compare equal regardless of key order. */
 function canonical(value: unknown): string {
@@ -104,6 +111,19 @@ function canonical(value: unknown): string {
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)))
       : v,
+  );
+}
+
+const discardQuestion = (n: number) =>
+  `Discard your changes since version ${n}? They are not saved as a version and cannot be brought back.`;
+
+/** Asks before opening or restoring another version drops unsaved changes; true to go ahead. */
+function confirmLeaveChanges(unsaved: boolean, what: string): boolean {
+  return (
+    !unsaved ||
+    window.confirm(
+      `You have unsaved changes. ${what} Save them as a version first to keep them. Continue?`,
+    )
   );
 }
 
@@ -138,7 +158,7 @@ const HISTORY_TAB = { id: "history", label: "Version history" } as const;
 type OutputTab = (typeof OUTPUT_TABS)[number]["id"] | typeof HISTORY_TAB.id;
 const OUTPUT_TAB_IDS: string[] = [...OUTPUT_TABS.map((t) => t.id), HISTORY_TAB.id];
 
-/** Plan summary is the first input tab: a recap of the inputs, not a result. */
+/** Plan summary is the last input tab: a checked recap of the inputs, not a result. */
 export const REVIEW_TAB = { id: "review", label: "Review your inputs", short: "Review" } as const;
 
 /** The retired `?out=summary` link (bookmarks, the chat) opens Inputs › Review your inputs: the
@@ -190,13 +210,6 @@ function usePins(planId: number): [Pin[], (p: Pin[]) => void] {
     }
   };
   return [pins, set];
-}
-
-/** Validation paths of a 422 ("taxpayer.birth_date: msg; ..."), to badge the input tabs. */
-/** The server's 422 validation errors, one per field; empty for any other error. */
-function serverErrors(error: Error | null): ServerError[] {
-  if (!(error instanceof ApiError) || error.status !== 422) return [];
-  return parseServerErrors(error.message);
 }
 
 /** What `summary.score` adds up (`run.py`, the projection's `score`). */
@@ -388,8 +401,9 @@ function Editor({
   history,
 }: {
   onOpenPlan: (id: number) => void;
-  /** The version history panel (it needs the plan's version list, which lives above the editor). */
-  history: ReactNode;
+  /** The version history panel (it needs the plan's version list, which lives above the editor),
+   * told whether there are unsaved changes. */
+  history: (unsaved: boolean) => ReactNode;
   plan: PlanDetail;
   version: VersionDetail;
   initial: Scenario;
@@ -406,10 +420,12 @@ function Editor({
   const [real, setReal] = useState(false);
   const [note, setNote] = useState("");
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(draftAt);
-  const [reopenedDraft] = useState(draftAt); // the draft found when this version was opened
+  // A draft write waits out its delay: the latest change is not on the server yet.
+  const [waiting, setWaiting] = useState(false);
+  const phone = useMediaQuery(PHONE_QUERY);
   const dirty = canonical(scenario) !== canonical(version.scenario);
   // A number box that is blank or mistyped: the plan cannot be saved until it is fixed.
-  const blocked = useNumberBlocked();
+  const numberErrors = useNumberErrors();
   const latest = plan.latest_version ?? version.number;
   // The sidebar shows one group's panel at a time: the inputs of the selected input tab, or the
   // results of the selected output tab. The group is remembered; a link with only `?in=` opens
@@ -462,7 +478,7 @@ function Editor({
     TAB_ALIASES,
     (old) => askSection(TAB_REDIRECTS[old].section),
   );
-  const [inTab, selectInTab] = useTabState("in", [REVIEW_TAB.id, ...INPUT_TAB_IDS], "household");
+  const [inTab, selectInTab] = useTabState("in", [...INPUT_TAB_IDS, REVIEW_TAB.id], "household");
   // Fields the browser rejects: in the input tabs, and in the Budget and Market panel (which also
   // opens and scrolls into view on a bumped signal).
   const [inputFields, setInputFields] = useState<FieldIssue[]>([]);
@@ -581,34 +597,101 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer revision matters
   }, [plan.draft_rev]);
   const firstRender = useRef(true);
+  // The draft write waiting out the delay; written at once if the editor closes first.
+  const pendingDraft = useRef<Scenario | null>(null);
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
       return;
     }
-    if (!dirty) return;
-    const t = setTimeout(() => draft.mutate(scenario), DRAFT_DELAY_MS);
+    // Typed back to the saved version while the server holds a draft: send the version itself, so
+    // the server drops the draft instead of keeping an edit that is no longer there.
+    const next = dirty
+      ? scenario
+      : canonical(serverScenario.current) !== canonical(version.scenario)
+        ? version.scenario
+        : null;
+    pendingDraft.current = next;
+    setWaiting(next !== null);
+    if (next === null) return;
+    const t = setTimeout(() => {
+      pendingDraft.current = null;
+      setWaiting(false);
+      draft.mutate(next);
+    }, DRAFT_DELAY_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm only when the inputs change
   }, [scenario]);
+  // A draft write that failed for a passing reason (no connection, a server hiccup) is tried
+  // again with the newest inputs; a refused value (422) waits for the person to fix it.
+  const draftRetries =
+    !!draft.error && !(draft.error instanceof ApiError && draft.error.status === 422);
+  useEffect(() => {
+    if (!draftRetries) return;
+    const t = setTimeout(() => {
+      if (pendingDraft.current === null) draft.mutate(latestScenario.current);
+    }, DRAFT_RETRY_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm on each failed write
+  }, [draftRetries, draft.failureCount, draft.submittedAt]);
+  useEffect(
+    () => () => {
+      const s = pendingDraft.current;
+      if (s === null) return;
+      saveDraft(plan.id, s, version.number, draftRev.current).then(
+        (p) => client.setQueryData(["plan", plan.id], p),
+        () => {}, // a newer draft (409) or a lost connection: the next open shows what was kept
+      );
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the editor closes
+    [],
+  );
 
   const afterSave = async (n: number) => {
     await client.invalidateQueries({ queryKey: ["plan", plan.id] });
     await client.invalidateQueries({ queryKey: ["plans"] });
     onSaved(n);
   };
+  // A save or discard replaces the draft: a write still waiting must not bring it back.
   const save = useMutation({
-    mutationFn: () => saveVersion(plan.id, scenario, note),
+    mutationFn: () => {
+      pendingDraft.current = null;
+      return saveVersion(plan.id, scenario, note);
+    },
     onSuccess: (v) => afterSave(v.number),
   });
   const discard = useMutation({
-    mutationFn: () => discardDraft(plan.id),
+    mutationFn: () => {
+      pendingDraft.current = null;
+      return discardDraft(plan.id);
+    },
     onSuccess: (p) => {
       draftRev.current = p.draft_rev ?? draftRev.current;
       client.setQueryData(["plan", plan.id], p);
       onDiscarded();
     },
   });
+  // Undo the newest change on the server's change log (an autosave, a chat edit, a discard or an
+  // earlier undo). A change still waiting out the delay is written first, so it is what goes.
+  const undo = useMutation({
+    mutationFn: async () => {
+      const waitingDraft = pendingDraft.current;
+      if (waitingDraft !== null) {
+        pendingDraft.current = null;
+        setWaiting(false);
+        await draft.mutateAsync(waitingDraft);
+      }
+      return undoPlan(plan.id);
+    },
+    onSuccess: (r) => client.setQueryData(["plan", plan.id], r.plan),
+  });
+  const undoMessage = undo.error
+    ? undo.error instanceof ApiError && undo.error.status === 409
+      ? "Nothing to undo since the last saved version."
+      : plainError(undo.error)
+    : undo.isSuccess
+      ? "Undid the last change."
+      : null;
   // A result for exactly these inputs from before a save (the editor remounts on save) is kept.
   const [carried] = useState(() =>
     lastRun && lastRun.key === projectionKey(initial) ? lastRun : null,
@@ -689,26 +772,46 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rerun only when the inputs change
   }, [strategyKey]);
 
-  // Ctrl/Cmd+S saves a version; leaving the page with unsaved edits asks first.
+  // Ctrl/Cmd+S does what Save does (set below, once the problems are known). Ctrl/Cmd+Z outside a
+  // text box undoes the last change (inside one, the browser undoes the typing).
+  const trySave = useRef<() => void>(() => {});
+  const tryUndo = useRef<() => void>(() => {});
+  useEffect(() => {
+    tryUndo.current = () => {
+      if (!undo.isPending) undo.mutate();
+    };
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "s") {
         e.preventDefault();
-        if (dirty && !blocked && !save.isPending) save.mutate();
+        trySave.current();
+      }
+      const t = e.target as HTMLElement | null;
+      const typing =
+        !!t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+      if (key === "z" && !e.shiftKey && !typing) {
+        e.preventDefault();
+        tryUndo.current();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dirty, blocked, save]);
+  }, []);
+  // Leaving the page asks first only while the last change is not on the server: a write waits
+  // out its delay or is in flight, or it failed. A kept draft reopens next time.
+  const unkept = dirty && (waiting || draft.isPending || draft.isError || draftSavedAt === null);
   useEffect(() => {
-    if (!dirty) return;
+    if (!unkept) return;
     const onLeave = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = ""; // older browsers need it set
     };
     window.addEventListener("beforeunload", onLeave);
     return () => window.removeEventListener("beforeunload", onLeave);
-  }, [dirty]);
+  }, [unkept]);
 
   // Pinning a strategy: pins a saved version; unsaved edits are saved as a new version first.
   const pinned = (n: number) => pins.some((p) => p.plan_id === plan.id && p.version === n);
@@ -722,6 +825,7 @@ function Editor({
   const pin = useMutation({
     mutationFn: async () => {
       if (!dirty) return version.number;
+      pendingDraft.current = null;
       const v = await saveVersion(plan.id, scenario, note || `Pinned: ${strategyLabel(scenario)}`);
       return v.number;
     },
@@ -772,18 +876,47 @@ function Editor({
     [withdrawalAccounts],
   );
   const savedRef = dirty ? null : { planId: plan.id, version: version.number };
-  const serverRows = serverErrors(run.error);
+  // The server's validation errors: of the run, and of a refused Save or draft write, so those
+  // reach the issues list too (once per field).
+  const serverRows = [run.error, save.error, draft.error]
+    .flatMap((e) => validationErrors(e))
+    .filter((e, i, all) => all.findIndex((x) => x.path === e.path) === i);
+  const toolbarError = save.error ?? draft.error ?? discard.error ?? pin.error;
 
-  let status: string;
-  if (dirty) {
-    status = draftSavedAt
-      ? `Unsaved changes to version ${version.number}; draft kept on the server (${when(draftSavedAt)}).`
-      : `Unsaved changes to version ${version.number}.`;
-  } else if (version.number !== latest) {
-    status = `Viewing version ${version.number} (latest is ${latest}). Save or restore to make it the latest.`;
-  } else {
-    status = `Saved as version ${version.number}.`;
-  }
+  const chip = saveChip({
+    dirty,
+    writing: waiting || draft.isPending,
+    failed: draft.isError,
+    retrying: draftRetries,
+    viewing: version.number,
+    latest,
+  });
+  const nextVersion = latest + 1;
+  const suggestion = useMemo(
+    () => (dirty ? suggestNote(version.scenario, scenario, scenario) : ""),
+    [dirty, scenario, version.scenario],
+  );
+  const canDiscard = dirty || draftSavedAt !== null;
+  const askDiscard = () => {
+    if (!window.confirm(discardQuestion(version.number))) return;
+    if (draftSavedAt) discard.mutate();
+    else setScenario(version.scenario);
+  };
+  // The backup file holds saved versions only: unsaved changes are saved as a version first.
+  const exportPlan = async () => {
+    if (dirty) {
+      const ask = `Save as version ${nextVersion} first, then export? The backup file holds saved versions only.`;
+      if (!window.confirm(ask)) return;
+      if (saveProblems.length > 0) return saveProblems[0].go();
+      pendingDraft.current = null;
+      const v = await save.mutateAsync().catch(() => null);
+      if (v === null) return;
+    }
+    const a = document.createElement("a");
+    a.href = planExportUrl(plan.id);
+    a.download = "";
+    a.click();
+  };
 
   const spinner = (
     <Badge kind="busy">
@@ -827,30 +960,42 @@ function Editor({
     </TabPanel>
   );
 
-  const inputTabs = [REVIEW_TAB, ...inputTabDefs()];
+  // ● on a tab with a field the browser rejects or a path the server refused; Review is ● when any is.
+  const attention = new Set<string>(
+    [
+      ...inputFields.map((f) => f.tab),
+      ...serverRows.map((e) => inputTabOf(barePath(e.path))),
+    ].filter((t): t is string => !!t && t !== "assumptions"),
+  );
+  const inputTabs = [
+    ...inputTabDefs(attention),
+    { ...REVIEW_TAB, badge: attentionMark(attention.size > 0) },
+  ];
   const goToField = (tab: string, path?: string, el?: HTMLElement) => {
     if (tab === "budget-market") openBudgetMarket();
     else setInTab(tab);
     setPendingFocus({ tab, path, el });
   };
+  /** "Go to field" for a server error's path; undefined when no input tab holds it. */
+  const goToPath = (path: string) => {
+    const bare = barePath(path);
+    const tab = inputTabOf(bare);
+    return tab
+      ? () => goToField(BUDGET_MARKET_AREAS.includes(tab) ? "budget-market" : tab, bare)
+      : undefined;
+  };
   const errorRows: IssueRow[] = [
-    ...serverRows.map((e, i): IssueRow => {
-      const tab = inputTabOf(e.path);
-      return {
-        key: `server:${i}`,
-        label: pathLabel(e.path),
-        message: plainMessage(e.message),
-        go: tab
-          ? () => goToField(BUDGET_MARKET_AREAS.includes(tab) ? "budget-market" : tab, e.path)
-          : undefined,
-      };
-    }),
+    ...serverRows.map((e, i): IssueRow => ({
+      key: `server:${i}`,
+      ...serverIssue(e.path, e.message, scenario),
+      go: goToPath(e.path),
+    })),
     ...(run.error && serverRows.length === 0
       ? [
           {
             key: "run",
             label: "The projection did not run",
-            message: plainMessage(run.error.message),
+            message: plainError(run.error, scenario),
           },
         ]
       : []),
@@ -861,6 +1006,46 @@ function Editor({
       go: () => goToField(f.tab, undefined, f.el),
     })),
   ];
+  // What stops Save: every number box in error, and the fields and rows the server would refuse
+  // (a blank date, overlapping coverages). Save stays clickable and goes to the first of them.
+  const fieldIssues = [...inputFields, ...budgetMarketFields];
+  const saveProblems = [
+    ...numberErrors.map((e) => {
+      const prefix = issuePrefix(e.el);
+      const text = errorText(e);
+      return {
+        key: e.id,
+        text: prefix ? `${prefix} › ${text}` : text,
+        go: () => {
+          const tab = fieldIssues.find((f) => f.el === e.el)?.tab;
+          if (tab) goToField(tab, undefined, e.el);
+          else e.el.focus();
+        },
+      };
+    }),
+    ...fieldIssues
+      .filter((f) => f.blocking && f.el.dataset.numberInput === undefined)
+      .map((f) => ({
+        key: f.key,
+        text: `${f.label}: ${f.message}`,
+        go: () => goToField(f.tab, undefined, f.el),
+      })),
+  ];
+  const doSave = () => {
+    if (!dirty || save.isPending) return;
+    if (saveProblems.length > 0) saveProblems[0].go();
+    else save.mutate();
+  };
+  useEffect(() => {
+    trySave.current = doSave;
+  });
+  // The first server error of a refused Save or draft write, to offer "Go to field" beside it.
+  const toolbarGo = validationErrors(toolbarError)
+    .map((e) => goToPath(e.path))
+    .find((go) => go !== undefined);
+  const runGo = validationErrors(run.error)
+    .map((e) => goToPath(e.path))
+    .find((go) => go !== undefined);
   const warningRows: IssueRow[] = projectionWarnings(result).map((w) => ({
     key: `warn:${w.key}`,
     label: w.severity === "High" ? "Needs attention" : "Worth a look",
@@ -885,6 +1070,11 @@ function Editor({
           ? document.querySelector(".budget-market")
           : document.getElementById(`input-panel-${tab}`);
       let target: HTMLElement | null | undefined = el?.isConnected ? el : null;
+      // A field that names its scenario path, else the label that reads like the path's end.
+      if (!target && path && root)
+        target = Array.from(root.querySelectorAll<HTMLElement>("[data-path]")).find(
+          (f) => f.dataset.path === path,
+        );
       if (!target && path && root) {
         const name = pathLabel(path.split(".").pop() ?? "").toLowerCase();
         target = Array.from(root.querySelectorAll("label"))
@@ -899,7 +1089,7 @@ function Editor({
     }, 0);
     return () => clearTimeout(t);
   }, [pendingFocus]);
-  // Links to the removed Spending and Assumptions tabs land on the Budget and Market panel.
+  // The Assumptions link opens the bar; every other id is an input tab.
   const openInput = (id: string) =>
     BUDGET_MARKET_AREAS.includes(id) ? openBudgetMarket() : setInTab(id);
   const navGroups: NavGroup[] = [
@@ -943,7 +1133,6 @@ function Editor({
         real={real}
         status={run.isPending ? "calculating" : run.error ? "error" : "updated"}
         cached={wasCached(result)}
-        dirty={dirty}
         issues={issues}
         onOpenIssues={openIssues}
         onRerun={() => fire()}
@@ -980,45 +1169,54 @@ function Editor({
           <div className="toolbar">
             <div className="toolbar-row">
               <h2 className="page-title">{plan.name}</h2>
+              {/* The one save-state line, at every width (input-screens.md §16). */}
+              <p className={`save-chip ${chip.kind}`} role="status" data-testid="save-chip">
+                <span className="dot" aria-hidden="true">
+                  ●{" "}
+                </span>
+                {chip.text}
+              </p>
               <form
                 className="toolbar-actions"
                 aria-label="Save version"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  save.mutate();
+                  doSave();
                 }}
               >
-                <button
-                  type="submit"
-                  className={dirty ? "save dirty" : "save"}
-                  disabled={!dirty || blocked || save.isPending}
-                  title="Save a new version (Ctrl/Cmd+S)"
-                >
-                  {save.isPending ? (
-                    "Saving…"
-                  ) : dirty ? (
-                    <>
-                      Save
-                      <span className="dot" aria-hidden="true">
-                        {" "}
-                        ●
-                      </span>
-                    </>
-                  ) : (
-                    "Saved"
-                  )}
-                </button>
-                {(dirty || draftSavedAt) && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() =>
-                      draftSavedAt ? discard.mutate() : setScenario(version.scenario)
-                    }
-                  >
-                    Discard changes
-                  </button>
-                )}
+                <SaveMenu
+                  next={nextVersion}
+                  base={version.number}
+                  dirty={dirty}
+                  saving={save.isPending}
+                  note={note}
+                  onNote={setNote}
+                  suggestion={suggestion}
+                  copy={
+                    <CopyToNewPlan
+                      ariaLabel="Make a copy of these inputs as a new plan"
+                      defaultName={`Copy of ${plan.name}`}
+                      getScenario={() => scenario}
+                      copiedFrom={{ plan_id: plan.id, version: version.number }}
+                      note={note}
+                      discardHere={
+                        canDiscard
+                          ? async () => {
+                              pendingDraft.current = null;
+                              if (draftSavedAt) await discardDraft(plan.id);
+                            }
+                          : undefined
+                      }
+                      onCreated={onOpenPlan}
+                    />
+                  }
+                  onUndo={() => tryUndo.current()}
+                  undoing={undo.isPending}
+                  undoMessage={undoMessage}
+                  canDiscard={canDiscard}
+                  onDiscard={askDiscard}
+                  onExport={() => void exportPlan()}
+                />
                 <button
                   type="button"
                   className="secondary toolbar-history"
@@ -1029,32 +1227,17 @@ function Editor({
                 >
                   <Icon name="history" size={18} /> History
                 </button>
-                {/* One disclosure on phones; open and without a summary on wider screens. */}
-                <PhoneFold className="toolbar-more" summary="More: note, copy, export">
-                  <div className="toolbar-more-body">
-                    <input
-                      aria-label="Version note"
-                      placeholder="Note for this version (optional)"
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                    />
-                    <CopyToNewPlan
-                      label="Save as new plan"
-                      ariaLabel="Copy these inputs: Save as new plan"
-                      defaultName={`Copy of ${plan.name}`}
-                      getScenario={() => scenario}
-                      copiedFrom={{ plan_id: plan.id, version: version.number }}
-                      note={note}
-                      onCreated={onOpenPlan}
-                    />
-                    <a className="button secondary" href={planExportUrl(plan.id)} download>
-                      Export plan
-                    </a>
-                  </div>
-                </PhoneFold>
               </form>
             </div>
-            <BlockedNote what="Saving" />
+            {saveProblems.length > 0 && (
+              <p className="field-error blocked-note" role="alert" data-testid="save-blocked">
+                {`Can't save yet — ${saveProblems.length} ${saveProblems.length === 1 ? "thing" : "things"} to fix: `}
+                {saveProblems.map((p) => p.text).join(" · ")}{" "}
+                <button type="button" className="link" onClick={saveProblems[0].go}>
+                  Go to field
+                </button>
+              </p>
+            )}
             {plan.copied_from && (
               <p className="muted small copied-from">
                 Copied from{" "}
@@ -1072,12 +1255,17 @@ function Editor({
                 v{plan.copied_from.version}
               </p>
             )}
-            <p className="muted small" role="status">
-              {status}
-            </p>
-            {(save.error ?? draft.error ?? discard.error ?? pin.error) && (
+            {toolbarError && (
               <p role="alert" className="error">
-                {(save.error ?? draft.error ?? discard.error ?? pin.error)?.message}
+                {plainError(toolbarError, scenario)}
+                {toolbarGo && (
+                  <>
+                    {" "}
+                    <button type="button" className="link" onClick={toolbarGo}>
+                      Go to field
+                    </button>
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -1114,12 +1302,25 @@ function Editor({
               </ul>
             </div>
           )}
-          {reopenedDraft && dirty && (
-            <p className="notice">
-              Reopened your unsaved edits from {when(reopenedDraft)} (based on version{" "}
-              {version.number}
-              ).
-            </p>
+          {/* Phones: the toolbar scrolls away, so a bar at the bottom keeps the save state and
+          Save in reach while there are changes. */}
+          {phone && dirty && (
+            <div className="save-bar" role="region" aria-label="Unsaved changes">
+              <span className={`save-chip ${chip.kind}`}>
+                <span className="dot" aria-hidden="true">
+                  ●{" "}
+                </span>
+                {chip.kind === "failed" ? chip.text : "Changes kept"}
+              </span>
+              <button
+                type="button"
+                className="save dirty"
+                disabled={save.isPending}
+                onClick={doSave}
+              >
+                {save.isPending ? "Saving…" : `Save version ${nextVersion}`}
+              </button>
+            </div>
           )}
 
           {/* Every plan is created with version 1, so "no saved versions" means none beyond it.
@@ -1160,8 +1361,16 @@ function Editor({
             onOpenHealthCosts={openHealthCosts}
           />
           {run.error && (
-            <p role="alert" className="error">
-              {run.error.message}
+            <p role="alert" className="error" data-testid="run-error">
+              {plainError(run.error, scenario)}
+              {runGo && (
+                <>
+                  {" "}
+                  <button type="button" className="link" onClick={runGo}>
+                    Go to field
+                  </button>
+                </>
+              )}
             </p>
           )}
 
@@ -1172,7 +1381,16 @@ function Editor({
             <h2>{inputTabs.find((t) => t.id === inTab)?.label ?? "Inputs"}</h2>
             <TabPanel prefix="input" id={REVIEW_TAB.id} active={inTab === REVIEW_TAB.id}>
               {inTab === REVIEW_TAB.id && (
-                <PlanSummary scenario={scenario} onOpenInput={openInput} saved={version.scenario} />
+                <PlanSummary
+                  scenario={scenario}
+                  onOpenInput={openInput}
+                  saved={version.scenario}
+                  problems={errorRows.map((r) => ({
+                    key: r.key,
+                    text: `${r.label}: ${r.message}`,
+                    go: r.go,
+                  }))}
+                />
               )}
             </TabPanel>
             <ScenarioForm
@@ -1377,7 +1595,7 @@ function Editor({
                 <PageAnswer>
                   {pins.length > 0
                     ? `${pins.length} pinned option${pins.length === 1 ? "" : "s"}. Pick what to compare this plan with below.`
-                    : "Nothing compared yet: compare this plan with a strategy preset, an ACA income limit, a location timeline or another plan or version below, or pin saved versions from the strategy bar to see them side by side."}
+                    : "Nothing compared yet: compare this plan with a strategy preset, an ACA income limit, where to live or another plan or version below, or pin saved versions from the strategy bar to see them side by side."}
                 </PageAnswer>
                 <CompareModes
                   mode={compareMode}
@@ -1394,6 +1612,11 @@ function Editor({
                       <TimelineComparePanel
                         scenario={scenario}
                         onAddTimeline={() => openInput("locations")}
+                        onChange={setScenario}
+                        onFillIn={(id) => {
+                          openInput("locations");
+                          revealPlace(id);
+                        }}
                         nested
                       />
                     ),
@@ -1427,7 +1650,7 @@ function Editor({
                 scenario={scenario}
                 onChange={setScenario}
                 saved={savedRef}
-                onOpenBudgetMarket={openBudgetMarket}
+                onOpenBudgetMarket={() => setInTab("spending")}
                 onStatus={(s) => {
                   setBusyFor("montecarlo")(s.running);
                   if (s.successRate !== null) setSuccessRate(s.successRate);
@@ -1446,7 +1669,7 @@ function Editor({
 
             {/* Opened from the toolbar, not a sidebar tab: a plain panel, not a tabpanel. */}
             <div id={`output-panel-${HISTORY_TAB.id}`} hidden={tab !== HISTORY_TAB.id}>
-              {shown(HISTORY_TAB.id) && history}
+              {shown(HISTORY_TAB.id) && history(dirty || draftSavedAt !== null)}
             </div>
           </section>
         </div>
@@ -1506,11 +1729,11 @@ export default function ProjectionPage({
         This plan was not found. It may have been deleted. <a href="#/">All plans</a>
       </p>
     );
-  if (plan.error) return <p role="alert">Could not load the plan: {plan.error.message}</p>;
+  if (plan.error) return <p role="alert">Could not load the plan: {plainError(plan.error)}</p>;
   const p = plan.data;
   if (number === null) return <p role="alert">This plan has no saved versions.</p>;
   if (version.isPending) return <p role="status">Loading version {number}…</p>;
-  if (version.error) return <p role="alert">Could not load version: {version.error.message}</p>;
+  if (version.error) return <p role="alert">Could not load version: {plainError(version.error)}</p>;
 
   // The server-side draft belongs to the version it was based on.
   const draft = p.draft && p.draft.base_version === number ? p.draft : null;
@@ -1532,11 +1755,11 @@ export default function ProjectionPage({
         lastRun={lastRun}
         onRan={setLastRun}
         onOpenPlan={onOpenPlan}
-        history={
+        history={(unsaved) => (
           <>
             {restore.error && (
               <p role="alert" className="error">
-                {restore.error.message}
+                {plainError(restore.error)}
               </p>
             )}
             <VersionHistory
@@ -1546,13 +1769,19 @@ export default function ProjectionPage({
               versions={p.versions}
               current={number}
               onOpen={(n) => {
+                // Reopening the version on screen keeps its draft: nothing to ask.
+                const what = `Opening version ${n} sets them aside, and an edit there replaces them.`;
+                if (n !== number && !confirmLeaveChanges(unsaved, what)) return;
                 setOpened(n);
                 setEpoch((e) => e + 1);
               }}
-              onRestore={(n) => restore.mutate(n)}
+              onRestore={(n) => {
+                if (confirmLeaveChanges(unsaved, `Restoring version ${n} discards them.`))
+                  restore.mutate(n);
+              }}
             />
           </>
-        }
+        )}
       />
     </div>
   );

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { DEFAULT_ESTATE } from "./api";
 import type {
   AccountPlan,
   CoverageKind,
   CoveragePeriod,
   HealthPlan,
+  PensionPlan,
   PersonPlan,
   PlanFeatures,
   ProjectionResult,
@@ -11,30 +13,33 @@ import type {
 } from "./api";
 import EstateFields from "./EstateFields";
 import PhoneFold from "./PhoneFold";
-import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
+import { Check, Field, MoneyInput, PercentBox, PercentInput } from "./FormFields";
 import NumberInput from "./NumberInput";
 import Advanced from "./Advanced";
 import Explainer from "./Explainer";
+import SpendingTab from "./SpendingTab";
 import HealthCostsFields, {
+  HEALTH_COSTS_ID,
   HEALTH_COVERAGE_ID,
   NEAR_CLIFF_MARGIN_ID,
   OOP_MEDICAL_ID,
 } from "./HealthCosts";
-import { healthWithoutSpouse, workingMedical } from "./medical";
-import { money } from "./format";
-import { COVERAGE_LABELS, capitalize, personName, personNames } from "./labels";
+import { confirmRemoveSpouse, withoutSpouse, workingMedical } from "./medical";
+import { ageInYearText, ageOnText, isAmount, money } from "./format";
+import { COVERAGE_LABELS, personName, personNames } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
 import AlternativeFields from "./AlternativeFields";
 import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
-import RepeatingList, { RecountContext } from "./RepeatingList";
+import { coverageOverlaps, overlapText } from "./errors";
+import RepeatingList, { AddDrawer, RecountContext } from "./RepeatingList";
 import Sidebar from "./Sidebar";
 import { TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
 
-type Owner = "taxpayer" | "spouse";
+export type Owner = "taxpayer" | "spouse";
 
 const KIND_LABELS: Record<string, string> = {
   cash: "Cash",
@@ -45,6 +50,17 @@ const KIND_LABELS: Record<string, string> = {
   hsa: "HSA",
   alternative: "Alternative holding",
 };
+
+/** The "What kind of account?" choices (input-screens.md §6.2): kind, plain name, what it covers. */
+const ACCOUNT_CHOICES: [string, string, string][] = [
+  ["cash", "Bank and cash", "checking, savings, CDs, money market"],
+  ["taxable", "Brokerage", "regular investment account, taxed each year"],
+  ["traditional_ira", "Traditional IRA", "incl. rollover, SEP, SIMPLE"],
+  ["roth_ira", "Roth IRA", ""],
+  ["employer_plan", "Workplace plan", "401(k), 403(b), 457(b), TSP"],
+  ["hsa", "HSA", "health savings account"],
+  ["alternative", "Other", "gold, collectibles, crypto"],
+];
 
 // Balance fields shown for each account kind: [field, label].
 const BALANCE_FIELDS: Record<string, [string, string, string][]> = {
@@ -75,43 +91,70 @@ const BALANCE_FIELDS: Record<string, [string, string, string][]> = {
 // Plan balances that need the "after-tax contributions" feature (the engine rejects them without).
 const AFTER_TAX_BALANCES = new Set(["after_tax_basis", "after_tax_earnings"]);
 
+/** A person's name as the inputs show it: the name entered, else "You" / "Your spouse". */
+export const personLabel = (owner: Owner, person: PersonPlan | null | undefined) =>
+  person?.name?.trim() || (owner === "spouse" ? "Your spouse" : "You");
+
+/** The year a person reaches an age, as "in 2060" (the hint beside an age box), or "". */
+function yearOfAge(person: PersonPlan, age: number | null | undefined): string {
+  if (!/^\d{4}/.test(person.birth_date ?? "") || age == null || !Number.isFinite(age)) return "";
+  return `in ${Number(person.birth_date.slice(0, 4)) + age}`;
+}
+
 export function PersonFields({
-  title,
+  owner,
   person,
   onChange,
+  startYear,
   basic = false,
 }: {
-  title: string;
+  owner: Owner;
   person: PersonPlan;
   onChange: (p: PersonPlan) => void;
+  /** The plan's first year: the birth date shows the age reached in it. */
+  startYear?: number;
   /** Leave out the death year and age at death (the guided wizard asks for life expectancy only). */
   basic?: boolean;
 }) {
   const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
+  const name = personLabel(owner, person);
   return (
-    <fieldset>
-      <legend>{title}</legend>
+    <fieldset data-owner={owner} data-issue-prefix={name}>
+      <legend>{name}</legend>
       <Field label="Name (for labels)">
         <input value={person.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
       </Field>
-      <Field label="Birth date">
+      <Field label="Birth date" hint={ageInYearText(person.birth_date, startYear)}>
         <input
           type="date"
+          required
+          data-path={`${owner}.birth_date`}
           value={person.birth_date}
           onChange={(e) => set({ birth_date: e.target.value })}
         />
       </Field>
-      <Field label="Retirement date (first day not working)" help="taxpayer.retirement_date">
+      <Field
+        label="Retirement date (first day not working)"
+        help="taxpayer.retirement_date"
+        hint={ageOnText(person.birth_date, person.retirement_date)}
+      >
         <input
           type="date"
+          data-path={`${owner}.retirement_date`}
           value={person.retirement_date ?? ""}
           onChange={(e) => set({ retirement_date: e.target.value || null })}
         />
       </Field>
-      <Field label="Life expectancy (age)" help="taxpayer.life_expectancy">
+      <Field
+        label="Life expectancy (age)"
+        help="taxpayer.life_expectancy"
+        hint={yearOfAge(person, person.life_expectancy)}
+      >
         <NumberInput
           min={50}
           max={120}
+          inputMode="numeric"
+          data-path={`${owner}.life_expectancy`}
           value={person.life_expectancy}
           onValue={(n) => set({ life_expectancy: n })}
         />
@@ -126,6 +169,7 @@ export function PersonFields({
               nullable
               min={1900}
               max={9999}
+              inputMode="numeric"
               value={person.death_year}
               onValue={(n) => set({ death_year: n })}
             />
@@ -135,6 +179,7 @@ export function PersonFields({
               nullable
               min={0}
               max={120}
+              inputMode="numeric"
               value={
                 person.death_year ? person.death_year - Number(person.birth_date.slice(0, 4)) : ""
               }
@@ -151,15 +196,19 @@ export function PersonFields({
   );
 }
 
+/** "Alex: wages and Social Security", "You: wages and Social Security". */
+export const incomeTitle = (owner: Owner, person: PersonPlan | null | undefined) =>
+  `${personLabel(owner, person)}: wages and Social Security`;
+
 /** Wages and Social Security for one person (the Income and Social Security tab). */
 export function PersonIncomeFields({
-  title,
+  owner,
   person,
   onChange,
   ssOff = false,
   claimLocked = false,
 }: {
-  title: string;
+  owner: Owner;
   person: PersonPlan;
   onChange: (p: PersonPlan) => void;
   /** The plan never claims Social Security: the entries stay saved but are ignored. */
@@ -171,17 +220,19 @@ export function PersonIncomeFields({
   const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
   const locked = claimLocked && ss?.pia_monthly != null; // a benefit already received is unchanged
   return (
-    <fieldset>
-      <legend>{title}</legend>
+    <fieldset data-owner={owner}>
+      <legend>{incomeTitle(owner, person)}</legend>
       <MoneyInput
         label="Annual wages (today's $)"
         help="taxpayer.wages"
+        per="yr"
         value={person.wages}
         onChange={(v) => set({ wages: v })}
       />
       <MoneyInput
         label="Social Security PIA, monthly (today's $)"
         help="taxpayer.social_security.pia_monthly"
+        per="mo"
         value={ss?.pia_monthly ?? ""}
         disabled={ssOff}
         onChange={(v) =>
@@ -203,6 +254,7 @@ export function PersonIncomeFields({
             <NumberInput
               min={62}
               max={70}
+              inputMode="numeric"
               value={locked ? 62 : ss.claim_age_years}
               disabled={ssOff || locked}
               onValue={(n) => set({ social_security: { ...ss, claim_age_years: n } })}
@@ -212,6 +264,7 @@ export function PersonIncomeFields({
             <NumberInput
               min={0}
               max={11}
+              inputMode="numeric"
               label="Claim age months"
               value={locked ? 0 : ss.claim_age_months}
               disabled={ssOff || locked}
@@ -228,6 +281,100 @@ export function PersonIncomeFields({
       {locked && !ssOff && (
         <p className="muted help">Locked to 62 while this is on; your saved claim age is kept</p>
       )}
+    </fieldset>
+  );
+}
+
+/** The year a person's pension starts by default: the year they stop working, else the first plan
+ * year. */
+function pensionStartYear(person: PersonPlan, startYear: number): number {
+  const year = Number((person.retirement_date ?? "").slice(0, 4));
+  return year >= startYear ? year : startYear;
+}
+
+/** Pensions and annuities (Income tab): one per person, a new input. A plan without one is
+ * unchanged. The survivor share is the Estate setting, edited here too (same value). */
+export function PensionsCard({ scenario, set }: { scenario: Scenario; set: SetScenario }) {
+  const names = personNames(scenario);
+  const owners: Owner[] = scenario.spouse ? ["taxpayer", "spouse"] : ["taxpayer"];
+  const setPension = (owner: Owner, pension: PensionPlan | null) =>
+    set({ [owner]: { ...scenario[owner]!, pension } } as Partial<Scenario>);
+  const anyPension = owners.some((o) => scenario[o]?.pension);
+  const estate = { ...DEFAULT_ESTATE, ...(scenario.estate ?? {}) };
+  return (
+    <fieldset className="pensions">
+      <legend>Pensions and annuities</legend>
+      {!anyPension && <p className="muted">No pensions.</p>}
+      {owners.map((o) => {
+        const person = scenario[o];
+        const pension = person?.pension;
+        const who = personName(names, o);
+        if (!person) return null;
+        if (!pension)
+          return (
+            <p key={o}>
+              <button
+                type="button"
+                onClick={() =>
+                  setPension(o, {
+                    annual: "0",
+                    start_year: pensionStartYear(person, scenario.start_year),
+                    indexed: false,
+                  })
+                }
+              >
+                {`Add a pension for ${who}`}
+              </button>
+            </p>
+          );
+        return (
+          <fieldset key={o} data-owner={o} className="pension">
+            <legend>{`${who}: pension`}</legend>
+            <MoneyInput
+              label={`${who}: pension per year`}
+              per="yr"
+              value={pension.annual}
+              onChange={(v) => setPension(o, { ...pension, annual: v })}
+            />
+            <Field label={`${who}: pension starts in`}>
+              <NumberInput
+                min={1900}
+                max={9999}
+                inputMode="numeric"
+                data-path={`${o}.pension.start_year`}
+                value={pension.start_year}
+                onValue={(n) => setPension(o, { ...pension, start_year: n })}
+              />
+            </Field>
+            <Check
+              label={`${who}: pension rises with inflation`}
+              checked={pension.indexed}
+              onChange={(on) => setPension(o, { ...pension, indexed: on })}
+            />
+            <p className="muted help">
+              {pension.indexed
+                ? `The amount is in ${scenario.start_year} dollars and rises with the inflation assumption from then on.`
+                : "A fixed dollar amount every year from the start year, with no cost-of-living rise."}
+            </p>
+            <button type="button" onClick={() => setPension(o, null)}>
+              {`Remove ${who}'s pension`}
+            </button>
+          </fieldset>
+        );
+      })}
+      {anyPension && scenario.spouse && (
+        <Field label="Pension continued to the survivor (%)" help="estate.pension_survivor">
+          <PercentBox
+            min={0}
+            value={estate.pension_survivor_share ?? "0"}
+            onChange={(v) => set({ estate: { ...estate, pension_survivor_share: v } })}
+          />
+        </Field>
+      )}
+      <p className="muted help">
+        Rental income is entered under Home and property. Other income (such as part-time work after
+        you retire) is not modelled yet.
+      </p>
     </fieldset>
   );
 }
@@ -260,13 +407,15 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
           ...base,
           contributions: "0",
           earnings: "0",
-          first_contribution_year: scenario.start_year,
+          // Existing Roth money is usually more than 5 years old (input-screens.md D6). The year
+          // is a field on the editor; saved accounts keep theirs.
+          first_contribution_year: scenario.start_year - 5,
         }
       : kind === "taxable"
         ? {
             ...base,
             balance: "0",
-            cost_basis: "0",
+            cost_basis: "", // what you paid: asked, never a made-up $0
             dividend_yield: "0",
             qualified_dividend_share: "1",
             realized_gain_yield: "0",
@@ -282,6 +431,7 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
                 roth_contributions: "0",
                 roth_earnings: "0",
                 roth_percentage: "0",
+                roth_first_contribution_year: scenario.start_year - 5,
                 separation_year: null,
                 after_tax_basis: "0",
                 after_tax_earnings: "0",
@@ -298,7 +448,15 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
   };
   // Blank separation year: still working there, so the plan's separation is the retirement year.
   if (kind === "employer_plan") plan.current_employer = true;
+  // The balance the user must type (input-screens.md §14): empty, never a made-up $0.
+  (plan.account as Record<string, unknown>)[mainBalance(kind)] = "";
   return plan;
+}
+
+/** The account field a new account cannot be added without: its balance, the pre-tax balance of
+ * a workplace plan, or a Roth IRA's contributions. */
+function mainBalance(kind: string): string {
+  return kind === "employer_plan" ? "pre_tax" : kind === "roth_ira" ? "contributions" : "balance";
 }
 
 /** A copy of an account with a fresh id and name ("Alex 401(k) copy"). */
@@ -315,7 +473,7 @@ function duplicateAccount(plan: AccountPlan, scenario: Scenario): AccountPlan {
   return copy;
 }
 
-const accountBalance = (p: AccountPlan) => buckets(p.account).reduce((s, [, v]) => s + v, 0);
+export const accountBalance = (p: AccountPlan) => buckets(p.account).reduce((s, [, v]) => s + v, 0);
 
 /** The row warning for an account: a negative balance or contribution (the form rejects both). */
 function accountWarning(p: AccountPlan): string | null {
@@ -362,6 +520,7 @@ function EmployerPlanFields({
           nullable
           min={1900}
           max={9999}
+          inputMode="numeric"
           value={separation}
           onValue={(year) => {
             // Still working there: the engine uses the owner's retirement year.
@@ -449,8 +608,17 @@ function PlanAfterTaxFields({
       },
     };
     let next = plan.contributions;
-    // Unticking removes the money the feature allows: the engine rejects it otherwise.
+    // Unticking removes the money the feature allows: the engine rejects it otherwise. Say how
+    // much first.
     if (!on && key === "allows_after_tax") {
+      const balance = Number(a.after_tax_basis ?? 0) + Number(a.after_tax_earnings ?? 0);
+      const yearly = Number(next?.after_tax ?? 0);
+      const lost = [
+        balance > 0 && `${money(balance)} of after-tax balance`,
+        yearly > 0 && `the ${money(yearly)} yearly after-tax contribution`,
+      ].filter(Boolean);
+      if (lost.length > 0 && !window.confirm(`This clears ${lost.join(" and ")}. Continue?`))
+        return;
       account.after_tax_basis = "0";
       account.after_tax_earnings = "0";
       if (next) next = { ...next, after_tax: "0" };
@@ -487,6 +655,7 @@ function PlanAfterTaxFields({
       <MoneyInput
         label="Yearly after-tax contribution while working"
         help={allowsAfterTax ? "after_tax_contribution" : "after_tax_contribution_off"}
+        per="yr"
         value={contributions.after_tax ?? "0"}
         disabled={!allowsAfterTax}
         onChange={(v) => onChange({ ...plan, contributions: { ...contributions, after_tax: v } })}
@@ -527,7 +696,7 @@ function PlanAfterTaxFields({
       </p>
       {applied && (
         <p className="total-additions">
-          Applied in {applied.year} (last run, nominal):{" "}
+          Applied in {applied.year} (last run, that year&apos;s dollars):{" "}
           <strong>{money(applied.split.accepted)}</strong>{" "}
           <span className="muted">
             of {money(applied.split.requested)} requested — deferral {money(applied.split.deferral)}
@@ -551,7 +720,6 @@ function AccountFields({
   names,
   startYear,
   onChange,
-  onRemove,
   result,
   hsaMedical,
 }: {
@@ -561,7 +729,6 @@ function AccountFields({
   names: Record<string, string>;
   startYear: number;
   onChange: (p: AccountPlan) => void;
-  onRemove: () => void;
   result?: ProjectionResult | null;
   hsaMedical?: HsaMedical;
 }) {
@@ -583,6 +750,8 @@ function AccountFields({
   const contributions = plan.contributions ?? {};
   const contributionField = a.kind === "employer_plan" ? "employee_deferral" : "amount";
   const name = a.name || a.id;
+  const rothYearField =
+    a.kind === "employer_plan" ? "roth_first_contribution_year" : "first_contribution_year";
   return (
     <fieldset className="account">
       <legend>
@@ -600,6 +769,11 @@ function AccountFields({
           ))}
         </select>
       </Field>
+      {a.kind === "taxable" && owners.length > 1 && (
+        <p className="muted small">
+          For a joint account pick either owner; it only decides whose name appears.
+        </p>
+      )}
       {a.kind === "alternative" && <AlternativeFields account={a} setAccount={setAccount} />}
       {a.kind === "employer_plan" && (
         <EmployerPlanFields plan={plan} setAccount={setAccount} onChange={onChange} />
@@ -614,6 +788,27 @@ function AccountFields({
           onChange={(v) => setAccount({ [field]: v })}
         />
       ))}
+      {(a.kind === "roth_ira" ||
+        (a.kind === "employer_plan" && Number(a.roth_contributions) > 0)) && (
+        <Field
+          label="Year of first Roth contribution"
+          help="account.roth_first_year"
+          hint={
+            Number(a[rothYearField]) <= startYear - 5
+              ? "More than 5 years ago: earnings can come out tax-free once you are 59½"
+              : "Earnings are tax-free only 5 years after this year, and from age 59½"
+          }
+        >
+          <NumberInput
+            min={1950}
+            max={startYear}
+            inputMode="numeric"
+            data-path={`${a.id}.${rothYearField}`}
+            value={(a[rothYearField] as number | undefined) ?? startYear}
+            onValue={(n) => setAccount({ [rothYearField]: n })}
+          />
+        </Field>
+      )}
       {a.kind === "taxable" && (
         <>
           <Advanced id="taxable-yields" title="Advanced: dividends and gains paid out">
@@ -660,6 +855,7 @@ function AccountFields({
               : "Yearly contribution while working"
           }
           help="account.contribution"
+          per="yr"
           value={contributions[contributionField] ?? "0"}
           onChange={(v) =>
             onChange({ ...plan, contributions: { ...contributions, [contributionField]: v } })
@@ -674,6 +870,7 @@ function AccountFields({
         <MoneyInput
           label="Yearly employer match"
           help="account.employer_match"
+          per="yr"
           value={contributions.employer ?? "0"}
           onChange={(v) => onChange({ ...plan, contributions: { ...contributions, employer: v } })}
         />
@@ -701,9 +898,6 @@ function AccountFields({
           </Field>
         </Advanced>
       )}
-      <button type="button" className="secondary" onClick={onRemove}>
-        Remove {name}
-      </button>
     </fieldset>
   );
 }
@@ -721,21 +915,39 @@ function CoverageFields({
   names,
   onChange,
   onRemove,
+  overlap,
 }: {
   period: CoveragePeriod;
   owners: Owner[];
   /** People's names by owner id (`personNames`). */
   names: Record<string, string>;
   onChange: (p: CoveragePeriod) => void;
-  onRemove: () => void;
+  /** Removes the row (a new row's draft has none: its drawer has Cancel). */
+  onRemove?: () => void;
+  /** "Alex has two coverages in 2031.": this row shares a year with an earlier one. */
+  overlap?: string | null;
 }) {
   const set = (patch: Partial<CoveragePeriod>) => onChange({ ...period, ...patch });
+  const who = personName(names, period.person);
   return (
     <div
       className="health-row"
       role="group"
-      aria-label={`Coverage ${personName(names, period.person)} from ${period.start_year}`}
+      aria-label={`Coverage ${who} from ${period.start_year}`}
     >
+      {overlap && (
+        // Checked here as on the server (which refuses the plan), so it is fixed at the row.
+        <p
+          className="field-error"
+          role="status"
+          data-row-invalid=""
+          data-row-blocking=""
+          data-row-label={`Health care › ${who}`}
+          title={overlap}
+        >
+          {overlap}
+        </p>
+      )}
       <Field label="Person">
         <select value={period.person} onChange={(e) => set({ person: e.target.value })}>
           {owners.map((o) => (
@@ -765,26 +977,51 @@ function CoverageFields({
         </select>
       </Field>
       <Field label="From year">
-        <NumberInput value={period.start_year} onValue={(n) => set({ start_year: n })} />
+        <NumberInput
+          inputMode="numeric"
+          value={period.start_year}
+          onValue={(n) => set({ start_year: n })}
+        />
       </Field>
       <Field label="To year (blank: end)">
-        <NumberInput nullable value={period.end_year} onValue={(n) => set({ end_year: n })} />
+        <NumberInput
+          nullable
+          inputMode="numeric"
+          value={period.end_year}
+          onValue={(n) => set({ end_year: n })}
+        />
       </Field>
       {period.kind === "aca" && (
         <>
           <MoneyInput
             label="Benchmark SLCSP premium, yearly (today's $)"
             help="coverage.slcsp"
+            per="yr"
             value={period.slcsp_annual ?? "0"}
             onChange={(v) => set({ slcsp_annual: v })}
           />
-          <MoneyInput
-            label="Your plan's premium, yearly (blank: use benchmark)"
+          <Check
+            label="Use the benchmark as my premium"
             help="coverage.premium"
-            nullable
-            value={period.premium_annual ?? ""}
-            onChange={(v) => set({ premium_annual: Number(v) > 0 ? v : null })}
+            checked={period.premium_annual == null}
+            onChange={(on) =>
+              set({
+                premium_annual: on
+                  ? null
+                  : isAmount(period.slcsp_annual)
+                    ? period.slcsp_annual
+                    : "0",
+              })
+            }
           />
+          {period.premium_annual != null && (
+            <MoneyInput
+              label="Your plan's premium, yearly (0 is allowed)"
+              per="yr"
+              value={period.premium_annual}
+              onChange={(v) => set({ premium_annual: isAmount(v) ? v : "0" })}
+            />
+          )}
         </>
       )}
       {period.kind === "medicare" && (
@@ -795,11 +1032,29 @@ function CoverageFields({
           onChange={(on) => set({ part_d: on })}
         />
       )}
-      <button type="button" className="secondary" onClick={onRemove}>
-        Remove coverage
-      </button>
+      {onRemove && (
+        <button type="button" className="secondary" onClick={onRemove}>
+          Remove coverage
+        </button>
+      )}
     </div>
   );
+}
+
+/** A new coverage row can be added: whole years in order, and an ACA row's benchmark typed in. */
+function coverageReady(c: CoveragePeriod): boolean {
+  if (!Number.isInteger(c.start_year)) return false;
+  if (c.end_year != null && c.end_year < c.start_year) return false;
+  return c.kind !== "aca" || isAmount(c.slcsp_annual);
+}
+
+/** Where a new coverage row starts: the year after the person's last row ends, else the plan's
+ * start year. A new row never starts on top of one already there (input-screens.md I5). */
+function newCoverageStart(coverage: CoveragePeriod[], person: string, startYear: number): number {
+  const own = coverage.filter((c) => c.person === person);
+  if (!own.length) return startYear;
+  const last = Math.max(...own.map((c) => c.end_year ?? c.start_year));
+  return Math.max(startYear, last + 1);
 }
 
 /** The household's medical expenses and what the other HSAs already take, for the HSA cap field. */
@@ -839,7 +1094,9 @@ function HsaMedicalField({
           min={0}
           max={max}
           step={1}
-          inputMode="decimal"
+          grouped
+          prefix="$"
+          suffix="/yr"
           disabled={none}
           value={none ? "" : saved}
           onValue={(n, text) => send(n === null ? null : text)}
@@ -925,6 +1182,17 @@ function HealthFields({
   const setHealth = (patch: Partial<HealthPlan>) => onChange({ health: { ...health, ...patch } });
   const loc = scenario.location;
   const expansion = loc?.medicaid_expansion.value;
+  const overlaps = coverageOverlaps(health.coverage);
+  // A new row is a draft until "Add coverage": empty benchmark, after the person's last row.
+  const [newCoverage, setNewCoverage] = useState<CoveragePeriod | null>(null);
+  const addCoverage = useRef<HTMLButtonElement>(null);
+  const endNewCoverage = () => {
+    setNewCoverage(null);
+    addCoverage.current?.focus();
+  };
+  const newOverlap = newCoverage
+    ? (coverageOverlaps([...health.coverage, newCoverage]).at(-1) ?? null)
+    : null;
   return (
     <fieldset id={HEALTH_COVERAGE_ID}>
       <legend>Health coverage and cliffs</legend>
@@ -935,6 +1203,9 @@ function HealthFields({
           period={c}
           owners={owners}
           names={personNames(scenario)}
+          overlap={
+            overlaps[i] === null ? null : overlapText(scenario, c.person, overlaps[i] ?? undefined)
+          }
           onChange={(p) =>
             setHealth({ coverage: health.coverage.map((x, j) => (j === i ? p : x)) })
           }
@@ -944,22 +1215,51 @@ function HealthFields({
       <button
         type="button"
         className="secondary"
+        ref={addCoverage}
         onClick={() =>
-          setHealth({
-            coverage: [
-              ...health.coverage,
-              {
-                person: "taxpayer",
-                kind: "aca",
-                start_year: scenario.start_year,
-                slcsp_annual: "0",
-              },
-            ],
+          setNewCoverage({
+            person: "taxpayer",
+            kind: "aca",
+            start_year: newCoverageStart(health.coverage, "taxpayer", scenario.start_year),
+            slcsp_annual: "",
           })
         }
       >
         Add coverage
       </button>
+      {newCoverage && (
+        <AddDrawer
+          title="New coverage"
+          addText="Add coverage"
+          canAdd={newOverlap === null && coverageReady(newCoverage)}
+          onCancel={endNewCoverage}
+          onAdd={() => {
+            setHealth({ coverage: [...health.coverage, newCoverage] });
+            endNewCoverage();
+          }}
+        >
+          {newOverlap !== null && (
+            <p className="field-error" role="status">
+              {overlapText(scenario, newCoverage.person, newOverlap)} Change the years first.
+            </p>
+          )}
+          <CoverageFields
+            period={newCoverage}
+            owners={owners}
+            names={personNames(scenario)}
+            onChange={(p) =>
+              setNewCoverage(
+                p.person === newCoverage.person
+                  ? p
+                  : {
+                      ...p,
+                      start_year: newCoverageStart(health.coverage, p.person, scenario.start_year),
+                    },
+              )
+            }
+          />
+        </AddDrawer>
+      )}
       <p className="muted wrap-anywhere">
         Location:{" "}
         {loc ? `${loc.name || loc.id}${loc.us_resident ? "" : " (not US-resident)"}` : "none"}.
@@ -1014,6 +1314,7 @@ function HealthAdvanced({
             nullable
             min={1}
             max={20}
+            inputMode="numeric"
             value={health.household_size}
             onValue={(n) => setHealth({ household_size: n })}
           />
@@ -1042,44 +1343,52 @@ function HealthAdvanced({
 export const INPUT_TABS = [
   {
     id: "household",
-    label: "Household",
-    short: "Household",
-    sections: ["Household", "Taxpayer", "Spouse"],
-  },
-  {
-    id: "accounts",
-    label: "Accounts and 401(k)s",
-    short: "Accounts",
-    sections: ["Accounts (balances at December 31 before the start year)"],
+    label: "You and your household",
+    short: "You and household",
+    // Plus one section per person (`data-owner`), headed by the person's name.
+    sections: ["Household"],
   },
   {
     id: "income",
-    label: "Income and Social Security",
+    label: "Income",
     short: "Income",
-    sections: ["Taxpayer wages and Social Security", "Spouse wages and Social Security"],
+    // One section per person (`data-owner`): "Alex: wages and Social Security".
+    sections: ["Pensions and annuities"],
+  },
+  {
+    id: "accounts",
+    label: "Savings and accounts",
+    short: "Savings",
+    sections: ["Accounts (balances at December 31 before the start year)"],
+  },
+  {
+    id: "spending",
+    label: "Spending",
+    short: "Spending",
+    sections: ["Spending"],
+  },
+  {
+    id: "mortgage",
+    label: "Home and property",
+    short: "Home",
+    sections: ["Mortgage", "Home (property taxes)", "Other properties (property taxes)"],
   },
   {
     id: "health",
-    label: "Health and cliffs",
-    short: "Health",
+    label: "Health care",
+    short: "Health care",
     sections: ["Health coverage and cliffs", "Health costs"],
   },
   {
     id: "locations",
-    label: "Locations and timeline",
-    short: "Locations",
-    sections: ["Locations and timeline"],
-  },
-  {
-    id: "mortgage",
-    label: "Mortgage and housing",
-    short: "Housing",
-    sections: ["Mortgage", "Home (property taxes)", "Other properties (property taxes)"],
+    label: "Where you live",
+    short: "Where you live",
+    sections: ["Where you live"],
   },
   {
     id: "estate",
-    label: "Estate and heirs",
-    short: "Estate",
+    label: "Heirs",
+    short: "Heirs",
     sections: ["Estate: heirs and beneficiaries"],
   },
 ] as const;
@@ -1087,13 +1396,13 @@ export const INPUT_TABS = [
 export type InputTab = (typeof INPUT_TABS)[number]["id"];
 export const INPUT_TAB_IDS: string[] = INPUT_TABS.map((t) => t.id);
 
-/** Spending and assumptions are not input tabs: the Budget and Market panel holds them (the wizard still has
- * a step for each). */
-export const BUDGET_MARKET_AREAS: readonly string[] = ["spending", "assumptions"];
+/** The market assumptions are not an input tab: the Assumptions bar holds them (the wizard still has
+ * a step for them). */
+export const BUDGET_MARKET_AREAS: readonly string[] = ["assumptions"];
 
-/** The input tab (or Budget and Market area) holding a scenario field, from a validation path like
+/** The input tab (or the Assumptions bar) holding a scenario field, from a validation path like
  * "taxpayer.birth_date". */
-export function inputTabOf(path: string): InputTab | "spending" | "assumptions" | null {
+export function inputTabOf(path: string): InputTab | "assumptions" | null {
   const [head, next] = path.split(".");
   if (["name", "filing_status", "start_year", "end_year"].includes(head)) return "household";
   if (head === "taxpayer" || head === "spouse")
@@ -1130,14 +1439,42 @@ const countsByTab = (items: FieldIssue[]) => {
 const canonicalCounts = (c: Record<string, number>) =>
   JSON.stringify(Object.entries(c).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-/** The input tabs for the navigation. They carry no error badges: the issues fly-out lists problems. */
-export function inputTabDefs(): TabDef[] {
-  return INPUT_TABS.map((t) => ({ id: t.id, label: t.label, short: t.short }));
+/** The input tabs for the navigation. `attention` names the tabs with a problem: they show ●, the
+ * others ✓ (the issues fly-out lists the problems). */
+export function inputTabDefs(attention?: ReadonlySet<string>): TabDef[] {
+  return INPUT_TABS.map((t) => ({
+    id: t.id,
+    label: t.label,
+    short: t.short,
+    badge: attention && attentionMark(attention.has(t.id)),
+  }));
+}
+
+/** ● needs attention, ✓ all set. Decoration: the Review checklist and issues fly-out say it in words. */
+export function attentionMark(needs: boolean) {
+  return (
+    <span
+      className={`tab-mark ${needs ? "needs" : "ok"}`}
+      aria-hidden="true"
+      title={needs ? "Needs attention" : "All set"}
+    >
+      {needs ? "●" : "✓"}
+    </span>
+  );
 }
 
 type SetScenario = (patch: Partial<Scenario>) => void;
 
 /** Plan name, filing status and years. `basic` leaves out the end year. */
+/** The start years a plan may have: this year ± 1, widened to include `current`. */
+export function startYearBounds(current: number, now = new Date().getFullYear()) {
+  const ok = Number.isFinite(current);
+  return {
+    min: ok ? Math.min(current, now - 1) : now - 1,
+    max: ok ? Math.max(current, now + 1) : now + 1,
+  };
+}
+
 export function HouseholdFields({
   scenario,
   set,
@@ -1147,6 +1484,9 @@ export function HouseholdFields({
   set: SetScenario;
   basic?: boolean;
 }) {
+  // A plan starts this year, give or take one; the year it was opened with stays allowed, so an
+  // older plan is not flagged for its own start.
+  const [years] = useState(() => startYearBounds(scenario.start_year));
   return (
     <fieldset>
       <legend>Household</legend>
@@ -1160,13 +1500,7 @@ export function HouseholdFields({
           onChange={(e) => {
             const status = e.target.value;
             if (status === "mfj") set({ filing_status: status });
-            else
-              set({
-                filing_status: status,
-                spouse: null,
-                accounts: scenario.accounts.filter((a) => a.account.owner !== "spouse"),
-                ...healthWithoutSpouse(scenario),
-              });
+            else if (confirmRemoveSpouse(scenario)) set(withoutSpouse(scenario, status));
           }}
         >
           <option value="mfj">Married filing jointly</option>
@@ -1175,11 +1509,23 @@ export function HouseholdFields({
         </select>
       </Field>
       <Field label="Start year" help="start_year">
-        <NumberInput value={scenario.start_year} onValue={(n) => set({ start_year: n })} />
+        <NumberInput
+          min={years.min}
+          max={years.max}
+          inputMode="numeric"
+          data-path="start_year"
+          value={scenario.start_year}
+          onValue={(n) => set({ start_year: n })}
+        />
       </Field>
       {!basic && (
         <Field label="End year (blank: last life expectancy)" help="end_year">
-          <NumberInput nullable value={scenario.end_year} onValue={(n) => set({ end_year: n })} />
+          <NumberInput
+            nullable
+            inputMode="numeric"
+            value={scenario.end_year}
+            onValue={(n) => set({ end_year: n })}
+          />
         </Field>
       )}
     </fieldset>
@@ -1191,11 +1537,14 @@ export function SpendingFields({
   scenario,
   set,
   onOpenHealthCosts,
+  guided = false,
 }: {
   scenario: Scenario;
   set: SetScenario;
   /** Goes to the Health costs area (the Health tab, or the wizard's own copy of it). */
   onOpenHealthCosts?: () => void;
+  /** The guided wizard: no working-years floor note and no pointer to a panel it lacks. */
+  guided?: boolean;
 }) {
   return (
     <fieldset className="spending">
@@ -1205,13 +1554,16 @@ export function SpendingFields({
         <p className="spending-note" data-testid="spending-note">
           {SPENDING_NOTE}
         </p>
-        <p className="spending-note" data-testid="spending-floor-note">
-          {SPENDING_FLOOR_NOTE}
-        </p>
+        {!guided && (
+          <p className="spending-note" data-testid="spending-floor-note">
+            {SPENDING_FLOOR_NOTE}
+          </p>
+        )}
       </PhoneFold>
       <MoneyInput
         label="Annual spending (today's $)"
         help="spending.annual"
+        per="yr"
         value={scenario.spending.annual}
         onChange={(v) => set({ spending: { ...scenario.spending, annual: v } })}
       />
@@ -1221,7 +1573,7 @@ export function SpendingFields({
         checked={scenario.spending.indexed}
         onChange={(on) => set({ spending: { ...scenario.spending, indexed: on } })}
       />
-      <p className="muted help">The spending strategy is in the Budget and Market panel.</p>
+      {!guided && <p className="muted help">The spending strategy is on the Spending tab.</p>}
       {onOpenHealthCosts && (
         <p className="muted help">
           Health premiums and out-of-pocket medical are not part of this amount:{" "}
@@ -1239,8 +1591,16 @@ export function SpendingFields({
   );
 }
 
-/** Inflation and the four fixed returns. */
-export function AssumptionsFields({ scenario, set }: { scenario: Scenario; set: SetScenario }) {
+/** Inflation and the four fixed returns (`realEstate` false: the wizard, which has no property). */
+export function AssumptionsFields({
+  scenario,
+  set,
+  realEstate = true,
+}: {
+  scenario: Scenario;
+  set: SetScenario;
+  realEstate?: boolean;
+}) {
   const returns = scenario.assumptions.returns;
   const setReturn = (cls: string, v: string) =>
     set({ assumptions: { ...scenario.assumptions, returns: { ...returns, [cls]: v } } });
@@ -1282,13 +1642,33 @@ export function AssumptionsFields({ scenario, set }: { scenario: Scenario; set: 
         value={returns.cash}
         onChange={(v) => setReturn("cash", v)}
       />
-      <PercentInput
-        label="Real estate return"
-        help="assumptions.returns.real_estate"
-        value={returns.real_estate}
-        onChange={(v) => setReturn("real_estate", v)}
-      />
+      {realEstate && (
+        <PercentInput
+          label="Real estate return"
+          help="assumptions.returns.real_estate"
+          value={returns.real_estate}
+          onChange={(v) => setReturn("real_estate", v)}
+        />
+      )}
     </fieldset>
+  );
+}
+
+/** How much of the savings is taxed when withdrawn, tax-free (Roth) or neither (input-screens.md §6.1). */
+function TaxTypeTotals({ accounts }: { accounts: readonly AccountPlan[] }) {
+  if (accounts.length === 0) return null;
+  const sums = { pre: 0, roth: 0, other: 0 };
+  for (const p of accounts)
+    for (const [b, v] of buckets(p.account)) {
+      if (b === "Pre-tax") sums.pre += v;
+      else if (b === "Roth") sums.roth += v;
+      else sums.other += v;
+    }
+  return (
+    <p className="muted" data-testid="tax-type-totals">
+      Taxed when withdrawn {money(sums.pre)} · Tax-free (Roth) {money(sums.roth)} · Other{" "}
+      {money(sums.other)}
+    </p>
   );
 }
 
@@ -1310,17 +1690,21 @@ export function AccountsFields({
     <fieldset className="accounts">
       <legend>Accounts (balances at December 31 before the start year)</legend>
       <Explainer id="accounts" />
+      <TaxTypeTotals accounts={scenario.accounts} />
       <RepeatingList<AccountPlan>
         label="Accounts"
         noun="account"
-        addLabel="Add account"
+        addLabel="Add an account"
         items={scenario.accounts}
         onChange={(accounts) => set({ accounts })}
         itemName={(p) => p.account.name || p.account.id}
         columns={[
           { header: "Name", cell: (p) => p.account.name || p.account.id },
           { header: "Type", cell: (p) => KIND_LABELS[p.account.kind] ?? p.account.kind },
-          { header: "Owner", cell: (p) => capitalize(p.account.owner) },
+          {
+            header: "Owner",
+            cell: (p) => personName(personNames(scenario), p.account.owner),
+          },
           { header: "Balance ($)", cell: (p) => money(accountBalance(p)), numeric: true },
         ]}
         totals={(all) => [
@@ -1331,26 +1715,25 @@ export function AccountsFields({
         ]}
         warn={accountWarning}
         reorder
-        types={[
-          "cash",
-          "taxable",
-          "traditional_ira",
-          "roth_ira",
-          "employer_plan",
-          "hsa",
-          "alternative",
-        ].map((k) => [k, KIND_LABELS[k]])}
+        types={ACCOUNT_CHOICES}
+        chooser={{
+          question: "What kind of account?",
+          note: "Pensions and annuities go under Income.",
+        }}
         empty="No accounts yet. Add each cash, brokerage, IRA, 401(k) and HSA balance you hold."
         newItem={(kind) => newAccount(kind ?? "cash", scenario)}
         duplicate={(p) => duplicateAccount(p, scenario)}
-        renderEditor={(plan, update, _i, remove) => (
+        ready={(p) =>
+          isAmount(p.account[mainBalance(p.account.kind)]) &&
+          (p.account.kind !== "taxable" || isAmount(p.account.cost_basis))
+        }
+        renderEditor={(plan, update) => (
           <AccountFields
             plan={plan}
             owners={owners}
             names={personNames(scenario)}
             startYear={scenario.start_year}
             onChange={update}
-            onRemove={remove}
             result={result}
             hsaMedical={{
               medical: workingMedical(scenario),
@@ -1396,6 +1779,10 @@ export default function ScenarioForm({
   const [tab, setTab] = standalone ? own : [controlledTab, onTab];
   const ref = useRef<HTMLFormElement>(null);
   const [fields, recount] = useInvalidFields(ref);
+  // Recounted after every change of the inputs too, not only typing: an added row, an undo or a
+  // chat edit can make a field or row invalid (and the plan as loaded is checked at once).
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- recount when the inputs change
+  useEffect(() => recount(), [scenario]);
   const invalid = countsByTab(fields);
   const counts = canonicalCounts(invalid);
   useEffect(() => {
@@ -1444,14 +1831,16 @@ export default function ScenarioForm({
             <HouseholdFields scenario={scenario} set={set} />
 
             <PersonFields
-              title="Taxpayer"
+              owner="taxpayer"
               person={scenario.taxpayer}
+              startYear={scenario.start_year}
               onChange={(p) => set({ taxpayer: p })}
             />
             {scenario.spouse && (
               <PersonFields
-                title="Spouse"
+                owner="spouse"
                 person={scenario.spouse}
+                startYear={scenario.start_year}
                 onChange={(p) => set({ spouse: p })}
               />
             )}
@@ -1463,7 +1852,7 @@ export default function ScenarioForm({
           <>
             <Explainer id="income" />
             <PersonIncomeFields
-              title="Taxpayer wages and Social Security"
+              owner="taxpayer"
               person={scenario.taxpayer}
               ssOff={scenario.never_claim_social_security ?? false}
               claimLocked={scenario.ss_claim_early_reinvest ?? false}
@@ -1471,13 +1860,14 @@ export default function ScenarioForm({
             />
             {scenario.spouse && (
               <PersonIncomeFields
-                title="Spouse wages and Social Security"
+                owner="spouse"
                 person={scenario.spouse}
                 ssOff={scenario.never_claim_social_security ?? false}
                 claimLocked={scenario.ss_claim_early_reinvest ?? false}
                 onChange={(p) => set({ spouse: p })}
               />
             )}
+            <PensionsCard scenario={scenario} set={set} />
           </>,
         )}
 
@@ -1492,7 +1882,14 @@ export default function ScenarioForm({
 
         {panel("locations", <LocationsSection scenario={scenario} onChange={onChange} />)}
 
-        {panel("mortgage", <MortgageSection scenario={scenario} onChange={onChange} />)}
+        {panel(
+          "mortgage",
+          <MortgageSection
+            scenario={scenario}
+            onChange={onChange}
+            onOpenMoves={() => setTab("locations")}
+          />,
+        )}
 
         {panel(
           "accounts",
@@ -1504,6 +1901,19 @@ export default function ScenarioForm({
               setTab("health");
               // The tab panel is mounted already; scroll after it is shown.
               setTimeout(() => document.getElementById(OOP_MEDICAL_ID)?.scrollIntoView?.(), 0);
+            }}
+          />,
+        )}
+
+        {panel(
+          "spending",
+          <SpendingTab
+            scenario={scenario}
+            onChange={onChange}
+            onOpenAccounts={() => setTab("accounts")}
+            onOpenHealthCosts={() => {
+              setTab("health");
+              setTimeout(() => document.getElementById(HEALTH_COSTS_ID)?.scrollIntoView?.(), 0);
             }}
           />,
         )}

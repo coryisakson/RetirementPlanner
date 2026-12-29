@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from planner_api.location_prompt import (
+    ISO_COUNTRIES,
     PlaceRequest,
     build_location_prompt,
     compact_json,
@@ -131,3 +132,27 @@ def test_ai_kit_prompt_and_validation(client: TestClient) -> None:
         {"place": "X", "country": "US", "level": "city", "currency": "DOLLARS"},
     ):
         assert client.get("/api/locations/ai-kit", params=bad).status_code == 422, bad
+
+
+PLACE_LISTS = Path(__file__).resolve().parents[1] / "web" / "src" / "data" / "placeLists.json"
+
+
+def test_country_codes_are_whole_codes_and_match_the_web_list() -> None:
+    """Every code is two letters (Andorra and the UAE were once joined as "ADAE" and rejected),
+    and the Ask an AI chat country list offers exactly the codes the server accepts (L-S6)."""
+    assert all(len(c) == 2 for c in ISO_COUNTRIES)
+    assert {"AD", "AE"} <= ISO_COUNTRIES
+    web = json.loads(PLACE_LISTS.read_text(encoding="utf-8"))
+    assert set(web["currencies"]) == ISO_COUNTRIES
+    for code, currency in web["currencies"].items():
+        assert currency is None or (len(currency) == 3 and currency.isupper()), code
+    for code in web["regions"]:
+        assert code in ISO_COUNTRIES
+
+
+def test_ai_kit_accepts_andorra(client: TestClient) -> None:
+    ok = client.get(
+        "/api/locations/ai-kit",
+        params={"place": "Andorra", "country": "AD", "level": "country", "currency": "EUR"},
+    )
+    assert ok.status_code == 200

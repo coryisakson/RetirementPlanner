@@ -252,7 +252,8 @@ def test_set_health_inflation_and_clear_it(client: TestClient) -> None:
     assert _draft(client, pid)["assumptions"]["health_inflation"] == "0.05"  # type: ignore[index]
     out = a.set_parameter(pid, "assumptions.health_inflation", "")
     assert (out["changes"][0]["before"], out["changes"][0]["after"]) == ("5%", "not set")
-    assert _draft(client, pid)["assumptions"]["health_inflation"] is None  # type: ignore[index]
+    # Cleared back to the saved version's value: no draft is left (UX I-S0, I9).
+    assert _draft(client, pid) is None
     with pytest.raises(Invalid, match="percentage"):
         a.set_parameter(pid, "assumptions.inflation", "")  # not nullable
 

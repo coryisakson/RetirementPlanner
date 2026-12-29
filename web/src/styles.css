@@ -205,6 +205,84 @@ legend {
   min-width: 0;
 }
 
+.field-with-hint > .field,
+.field-with-hint > .has-help > .field {
+  margin-bottom: 0;
+}
+
+.field-hint {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--fg-muted);
+  font-size: 0.85rem;
+}
+
+/* A number box with its unit inside: "$ 11,000 /yr", "6.5 %". */
+.affix {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.affix > input {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+/* The unit sits where the browser's arrows would be. */
+.affix > input {
+  appearance: textfield;
+}
+
+.affix > input::-webkit-inner-spin-button,
+.affix > input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* "11,000" drawn over the box's own "11000" while it is not focused. */
+.affix > input.shows-grouped {
+  color: transparent;
+}
+
+.affix-shown::after {
+  content: attr(data-shown);
+  position: absolute;
+  top: 50%;
+  left: calc(0.4rem + 1px);
+  transform: translateY(-50%);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+.affix-shown.after-prefix::after {
+  left: calc(1.2rem + 1px);
+}
+
+.affix > input.has-prefix {
+  padding-left: 1.2rem;
+}
+
+.affix[data-prefix]::before,
+.affix[data-suffix]::after {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--fg-muted);
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+.affix[data-prefix]::before {
+  content: attr(data-prefix);
+  left: 0.45rem;
+}
+
+.affix[data-suffix]::after {
+  content: attr(data-suffix);
+  right: 0.45rem;
+}
+
 .row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -278,6 +356,12 @@ legend {
 .has-help > .field > span:first-child,
 .has-help > .check {
   padding-right: 1.6rem;
+}
+
+/* The label line is as tall as the 1.5rem "?" circle, so the circle sits on it and never reaches
+   the input below. */
+.has-help > .field > span:first-child {
+  line-height: 1.5rem;
 }
 
 .has-help > .helptip {
@@ -748,10 +832,6 @@ button.danger {
   border-radius: var(--control-radius);
 }
 
-.toolbar-actions input[aria-label="Version note"] {
-  min-width: 16rem;
-}
-
 .badge {
   margin-left: 0.5rem;
   padding: 0.05rem 0.4rem;
@@ -941,6 +1021,19 @@ button.danger {
   margin: var(--space-1) 0;
 }
 
+.import-preview {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.import-preview .row {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
 .skeleton span {
   display: block;
   height: 2.5rem;
@@ -1122,19 +1215,119 @@ td.winner {
   display: none;
 }
 
-.toolbar-more-body {
+/* The one save-state line next to the plan name (input-screens.md §16). */
+.save-chip {
+  margin: 0;
+  margin-right: auto;
+  font-size: 0.875rem;
+  color: var(--fg-muted);
+}
+
+.save-chip .dot {
+  color: #2e7d32;
+}
+
+.save-chip.kept .dot {
+  color: #b26a00;
+}
+
+.save-chip.failed {
+  color: var(--color-error);
+}
+
+.save-chip.failed .dot {
+  color: var(--color-error);
+}
+
+/* "Save as version N ▾" and the menu that opens below it. */
+.save-split {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0.25rem 0;
+}
+
+.save-split > button.save {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.save-split > button.save-more {
+  min-width: 2.25rem;
+  margin-right: 0.5rem;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.save-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  margin-top: 0.25rem;
+  padding: 0.4rem;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+}
+
+.save-menu[hidden] {
+  display: none;
+}
+
+.save-menu > button {
+  text-align: left;
+}
+
+.save-note {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 100%;
+  font-size: 0.875rem;
+}
+
+.save-note input {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+
+.save-undo-note {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* Phones: the save state and Save at the bottom of the screen while there are changes. */
+.save-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+  border-top: 1px solid var(--border-strong);
 }
 
-.toolbar [role="status"] {
-  margin: 0.15rem 0;
+.save-bar button {
+  min-height: 2.75rem;
 }
 
-button.save.dirty .dot {
-  color: #ffd33d;
+/* Room below the page's last line, so the fixed bar never covers it. */
+.projection:has(.save-bar) {
+  padding-bottom: 4rem;
 }
 
 .inputs > h2,
@@ -1144,6 +1337,28 @@ button.save.dirty .dot {
 
 .tab-badge {
   margin-left: 0.35rem;
+}
+
+.tab-mark {
+  margin-left: 0.35rem;
+  font-size: 0.8em;
+}
+
+.tab-mark.needs {
+  color: var(--color-danger);
+}
+
+.tab-mark.ok {
+  color: var(--color-ok);
+}
+
+.summary-checklist {
+  margin: 0.5rem 0 1rem;
+}
+
+.summary-checklist ul {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
 }
 
 .badge.busy {
@@ -1187,13 +1402,67 @@ button.save.dirty .dot {
   color: var(--fg-muted);
 }
 
-.wizard-steps li.visited::before {
+/* The guided new plan: one centred column, so no box stretches across a wide screen. */
+.wizard {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.wizard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.wizard > progress {
+  width: 100%;
+}
+
+.wizard-steps li.done::before {
   content: "\2713  ";
   color: var(--color-ok);
 }
 
-.wizard-steps li.visited button {
+.wizard-steps li.skipped::before {
+  content: "\2013  ";
   color: var(--fg-muted);
+}
+
+.wizard-steps li.done button,
+.wizard-steps li.skipped button {
+  color: var(--fg-muted);
+}
+
+.wizard-choice {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.wizard-choice .radio {
+  display: block;
+}
+
+.wizard-question {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+}
+
+.wizard-total {
+  font-weight: 600;
+}
+
+.ready-list {
+  list-style: none;
+  padding: 0;
+}
+
+.wizard-continue {
+  margin-left: auto;
+}
+
+.wizard-later {
+  margin-top: 0.5rem;
 }
 
 .wizard-steps li[aria-current="step"] button {
@@ -1201,12 +1470,19 @@ button.save.dirty .dot {
   text-decoration: none;
 }
 
+/* Focus moves to the step heading by script: an outline only for keyboard users. */
 .wizard-step h3:focus {
+  outline: none;
+}
+
+.wizard-step h3:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 
 .wizard-nav {
+  display: flex;
+  justify-content: space-between;
   margin-top: 1rem;
 }
 
@@ -1520,10 +1796,6 @@ ul.profiles {
   .layout {
     padding: 0 0.5rem;
   }
-  .toolbar-actions input[aria-label="Version note"] {
-    min-width: 0;
-    flex: 1 1 10rem;
-  }
   .row {
     grid-template-columns: 1fr;
   }
@@ -1577,8 +1849,32 @@ ul.profiles {
   gap: 0 0.5rem;
 }
 
-.copy-form input {
+/* "Make a copy": the labelled name box, then the note and Create copy / Cancel. */
+.copy-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem 0.5rem;
+}
+
+.copy-form > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.copy-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.copy-name input {
   min-width: 18rem;
+}
+
+.copy-actions {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .callout {
@@ -1989,12 +2285,6 @@ html {
   background: #8a1f11;
 }
 
-.ov-saved {
-  flex: 0 0 8rem;
-  font-size: 0.8rem;
-  color: #b8c7d6;
-}
-
 .ov-rerun {
   flex: 0 0 auto;
   background: transparent;
@@ -2008,10 +2298,6 @@ html {
 
 .ov-menu {
   display: none;
-}
-
-.ov-saved.dirty {
-  color: #ffd479;
 }
 
 /* --- Overview page (base rules, before the media overrides below) ----------- */
@@ -2335,12 +2621,6 @@ html {
   }
 }
 
-@media (max-width: 1180px) {
-  .ov-saved {
-    display: none;
-  }
-}
-
 @media (max-width: 980px) {
   /* Duplicates first: the ending balance goes before the lifetime tax does. */
   .ov-metrics > .ov-secondary {
@@ -2374,12 +2654,6 @@ html {
 
   .ov-chip {
     flex-basis: 6rem;
-  }
-
-  .ov-saved {
-    flex-basis: 5rem;
-    font-size: 0.75rem;
-    white-space: normal;
   }
 
   /* The sidebar becomes a drawer under the header, opened by the Menu button. */
@@ -2501,6 +2775,114 @@ html {
   margin: 0.25rem 0;
 }
 
+/* "Deleted … Undo" (input-screens.md IP12): fixed at the bottom, so it is in view on phones. */
+.undo-toast.snackbar {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  z-index: 110;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+}
+
+.undo-toast.snackbar button.link {
+  color: #93c5fd;
+}
+
+/* An existing item's footer: "Changes apply as you type · Undo", then Delete / Done. */
+.edit-foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: var(--space-4);
+  padding: 0.5rem 0;
+  background: #fff;
+  border-top: 1px solid var(--border);
+}
+
+.edit-foot > p {
+  margin: 0;
+}
+
+/* Nothing to undo yet: the link reads as plain text. */
+.edit-foot button.link:disabled {
+  color: inherit;
+  text-decoration: none;
+  cursor: default;
+}
+
+.edit-foot .drawer-foot {
+  margin-top: 0.5rem;
+}
+
+/* Compare where to live (locations-ui.md §2.9): the options, then one card per result. */
+.where-options,
+.where-results {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.where-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.25rem 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.where-letter {
+  font-weight: 600;
+  min-width: 1.5rem;
+}
+
+.where-remove {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.where-problem {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.where-result {
+  margin-bottom: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.where-result p {
+  margin: 0 0 0.25rem;
+}
+
+.where-result-title {
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .where-option {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.5rem;
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .where-result button {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
 .update-chip {
   font-size: 0.85rem;
   padding: 0.15rem 0.6rem;
@@ -2577,6 +2959,206 @@ html {
   padding: var(--space-2) var(--space-4) var(--space-4);
 }
 
+/* A 28rem panel has no room for two field columns: one column, and nothing wider than it. */
+.drawer-body .row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A draft's Cancel / Add: the add button last, on the right. */
+.drawer-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: var(--space-4);
+}
+
+/* A sheet's footer stays in view while its fields scroll (locations-ui.md §4). */
+.drawer-foot.sheet-foot {
+  position: sticky;
+  bottom: 0;
+  padding: 0.5rem 0;
+  background: #fff;
+  border-top: 1px solid var(--border);
+}
+
+/* Delete in a footer: red text on the left, apart from Done. */
+button.danger-text {
+  margin-right: auto;
+  background: none;
+  border-color: transparent;
+  color: var(--color-danger);
+  text-decoration: underline;
+}
+
+/* --- where you live: Now and the moves (locations-ui.md §2.1) ------------------------- */
+.year-strip {
+  display: flex;
+  margin: 0 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.year-strip-part {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border-left: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.year-strip-part:first-child {
+  border-left: none;
+}
+
+.year-strip-year {
+  font-weight: 600;
+}
+
+.move-rows {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}
+
+.move-rows > li {
+  border-bottom: 1px solid var(--border);
+}
+
+/* The whole row opens its sheet: when, place, years, then "Change" or ›; notes wrap below. */
+button.move-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto auto;
+  gap: 0.15rem 1rem;
+  align-items: baseline;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.25rem;
+  background: #fff;
+  border: none;
+  border-radius: 0;
+  color: var(--fg);
+  font-weight: normal;
+  text-align: left;
+}
+
+button.move-row:hover {
+  background: var(--bg-selected);
+}
+
+.move-when {
+  font-weight: 600;
+}
+
+.move-place {
+  overflow-wrap: anywhere;
+}
+
+.move-open {
+  color: var(--color-action);
+}
+
+.move-note {
+  grid-column: 2 / -1;
+  font-size: 0.85rem;
+}
+
+.move-problem {
+  margin: 0 0 0.5rem;
+}
+
+.quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+/* An empty exchange rate on a place card: amber, never folded away. */
+.needed-field {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid #d4a72c;
+  border-radius: 4px;
+  background: #fff8e5;
+}
+
+/* A place in the plan (L-S5): status line, values to fill in (amber), library update. */
+.place-status {
+  margin: 0 0 0.5rem;
+}
+.to-fill-in {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem;
+  border: 1px solid #d4a72c;
+  border-radius: 4px;
+  background: #fff8e5;
+}
+.to-fill-in h4,
+.collapsible-body h4 {
+  margin: 0.5rem 0 0.25rem;
+}
+.fill-in p.small {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+.library-update {
+  margin: 0.75rem 0;
+  padding: 0.5rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+.place-remove {
+  margin-top: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.place-remove span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal; /* .row-actions is nowrap */
+}
+@media (max-width: 640px) {
+  .place-remove button,
+  .library-update button {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 899px) {
+  .year-strip {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Each row becomes a card: place on its own line, wrapping, never cut. */
+  button.move-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .move-place,
+  .move-years,
+  .move-note {
+    grid-column: 1 / -1;
+  }
+
+  .move-open {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  button.add-move {
+    width: 100%;
+  }
+
+  .quick-picks button {
+    min-height: 2.75rem;
+  }
+}
+
 /* Issues fly-out rows: full-width wrapping text, never truncated. */
 .issue-list {
   list-style: none;
@@ -2615,21 +3197,102 @@ html {
   }
 }
 
+/* A list on a phone is a stack of cards: the whole card opens the editor (I-S10). */
+.card-list {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.list-card {
+  position: relative;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.list-card[aria-current="true"] {
+  background: var(--bg-selected);
+}
+
+.list-card-open {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.list-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.list-card-rest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.list-card-warning {
+  margin: 0;
+  padding: 0 0.75rem 0.6rem;
+  color: #8a5a00;
+  font-size: 0.9rem;
+}
+
+.list-card-move {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0 0.5rem 0.5rem;
+}
+
+.list-card-total {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.6rem 0.75rem;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  /* The editor is a full-screen sheet under the header's top edge, with its footer in view. */
+  .drawer {
+    top: 0;
+    border-left: 0;
+    box-shadow: none;
+    z-index: 120;
+  }
+
+  .drawer-head button,
+  .drawer-foot button,
+  .list-card-move button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
+  .drawer-foot {
+    flex-wrap: wrap;
+  }
+}
+
 /* --- phone widths: after every base rule above so these win --------------------- */
 @media (max-width: 480px) {
   /* Text inputs with a minimum width must not push past the screen. */
-  .toolbar-actions input[aria-label="Version note"],
-  .copy-form input {
+  .save-note input,
+  .copy-name input {
     min-width: 0;
     max-width: 100%;
   }
 
-  /* The fixed header cannot fit every chip at 375px: drop the save-state text (the Save
-     button shows the dirty dot) and tighten the metric columns. */
-  .ov-saved {
-    display: none;
-  }
-
+  /* The fixed header cannot fit every chip at 375px: tighten the metric columns. */
   .ov-metric {
     flex-basis: 4.5rem;
   }
@@ -3020,8 +3683,9 @@ html {
     gap: 0.35rem 0.5rem;
   }
 
-  .toolbar-more {
+  .save-chip {
     flex: 1 1 100%;
+    order: 1;
   }
 
   /* The Overview's answer is a sentence: smaller than the desktop banner so it fits two lines. */
@@ -3035,15 +3699,6 @@ html {
     min-height: 2rem;
     cursor: pointer;
     color: var(--color-action);
-  }
-
-  .toolbar-more-body {
-    padding-bottom: 0.35rem;
-  }
-
-  .toolbar-more-body input {
-    flex: 1 1 100%;
-    min-width: 0;
   }
 
   .app-header.compact .app-wordmark {
@@ -3148,6 +3803,15 @@ html {
   .wizard-nav {
     flex-direction: row;
     align-items: center;
+  }
+
+  /* Create plan stays in reach while the checklist and details scroll. */
+  .wizard-create {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 0.5rem 0;
+    background: #fff;
   }
 }
 
@@ -3612,7 +4276,7 @@ button.resume-continue {
     align-self: stretch;
   }
 
-  /* Continue and Try a what-if at their natural widths on one row; at 320px the second wraps. */
+  /* Continue and Make a copy at their natural widths on one row; at 320px the second wraps. */
   .resume-actions {
     flex-direction: row;
     flex-wrap: wrap;
@@ -3633,8 +4297,12 @@ button.resume-continue {
   }
 
   /* An open copy form: the name gets a full row, Create copy and Cancel sit beneath it. */
-  .home .copy-form input {
+  .home .copy-name {
     flex: 1 1 100%;
+  }
+
+  .home .copy-name input {
+    min-width: 0;
   }
 
   .home .copy-form button {
@@ -3735,3 +4403,75 @@ button.resume-continue {
 }
 
 /* --- end home page ------------------------------------------------------------------ */
+
+/* --- places library (locations-ui.md §2.5, §2.6) -------------------------------------- */
+.library-card {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.library-card h4 {
+  margin: 0 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.library-actions {
+  align-items: center;
+}
+
+.place-search {
+  width: 100%;
+  max-width: 24rem;
+  margin-bottom: var(--space-3);
+}
+
+.place-menu {
+  position: relative;
+}
+
+.place-menu summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  list-style: none;
+}
+
+.place-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.place-menu-items {
+  position: absolute;
+  right: 0;
+  z-index: 20;
+  margin-top: 4px;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+}
+
+.ai-steps textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .library-actions .use-in-plan {
+    flex: 1 0 100%;
+    text-align: center;
+  }
+
+  .ai-steps textarea {
+    min-height: 50vh;
+  }
+}

@@ -21,7 +21,6 @@ function props(patch: Partial<OverviewHeaderProps> = {}): OverviewHeaderProps {
     result: FUNDED,
     real: false,
     status: "updated",
-    dirty: false,
     issues: 0,
     onOpenIssues: () => {},
     ...patch,
@@ -40,7 +39,8 @@ test("shows the headline figures of the live projection with full names", () => 
   ).toHaveTextContent("$24,580");
   expect(b.getByLabelText("Funded state")).toHaveTextContent("Funded through 2027");
   expect(b.getByText("Updated")).toBeInTheDocument();
-  expect(b.getByText("Saved")).toBeInTheDocument();
+  // UX I-S5: the save state is one line in the toolbar, not repeated in this header.
+  expect(b.queryByText("Saved")).toBeNull();
 });
 
 test("the real toggle switches the figures to real dollars and says so", () => {
@@ -59,11 +59,11 @@ test("shows Calculating... while the projection runs and Error when it failed", 
   expect(within(banner()).getByText("Error")).toBeInTheDocument();
 });
 
-test("shows the shortfall in years, and unsaved changes", () => {
-  render(<OverviewHeader {...props({ result: RESULT, dirty: true })} />);
+test("shows the shortfall in years", () => {
+  render(<OverviewHeader {...props({ result: RESULT })} />);
   const b = within(banner());
   expect(b.getByLabelText("Funded state")).toHaveTextContent("Shortfall from ");
-  expect(b.getByText("Unsaved changes")).toBeInTheDocument();
+  expect(b.queryByText("Unsaved changes")).toBeNull();
 });
 
 test("placeholders without a result", () => {
@@ -85,8 +85,8 @@ test("the issues button opens the first issue", () => {
   expect(onOpenIssues).toHaveBeenCalledTimes(1);
 });
 
-test("has no collapse button: metrics are at the left, issues and save status sit at the right", () => {
-  render(<OverviewHeader {...props({ issues: 2, dirty: true })} />);
+test("has no collapse button: metrics are at the left, issues and run status sit at the right", () => {
+  render(<OverviewHeader {...props({ issues: 2 })} />);
   const b = within(banner());
   expect(b.queryByRole("button", { name: /overview/i })).not.toBeInTheDocument();
   const metrics = banner().querySelector(".ov-metrics")!;
@@ -99,7 +99,6 @@ test("has no collapse button: metrics are at the left, issues and save status si
   );
   const end = banner().querySelector(".ov-end")!;
   expect(within(end as HTMLElement).getByRole("button", { name: /2 issues/ })).toBeVisible();
-  expect(within(end as HTMLElement).getByText("Unsaved changes")).toBeVisible();
   expect(within(end as HTMLElement).getByText("Updated")).toBeVisible();
   // Order in the bar: metrics, then the right-hand group.
   expect(metrics.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

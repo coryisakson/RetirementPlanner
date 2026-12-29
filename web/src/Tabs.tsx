@@ -139,13 +139,23 @@ export function Collapsible({
   title,
   summary,
   children,
+  reveal = 0,
+  defaultOpen = true,
 }: {
   id: string;
   title: string;
   summary: string;
   children: ReactNode;
+  /** Whether the body starts open before the reader has chosen. */
+  defaultOpen?: boolean;
+  /** Opens the body each time it goes up (a link elsewhere asked for this part). */
+  reveal?: number;
 }) {
-  const [open, setOpen] = useStoredFlag(`open.${id}`, true);
+  const [open, setOpen] = useStoredFlag(`open.${id}`, defaultOpen);
+  useEffect(() => {
+    if (reveal > 0) setOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when asked again
+  }, [reveal]);
   const bodyId = `collapsible-${id.replace(/[^\w-]/g, "-")}`;
   return (
     <div className="collapsible">

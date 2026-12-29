@@ -7,8 +7,8 @@ import { mergeRepeat, repeatItems } from "./OneOffSpending";
 import ProjectionPage from "./ProjectionPage";
 import { spendingSplit } from "./SpendingSplit";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openDrawer } from "./testServer";
-import BudgetMarketBar from "./BudgetMarketBar";
+import { SAVE_BUTTON, fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
+import SpendingTab from "./SpendingTab";
 import YearTable from "./YearTable";
 
 // Plan 8's real shape: 30 items, 2027 "30000.00" growing 2.5% a year to 2056 "61392.22", blank labels.
@@ -21,7 +21,8 @@ const PLAN8_ITEMS: OneOffSpending[] = Array.from({ length: 30 }, (_, i) => ({
 function withItems(one_off: OneOffSpending[] | undefined): Scenario {
   const spending = { ...SAMPLE.spending, one_off };
   if (one_off === undefined) delete spending.one_off;
-  return { ...SAMPLE, start_year: 2027, spending };
+  // No end year: the plan runs to the last life expectancy (2065), so the helper's years fit.
+  return { ...SAMPLE, start_year: 2027, end_year: null, spending };
 }
 
 let latest: Scenario | null = null;
@@ -32,17 +33,7 @@ function Harness({ initial }: { initial: Scenario }) {
     latest = s;
     setScenario(s);
   };
-  return (
-    <BudgetMarketBar
-      planId={1}
-      scenario={scenario}
-      onChange={onChange}
-      saved={initial}
-      result={null}
-      savedResult={null}
-      real={false}
-    />
-  );
+  return <SpendingTab scenario={scenario} onChange={onChange} />;
 }
 
 beforeEach(legacyLanding);
@@ -57,8 +48,6 @@ function openSpending(initial: Scenario) {
       <Harness initial={initial} />
     </QueryClientProvider>,
   );
-  const toggle = screen.getByRole("button", { name: /Budget and Market/ });
-  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
   return screen.getByRole("group", { name: "One-time spending items" });
 }
 
@@ -96,7 +85,7 @@ test("mergeRepeat skips years that already have an item and never overwrites", (
   ]);
 });
 
-test("the Budget and Market panel lists plan 8's items with blank labels, without rewriting them", () => {
+test("the Spending tab lists plan 8's items with blank labels, without rewriting them", () => {
   const group = openSpending(withItems(PLAN8_ITEMS));
   expect(rows(group)).toHaveLength(30);
   expect(rows(group)[0]).toHaveTextContent("2027—$30,000");
@@ -124,21 +113,35 @@ test("missing or empty one_off renders an empty list and writes nothing", () => 
 
 test("add, edit and remove rows; a scenario without one_off gains it only on add", () => {
   const group = openSpending(withItems(undefined));
-  fireEvent.click(within(group).getByRole("button", { name: "Add item" }));
-  expect(latest!.spending.one_off).toEqual([{ year: 2027, amount: "0", label: "" }]);
+  const addButton = () => within(group).getAllByRole("button", { name: "Add item" })[0];
+  const draft = () => within(group).getByRole("dialog", { name: "New item" });
+  fireEvent.click(addButton());
+  // A draft: the amount starts empty and nothing is written until Add.
+  expect(within(draft()).getByLabelText("Amount of item 1")).toHaveValue(null);
+  expect(within(draft()).getByRole("button", { name: "Add item" })).toBeDisabled();
+  expect(latest).toBeNull();
   fireEvent.change(within(group).getByLabelText("Amount of item 1"), {
     target: { value: "12500.50" },
   });
   fireEvent.change(within(group).getByLabelText("Label of item 1"), { target: { value: "Car" } });
-  fireEvent.click(within(group).getByRole("button", { name: "Add item" }));
-  fireEvent.change(within(group).getByLabelText("Year of item 2"), { target: { value: "2031" } });
+  expect(latest).toBeNull();
+  fireEvent.click(within(draft()).getByRole("button", { name: "Add item" }));
   expect(latest!.spending.one_off).toEqual([
-    { year: 2027, amount: "12500.50", label: "Car" },
-    { year: 2031, amount: "0", label: "" },
+    { year: 2027, amount: "12500.50", label: "Car", todays_dollars: true },
+  ]);
+  fireEvent.click(addButton());
+  fireEvent.change(within(group).getByLabelText("Year of item 2"), { target: { value: "2031" } });
+  fireEvent.change(within(group).getByLabelText("Amount of item 2"), { target: { value: "0" } });
+  fireEvent.click(within(draft()).getByRole("button", { name: "Add item" }));
+  expect(latest!.spending.one_off).toEqual([
+    { year: 2027, amount: "12500.50", label: "Car", todays_dollars: true },
+    { year: 2031, amount: "0", label: "", todays_dollars: true },
   ]);
   openDrawer("Car (2027)");
-  fireEvent.click(within(group).getByRole("button", { name: "Delete Car (2027)" }));
-  expect(latest!.spending.one_off).toEqual([{ year: 2031, amount: "0", label: "" }]);
+  fireEvent.click(within(group).getByRole("button", { name: "Delete item" }));
+  expect(latest!.spending.one_off).toEqual([
+    { year: 2031, amount: "0", label: "", todays_dollars: true },
+  ]);
   // Nothing else in the scenario changed.
   expect({ ...latest!, spending: { ...latest!.spending, one_off: undefined } }).toEqual({
     ...withItems(undefined),
@@ -152,11 +155,11 @@ test("repeat helper form adds rows and reports skipped duplicate years", () => {
   const set = (label: string, value: string) =>
     fireEvent.change(within(helper).getByLabelText(label), { target: { value } });
   const add = within(helper).getByRole("button", { name: "Add one item per year" });
-  set("First-year amount (nominal $)", "");
+  set("First-year amount (that year's dollars)", "");
   expect(add).toBeDisabled();
   set("Start year", "2060");
   set("End year", "2062");
-  set("First-year amount (nominal $)", "10000");
+  set("First-year amount (that year's dollars)", "10000");
   set("Yearly growth (%)", "3");
   fireEvent.click(add);
   expect(latest!.spending.one_off).toEqual([
@@ -189,13 +192,13 @@ test("save round-trip: an edited amount is the only change in the new version", 
     </QueryClientProvider>,
   );
   await screen.findByRole("form", { name: "Scenario" });
-  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
+  openTab("Spending");
   const group = screen.getByRole("group", { name: "One-time spending items" });
   openDrawer("One-time item (2029)");
   fireEvent.change(within(group).getByLabelText("Amount of item 3"), {
     target: { value: "40000.00" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", SAVE_BUTTON));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   const saved = server.plans.get(1)!.scenarios.get(2)!;
   const expected = PLAN8_ITEMS.map((o, i) => (i === 2 ? { ...o, amount: "40000.00" } : o));
@@ -257,10 +260,25 @@ test("Show math panel shows the spending split for a year with a one-time item",
   expect(dl).toHaveTextContent(/total spending need\$149,500/);
 });
 
-test("Add item opens the drawer on the new item; Duplicate copies it to the next year", () => {
+test("Add item opens a draft in the next year; Duplicate copies it to the next year", () => {
   const group = openSpending(withItems([{ year: 2030, amount: "9000", label: "Roof" }]));
   fireEvent.click(within(group).getByRole("button", { name: "Add item" }));
-  expect(within(group).getByRole("dialog", { name: "One-time item (2031)" })).toBeInTheDocument();
+  const draft = within(group).getByRole("dialog", { name: "New item" });
+  expect(within(draft).getByLabelText("Year of item 2")).toHaveValue(2031);
+  fireEvent.click(within(draft).getByRole("button", { name: "Cancel" }));
+  expect(latest).toBeNull();
   fireEvent.click(within(group).getByRole("button", { name: "Duplicate Roof (2030)" }));
-  expect(latest!.spending.one_off!.at(-1)).toEqual({ year: 2032, amount: "9000", label: "Roof" });
+  expect(latest!.spending.one_off!.at(-1)).toEqual({ year: 2031, amount: "9000", label: "Roof" });
+});
+
+test("a saved item keeps its nominal meaning until the box is ticked", () => {
+  const group = openSpending(withItems([{ year: 2030, amount: "9000", label: "Roof" }]));
+  openDrawer("Roof (2030)");
+  const box = within(group).getByRole("checkbox", { name: /today's dollars/ });
+  expect(box).not.toBeChecked();
+  expect(latest).toBeNull();
+  fireEvent.click(box);
+  expect(latest!.spending.one_off).toEqual([
+    { year: 2030, amount: "9000", label: "Roof", todays_dollars: true },
+  ]);
 });

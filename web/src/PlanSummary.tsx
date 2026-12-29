@@ -1,10 +1,17 @@
 import type { ReactNode } from "react";
 import type { AccountPlan, CoveragePeriod, HealthPhase, PersonPlan, Scenario } from "./api";
 import CostNotices from "./CostNotices";
-import { effectiveTimeline, housingNotices, locationNotice } from "./costWarnings";
+import { effectiveTimeline, housingNotices, locationNotice, type CostNotice } from "./costWarnings";
 import { money, percent } from "./format";
 import { SPENDING_NOTE } from "./help";
-import { COVERAGE_LABELS, KIND_LABELS, capitalize, humanize } from "./labels";
+import {
+  COVERAGE_LABELS,
+  KIND_LABELS,
+  capitalize,
+  humanize,
+  personName,
+  personNames,
+} from "./labels";
 import {
   PHASE_ORDER,
   PHASE_TITLE,
@@ -25,6 +32,21 @@ export interface PlanSummaryProps {
   onOpenInput: (id: string) => void;
   /** The last SAVED version's scenario: the change list at the top compares against it. */
   saved?: Scenario | null;
+  /** Which tab ids `onOpenInput` can open; the other section headings are plain text. */
+  canOpen?: (id: string) => boolean;
+  /** Show the Print button (default true; the wizard's folded copy leaves it out). */
+  printable?: boolean;
+  /** Opens the page with a checklist (Review tab): these problems, then the premiums not entered
+   * and the cost notices. Each line has an "Edit ›" link. Absent: no checklist (the wizard). */
+  problems?: ChecklistItem[];
+}
+
+export interface ChecklistItem {
+  key: string;
+  text: string;
+  /** Opens this input tab when `go` is not given. */
+  tab?: string;
+  go?: () => void;
 }
 
 const FILING: Record<string, string> = {
@@ -59,19 +81,25 @@ function Section({
   title,
   tab,
   onOpenInput,
+  canOpen,
   children,
 }: {
   title: string;
   tab: string;
   onOpenInput: (id: string) => void;
+  canOpen?: (id: string) => boolean;
   children: ReactNode;
 }) {
   return (
     <section className="summary-section" aria-label={`${title} summary`}>
       <h3>
-        <button type="button" className="link summary-link" onClick={() => onOpenInput(tab)}>
-          {title}
-        </button>
+        {canOpen && !canOpen(tab) ? (
+          title
+        ) : (
+          <button type="button" className="link summary-link" onClick={() => onOpenInput(tab)}>
+            {title}
+          </button>
+        )}
       </h3>
       {children}
     </section>
@@ -149,12 +177,18 @@ export function buckets(a: AccountPlan["account"]): [string, number][] {
 }
 
 /** A read-only, printable one-page summary of every input of the current scenario. */
-export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSummaryProps) {
+export default function PlanSummary({
+  scenario: s,
+  onOpenInput,
+  saved,
+  canOpen,
+  printable = true,
+  problems,
+}: PlanSummaryProps) {
   const changes = saved ? diffScenarios(saved, s) : [];
   const people: [string, PersonPlan][] = [["taxpayer", s.taxpayer]];
   if (s.spouse) people.push(["spouse", s.spouse]);
-  const nameOf = (role: string) =>
-    (role === "spouse" ? s.spouse?.name : s.taxpayer.name) || capitalize(role);
+  const nameOf = (role: string) => personName(personNames(s), role);
   const locationName = (id: string) =>
     [...(s.locations ?? []), ...(s.location ? [s.location] : [])].find((l) => l.id === id)?.name ??
     id;
@@ -186,7 +220,33 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
   const timeline = effectiveTimeline(s);
   const coverage = s.health?.coverage ?? [];
   const oneOff = s.spending.one_off ?? [];
-  const link = { onOpenInput };
+  const link = { onOpenInput, canOpen };
+  const checklist: ChecklistItem[] | null = problems
+    ? [
+        ...problems,
+        ...people.flatMap(([role]) => {
+          const entry = costsOf(s).find((c) => c.person === role);
+          return phasesReached(s, role as Owner)
+            .filter((p) => entry?.[p]?.premium_annual == null || entry[p]?.premium_annual === "")
+            .map((p) => ({
+              key: `premium:${role}:${p}`,
+              text: `${nameOf(role)}: ${PHASE_TITLE[p]} premium not entered (counted as $0)`,
+              tab: "health",
+            }));
+        }),
+        // D7: no typical dividend yield is assumed, so a brokerage left at 0 is listed.
+        ...accounts
+          .filter((a) => a.kind === "taxable" && num(a.dividend_yield as string | undefined) === 0)
+          .map((a) => ({
+            key: `dividends:${a.id}`,
+            text: `${a.name || a.id}: dividends not entered (counted as 0% a year)`,
+            tab: "accounts",
+          })),
+        ...[...housingNotices(s), locationNotice(s)]
+          .filter((n): n is CostNotice => n !== null && n.level === "warn")
+          .map((n) => ({ key: `notice:${n.key}`, text: n.text, tab: n.tab })),
+      ]
+    : null;
 
   return (
     <section className="plan-summary" aria-label="Plan summary">
@@ -199,10 +259,41 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
       </PageAnswer>
       <div className="summary-head">
         <h3>{s.name || "Plan summary"}</h3>
-        <button type="button" className="secondary no-print" onClick={() => window.print()}>
-          Print
-        </button>
+        {printable && (
+          <button type="button" className="secondary no-print" onClick={() => window.print()}>
+            Print
+          </button>
+        )}
       </div>
+
+      {checklist && (
+        <section className="summary-checklist" aria-label="Checklist">
+          <h3>
+            {checklist.length === 0
+              ? "✓ All set"
+              : `${checklist.length} thing${checklist.length === 1 ? "" : "s"} to check`}
+          </h3>
+          {checklist.length === 0 ? (
+            <p>Nothing is missing or in error. Check the figures below against your records.</p>
+          ) : (
+            <ul>
+              {checklist.map((c) => {
+                const open = c.go ?? (c.tab ? () => onOpenInput(c.tab as string) : undefined);
+                return (
+                  <li key={c.key}>
+                    {c.text}{" "}
+                    {open && (
+                      <button type="button" className="link" onClick={open}>
+                        Edit ›
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       {saved && (
         <details className="summary-changes no-print" open={changes.length > 0}>
@@ -235,10 +326,10 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
             ["Life expectancy (years)", true],
           ]}
           rows={people.map(([role, p]) => [
-            capitalize(role),
+            role === "spouse" ? "Your spouse" : "You",
             p.name || dash,
-            p.birth_date,
-            s.start_year - Number(p.birth_date.slice(0, 4)),
+            p.birth_date || dash,
+            p.birth_date ? s.start_year - Number(p.birth_date.slice(0, 4)) : dash,
             p.retirement_date ?? dash,
             p.life_expectancy,
           ])}
@@ -361,18 +452,19 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
         </p>
       </Section>
 
-      <Section title="Locations and timeline" tab="locations" {...link}>
+      <Section title="Where you live" tab="locations" {...link}>
         {timeline.length === 0 ? (
-          <p>No location: US federal tax only.</p>
+          <p>No place to live chosen: US federal tax only.</p>
         ) : (
           <Table
-            name="Location timeline"
-            head={[["From (year)", true], ["Location"], ["Notes"]]}
-            rows={timeline.map((seg) => [
+            name="Where you live"
+            head={[["From (year)", true], ["Until (year)", true], ["Place"], ["Notes"]]}
+            rows={timeline.map((seg, i) => [
               seg.start_year,
+              i + 1 < timeline.length ? timeline[i + 1].start_year - 1 : "onward",
               locationName(seg.location_id),
               [
-                entered.includes(seg) ? "" : "your plan location (no entry saved)",
+                entered.includes(seg) ? "" : "your plan's place (no move saved)",
                 seg.sofa_exemption ? "SOFA exemption" : "",
                 Object.values(seg.feie ?? {}).some((c) => c?.claim_feie) ? "FEIE claimed" : "",
               ]

@@ -1,14 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import CopyToNewPlan from "./CopyToNewPlan";
 import {
   diffVersions,
   getVersion,
+  updateVersion,
   versionExportUrl,
   type HeadlineOrError,
   type VersionDiff,
   type VersionInfo,
 } from "./api";
+import { plainError } from "./errors";
 import { money, when } from "./format";
 import PageAnswer from "./PageAnswer";
 import { historyAnswer } from "./pageAnswers";
@@ -96,7 +98,7 @@ function Compare({ planId, a, b }: { planId: number; a: number; b: number }) {
     queryFn: () => diffVersions(planId, a, b),
   });
   if (diff.isPending) return <p>Comparing…</p>;
-  if (diff.error) return <p role="alert">Compare failed: {diff.error.message}</p>;
+  if (diff.error) return <p role="alert">Compare failed: {plainError(diff.error)}</p>;
   const d = diff.data;
   return (
     <section aria-label="Version comparison" className="compare">
@@ -130,6 +132,71 @@ function Compare({ planId, a, b }: { planId: number; a: number; b: number }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** A version's note with "Edit note": notes can be added or changed after saving (the inputs of a
+ * version never change). */
+function VersionNote({ planId, version }: { planId: number; version: VersionInfo }) {
+  const client = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(version.note);
+  const save = useMutation({
+    mutationFn: (note: string) => updateVersion(planId, version.number, { note }),
+    onSuccess: async () => {
+      setEditing(false);
+      await client.invalidateQueries({ queryKey: ["plan", planId] });
+    },
+  });
+  if (!editing)
+    return (
+      <>
+        {version.note}{" "}
+        <button
+          type="button"
+          className="link"
+          aria-label={`${version.note ? "Edit the note" : "Add a note"} of version ${version.number}`}
+          onClick={() => {
+            setText(version.note);
+            save.reset();
+            setEditing(true);
+          }}
+        >
+          {version.note ? "Edit note" : "Add a note"}
+        </button>
+      </>
+    );
+  return (
+    <form
+      className="inline version-note-form"
+      aria-label={`Change the note of version ${version.number}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate(text.trim());
+      }}
+    >
+      <label>
+        <span className="visually-hidden">Note of version {version.number}</span>
+        <input
+          value={text}
+          maxLength={500}
+          autoFocus
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+        />
+      </label>
+      <button type="submit" disabled={save.isPending}>
+        {save.isPending ? "Saving…" : "Save note"}
+      </button>
+      <button type="button" className="secondary" onClick={() => setEditing(false)}>
+        Cancel
+      </button>
+      {save.error && (
+        <span role="alert" className="error">
+          {plainError(save.error)}
+        </span>
+      )}
+    </form>
   );
 }
 
@@ -192,17 +259,19 @@ export default function VersionHistory({
                   {when(v.created_at)}
                 </td>
                 <td role="cell" data-label="Note" className="stack-note">
-                  {v.note}
+                  <VersionNote planId={planId} version={v} />
                 </td>
                 <td role="cell" className="row-actions">
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => onOpen(v.number)}
-                    aria-label={`Open this version (${v.number})`}
-                  >
-                    Open this version
-                  </button>
+                  {v.number !== current && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => onOpen(v.number)}
+                      aria-label={`Open this version (${v.number})`}
+                    >
+                      Open this version
+                    </button>
+                  )}
                   {v.number !== latest && (
                     <button
                       type="button"
@@ -214,8 +283,7 @@ export default function VersionHistory({
                     </button>
                   )}
                   <CopyToNewPlan
-                    label="Start a new plan from this version"
-                    ariaLabel={`Start a new plan from this version (${v.number})`}
+                    ariaLabel={`Make a copy of version ${v.number}`}
                     defaultName={`Copy of ${planName} (v${v.number})`}
                     getScenario={async () => (await getVersion(planId, v.number)).scenario}
                     copiedFrom={{ plan_id: planId, version: v.number }}

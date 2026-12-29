@@ -45,21 +45,21 @@ test("FEIE checkboxes per person on a segment abroad, warning without wages", ()
   let last: Scenario = PLAN;
   wrap(<Harness onScenario={(s) => (last = s)} />);
   // Only the Stuttgart segment (abroad) has the boxes.
-  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 1, from 2026" }));
-  expect(screen.queryByLabelText(/claim foreign earned income exclusion.*segment 1/)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 2, from 2027" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Now: McCall/ }));
+  expect(screen.queryByLabelText(/claim foreign earned income exclusion.*move 1/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Move in 2027/ }));
   fireEvent.click(
-    screen.getByLabelText("Cory: claim foreign earned income exclusion (Form 2555), segment 2"),
+    screen.getByLabelText("Cory: claim foreign earned income exclusion (Form 2555), move 2"),
   );
   expect(last.location_timeline![1].feie).toEqual({ taxpayer: { claim_feie: true } });
   expect(screen.queryByRole("alert")).toBeNull(); // Cory works until 2030
   fireEvent.click(
-    screen.getByLabelText("Pat: claim foreign earned income exclusion (Form 2555), segment 2"),
+    screen.getByLabelText("Pat: claim foreign earned income exclusion (Form 2555), move 2"),
   );
   expect(screen.getByRole("alert").textContent).toMatch(/Pat has no wages.*excludes \$0/);
-  fireEvent.click(screen.getByLabelText("Cory: also housing exclusion, segment 2"));
+  fireEvent.click(screen.getByLabelText("Cory: also housing exclusion, move 2"));
   expect(last.location_timeline![1].feie!.taxpayer!.claim_housing_exclusion).toBe(true);
-  fireEvent.change(screen.getByLabelText("Cory: qualifying test, segment 2"), {
+  fireEvent.change(screen.getByLabelText("Cory: qualifying test, move 2"), {
     target: { value: "physical_presence" },
   });
   expect(last.location_timeline![1].feie!.taxpayer!.test).toBe("physical_presence");

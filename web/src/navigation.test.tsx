@@ -46,15 +46,15 @@ test("the sidebar shows the results in three groups, with the review's names", a
   ]);
   expect(names("Explore")).toEqual(["Compare", "Market risk"]);
   expect(names("Improve")).toEqual(["Ideas", "Roth"]);
-  expect(names("Inputs")[0]).toBe("Review");
+  expect(names("Inputs").at(-1)).toBe("Review");
   // Nine results tabs; neither History nor Plan summary is one of them.
   expect(OUTPUT_TABS).toHaveLength(9);
   const ids = OUTPUT_TABS.map((t) => t.id as string);
   expect(ids).not.toContain("history");
   expect(ids).not.toContain("summary");
   expect(screen.queryByRole("tab", { name: /history/i })).toBeNull();
-  // Only one item is named "Locations": the input tab.
-  expect(screen.getAllByRole("tab", { name: /Locations/ })).toHaveLength(1);
+  // Only one item is named "Where you live": the input tab.
+  expect(screen.getAllByRole("tab", { name: /Where you live/ })).toHaveLength(1);
 });
 
 test("a tab in the Explore group is the one selected when it is shown", async () => {
@@ -95,7 +95,7 @@ test("?out=history still opens History", async () => {
   expect(await screen.findByRole("table", { name: "Versions" })).toBeVisible();
 });
 
-test("Review your inputs is the first input tab and shows the plan summary", async () => {
+test("Review your inputs is the last input tab and shows the plan summary", async () => {
   openPage();
   await screen.findByRole("tablist", { name: "Inputs" });
   openTab("Review your inputs");
@@ -103,7 +103,7 @@ test("Review your inputs is the first input tab and shows the plan summary", asy
   expect(summary).toBeVisible();
   expect(window.location.hash).toContain("in=review");
   expect(selectedTabs()).toEqual(["input-tab-review"]);
-  openTab("Household");
+  openTab("You and your household");
   expect(screen.queryByRole("region", { name: "Plan summary" })).toBeNull();
 });
 

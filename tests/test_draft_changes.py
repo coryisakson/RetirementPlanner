@@ -96,16 +96,63 @@ def test_undo_to_the_saved_version_drops_the_draft(client: TestClient) -> None:
     assert _annual(client, pid) == "91000.00"
 
 
+def test_write_back_to_the_saved_version_drops_the_draft(client: TestClient) -> None:
+    """UX I-S0 (I9): edits typed back to the saved values leave no draft to reopen; the change is
+    logged, so undo brings the edit back."""
+    pid = _plan(client)
+    saved = str(_STORED["spending"]["annual"])
+    _put(client, pid, "91000.00")
+    r = _put(client, pid, saved)
+    assert r.status_code == 200
+    d = client.get(f"/api/plans/{pid}").json()
+    assert d["draft"] is None and d["has_draft"] is False and d["draft_rev"] == 2
+    assert client.get(f"/api/plans/{pid}/changes").json()[0]["rev"] == 2
+    client.post(f"/api/plans/{pid}/undo")
+    assert _annual(client, pid) == "91000.00"
+
+
+def test_write_of_the_saved_version_without_a_draft_is_not_a_change(client: TestClient) -> None:
+    pid = _plan(client)
+    r = _put(client, pid, str(_STORED["spending"]["annual"]))
+    assert r.json()["draft"] is None and r.json()["draft_rev"] == 0
+    assert client.get(f"/api/plans/{pid}/changes").json() == []
+
+
 def test_undo_is_refused_when_there_is_nothing_to_undo(client: TestClient) -> None:
     pid = _plan(client)
-    assert client.post(f"/api/plans/{pid}/undo").status_code == 409
-    _put(client, pid, "91000.00")
-    client.delete(f"/api/plans/{pid}/draft")
     assert client.post(f"/api/plans/{pid}/undo").status_code == 409
     _put(client, pid, "91000.00")
     client.post(f"/api/plans/{pid}/versions", json={"scenario": _scn("91000.00")})
     assert client.post(f"/api/plans/{pid}/undo").status_code == 409
     assert client.post("/api/plans/999/undo").status_code == 404
+
+
+def test_discard_is_logged_and_undo_brings_the_draft_back(client: TestClient) -> None:
+    """UX I-S5 (I8): Discard used to leave nothing to undo (this test file asserted a 409 after a
+    discard until then); it is now a logged change, so Undo restores the discarded draft on the
+    version it was based on, and undoing again discards it once more."""
+    pid = _plan(client)
+    client.post(f"/api/plans/{pid}/versions", json={"scenario": _scn("50000.00")})  # version 2
+    _put(client, pid, "91000.00")  # a draft on version 1, not on the latest
+    r = client.delete(f"/api/plans/{pid}/draft")
+    assert r.status_code == 200 and r.json()["draft"] is None
+    (c, *_) = client.get(f"/api/plans/{pid}/changes").json()
+    assert c["summary"] == "Discarded changes" and c["rev"] == r.json()["draft_rev"]
+    u = client.post(f"/api/plans/{pid}/undo")
+    assert u.status_code == 200, u.text
+    draft = u.json()["plan"]["draft"]
+    assert draft["scenario"]["spending"]["annual"] == "91000.00"
+    assert draft["base_version"] == 1
+    client.post(f"/api/plans/{pid}/undo")  # redo the discard
+    assert _annual(client, pid) is None
+
+
+def test_discard_without_a_draft_logs_nothing(client: TestClient) -> None:
+    pid = _plan(client)
+    r = client.delete(f"/api/plans/{pid}/draft")
+    assert r.status_code == 200
+    assert client.get(f"/api/plans/{pid}/changes").json() == []
+    assert client.post(f"/api/plans/{pid}/undo").status_code == 409
 
 
 def test_undo_after_undone_draft_and_new_version_cannot_redo(client: TestClient) -> None:

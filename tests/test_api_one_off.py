@@ -53,10 +53,12 @@ def test_one_off_round_trips_through_a_version(client: TestClient) -> None:
     pid = r.json()["id"]
     got = client.get(f"/api/plans/{pid}/versions/1").json()["scenario"]
     assert got["spending"]["one_off"] == PLAN8_ONE_OFF
-    # A draft and a new version from what came back keep it unchanged.
-    r = client.put(f"/api/plans/{pid}/draft", json={"scenario": got, "base_version": 1})
+    # A draft and a new version from what came back keep it unchanged. (The draft carries another
+    # name: a draft equal to its version is dropped.)
+    edited = {**got, "name": "Edited"}
+    r = client.put(f"/api/plans/{pid}/draft", json={"scenario": edited, "base_version": 1})
     assert r.status_code == 200, r.text
-    assert client.get(f"/api/plans/{pid}").json()["draft"]["scenario"] == got
+    assert client.get(f"/api/plans/{pid}").json()["draft"]["scenario"] == edited
     r = client.post(f"/api/plans/{pid}/versions", json={"scenario": got})
     assert r.status_code == 201, r.text
     assert client.get(f"/api/plans/{pid}/versions/2").json()["scenario"] == got

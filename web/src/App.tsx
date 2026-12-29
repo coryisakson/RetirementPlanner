@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useScrollRegions } from "./scrollRegions";
 import { fetchHealth } from "./api";
 import ChatNotice, { ChatAutosaveToggle } from "./ChatNotice";
@@ -7,6 +7,7 @@ import ClaudeConnect from "./ClaudeConnect";
 import ComparePage from "./ComparePage";
 import { startEventStream } from "./events";
 import LocationsPage from "./LocationsPage";
+import { mayLeave, parsePlacesHash } from "./placesRoute";
 import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
 import UpdateBanner, { UpdateSettingsToggle } from "./UpdateBanner";
@@ -35,42 +36,56 @@ function planFromHash(hash: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-function useHashPlan(): [number | null, (id: number | null) => void] {
-  const [planId, setPlanId] = useState(() => planFromHash(window.location.hash));
+/** The old `#/locations` link is the Places library's `#/places` (rewritten in place). */
+function currentHash(): string {
+  const h = window.location.hash;
+  if (!h.startsWith("#/locations")) return h;
+  const next = h.replace("#/locations", "#/places");
+  window.history.replaceState(null, "", next);
+  return next;
+}
+
+/** The page's hash. A page with unsaved text (the place editor) may refuse to be left: the
+ * address then goes back to it. */
+function useHash(): [string, (h: string) => void] {
+  const [hash, setHash] = useState(currentHash);
+  const shown = useRef(hash);
   useEffect(() => {
-    const onHash = () => setPlanId(planFromHash(window.location.hash));
+    const onHash = () => {
+      const next = window.location.hash;
+      if (next === shown.current) return;
+      if (!mayLeave()) {
+        window.history.pushState(null, "", shown.current);
+        return;
+      }
+      shown.current = currentHash();
+      setHash(shown.current);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  const go = (id: number | null) => {
-    window.location.hash = id === null ? "#/" : `#/plans/${id}`;
-    setPlanId(id);
+  const go = (h: string) => {
+    window.location.hash = h;
+    shown.current = window.location.hash;
+    setHash(shown.current);
   };
-  return [planId, go];
-}
-
-function useHashIs(page: string): boolean {
-  const [on, setOn] = useState(() => window.location.hash === page);
-  useEffect(() => {
-    const onHash = () => setOn(window.location.hash === page);
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, [page]);
-  return on;
+  return [hash, go];
 }
 
 export default function App() {
-  const [planId, go] = useHashPlan();
+  const [hash, goHash] = useHash();
+  const planId = planFromHash(hash);
+  const go = (id: number | null) => goHash(id === null ? "#/" : `#/plans/${id}`);
   const client = useQueryClient();
   useScrollRegions();
   // Chat edits and navigation requests reach the open page through the server's event stream.
   useEffect(() => startEventStream(client), [client]);
-  const locations = useHashIs("#/locations");
-  const compare = useHashIs("#/compare");
-  const wizard = useHashIs("#/new");
+  const places = parsePlacesHash(hash);
+  const compare = hash === "#/compare";
+  const wizard = hash === "#/new";
   const health = useHealthLine();
   // A plan page has its own skip link (and main landmark target) inside ProjectionPage.
-  const onPlanPage = !wizard && !compare && !locations && planId !== null;
+  const onPlanPage = !wizard && !compare && !places && planId !== null;
   return (
     <div className="layout">
       {/* First child, before the app title: the fixed overview header covers the top of the
@@ -110,14 +125,8 @@ export default function App() {
             <h2 className="page-title">Compare plans and versions</h2>
             <ComparePage />
           </>
-        ) : locations ? (
-          <>
-            <nav>
-              <a href="#/">← All plans</a>
-            </nav>
-            <h2 className="page-title">Location profiles</h2>
-            <LocationsPage />
-          </>
+        ) : places ? (
+          <LocationsPage key={places.edit ?? ""} route={places} />
         ) : planId === null ? (
           <PlansPage onOpen={go} />
         ) : (

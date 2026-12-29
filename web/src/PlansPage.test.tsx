@@ -72,7 +72,10 @@ test("rename, archive and delete with confirmation", async () => {
   expect(await screen.findByRole("link", { name: "New name" })).toBeInTheDocument();
   expect(server.plans.get(1)!.detail.name).toBe("New name");
 
+  const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(true);
   fireEvent.click(within(openMenu("New name")).getByRole("button", { name: "Archive" }));
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining('Archive "New name"'));
+  ask.mockRestore();
   await waitFor(() => expect(screen.queryByRole("link", { name: "New name" })).toBeNull());
   fireEvent.click(screen.getByLabelText("Show archived"));
   expect(await screen.findByRole("link", { name: "New name" })).toBeInTheDocument();
@@ -109,6 +112,11 @@ test("export links download from the server; import creates a new plan", async (
   };
   const file = new File([JSON.stringify(exported)], "plan.json", { type: "application/json" });
   fireEvent.change(screen.getByLabelText("Import plan file"), { target: { files: [file] } });
+  // A preview comes first; nothing is created until it is confirmed.
+  const preview = await screen.findByRole("region", { name: "Plan file preview" });
+  expect(preview).toHaveTextContent("1 version");
+  expect(server.plans.has(2)).toBe(false);
+  fireEvent.click(within(preview).getByRole("button", { name: "Import as a new plan" }));
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(2));
   expect(server.plans.get(2)!.detail.name).toBe("Imported");
   expect(server.plans.get(1)!.detail.name).toBe("Mine"); // never overwritten
@@ -123,27 +131,57 @@ test("with plans, creation is secondary and sample/import sit under Other ways t
   expect(screen.getByRole("link", { name: "New plan (guided)" })).toHaveClass("secondary");
   expect(screen.getByRole("link", { name: "New plan (guided)" })).toHaveAttribute("href", "#/new");
   expect(screen.getByRole("button", { name: "New plan from sample" })).toHaveClass("secondary");
-  expect(screen.getByText("Import plan (JSON)").closest("label")).toHaveClass("secondary");
+  expect(screen.getByText("Open a plan file").closest("label")).toHaveClass("secondary");
 });
 
 test("a bad import file shows the reason", async () => {
-  fakeServer();
+  const server = fakeServer();
   renderPage();
   await screen.findByRole("heading", { name: /build your first retirement plan/i });
   const notJson = new File(["{oops"], "x.json", { type: "application/json" });
   fireEvent.change(screen.getByLabelText("Import plan file"), { target: { files: [notJson] } });
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Import failed: That file is not valid JSON.",
+    "This isn't a plan file. Choose a file you exported from Retirement & Tax Planner (.json).",
   );
 
   const wrong = new File([JSON.stringify({ hello: 1 })], "y.json", { type: "application/json" });
   fireEvent.change(screen.getByLabelText("Import plan file"), { target: { files: [wrong] } });
+  // The server's refusal reads the same, never as its path ("format: not a plan export").
   await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent("format: not a plan export"),
+    expect(
+      server.fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/api/plans/import")),
+    ).toHaveLength(1),
   );
+  expect(screen.getByRole("alert")).toHaveTextContent(/^This isn't a plan file/);
+  expect(screen.getByRole("alert")).not.toHaveTextContent("format");
 });
 
-test("each row shows Duplicate and groups the other actions under a More menu", async () => {
+test("cancelling the import preview creates nothing", async () => {
+  const server = fakeServer();
+  server.addPlan("Mine");
+  renderPage();
+  await screen.findByRole("table", { name: "Plans" });
+  const scenario = { taxpayer: { birth_date: "1970-05-01", retirement_date: "2032-06-01" } };
+  const exported = {
+    format: "retirement-planner.plan",
+    export_version: 1,
+    exported_at: "2026-12-28T12:00:00Z",
+    plan: { name: "Other" },
+    versions: [
+      { number: 1, schema_version: 1, scenario },
+      { number: 2, schema_version: 1, scenario },
+    ],
+  };
+  const file = new File([JSON.stringify(exported)], "p.json", { type: "application/json" });
+  fireEvent.change(screen.getByLabelText("Import plan file"), { target: { files: [file] } });
+  const preview = await screen.findByRole("region", { name: "Plan file preview" });
+  expect(preview).toHaveTextContent("Retire at 62 · 2 versions · exported Dec 28, 2026");
+  fireEvent.click(within(preview).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("region", { name: "Plan file preview" })).toBeNull();
+  expect(server.plans.has(2)).toBe(false);
+});
+
+test("each row shows Make a copy and groups the other actions under a More menu", async () => {
   const server = fakeServer();
   server.addPlan("Baseline");
   const onOpen = renderPage();
@@ -156,7 +194,8 @@ test("each row shows Duplicate and groups the other actions under a More menu", 
     expect(menu).toContainElement(within(row).getByRole("button", { name }));
   }
   expect(menu).toContainElement(within(row).getByRole("link", { name: "Export" }));
-  const dup = within(row).getByRole("button", { name: "Duplicate Baseline" });
+  const dup = within(row).getByRole("button", { name: "Make a copy of Baseline" });
+  expect(dup).toHaveTextContent("Make a copy");
   expect(menu).not.toContainElement(dup);
   expect(within(row).queryByRole("button", { name: /^Open/ })).toBeNull();
   fireEvent.click(within(row).getByRole("link", { name: "Baseline" }));
@@ -179,7 +218,7 @@ test("the More menu closes after an action and on Escape", async () => {
   expect(screen.getByLabelText("New name for Baseline")).toBeInTheDocument();
 });
 
-test("the More menu closes on an outside click, and the Duplicate name form opens in the row", async () => {
+test("the More menu closes on an outside click, and the Make a copy name form opens in the row", async () => {
   const server = fakeServer();
   server.addPlan("Baseline");
   renderPage();
@@ -193,9 +232,10 @@ test("the More menu closes on an outside click, and the Duplicate name form open
   fireEvent.mouseDown(document.body);
   expect(menu).not.toHaveAttribute("open");
 
-  // Duplicate is a visible row button; its name form opens in the row.
-  fireEvent.click(screen.getByRole("button", { name: "Duplicate Baseline" }));
-  expect(screen.getByLabelText("Name for the new plan")).toHaveValue("Copy of Baseline");
+  // Make a copy is a visible row button; its name form opens in the row.
+  const row = rowFor("Baseline");
+  fireEvent.click(within(row).getByRole("button", { name: "Make a copy of Baseline" }));
+  expect(within(row).getByLabelText("Name of the new plan")).toHaveValue("Copy of Baseline");
 });
 
 test("the More button toggles the menu", async () => {
@@ -225,7 +265,7 @@ test("phone card layout keeps table semantics and labels every cell", async () =
       .getAllByRole("cell")
       .map((c) => c.getAttribute("data-label")),
   ).toEqual(["Last saved", "Status", "Actions"]);
-  expect(within(row).getByRole("button", { name: "Duplicate Baseline" })).toBeVisible();
+  expect(within(row).getByRole("button", { name: "Make a copy of Baseline" })).toBeVisible();
   // The cards live in the phone block, after the base .plans rules.
   const phone = css.indexOf(".plans-table thead");
   expect(phone).toBeGreaterThan(css.indexOf(".plans .row-actions {"));

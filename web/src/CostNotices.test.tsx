@@ -110,26 +110,43 @@ test("Housing tab: no notices without a home or mortgage", () => {
 test("Locations: with no entry the plan location is the open-ended entry", () => {
   fakeServer();
   wrap(<LocationPanel scenario={PLAN} onChange={() => {}} />);
-  expect(
-    screen.getByText(/No entry saved: McCall, Idaho counts as where you live from 2026/),
-  ).toBeTruthy();
-  const note = screen.getByRole("note", { name: "Location timeline note" });
-  expect(note).toHaveTextContent("state income tax and home property tax are included");
-  expect(note).not.toHaveTextContent("⚠");
+  // L-S3: "Now" is the row; the info note no longer renders on this tab (Review keeps it).
+  expect(screen.getByRole("button", { name: /^Now: McCall, Idaho, 2026 onward/ })).toBeTruthy();
+  expect(screen.queryByRole("note", { name: "Where you live note" })).toBeNull();
 });
 
-test("Locations: two entries in the same year are flagged with the plain overlap message", () => {
+test("Locations: a saved same-year pair is flagged at its row; an edit cannot make one", () => {
   fakeServer();
-  wrap(
-    <Editable initial={PLAN}>{(s, set) => <LocationPanel scenario={s} onChange={set} />}</Editable>,
+  // Editing a move's year into another move's year is rejected at the field (L-S3).
+  const two = {
+    ...PLAN,
+    location_timeline: [
+      { location_id: MC.id, start_year: 2026 },
+      { location_id: MC.id, start_year: 2031 },
+    ],
+  };
+  const { unmount } = wrap(
+    <Editable initial={two}>{(s, set) => <LocationPanel scenario={s} onChange={set} />}</Editable>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Move in 2031/ }));
+  const year = screen.getByLabelText("Move 2 start year");
+  fireEvent.change(year, { target: { value: "2026" } });
+  fireEvent.blur(year);
   expect(screen.queryByRole("alert")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Segment 2 start year"), { target: { value: "2026" } });
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "Two entries start in 2026. Entries cannot overlap: change one start year or remove one.",
-  );
+  expect(screen.getByRole("button", { name: /^Move in 2031/ })).toBeTruthy();
+  unmount();
+
+  // A saved plan with the anomaly loads unchanged and says how to fix it, at the row.
+  const saved = {
+    ...two,
+    location_timeline: [
+      { location_id: MC.id, start_year: 2031 },
+      { location_id: MC.id, start_year: 2031 },
+    ],
+  };
+  wrap(<LocationPanel scenario={saved} onChange={() => {}} />);
+  expect(screen.getAllByText("⚠ Two moves start in 2031. Fix: change one year.")).toHaveLength(2);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 // --- Health tab ----------------------------------------------------------------------------
@@ -137,7 +154,7 @@ test("Locations: two entries in the same year are flagged with the plain overlap
 test("Health tab: the location line stands alone (its tax is counted, nothing to warn)", () => {
   fakeServer();
   wrap(<ScenarioForm scenario={PLAN} onChange={() => {}} />);
-  openTab("Health and cliffs");
+  openTab("Health care");
   expect(screen.getByText(/Location: McCall, Idaho/)).toBeTruthy();
   expect(screen.queryByRole("note", { name: /location timeline/i })).toBeNull();
 });
@@ -146,9 +163,10 @@ test("Health tab: the location line stands alone (its tax is counted, nothing to
 
 test("Plan summary: the plan location shows as the first timeline row", () => {
   render(<PlanSummary scenario={WITH_HOME} onOpenInput={() => {}} />);
-  const loc = screen.getByRole("region", { name: "Locations and timeline summary" });
+  const loc = screen.getByRole("region", { name: "Where you live summary" });
   expect(loc).toHaveTextContent("McCall, Idaho");
-  expect(loc).toHaveTextContent("your plan location (no entry saved)");
+  expect(loc).toHaveTextContent("your plan's place (no move saved)");
+  expect(loc).toHaveTextContent("onward");
   expect(within(loc).getByRole("note")).toHaveTextContent("counts as where you live from");
   const housing = screen.getByRole("region", { name: "Housing summary" });
   expect(housing).toHaveTextContent("Property tax is counted once");
@@ -163,17 +181,17 @@ test("Plan summary: a timeline from the start year clears the location note", ()
       onOpenInput={() => {}}
     />,
   );
-  const loc = screen.getByRole("region", { name: "Locations and timeline summary" });
+  const loc = screen.getByRole("region", { name: "Where you live summary" });
   expect(within(loc).queryByRole("note")).toBeNull();
-  expect(loc).not.toHaveTextContent("no entry saved");
+  expect(loc).not.toHaveTextContent("no move saved");
 });
 
 test("Plan summary: no location and no timeline is federal only", () => {
   render(
     <PlanSummary scenario={{ ...PLAN, location: null, locations: [] }} onOpenInput={() => {}} />,
   );
-  const loc = screen.getByRole("region", { name: "Locations and timeline summary" });
-  expect(loc).toHaveTextContent("No location: US federal tax only.");
+  const loc = screen.getByRole("region", { name: "Where you live summary" });
+  expect(loc).toHaveTextContent("No place to live chosen: US federal tax only.");
 });
 
 // --- Overview ------------------------------------------------------------------------------

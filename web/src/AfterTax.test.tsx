@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { AccountPlan, ProjectionResult, Scenario, YearRow } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openTab, openDrawer, showHelp } from "./testServer";
+import { chooseAccountType, fakeServer, openTab, openDrawer, showHelp } from "./testServer";
 import YearTable from "./YearTable";
 
 // Shaped like plan 4's "Empower 401(k)" (after-tax + in-plan conversion on, Roth employer off).
@@ -78,7 +78,7 @@ function openCard(initial: Scenario, name: string, result?: ProjectionResult) {
       <Harness initial={initial} result={result} />
     </QueryClientProvider>,
   );
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer(name);
   return screen.getByRole("group", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) });
 }
@@ -112,6 +112,7 @@ test("Total annual additions sums deferral + employer + after-tax and follows ed
 
 test("after-tax input is disabled unless the plan allows after-tax money", () => {
   const card = openCard(withAccounts(EMPOWER), "Empower 401(k)");
+  vi.spyOn(window, "confirm").mockReturnValue(true); // "This clears $1,500 of after-tax balance…"
   fireEvent.click(within(card).getByLabelText("Plan allows after-tax (non-Roth) contributions"));
   expect(within(card).getByLabelText(AFTER_TAX)).toBeDisabled();
   expect(within(card).getByLabelText("After-tax basis")).toBeDisabled();
@@ -329,8 +330,11 @@ test("a new 401(k) defaults to conversion off and shows no warning", () => {
       <Harness initial={withAccounts()} />
     </QueryClientProvider>,
   );
-  openTab("Accounts and 401(k)s");
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
+  openTab("Savings and accounts");
+  chooseAccountType("employer_plan");
+  const draft = screen.getByRole("dialog", { name: "New account" });
+  fireEvent.change(within(draft).getByLabelText(/^Pre-tax/), { target: { value: "1000" } });
+  fireEvent.click(within(draft).getByRole("button", { name: "Add account" }));
   const features = latest!.accounts[0].account.features!;
   expect(features.allows_in_plan_roth_conversion).toBe(false);
   expect(features.allows_after_tax).toBe(false);

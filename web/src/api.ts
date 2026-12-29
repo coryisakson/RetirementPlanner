@@ -129,6 +129,13 @@ export interface SocialSecurityPlan {
   current_monthly_benefit?: Dec | null;
 }
 
+/** A pension or annuity: yearly dollars from `start_year`; start-year dollars when `indexed`. */
+export interface PensionPlan {
+  annual: Dec;
+  start_year: number;
+  indexed: boolean;
+}
+
 export interface PersonPlan {
   name?: string;
   birth_date: string;
@@ -137,7 +144,7 @@ export interface PersonPlan {
   wage_growth?: Dec | null;
   life_expectancy: number;
   social_security?: SocialSecurityPlan | null;
-  pension?: unknown;
+  pension?: PensionPlan | null;
   /** Step 11: the year this person dies (end of the year); null = lives to the end. */
   death_year?: number | null;
 }
@@ -435,21 +442,28 @@ export interface PropertyPlan {
   depreciable_basis?: Dec | null;
 }
 
+/** The box an empty value needs: a yes/no, a share (entered as a percent), an amount in the
+ * place's currency, a plain or whole number; "other" is a table (edited in the library). */
+export type ValueKind = "yes_no" | "rate" | "amount" | "number" | "whole" | "other";
+
 export interface LocationEntry {
   profile: LocationProfile;
   builtin: boolean;
-  unverified: { path: string; todo: string }[];
+  /** `path` is for the JSON editor; the screen shows `label`. */
+  unverified: { path: string; label: string; todo: string; kind?: ValueKind }[];
   assumptions: string[];
   updated_at: string | null;
   /** Values that run but an official source disagrees with (TODO(verify) on a set value). */
-  disputed?: { path: string; todo: string }[];
+  disputed?: { path: string; label: string; todo: string; kind?: ValueKind }[];
 }
 
-/** A one-time spending item (engine OneOffSpending): nominal dollars of `year`; label may be "". */
+/** A one-time spending item (engine OneOffSpending): nominal dollars of `year`, or start-year
+ * dollars when `todays_dollars` (absent on items saved earlier: nominal); label may be "". */
 export interface OneOffSpending {
   year: number;
   amount: Dec;
   label: string;
+  todays_dollars?: boolean;
 }
 
 export interface Scenario {
@@ -1259,6 +1273,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** The response's `detail` as sent (validation items, blocked rules), for `errors.ts`. */
+    public detail?: unknown,
   ) {
     super(message);
   }
@@ -1289,7 +1305,10 @@ export function describeError(status: number, body: unknown): string {
 
 async function parse<T>(res: Response): Promise<T> {
   const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(describeError(res.status, body), res.status);
+  if (!res.ok) {
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    throw new ApiError(describeError(res.status, body), res.status, detail);
+  }
   return body as T;
 }
 
@@ -1465,6 +1484,17 @@ export async function saveVersion(
   );
 }
 
+/** Change a saved version's note or label (the inputs of a version never change). */
+export async function updateVersion(
+  id: number,
+  n: number,
+  changes: { note?: string; label?: string },
+): Promise<VersionDetail> {
+  return parse<VersionDetail>(
+    await fetch(`/api/plans/${id}/versions/${n}`, send("PATCH", changes)),
+  );
+}
+
 export async function restoreVersion(id: number, n: number): Promise<VersionDetail> {
   return parse<VersionDetail>(await fetch(`/api/plans/${id}/versions/${n}/restore`, send("POST")));
 }
@@ -1516,6 +1546,27 @@ export interface UndoResult {
 /** Undo the newest draft change (a chat edit, an autosave or an earlier undo). */
 export async function undoPlan(id: number): Promise<UndoResult> {
   return parse<UndoResult>(await fetch(`/api/plans/${id}/undo`, send("POST")));
+}
+
+/** The unfinished guided new plan, kept on the server (UX I-S6, owner decision D2). */
+export interface WizardDraft {
+  scenario: Scenario;
+  step: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getWizardDraft(): Promise<WizardDraft | null> {
+  return parse<WizardDraft | null>(await fetch("/api/wizard-draft"));
+}
+
+export async function putWizardDraft(scenario: Scenario, step: number): Promise<WizardDraft> {
+  return parse<WizardDraft>(await fetch("/api/wizard-draft", send("PUT", { scenario, step })));
+}
+
+export async function deleteWizardDraft(): Promise<void> {
+  const res = await fetch("/api/wizard-draft", send("DELETE"));
+  if (!res.ok) throw new ApiError(`Delete failed (${res.status})`, res.status);
 }
 
 export async function discardDraft(id: number): Promise<PlanDetail> {
@@ -1670,6 +1721,11 @@ export async function updateLocation(profile: LocationProfile): Promise<Location
   );
 }
 
+/** Check a plan's copy of a place (its empty and disputed values, labelled); nothing is saved. */
+export async function inspectLocation(profile: LocationProfile): Promise<LocationEntry> {
+  return parse<LocationEntry>(await fetch("/api/locations/inspect", send("POST", profile)));
+}
+
 export async function deleteLocation(id: string): Promise<void> {
   const r = await fetch(`/api/locations/${encodeURIComponent(id)}`, send("DELETE"));
   if (!r.ok) await parse<unknown>(r);
@@ -1694,9 +1750,10 @@ export interface AiKit {
 export interface CheckReport {
   ok: boolean;
   profile: LocationProfile | null;
-  repairs: { path: string; message: string }[];
+  /** `message` starts with `label`; `path` is for the JSON editor only. */
+  repairs: { path: string; label: string; message: string }[];
   unresolved: { path: string; label: string; affects: string; kind: string }[];
-  errors: { path: string; message: string }[];
+  errors: { path: string; label: string; message: string }[];
 }
 
 /** The schema, a worked example and the prompt to paste into an AI chat for a new place. */

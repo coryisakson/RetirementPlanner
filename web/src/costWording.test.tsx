@@ -249,14 +249,7 @@ test("Projection tiles say their lifetime sums are nominal, and the header label
   expect(screen.getByTestId("tiles-units")).toHaveTextContent(/nominal dollars/);
   cleanup();
   render(
-    <OverviewHeader
-      result={TAXED}
-      real
-      status="updated"
-      dirty={false}
-      issues={0}
-      onOpenIssues={() => {}}
-    />,
+    <OverviewHeader result={TAXED} real status="updated" issues={0} onOpenIssues={() => {}} />,
   );
   expect(screen.getByText("Lifetime income tax (nominal)")).toBeInTheDocument();
 });

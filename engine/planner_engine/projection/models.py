@@ -180,8 +180,18 @@ class AccountPlan(Frozen):
 
 class OneOffSpending(Frozen):
     year: int
-    amount: Cents  # nominal dollars of that year
+    amount: Cents  # nominal dollars of that year, or start-year dollars when `todays_dollars`
     label: str = ""
+    # Off for items saved before the flag existed (their amount is nominal, so results keep).
+    todays_dollars: bool = False
+
+    @model_serializer(mode="wrap")
+    def _omit_nominal_flag(self, handler: SerializerFunctionWrapHandler) -> Any:
+        # Saved items keep their exact stored shape (no new key) until the flag is on.
+        out = handler(self)
+        if isinstance(out, dict) and not out.get("todays_dollars"):
+            out.pop("todays_dollars", None)
+        return out
 
 
 class SpendingPlan(Frozen):

@@ -30,12 +30,15 @@ export function homeMultiplier(p: LocationProfile): SourcedValue<string> | undef
 export function ProfileFacts({
   profile,
   onChange,
+  part,
 }: {
   profile: LocationProfile;
   onChange: (p: LocationProfile) => void;
+  /** Only the care-insurance flag, or only the property-tax base (default: both). */
+  part?: "care" | "base";
 }) {
-  const care = childlessComponent(profile);
-  const hebesatz = homeMultiplier(profile);
+  const care = part === "base" ? undefined : childlessComponent(profile);
+  const hebesatz = part === "care" ? undefined : homeMultiplier(profile);
   if (!care && !hebesatz) return null;
   const at = (profile.asset_taxes ?? {}) as Record<string, unknown>;
   const base = (at.home_base_amount as string | null | undefined) ?? "";

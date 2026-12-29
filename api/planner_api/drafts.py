@@ -41,6 +41,15 @@ def version_scenario(plan: Plan) -> tuple[dict[str, Any], int | None]:
     return upgrade_scenario(data, v.schema_version), v.number
 
 
+def _saved_scenario(plan: Plan, number: int | None) -> dict[str, Any] | None:
+    """Version `number`'s scenario (upgraded to the current schema), or None if there is none."""
+    for v in plan.versions:
+        if v.number == number:
+            data: dict[str, Any] = json.loads(v.scenario_json)
+            return upgrade_scenario(data, v.schema_version)
+    return None
+
+
 def effective_scenario(plan: Plan) -> tuple[dict[str, Any], int | None]:
     """What the plan is right now: the draft if there is one, else the latest version."""
     if plan.draft_json is not None:
@@ -69,14 +78,25 @@ def write_draft(
 ) -> DraftChange | None:
     """Replace the draft, bump its revision and log the change. A write that leaves an existing
     draft as it is does nothing and returns None. `base_version` defaults to the draft's own, or
-    the latest version when there is no draft yet."""
+    the latest version when there is no draft yet. A write equal to its base version (edits typed
+    back) drops the draft, as an undo back to the version does; with no draft it does nothing."""
     before, before_base = effective_scenario(plan)
     if plan.draft_json is not None and dump(before) == dump(scenario):
         return None
+    target = base_version if base_version is not None else before_base
+    saved = _saved_scenario(plan, target)
+    back = saved is not None and dump(saved) == dump(scenario)
+    if back and plan.draft_json is None:
+        return None
     changes = diff_json(before, scenario)
-    plan.draft_json = dump(scenario)
-    plan.draft_base_version = base_version if base_version is not None else before_base
-    plan.draft_updated_at = utcnow()
+    if back:
+        plan.draft_json = None
+        plan.draft_base_version = None
+        plan.draft_updated_at = None
+    else:
+        plan.draft_json = dump(scenario)
+        plan.draft_base_version = target
+        plan.draft_updated_at = utcnow()
     plan.draft_rev += 1
     paths = [c.path for c in changes]
     if ops is None:
@@ -132,6 +152,21 @@ def latest_change(db: Session, plan_id: int) -> DraftChange | None:
     return next(iter(list_changes(db, plan_id, 1)), None)
 
 
+def drop_draft(db: Session, plan: Plan, source: Source) -> DraftChange | None:
+    """Drop the draft and bump its revision. A draft that existed is logged with the version it
+    was based on, so undo brings it back; with no draft nothing is logged (UX I-S5, I8)."""
+    had = plan.draft_json is not None
+    before, base_number = effective_scenario(plan)
+    plan.draft_json = None
+    plan.draft_base_version = None
+    plan.draft_updated_at = None
+    plan.draft_rev += 1
+    if not had:
+        return None
+    ops = [{"op": "discard", "base_version": base_number}]
+    return _log(db, plan, source, ops, "Discarded changes", before)
+
+
 def undo_draft(db: Session, plan: Plan, source: Source) -> DraftChange:
     """Restore the scenario from before the newest change and log the undo as its own change (so
     undoing again redoes it). Only valid while the draft is still the one that change produced."""
@@ -140,6 +175,11 @@ def undo_draft(db: Session, plan: Plan, source: Source) -> DraftChange:
         raise NothingToUndo
     current, _ = effective_scenario(plan)
     restored: dict[str, Any] = json.loads(last.scenario_before_json)
+    # An undone discard goes back on the version that draft was based on.
+    discarded_base = next(
+        (o.get("base_version") for o in json.loads(last.ops_json) if o.get("op") == "discard"),
+        None,
+    )
     base, base_number = version_scenario(plan)
     plan.draft_rev += 1
     plan.draft_updated_at = utcnow()
@@ -149,7 +189,7 @@ def undo_draft(db: Session, plan: Plan, source: Source) -> DraftChange:
         plan.draft_base_version = None
     else:
         plan.draft_json = dump(restored)
-        plan.draft_base_version = plan.draft_base_version or base_number
+        plan.draft_base_version = plan.draft_base_version or discarded_base or base_number
     return _log(
         db,
         plan,

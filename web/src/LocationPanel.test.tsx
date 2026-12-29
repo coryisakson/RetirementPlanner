@@ -17,6 +17,13 @@ function wrap(node: ReactNode) {
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
 }
 
+/** Compare where to live: one more option, a move to `placeId` in the suggested year. */
+function addOption(placeId: string) {
+  fireEvent.click(screen.getByRole("button", { name: "+ Add an option" }));
+  const picks = screen.getAllByLabelText(/^Option [B-Z]: move to$/);
+  fireEvent.change(picks[picks.length - 1]!, { target: { value: placeId } });
+}
+
 const PLAN: Scenario = {
   ...SAMPLE,
   locations: [MCCALL, SULMONA],
@@ -24,8 +31,14 @@ const PLAN: Scenario = {
   assumptions: { ...SAMPLE.assumptions, fx: { EUR: "1.0957" } },
 };
 
-function Harness({ onScenario }: { onScenario: (s: Scenario) => void }) {
-  const [s, setS] = useState(PLAN);
+function Harness({
+  onScenario,
+  start = PLAN,
+}: {
+  onScenario: (s: Scenario) => void;
+  start?: Scenario;
+}) {
+  const [s, setS] = useState(start);
   return (
     <LocationPanel
       scenario={s}
@@ -42,64 +55,111 @@ test("timeline editor adds segments, ticks the regime checklist and sets the mor
   let last: Scenario = PLAN;
   wrap(<Harness onScenario={(s) => (last = s)} />);
   // The fixture has no plan location: with no entry, federal tax only.
-  expect(screen.getByText(/No timeline: US federal tax only/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  fireEvent.change(screen.getByLabelText("Segment 2 location"), {
+  expect(screen.getByText("No place chosen: US federal tax only")).toBeTruthy();
+  // A new entry is a draft: written on "Add move" (the fixture's plan ends in 2027).
+  fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
+  fireEvent.change(screen.getByLabelText("New move place"), {
     target: { value: "it-sulmona" },
   });
-  fireEvent.change(screen.getByLabelText("Segment 2 start year"), { target: { value: "2036" } });
-  expect(last.location_timeline).toEqual([
-    { location_id: "us-id-mccall", start_year: 2026 },
-    { location_id: "it-sulmona", start_year: 2036 },
-  ]);
+  const year = screen.getByLabelText("New move start year");
+  fireEvent.change(year, { target: { value: "2027" } });
+  fireEvent.blur(year);
+  fireEvent.click(screen.getByRole("button", { name: "Add move" }));
+  expect(last.location_timeline).toEqual([{ location_id: "it-sulmona", start_year: 2027 }]);
   fireEvent.click(screen.getByLabelText("Town population not over 20,000"));
   expect(last.locations![1].special_regime!.checklist[0].ticked).toBe(true);
   expect(screen.getByDisplayValue("1.0957")).toBeTruthy(); // EUR FX assumption
+  // A new mortgage is a draft with its loan figures empty (I-S3), written on "Add mortgage".
   fireEvent.click(screen.getByRole("button", { name: "Add a mortgage" }));
-  fireEvent.change(screen.getByRole("combobox", { name: "Policy" }), {
+  const draft = screen.getByRole("dialog", { name: "New mortgage" });
+  const add = within(draft).getByRole("button", { name: "Add mortgage" });
+  for (const [label, value] of [
+    [/^Balance owed/, "250000"],
+    [/^Annual rate/, "6"], // typed as a percent (I-S4), stored as 0.06
+    [/^Monthly payment/, "1800"],
+    [/^Months left/, "200"],
+  ] as const) {
+    const box = within(draft).getByLabelText(label);
+    expect(box).toHaveValue(null);
+    expect(add).toBeDisabled();
+    fireEvent.change(box, { target: { value } });
+  }
+  fireEvent.change(within(draft).getByRole("combobox", { name: "Policy" }), {
     target: { value: "payoff" },
   });
-  expect(last.mortgage?.policy).toBe("payoff");
-  expect(screen.getByText("Payoff year")).toBeTruthy();
+  expect(within(draft).getByText("Payoff year")).toBeTruthy();
+  expect(last.mortgage ?? null).toBeNull();
+  fireEvent.click(add);
+  expect(last.mortgage).toMatchObject({
+    balance: "250000",
+    annual_rate: "0.06",
+    monthly_payment: "1800",
+    remaining_months: 200,
+    policy: "payoff",
+  });
+  expect(screen.queryByRole("dialog", { name: "New mortgage" })).toBeNull();
 });
 
 test("location sub-headings are h3, not h4 (no skipped heading level)", () => {
   fakeServer();
   wrap(<Harness onScenario={() => {}} />);
-  expect(screen.getByRole("heading", { level: 3, name: "Profiles in this plan" })).toBeTruthy();
-  expect(screen.getByRole("heading", { level: 3, name: "Timeline" })).toBeTruthy();
-  expect(screen.queryAllByRole("heading", { level: 4 })).toEqual([]);
+  expect(screen.getByRole("heading", { level: 3, name: "Places in this plan" })).toBeTruthy();
+  // L-S5: the only h4s are a place card's own sections, under that h3.
+  const h4 = screen.queryAllByRole("heading", { level: 4 }).map((h) => h.textContent);
+  expect(new Set(h4)).toEqual(new Set(["About your household here"]));
 });
 
-test("timeline segments are rows; editing a start year re-sorts and the drawer follows it", () => {
+test("Now and each move are rows; a move's year commits on blur and never passes a neighbour", () => {
   fakeServer();
-  let last: Scenario = PLAN;
-  wrap(<Harness onScenario={(s) => (last = s)} />);
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  const table = screen.getByRole("table", { name: "Location timeline" });
-  expect(within(table).getAllByRole("row")).toHaveLength(3); // header + 2 segments
-  expect(within(table).getByRole("columnheader", { name: "Until year" })).toBeTruthy();
-  const years = () => last.location_timeline!.map((s) => s.start_year);
-  const [first] = years();
-  // Segment 2 is open; move it before the first one.
-  fireEvent.change(screen.getByLabelText("Segment 2 start year"), {
-    target: { value: String(first - 3) },
-  });
-  expect(years()).toEqual([first - 3, first]);
-  expect(screen.getByRole("dialog", { name: `Segment 1, from ${first - 3}` })).toBeTruthy();
-  expect(screen.getByLabelText("Segment 1 start year")).toHaveValue(first - 3);
+  const start: Scenario = {
+    ...PLAN,
+    end_year: 2060,
+    location_timeline: [
+      { location_id: "us-id-mccall", start_year: 2026 },
+      { location_id: "it-sulmona", start_year: 2031 },
+      { location_id: "us-id-mccall", start_year: 2040 },
+    ],
+  };
+  let last: Scenario = start;
+  wrap(<Harness start={start} onScenario={(s) => (last = s)} />);
+  const rows = screen.getByRole("list", { name: "Where you live, year by year" });
+  expect(within(rows).getAllByRole("listitem")).toHaveLength(3); // Now + 2 moves
+  expect(within(rows).getByRole("button", { name: /^Now: McCall, Idaho, 2026 – 2030/ }));
+  // L-S2: the last move runs "onward", never "end of plan".
+  expect(within(rows).getByText("2040 onward")).toBeTruthy();
+  fireEvent.click(within(rows).getByRole("button", { name: /^Move in 2031/ }));
+  const dialog = screen.getByRole("dialog", { name: "Move to Sulmona, Italy, 2031" });
+  const year = within(dialog).getByLabelText("Move 2 start year");
+  // Typing passes through 2, 20, 204: nothing is written, the title stays.
+  for (const v of ["2", "20", "204"]) fireEvent.change(year, { target: { value: v } });
+  expect(last).toBe(start);
+  expect(screen.getByRole("dialog", { name: "Move to Sulmona, Italy, 2031" })).toBeTruthy();
+  fireEvent.change(year, { target: { value: "2041" } });
+  fireEvent.blur(year);
+  expect(last).toBe(start); // would pass the 2040 move
+  expect(within(dialog).getByText("Move it before 2040 or delete the 2040 move first."));
+  fireEvent.change(year, { target: { value: "2026" } });
+  fireEvent.keyDown(year, { key: "Enter" });
+  expect(last).toBe(start);
+  fireEvent.change(year, { target: { value: "2033" } });
+  fireEvent.keyDown(year, { key: "Enter" });
+  expect(last.location_timeline!.map((s) => s.start_year)).toEqual([2026, 2033, 2040]);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("timeline comparison lists results and blocked timelines with the values to fill", async () => {
   fakeServer();
   wrap(<TimelineComparePanel scenario={PLAN} />);
-  fireEvent.click(screen.getByRole("button", { name: "Compare timelines" }));
-  const table = await screen.findByRole("table", { name: "Timeline details" });
+  addOption(SULMONA.id);
+  fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+  const table = await screen.findByRole("table", { name: "Details by place" });
   expect(within(table).getByText("McCall, Idaho throughout")).toBeTruthy();
   expect(within(table).getByText("$61,000")).toBeTruthy();
-  expect(within(table).getByText(/Blocked: location:it-sulmona\.local_tax/)).toBeTruthy();
+  // L-S2: the value in words with its place, never the path.
+  expect(
+    within(table).getByText("Blocked: needs Sulmona, Italy: Income tax rates (table 1) (2026)"),
+  ).toBeTruthy();
+  expect(table.textContent).not.toMatch(/location:|local_tax/);
 });
 
 test("with the property and wealth tax columns a blocked timeline spans every column", async () => {
@@ -119,8 +179,9 @@ test("with the property and wealth tax columns a blocked timeline spans every co
       : served(url, init),
   );
   wrap(<TimelineComparePanel scenario={PLAN} />);
-  fireEvent.click(screen.getByRole("button", { name: "Compare timelines" }));
-  const table = await screen.findByRole("table", { name: "Timeline details" });
+  addOption(SULMONA.id);
+  fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+  const table = await screen.findByRole("table", { name: "Details by place" });
   const columns = within(table).getAllByRole("columnheader").length;
   const blocked = within(table).getByText(/Blocked:/);
   expect(columns).toBe(11); // timeline + 10 figures, property and wealth tax split
@@ -130,26 +191,31 @@ test("with the property and wealth tax columns a blocked timeline spans every co
 
 test("location library shows sources, unverified values and assumptions", async () => {
   fakeServer();
-  wrap(<LocationsPage />);
-  expect(
-    await screen.findByText(/1 unverified value\(s\): local_tax.tables\[0\].schedule/),
-  ).toBeTruthy();
-  expect(screen.getByText(/Assumption: roth_distributions/)).toBeTruthy();
-  expect(screen.getAllByText("built-in").length).toBe(2);
+  wrap(<LocationsPage route={{ plan: null, edit: null }} />);
+  expect(await screen.findByText("To fill in: Income tax rates (table 1)")).toBeTruthy();
+  expect(screen.getByText(/Assumption: Roth distributions/)).toBeTruthy();
+  expect(screen.getByText("Assumptions (1)")).toBeTruthy();
+  const ready = screen.getByRole("region", { name: "Ready-made places" });
+  expect(within(ready).getAllByRole("heading", { level: 4 }).length).toBe(2);
   const leaves = sourcedLeaves(MCCALL);
   expect(leaves.map((l) => l.path)).toContain("local_tax.tables[0].schedule");
 });
 
 test("library shows user-provided and disputed values and asks for the Messbetrag", async () => {
   fakeServer();
-  wrap(<LocationsPage />);
+  const { unmount } = wrap(<LocationsPage route={{ plan: null, edit: null }} />);
   const section = await screen.findByRole("region", { name: "Stuttgart (copy)" });
   expect(within(section).getByText(/official source says 1.67%/)).toBeTruthy();
   expect(within(section).getByText(/Grundsteuermessbetrag not entered/)).toBeTruthy();
   expect(within(section).getAllByText("user-provided").length).toBe(4);
   expect(within(section).getByText(/Cross-check: Confirmed: Hebesatz 160/)).toBeTruthy();
-  fireEvent.click(within(section).getByRole("button", { name: "Edit" }));
-  const box = (await screen.findByLabelText("Profile JSON")) as HTMLTextAreaElement;
+  expect(within(section).getByRole("link", { name: "Edit" })).toHaveAttribute(
+    "href",
+    "#/places/de-stuttgart-copy/edit",
+  );
+  unmount();
+  wrap(<LocationsPage route={{ plan: null, edit: "de-stuttgart-copy" }} />);
+  const box = (await screen.findByLabelText("Place JSON")) as HTMLTextAreaElement;
   expect(screen.getByText(/Blank: the property tax for a home here is unknown/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Stuttgart (copy): Grundsteuermessbetrag"), {
     target: { value: "312.50" },
@@ -249,13 +315,14 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
     );
   }
   wrap(<Own />);
-  // The segment's fields are in its drawer: open each segment in turn.
-  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 1, from 2026" }));
-  expect(screen.queryByLabelText("Segment 1 SOFA exemption")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 4, from 2040" }));
-  expect(screen.queryByLabelText("Segment 4 SOFA exemption")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 2, from 2030" }));
-  const second = screen.getByLabelText("Segment 2 SOFA exemption") as HTMLInputElement;
+  // The move's fields are in its sheet: open each row in turn.
+  const open = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  open(/^Now: McCall/);
+  expect(screen.queryByLabelText("Move 1 SOFA exemption")).toBeNull();
+  open(/^Move in 2040/);
+  expect(screen.queryByLabelText("Move 4 SOFA exemption")).toBeNull();
+  open(/^Move in 2030/);
+  const second = screen.getByLabelText("Move 2 SOFA exemption") as HTMLInputElement;
   expect(second.checked).toBe(false);
   fireEvent.click(second);
   expect(last.location_timeline!.map((s) => s.sofa_exemption ?? false)).toEqual([
@@ -264,11 +331,13 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
     false,
     false,
   ]);
-  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 3, from 2035" }));
-  const third = screen.getByLabelText("Segment 3 SOFA exemption") as HTMLInputElement;
+  // A saved second entry at the same place reads as a change of tax settings (D-L3).
+  open(/^Move in 2035/);
+  expect(screen.getByRole("button", { name: /^Move in 2035/ })).toHaveTextContent("Change in 2035");
+  const third = screen.getByLabelText("Move 3 SOFA exemption") as HTMLInputElement;
   expect(third.checked).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "Edit Segment 2, from 2030" }));
-  fireEvent.click(screen.getByLabelText("Segment 2 SOFA exemption"));
+  open(/^Move in 2030/);
+  fireEvent.click(screen.getByLabelText("Move 2 SOFA exemption"));
   expect(last.location_timeline![1].sofa_exemption).toBe(false);
 });
 
@@ -276,7 +345,15 @@ test("state of domicile (Locations tab) lists only US-resident profiles and roun
   fakeServer();
   let last: Scenario = PLAN;
   function Own() {
-    const [s, setS] = useState<Scenario>({ ...PLAN, locations: [MCCALL, SULMONA, STUTTGART] });
+    // The domicile line shows once a move leaves the first place (L-S3).
+    const [s, setS] = useState<Scenario>({
+      ...PLAN,
+      locations: [MCCALL, SULMONA, STUTTGART],
+      location_timeline: [
+        { location_id: MCCALL.id, start_year: 2026 },
+        { location_id: STUTTGART.id, start_year: 2027 },
+      ],
+    });
     return (
       <ScenarioForm
         scenario={s}
@@ -288,24 +365,31 @@ test("state of domicile (Locations tab) lists only US-resident profiles and roun
     );
   }
   wrap(<Own />);
-  openTab("Household");
+  openTab("You and your household");
   const household = document.getElementById("input-panel-household") as HTMLElement;
-  expect(within(household).queryByLabelText("State of domicile")).toBeNull();
-  openTab("Locations");
-  const select = screen.getByLabelText("State of domicile") as HTMLSelectElement;
+  expect(
+    within(household).queryByLabelText("A state that still taxes you after you leave"),
+  ).toBeNull();
+  openTab("Where you live");
+  const select = screen.getByLabelText(
+    "A state that still taxes you after you leave",
+  ) as HTMLSelectElement;
   const options = within(select)
     .getAllByRole("option")
     .map((o) => (o as HTMLOptionElement).value);
   expect(options).toEqual(["", "us-id-mccall"]); // blank = none; no Sulmona, no Stuttgart
   expect(select.value).toBe("");
-  const tip = showHelp(null, "State of domicile");
+  const tip = showHelp(null, "A state that still taxes you after you leave");
   expect(within(tip).getByText(/Idaho taxes its residents on all income/)).toBeTruthy();
   expect(within(tip).getByText(/No credit is given for German tax/)).toBeTruthy();
   fireEvent.change(select, { target: { value: "us-id-mccall" } });
   expect(last.domicile_state_id).toBe("us-id-mccall");
-  expect((screen.getByLabelText("State of domicile") as HTMLSelectElement).value).toBe(
-    "us-id-mccall",
-  );
-  fireEvent.change(screen.getByLabelText("State of domicile"), { target: { value: "" } });
+  expect(
+    (screen.getByLabelText("A state that still taxes you after you leave") as HTMLSelectElement)
+      .value,
+  ).toBe("us-id-mccall");
+  fireEvent.change(screen.getByLabelText("A state that still taxes you after you leave"), {
+    target: { value: "" },
+  });
   expect(last.domicile_state_id).toBeNull();
 });

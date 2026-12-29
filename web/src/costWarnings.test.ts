@@ -51,7 +51,7 @@ test("no timeline: the location counts from the start year with no end, as a pla
   const n = locationNotice(plan());
   expect(n).not.toBeNull();
   expect(n!.level).toBe("info");
-  expect(n!.text).toContain("McCall, Idaho counts as where you live from 2026, with no end date");
+  expect(n!.text).toContain("McCall, Idaho counts as where you live from 2026 onward");
   expect(n!.text).toContain("state income tax and home property tax are included");
   expect(n!.tab).toBe("locations");
 });
@@ -85,7 +85,7 @@ test("entries in the same year overlap and get the plain message", () => {
   expect(overlappingYears(t)).toEqual([2030]);
   expect(overlappingYears(TIMELINE)).toEqual([]);
   expect(OVERLAP_TEXT(2030)).toBe(
-    "Two entries start in 2030. Entries cannot overlap: change one start year or remove one.",
+    "Two moves start in 2030. Moves cannot overlap: change one start year or remove one.",
   );
 });
 

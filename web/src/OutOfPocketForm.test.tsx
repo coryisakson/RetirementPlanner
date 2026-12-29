@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import css from "./styles.css?raw";
@@ -9,6 +9,8 @@ import { SAMPLE } from "./testFixtures";
 import { fakeServer, openTab } from "./testServer";
 
 let latest: Scenario | null = null;
+
+afterEach(() => vi.restoreAllMocks());
 
 function Harness({ initial }: { initial: Scenario }) {
   const [scenario, setScenario] = useState(initial);
@@ -52,7 +54,7 @@ const COUPLE: Scenario = {
 
 test("the Health tab holds the coverage card, then out-of-pocket, then premiums, then Advanced", () => {
   open(COUPLE);
-  openTab("Health and cliffs");
+  openTab("Health care");
   const order = [
     document.getElementById("health-coverage"),
     document.getElementById("oop-medical"),
@@ -63,16 +65,16 @@ test("the Health tab holds the coverage card, then out-of-pocket, then premiums,
     const before = order[i - 1]!.compareDocumentPosition(order[i]!);
     expect(before & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }
-  // The coverage card's plan premium is named so it cannot be mistaken for the premiums grid.
-  expect(
-    screen.getAllByLabelText("Your plan's premium, yearly (blank: use benchmark)"),
-  ).toHaveLength(2);
+  // The coverage card's premium choice is named so it cannot be mistaken for the premiums grid.
+  expect(screen.getAllByLabelText("Use the benchmark as my premium")).toHaveLength(2);
 });
 
 test("removing the spouse drops their coverage and health costs, which the engine rejects otherwise", () => {
   open(COUPLE);
-  openTab("Household");
+  openTab("You and your household");
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.change(screen.getByLabelText("Filing status"), { target: { value: "single" } });
+  expect(ask.mock.calls[0][0]).toMatch(/health rows/); // named in the question first
   expect(latest!.spouse).toBeNull();
   expect(latest!.health!.coverage.map((c) => c.person)).toEqual(["taxpayer"]);
   expect(latest!.health!.costs).toEqual([

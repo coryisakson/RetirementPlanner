@@ -148,17 +148,48 @@ function Harness({ onScenario }: { onScenario: (s: Scenario) => void }) {
 
 test("estate sub-headings are h3, not h4 (no skipped heading level)", () => {
   render(<Harness onScenario={() => {}} />);
-  expect(
-    screen.getByRole("heading", { level: 3, name: "Beneficiary of each account" }),
-  ).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 3, name: "Who gets each account" })).toBeTruthy();
   expect(screen.queryAllByRole("heading", { level: 4 })).toEqual([]);
+});
+
+/** Add a heir through the draft: name, birth date and income are required and start empty. */
+function addHeir(name: string, income = "60000") {
+  fireEvent.click(screen.getByRole("button", { name: "Add heir" }));
+  const draft = screen.getByRole("dialog", { name: "New heir" });
+  const add = within(draft).getByRole("button", { name: "Add heir" });
+  expect(within(draft).getByLabelText("Heir name")).toHaveValue("");
+  expect(within(draft).getByLabelText("Birth date")).toHaveValue("");
+  expect(within(draft).getByLabelText(/^Other income/)).toHaveValue(null);
+  expect(add).toBeDisabled();
+  fireEvent.change(within(draft).getByLabelText("Heir name"), { target: { value: name } });
+  fireEvent.change(within(draft).getByLabelText("Birth date"), {
+    target: { value: "2001-02-03" },
+  });
+  fireEvent.change(within(draft).getByLabelText(/^Other income/), { target: { value: income } });
+  fireEvent.click(add);
+}
+
+test("a new heir's draft writes nothing until Add", () => {
+  let last: Scenario | null = null;
+  render(<Harness onScenario={(s) => (last = s)} />);
+  fireEvent.click(screen.getByRole("button", { name: "Add heir" }));
+  const draft = screen.getByRole("dialog", { name: "New heir" });
+  fireEvent.change(within(draft).getByLabelText("Heir name"), { target: { value: "Never" } });
+  fireEvent.click(within(draft).getByRole("button", { name: "Cancel" }));
+  expect(last).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("heirs and beneficiary designations are edited into the scenario", () => {
   let last: Scenario = SAMPLE;
   render(<Harness onScenario={(s) => (last = s)} />);
-  fireEvent.click(screen.getByText("Add heir"));
+  addHeir("Kim");
   expect(last.estate?.heirs.length).toBe((SAMPLE.estate?.heirs.length ?? 0) + 1);
+  expect(last.estate!.heirs.at(-1)).toMatchObject({
+    name: "Kim",
+    birth_date: "2001-02-03",
+    income: "60000",
+  });
   const heir = last.estate!.heirs[last.estate!.heirs.length - 1];
   const account = SAMPLE.accounts[0].account;
   fireEvent.change(
@@ -168,25 +199,27 @@ test("heirs and beneficiary designations are edited into the scenario", () => {
   expect(last.estate?.designations).toEqual([
     { account_id: account.id, primary: [{ beneficiary: heir.id, share: "1" }] },
   ]);
-  fireEvent.click(screen.getAllByText("Remove heir").slice(-1)[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Edit Kim" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete heir" }));
   expect(last.estate?.designations).toEqual([]);
 });
 
 test("heirs are summary rows with a drawer; Delete also drops their designations", () => {
   let last: Scenario = SAMPLE;
   render(<Harness onScenario={(s) => (last = s)} />);
-  fireEvent.click(screen.getByText("Add heir"));
+  addHeir("Lee");
   const heir = last.estate!.heirs.at(-1)!;
   const table = screen.getByRole("table", { name: "Heirs" });
   expect(within(table).getByRole("row", { name: new RegExp(heir.name) })).toHaveTextContent(
     "$60,000",
   );
+  fireEvent.click(screen.getByRole("button", { name: "Edit Lee" }));
   const dialog = screen.getByRole("dialog", { name: heir.name });
   fireEvent.change(within(dialog).getByLabelText("Heir name"), { target: { value: "Sam" } });
   expect(last.estate!.heirs.at(-1)!.name).toBe("Sam");
   expect(screen.getByRole("dialog", { name: "Sam" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Duplicate Sam" }));
-  expect(last.estate!.heirs.at(-1)!.name).toBe("Sam copy");
+  // An heir is a person, not a template: there is no Duplicate (input-screens.md §13.2).
+  expect(screen.queryByRole("button", { name: "Duplicate Sam" })).toBeNull();
   const account = SAMPLE.accounts[0].account;
   fireEvent.change(
     screen.getByRole("combobox", { name: `Beneficiary of ${account.name || account.id}` }),

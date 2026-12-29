@@ -54,7 +54,7 @@ test("the picker lists the five modes in the review's order", () => {
     "A pinned version",
     "A strategy preset",
     "An ACA income limit",
-    "A location timeline",
+    "Where to live",
     "Another plan or version",
   ]);
   expect(defaultCompareMode(0)).toBe("strategy");
@@ -69,10 +69,10 @@ test("Compare opens with its answer, then one picker; only the chosen mode shows
   const panel = document.getElementById("output-panel-compare")!;
   expect(panel.querySelector("p, h3, select")).toHaveClass("page-answer");
   expect(picker().value).toBe("strategy");
-  expect(within(panel).queryByRole("region", { name: "Compare locations" })).toBeNull();
+  expect(within(panel).queryByRole("region", { name: "Compare where to live" })).toBeNull();
 
   fireEvent.change(picker(), { target: { value: "places" } });
-  expect(within(panel).getByRole("region", { name: "Compare locations" })).toBeVisible();
+  expect(within(panel).getByRole("region", { name: "Compare where to live" })).toBeVisible();
   expect(within(panel).queryByRole("region", { name: "Compare strategies" })).toBeNull();
   // One answer per page: the places mode's own sentence is not a second page answer.
   expect(panel.querySelectorAll(".page-answer")).toHaveLength(1);
@@ -92,7 +92,7 @@ test("a run in one mode is kept when switching to another and back", async () =>
 test("an old ?out=locations link opens Compare in the places mode", async () => {
   fakeServer().addPlan("Our plan", SAMPLE);
   openPage("?out=locations");
-  await screen.findByRole("region", { name: "Compare locations" });
+  await screen.findByRole("region", { name: "Compare where to live" });
   expect(selected()).toEqual(["output-panel-compare"]);
   expect(window.location.hash).toBe("#/plans/1?out=compare");
   expect(picker().value).toBe("places");

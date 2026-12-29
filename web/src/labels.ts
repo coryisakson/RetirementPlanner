@@ -1,13 +1,13 @@
 /** Plain-English labels for engine codes. Unknown values humanize instead of crashing. */
 
-/** People by owner id ("taxpayer", "spouse"), by the names entered; "Taxpayer" / "Spouse" only
+/** People by owner id ("taxpayer", "spouse"), by the names entered; "You" / "Your spouse" only
  * for a blank name. Results and inputs name people, never their roles. */
 export function personNames(s: {
-  taxpayer: { name?: string };
-  spouse?: { name?: string } | null;
+  taxpayer: { name?: string | null };
+  spouse?: { name?: string | null } | null;
 }): Record<string, string> {
-  const out: Record<string, string> = { taxpayer: s.taxpayer.name || "Taxpayer" };
-  if (s.spouse) out.spouse = s.spouse.name || "Spouse";
+  const out: Record<string, string> = { taxpayer: s.taxpayer.name?.trim() || "You" };
+  if (s.spouse) out.spouse = s.spouse.name?.trim() || "Your spouse";
   return out;
 }
 

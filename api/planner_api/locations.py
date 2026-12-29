@@ -9,12 +9,15 @@ saved versions. Copy a seed (POST with a new id) to edit it.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from functools import cache
 from pathlib import Path
-from typing import Annotated, Any
+from types import NoneType, UnionType
+from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
+from pydantic.fields import FieldInfo
 from sqlalchemy import select
 
 from planner_api.db.models import LocationProfileRow, utcnow
@@ -24,7 +27,8 @@ from planner_api.location_schema import location_schema
 from planner_api.plans import Db
 from planner_api.projection import rules_dir
 from planner_engine.locations import LocationProfile, load_location_dir
-from planner_engine.rules.models import TODO_MARKER
+from planner_engine.locations.labels import value_label
+from planner_engine.rules.models import TODO_MARKER, Leaf
 from planner_engine.rules.requirements import iter_leaves
 
 router = APIRouter(prefix="/api/locations", tags=["locations"])
@@ -41,9 +45,40 @@ def seeds() -> dict[str, LocationProfile]:
     return {p.id: p for p in seed_profiles(rules_dir() / "locations")}
 
 
+# The box a value needs on screen: a yes/no, a share (0-1, entered as a percent), an amount in
+# the place's currency, a plain number or a whole number; "other" is a table (library editor).
+ValueKind = Literal["yes_no", "rate", "amount", "number", "whole", "other"]
+
+
+def _kind(leaf: Leaf[Any]) -> ValueKind:
+    ann = type(leaf).model_fields["value"].annotation
+    if get_origin(ann) in (Union, UnionType):
+        args = [a for a in get_args(ann) if a is not NoneType]
+        if len(args) != 1:
+            return "other"
+        ann = args[0]
+    meta: list[Any] = []
+    if get_origin(ann) is Annotated:
+        ann, *extra = get_args(ann)
+        for m in extra:
+            meta += m.metadata if isinstance(m, FieldInfo) else [m]
+    if ann is bool:
+        return "yes_no"
+    if ann is int:
+        return "whole"
+    if ann is Decimal:
+        le = [m.le for m in meta if getattr(m, "le", None) is not None]
+        if le == [1]:
+            return "rate"
+        return "number" if le else "amount"
+    return "other"
+
+
 class Unverified(BaseModel):
-    path: str
+    path: str  # for the JSON editor; the screen shows `label`
+    label: str
     todo: str
+    kind: ValueKind = "other"
 
 
 class LocationEntry(BaseModel):
@@ -59,15 +94,25 @@ class LocationEntry(BaseModel):
 
 def _entry(p: LocationProfile, builtin: bool, updated: datetime | None = None) -> LocationEntry:
     leaves = list(iter_leaves(p))
-    nulls = [Unverified(path=path, todo=leaf.todo or "") for path, leaf in leaves if leaf.is_null]
+    # US Medicaid expansion means nothing for a place abroad (the cliffs skip Medicaid when not
+    # US-resident), so its null is not a value to check there. Display only: the profile is kept.
+    nulls = [
+        Unverified(path=path, label=value_label(path), todo=leaf.todo or "", kind=_kind(leaf))
+        for path, leaf in leaves
+        if leaf.is_null and (p.us_resident or path != "medicaid_expansion")
+    ]
     disputed = [
-        Unverified(path=path, todo=leaf.todo)
+        Unverified(path=path, label=value_label(path), todo=leaf.todo, kind=_kind(leaf))
         for path, leaf in leaves
         if not leaf.is_null and leaf.todo and TODO_MARKER in leaf.todo
     ]
     notes: list[str] = []
     if p.local_tax is not None:
-        notes = [f"{t}: {r.assumption}" for t, r in p.local_tax.income.items() if r.assumption]
+        notes = [
+            f"{t.replace('_', ' ').capitalize()}: {r.assumption}"
+            for t, r in p.local_tax.income.items()
+            if r.assumption
+        ]
     return LocationEntry(
         profile=p,
         builtin=builtin,
@@ -104,6 +149,12 @@ def check_location_reply(body: CheckRequest, db: Db) -> CheckResult:
     with db.begin():
         taken = {r for r in db.scalars(select(LocationProfileRow.profile_id)).all()}
     return check_reply(body.text, taken | set(seeds()))
+
+
+@router.post("/inspect", response_model=LocationEntry)
+def inspect_location(profile: LocationProfile) -> LocationEntry:
+    """Check a plan's copy of a place: its empty and disputed values, labelled. Saves nothing."""
+    return _entry(profile, False)
 
 
 class AiKit(BaseModel):

@@ -355,6 +355,11 @@ export const HELP: Record<string, HelpEntry> = {
       "What you have put into the Roth IRA, in dollars (not growth). Contributions can come out without tax.",
     sourceKey: "rmd",
   },
+  "account.roth_first_year": {
+    short:
+      "The first year anything went into any Roth IRA you own. Earnings are tax-free after age 59½ and five years from this year.",
+    sourceKey: "rmd",
+  },
   "account.roth_ira_earnings": {
     short:
       "Growth inside the Roth IRA, in dollars. Tax-free after age 59½ and five years; before that, tax and a 10% penalty can apply.",
@@ -550,7 +555,12 @@ export const HELP: Record<string, HelpEntry> = {
     long: "Idaho taxes its residents on all income, even while you live abroad. Choose it if you have kept Idaho domicile; leave blank if you have established non-residency. No credit is given for German tax. Social Security is exempt in Idaho.",
   },
   "location.living_cost_multiplier": {
-    short: "Scales this place's living costs: 1 is the profile's figure, 0.8 is 20% cheaper.",
+    short:
+      "Your spending in this place compared with what you entered: 100% is the same, 80% is 20% cheaper, 120% is 20% dearer.",
+  },
+  "location.fill_in": {
+    short:
+      "A value this place's source left empty. What you type is saved with the plan as provided by you, with today's date, and the runs that needed it then run.",
   },
   "location.add_profile": {
     short: "Copy a place from the library into this plan so the timeline can use it.",
@@ -561,6 +571,15 @@ export const HELP: Record<string, HelpEntry> = {
   "location.grundsteuer": {
     short:
       "Yearly German property-tax base in EUR, from your Grundsteuermessbescheid. It is not a percentage of the home's value.",
+  },
+  "move.home_keep": {
+    short:
+      "You still own the home after the move. Its own property tax is charged each year you live elsewhere, until a sale year set here or on the Housing tab.",
+  },
+  "move.home_sell": {
+    short:
+      "Sets the home's sale year to the move year: no property tax from that year on. The money from the sale is spent that year unless you put it into an account.",
+    sourceKey: "home_sale",
   },
   "timeline.start_year": {
     short:
@@ -605,7 +624,7 @@ export const HELP: Record<string, HelpEntry> = {
   // Housing
   "mortgage.balance": { short: "Amount still owed, in dollars." },
   "mortgage.annual_rate": {
-    short: "Yearly interest rate as a decimal: 0.065 means 6.5%.",
+    short: "Yearly interest rate, in % (for example 6.5).",
   },
   "mortgage.monthly_payment": {
     short: "Principal and interest per month, in dollars, without escrow.",
@@ -641,7 +660,7 @@ export const HELP: Record<string, HelpEntry> = {
     short: "What the property is worth today, in dollars.",
   },
   "properties.growth": {
-    short: "Yearly value growth as a decimal (0.03 is 3%). Blank: inflation.",
+    short: "Yearly value growth, in % (for example 3). Blank: inflation.",
   },
   "properties.assessed_ratio": {
     short:
@@ -722,7 +741,7 @@ export const HELP: Record<string, HelpEntry> = {
     sourceKey: "rental",
   },
   "rental.growth": {
-    short: "Yearly rent growth as a decimal (0.03 is 3%). Blank: inflation.",
+    short: "Yearly rent growth, in % (for example 3). Blank: inflation.",
   },
   "rental.vacancy": {
     short: "Share of the year the property is empty, 0 to 100%.",
@@ -764,6 +783,10 @@ export const HELP: Record<string, HelpEntry> = {
   "heir.relationship": {
     short:
       "How the heir is related to you; it sets how inherited retirement accounts must be emptied.",
+  },
+  "heir.age": {
+    short:
+      "The heir's age at the start of the plan. A rough guess is fine; it sets how long they can wait to empty inherited retirement accounts. The exact birth date is under More.",
   },
   "heir.income": {
     short:
@@ -807,7 +830,8 @@ export const HELP: Record<string, HelpEntry> = {
     long: "It is added on top of the annual spending; the tax engine decides which accounts pay for it.",
   },
   "oneoff.amount": {
-    short: "Dollars spent in that year, in that year's own (nominal) dollars, not today's.",
+    short:
+      "Dollars spent in that year. With the box ticked it is in today's dollars and raised with inflation; unticked it is that year's own (nominal) dollars.",
   },
   "oneoff.repeat_years": {
     short:
@@ -865,7 +889,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "These inputs set who is in the plan and the years it covers.",
       "Each person's age drives Social Security, Medicare, required withdrawals and early-withdrawal rules.",
       "The projection runs one calendar year at a time from the start year to the last life expectancy, or to the death year if you set one.",
-      "Federal tax is always computed from the filing status; local tax comes from the location you pick later.",
+      "Federal tax is always computed from the filing status; local tax comes from where you live (Where you live).",
     ],
     sourceKey: "form_1040",
     simplifications: [
@@ -922,7 +946,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "With no entry, or before the first one, the plan's location counts as where you live, from the start year.",
       "The place you live adds its local tax, any special regime, health and living costs from its profile.",
       "Choose a state of domicile if a state keeps taxing you as a resident while you live abroad. In years you live in that state it is taxed once, as where you live.",
-      "Profiles are copied into the plan, so editing one here does not change the library.",
+      "Each place is copied into the plan. A value you fill in or change on its card stays in this plan; the Places library is not changed. When the library has newer values, the card offers them for review: nothing changes until you apply them.",
     ],
     simplifications: [
       "Foreign currency amounts use one fixed exchange rate for every year.",
@@ -973,7 +997,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     body: [
       "Annual spending is what the household wants to spend in today's dollars; it rises with inflation unless you untick that.",
       "One-time items are added on top in the year you give.",
-      "The spending strategy (fixed, guardrails, percentage rules) is chosen in the Budget and Market panel of the plan page.",
+      "The spending strategy (fixed, guardrails, percentage rules) is chosen on the Spending tab of the plan page, under More options.",
       "Spending decides how much is needed; the tax engine decides which accounts pay for it.",
       SPENDING_NOTE,
     ],

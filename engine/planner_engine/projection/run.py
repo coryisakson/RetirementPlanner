@@ -1940,7 +1940,14 @@ def project_fixed(
             trace.append(decision.trace)
             if decision.mix is not None:
                 account_returns.overrides[year] = decision.mix
-        one_off = sum((o.amount for o in scenario.spending.one_off if o.year == year), ZERO)
+        one_off = sum(
+            (
+                cents(o.amount * infl(year - scenario.start_year)) if o.todays_dollars else o.amount
+                for o in scenario.spending.one_off
+                if o.year == year
+            ),
+            ZERO,
+        )
         inheritance_paid = survivor_costs.get(year, ZERO)
         person_health = tuple(
             _person_health(scenario, o, p, year, fractions[o] > 0, infl)

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Wizard from "./Wizard";
 import { RESULT } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { addAccount, fakeServer } from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
 
 // Synthetic scenarios only.
@@ -28,17 +28,33 @@ const posts = (server: ReturnType<typeof fakeServer>) =>
     ([url, init]) => String(url) === "/api/plans" && init?.method === "POST",
   );
 
+/** I-S2: the birth date starts empty and Create waits for it. */
+function typeBirthDate() {
+  fireEvent.change(screen.getByLabelText(/^Date of birth/), { target: { value: "1968-03-15" } });
+}
+
+/** Jump to the last step from the step list (there is no Skip to review any more). */
+function goToReview() {
+  fireEvent.click(
+    within(screen.getByRole("list", { name: "Steps" })).getByRole("button", {
+      name: "Review and create",
+    }),
+  );
+}
+
 async function toReview() {
   await screen.findByRole("heading", { name: "About you" });
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  typeBirthDate();
+  goToReview();
   expect(screen.getByRole("heading", { name: "Review and create" })).toBeInTheDocument();
 }
 
 test("nothing is posted until Create plan, which posts the draft and opens the new plan", async () => {
   const { server, onCreated } = setup();
   await screen.findByRole("heading", { name: "About you" });
-  fireEvent.change(screen.getByLabelText("Scenario name"), { target: { value: "Ours" } });
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  fireEvent.change(screen.getByLabelText("Plan name"), { target: { value: "Ours" } });
+  typeBirthDate();
+  goToReview();
   expect(posts(server)).toHaveLength(0);
   // The read-only plan summary shows the draft.
   expect(screen.getByRole("region", { name: "Household summary" })).toBeInTheDocument();
@@ -58,10 +74,10 @@ test("unfinished items are warnings with a Go to step link, not blockers", async
   await toReview();
   const warnings = screen.getByRole("list", { name: "Unfinished items" });
   expect(within(warnings).getByText(/No accounts entered/)).toBeInTheDocument();
-  fireEvent.click(within(warnings).getByRole("button", { name: "Go to step Accounts" }));
-  expect(screen.getByRole("heading", { name: "Accounts" })).toHaveFocus();
+  fireEvent.click(within(warnings).getByRole("button", { name: "Go to Your savings" }));
+  expect(screen.getByRole("heading", { name: "Your savings" })).toHaveFocus();
 
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  goToReview();
   expect(screen.getByRole("button", { name: "Create plan" })).toBeEnabled();
   expect(onCreated).not.toHaveBeenCalled();
 });
@@ -90,17 +106,19 @@ test("server validation paths are listed with links to the step that owns them",
 
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("The server rejected the plan");
-  expect(alert).toHaveTextContent("taxpayer.birth_date: Input should be a valid date");
+  expect(alert).toHaveTextContent("You › Birth date: Enter a date.");
+  expect(alert).toHaveTextContent("Spending › Yearly spending: Enter a number.");
+  expect(alert).not.toHaveTextContent(/taxpayer\.|Input should be/);
   expect(onCreated).not.toHaveBeenCalled();
   expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toBeNull(); // the draft is kept
 
-  fireEvent.click(within(alert).getByRole("button", { name: "Go to step About you" }));
+  fireEvent.click(within(alert).getByRole("button", { name: "Go to About you" }));
   expect(screen.getByRole("heading", { name: "About you" })).toHaveFocus();
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  goToReview();
   fireEvent.click(
-    within(screen.getByRole("alert")).getByRole("button", { name: "Go to step Spending" }),
+    within(screen.getByRole("alert")).getByRole("button", { name: "Go to Your spending" }),
   );
-  expect(screen.getByRole("heading", { name: "Spending" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Your spending" })).toBeInTheDocument();
 });
 
 test("Projection so far is hidden until accounts exist, then follows the draft", async () => {
@@ -109,16 +127,17 @@ test("Projection so far is hidden until accounts exist, then follows the draft",
     new Response(
       JSON.stringify({
         ...RESULT,
-        summary: { ...RESULT.summary, shortfall_years: [], net_to_heirs: "395000" },
+        summary: { ...RESULT.summary, shortfall_years: [], ending_balance: "395000" },
       }),
     );
   await screen.findByRole("heading", { name: "About you" });
   expect(screen.queryByRole("region", { name: "Projection so far" })).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "cash" } });
+  typeBirthDate();
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  addAccount("cash", "1000");
   const strip = await screen.findByRole("region", { name: "Projection so far" }, { timeout: 3000 });
   await waitFor(() => expect(strip).toHaveTextContent("Funded through 2027"), { timeout: 3000 });
-  expect(strip).toHaveTextContent("Net to heirs");
+  expect(strip).toHaveTextContent("Left at the end");
   expect(strip).toHaveTextContent("$395,000");
 });

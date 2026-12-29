@@ -168,12 +168,12 @@ test("Locations: one card per timeline, cheapest first, blocked last", () => {
   ];
   const { container } = render(<TimelineCostTable rows={rows} />);
   // The table is the wide-screen view; the phone shows the cards instead.
-  expect(
-    screen.getByRole("table", { name: "Lifetime costs by timeline" }).parentElement,
-  ).toHaveClass("has-phone-cards");
-  const cards = within(
-    screen.getByRole("list", { name: "Lifetime costs by timeline" }),
-  ).getAllByRole("listitem");
+  expect(screen.getByRole("table", { name: "Lifetime costs by place" }).parentElement).toHaveClass(
+    "has-phone-cards",
+  );
+  const cards = within(screen.getByRole("list", { name: "Lifetime costs by place" })).getAllByRole(
+    "listitem",
+  );
   expect(cards.map((c) => c.querySelector(".phone-card-title")?.textContent)).toEqual([
     "Cheap",
     "Dear",
@@ -188,8 +188,10 @@ test("Locations: one card per timeline, cheapest first, blocked last", () => {
 test("Locations: the tax and health details are one card per timeline", async () => {
   fakeServer();
   render(wrap(<TimelineComparePanel scenario={{ ...SAMPLE, locations: [MCCALL, SULMONA] }} />));
-  fireEvent.click(screen.getByRole("button", { name: "Compare timelines" }));
-  expectCards(await screen.findByRole("table", { name: "Timeline details" }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Add an option" }));
+  fireEvent.change(screen.getByLabelText("Option B: move to"), { target: { value: SULMONA.id } });
+  fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+  expectCards(await screen.findByRole("table", { name: "Details by place" }));
 });
 
 const heir = (id: string, name: string, net: string): HeirResult => ({

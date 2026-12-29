@@ -2,15 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { ProjectionResult, Scenario } from "./api";
 import BudgetTotals, { budgetTotalSummary } from "./BudgetTotals";
 import Explainer from "./Explainer";
-import { Check, MoneyInput, PercentInput } from "./FormFields";
+import { PercentInput } from "./FormFields";
 import { money, percent } from "./format";
-import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
 import { Icon } from "./icons";
 import { personNames } from "./labels";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
-import { StrategyFields } from "./MonteCarloPanel";
-import OneOffSpendingFields from "./OneOffSpending";
-import { RecountContext } from "./RepeatingList";
 import { useStoredFlag } from "./Tabs";
 
 const RETURN_CLASSES = [
@@ -20,7 +16,10 @@ const RETURN_CLASSES = [
   ["real_estate", "Real estate"],
 ] as const;
 
-const TITLE = "Budget and Market";
+/** Visible in the bar; the other classes and health inflation are folded under More options. */
+const PRIMARY_RETURNS: readonly string[] = ["stocks", "bonds"];
+
+const TITLE = "Assumptions";
 
 /** Spending and assumptions have values: the panel starts collapsed to its summary. A new or empty
  * plan (nothing to summarize) starts expanded so there is something to fill in. */
@@ -33,22 +32,13 @@ export function isPopulated(s: Scenario): boolean {
   );
 }
 
-/** "Spend $90,000/yr, rises with inflation · Stocks 6.0%, Bonds 3.5% ... · Inflation 2.5%". */
+/** "Inflation 2.5% · Stocks 6.0%, Bonds 3.5% ...": the market assumptions (spending has its own tab). */
 export function budgetMarketSummary(s: Scenario): string {
   const r = s.assumptions.returns;
-  const spend = `Spend ${money(Number(s.spending.annual))}/yr, ${
-    s.spending.indexed ? "rises with inflation" : "stays flat"
-  }`;
   const returns = RETURN_CLASSES.map(([k, name]) => `${name} ${percent(r[k] ?? "0")}`).join(", ");
   const hi = s.assumptions.health_inflation;
   const health = hi == null ? "" : `, health ${percent(hi)}`;
-  const oneOffs = s.spending.one_off ?? [];
-  const oneOff = oneOffs.length
-    ? ` · ${oneOffs.length} one-off${oneOffs.length === 1 ? "" : "s"}, ${money(
-        oneOffs.reduce((n, i) => n + Number(i.amount), 0),
-      )} total`
-    : "";
-  return `${spend} · ${returns} · Inflation ${percent(s.assumptions.inflation)}${health}${oneOff}`;
+  return `Inflation ${percent(s.assumptions.inflation)} · ${returns}${health}`;
 }
 
 /** Essentials vs discretionary needs at least one non-zero amount (the server rejects 0 and 0). */
@@ -58,23 +48,6 @@ export function essentialsError(s: Scenario): string | null {
   return Number(st.essentials ?? 0) || Number(st.discretionary ?? 0)
     ? null
     : "Enter essential and discretionary spending: at least one must be above 0.";
-}
-
-type Strategy = NonNullable<Scenario["spending"]["strategy"]>;
-
-/** The spending with `strategy`. Switching to essentials vs discretionary starts as a 70/30 split of
- * the plan's annual spending (whole dollars, summing to it), unless amounts are already entered. */
-function withStrategy(s: Scenario, next: Strategy): Scenario["spending"] {
-  const strategy = { ...next };
-  const switched = (s.spending.strategy?.kind ?? "fixed") !== strategy.kind;
-  const entered = Number(strategy.essentials ?? 0) || Number(strategy.discretionary ?? 0);
-  if (switched && strategy.kind === "essentials" && !entered) {
-    const annual = Math.round(Number(s.spending.annual) || 0);
-    const essentials = Math.round(annual * 0.7);
-    strategy.essentials = String(essentials);
-    strategy.discretionary = String(annual - essentials);
-  }
-  return { ...s.spending, strategy };
 }
 
 /** The fields this panel edits, as one comparable string (this panel keeps no copy of them). */
@@ -209,7 +182,6 @@ export default function BudgetMarketBar({
   const summaryText = totalText
     ? `${budgetMarketSummary(scenario)} · ${totalText}`
     : budgetMarketSummary(scenario);
-  const strategy: Strategy = scenario.spending.strategy ?? { kind: "fixed" };
   const essentialsProblem = essentialsError(scenario);
 
   return (
@@ -253,70 +225,16 @@ export default function BudgetMarketBar({
       >
         <div className="budget-market-cols">
           <fieldset className="budget-market-group">
-            <legend>Spending</legend>
-            <Explainer id="spending" />
-            <p className="spending-note small" data-testid="spending-note">
-              {SPENDING_NOTE}
-            </p>
-            <p className="spending-note small" data-testid="spending-floor-note">
-              {SPENDING_FLOOR_NOTE}
-            </p>
-            <MoneyInput
-              label="Yearly spending (today's $)"
-              help="spending.annual"
-              value={scenario.spending.annual}
-              onChange={(v) => setSpending({ annual: v })}
-            />
-            <Check
-              label="Rises with inflation"
-              help="spending.indexed"
-              checked={scenario.spending.indexed}
-              onChange={(on) => setSpending({ indexed: on })}
-            />
-            <StrategyFields
-              label="Spending strategy"
-              value={strategy}
-              onChange={(next) =>
-                onChange({ ...scenario, spending: withStrategy(scenario, next as Strategy) })
-              }
-            />
-            {strategy.kind === "essentials" && (
-              <p className="muted small">Starts as a 70/30 split of your annual spending</p>
-            )}
-            {onOpenHealthCosts && (
-              <p className="muted small">
-                Health premiums and out-of-pocket medical are not part of this amount:{" "}
-                <button type="button" className="link" onClick={onOpenHealthCosts}>
-                  enter them under Health costs
-                </button>
-                .
-              </p>
-            )}
-            <RecountContext.Provider value={recount}>
-              <OneOffSpendingFields
-                scenario={scenario}
-                onChange={(one_off) => setSpending({ one_off })}
-              />
-            </RecountContext.Provider>
-          </fieldset>
-          <fieldset className="budget-market-group">
             <legend>Assumptions</legend>
             <Explainer id="assumptions" />
+            <p className="muted small">Returns are before inflation.</p>
             <PercentInput
               label="Inflation rate"
               help="assumptions.inflation"
               value={scenario.assumptions.inflation}
               onChange={(v) => setAssumptions({ inflation: v })}
             />
-            <PercentInput
-              label="Health inflation rate"
-              help="assumptions.health_inflation"
-              nullable
-              placeholder="same as Inflation"
-              value={scenario.assumptions.health_inflation}
-              onChange={(v) => setAssumptions({ health_inflation: v === "" ? null : v })}
-            />
-            {RETURN_CLASSES.map(([k, name]) => (
+            {RETURN_CLASSES.filter(([k]) => PRIMARY_RETURNS.includes(k)).map(([k, name]) => (
               <PercentInput
                 key={k}
                 label={`${name} yearly return`}
@@ -325,6 +243,26 @@ export default function BudgetMarketBar({
                 onChange={(v) => setReturn(k, v)}
               />
             ))}
+            <details className="advanced">
+              <summary>More options: cash, real estate and health inflation</summary>
+              {RETURN_CLASSES.filter(([k]) => !PRIMARY_RETURNS.includes(k)).map(([k, name]) => (
+                <PercentInput
+                  key={k}
+                  label={`${name} yearly return`}
+                  help={`assumptions.returns.${k}`}
+                  value={returns[k]}
+                  onChange={(v) => setReturn(k, v)}
+                />
+              ))}
+              <PercentInput
+                label="Health inflation rate"
+                help="assumptions.health_inflation"
+                nullable
+                placeholder="same as Inflation"
+                value={scenario.assumptions.health_inflation}
+                onChange={(v) => setAssumptions({ health_inflation: v === "" ? null : v })}
+              />
+            </details>
           </fieldset>
         </div>
         <BudgetTotals
@@ -335,22 +273,22 @@ export default function BudgetMarketBar({
         />
         <div className="budget-market-nudges" role="group" aria-label="Quick changes">
           <button type="button" className="secondary" onClick={() => nudgeSpending(0.9)}>
-            Spending -10%
+            Spending 10% lower
           </button>
           <button type="button" className="secondary" onClick={() => nudgeSpending(1.1)}>
-            Spending +10%
+            Spending 10% higher
           </button>
           <button type="button" className="secondary" onClick={() => nudgeReturns(-0.01)}>
-            Returns -1 pt
+            Returns 1% lower
           </button>
           <button type="button" className="secondary" onClick={() => nudgeReturns(0.01)}>
-            Returns +1 pt
+            Returns 1% higher
           </button>
           <button type="button" className="secondary" onClick={() => nudgeInflation(-0.005)}>
-            Inflation -0.5 pt
+            Inflation 0.5% lower
           </button>
           <button type="button" className="secondary" onClick={() => nudgeInflation(0.005)}>
-            Inflation +0.5 pt
+            Inflation 0.5% higher
           </button>
           {changed && (
             <button type="button" onClick={reset}>

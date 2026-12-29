@@ -98,6 +98,12 @@ function props(over: Partial<PlanSummaryProps> = {}): PlanSummaryProps {
   return { scenario: FULL, onOpenInput: () => {}, ...over };
 }
 
+test("Review lists a brokerage whose dividends were never entered (I-S8, D7)", () => {
+  render(<PlanSummary {...props({ problems: [] })} />);
+  const list = screen.getByRole("region", { name: "Checklist" });
+  expect(list).toHaveTextContent("Joint brokerage: dividends not entered (counted as 0% a year)");
+});
+
 test("key values from every section appear: balances, bucket totals, claim age, property flags", () => {
   render(<PlanSummary {...props()} />);
   const accounts = screen.getByRole("table", { name: "Accounts" });
@@ -179,7 +185,7 @@ test("each section heading links to its input tab", () => {
     ["Income and Social Security", "income"],
     ["Spending", "spending"],
     ["Health and cliffs", "health"],
-    ["Locations and timeline", "locations"],
+    ["Where you live", "locations"],
     ["Housing", "mortgage"],
     ["Assumptions", "assumptions"],
     ["Estate and heirs", "estate"],
@@ -251,14 +257,14 @@ test("the Plan summary tab shows the current scenario and a section link opens i
   const summary = await screen.findByRole("region", { name: "Plan summary" });
   expect(within(summary).getByRole("table", { name: "Accounts" })).toBeInTheDocument();
   fireEvent.click(within(summary).getByRole("button", { name: "Accounts" }));
-  expect(screen.getByRole("tab", { name: "Accounts and 401(k)s" })).toHaveAttribute(
+  expect(screen.getByRole("tab", { name: "Savings and accounts" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
   expect(screen.getByRole("form", { name: "Scenario" })).toBeVisible();
 });
 
-test("the Spending and Assumptions section links open the Budget and Market panel", async () => {
+test("the Spending section link opens the Spending tab and the Assumptions link opens the Assumptions bar", async () => {
   const server = fakeServer();
   server.addPlan("Our plan", FULL);
   window.history.replaceState(null, "", "/#/plans/1?out=summary");
@@ -271,12 +277,13 @@ test("the Spending and Assumptions section links open the Budget and Market pane
     </QueryClientProvider>,
   );
   const summary = await screen.findByRole("region", { name: "Plan summary" });
-  const toggle = screen.getByRole("button", { name: /Budget and Market/ });
-  for (const name of ["Spending", "Assumptions"]) {
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(within(summary).getByRole("button", { name }));
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(toggle); // collapse again
-  }
-  expect(screen.queryByRole("tab", { name: "Spending" })).toBeNull();
+  const toggle = within(screen.getByRole("region", { name: "Assumptions" })).getByRole("button");
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(within(summary).getByRole("button", { name: "Assumptions" }));
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(toggle); // collapse again
+  expect(screen.getByRole("tab", { name: "Spending" })).toHaveAttribute("aria-selected", "false");
+  fireEvent.click(within(summary).getByRole("button", { name: "Spending" }));
+  expect(screen.getByRole("tab", { name: "Spending" })).toHaveAttribute("aria-selected", "true");
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
 });

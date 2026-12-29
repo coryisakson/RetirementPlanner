@@ -11,8 +11,11 @@ import {
   openDrawer,
   openHistory,
   openTab,
+  saveMenuButton,
   showHelp,
   type FakeServer,
+  addAccount,
+  confirmAdd,
 } from "./testServer";
 import type { Scenario } from "./api";
 
@@ -50,7 +53,7 @@ test("form loads the saved version and edits go into the run request", async () 
   expect(within(form).getByLabelText("Filing status")).toHaveValue("mfj");
   expect(within(form).getAllByLabelText("Birth date")[0]).toHaveValue("1968-03-15");
   expect(screen.getByLabelText("Inflation rate (%)")).toHaveValue(2.5);
-  expect(screen.getByRole("status")).toHaveTextContent("Saved as version 1.");
+  expect(screen.getByTestId("save-chip")).toHaveTextContent("All saved · version 1");
 
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "90000" },
@@ -120,12 +123,15 @@ test("a blocked rule is reported by name", async () => {
       { status: 409 },
     );
   renderPage();
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "rmd.applicable_age_by_birth_date[3].applicable_age",
+  // Named in words, not as the rule path (UX I-S1).
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(
+    "This plan needs a tax rule value that is not verified yet (RMD rules › Applicable age by birth date › Applicable age)",
   );
+  expect(alert).not.toHaveTextContent("rmd.applicable");
 });
 
-test("validation errors show field paths", async () => {
+test("validation errors name the field as on screen", async () => {
   const server = setup();
   server.run = () =>
     new Response(
@@ -135,9 +141,7 @@ test("validation errors show field paths", async () => {
       { status: 422 },
     );
   renderPage();
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "taxpayer.birth_date: Input should be a valid date",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("You › Birth date: Enter a date.");
 });
 
 test("show the math expands the row's trace", () => {
@@ -159,24 +163,23 @@ test("removing and adding accounts", async () => {
   setup();
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer("Savings");
-  fireEvent.click(screen.getByRole("button", { name: "Remove Savings" }));
-  expect(screen.queryByRole("button", { name: "Remove Savings" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+  expect(screen.queryByRole("button", { name: "Edit Savings" })).toBeNull();
   // New accounts are numbered per kind: the first Roth IRA is "Roth IRA 1".
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "roth_ira" } });
-  expect(screen.getByRole("group", { name: /Roth IRA 1/ })).toBeInTheDocument();
+  addAccount("roth_ira");
+  expect(screen.getByRole("button", { name: "Edit Roth IRA 1" })).toBeInTheDocument();
 });
 
 test("several 401(k)s: add, edit employer, separation and Roth share, remove", async () => {
   const server = setup();
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Accounts and 401(k)s");
-  const add = () =>
-    fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
+  openTab("Savings and accounts");
+  const add = () => addAccount("employer_plan");
   add();
-  add(); // each Add opens the drawer on the new account
+  add(); // each Add goes through a draft
   openDrawer("401(k) 2");
   const second = screen.getByRole("group", { name: /^401\(k\) 2/ });
   // A new plan is at the current employer: separation blank.
@@ -206,10 +209,10 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
     target: { value: "100" },
   });
 
-  fireEvent.click(screen.getByRole("button", { name: "Remove 401(k) 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
   expect(screen.queryByRole("group", { name: /^401\(k\) 1/ })).toBeNull();
   add(); // numbering skips the name and id still in use
-  expect(screen.getByRole("group", { name: /^401\(k\) 3/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Edit 401(k) 3" })).toBeInTheDocument();
 
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
   await screen.findByRole("tab", { name: "Year by year" });
@@ -235,7 +238,7 @@ test("asset mix sits in a collapsed advanced section and saved mixes are kept", 
   const server = setup();
   renderPage();
   const form = await screen.findByRole("form", { name: "Scenario" });
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer("Joint brokerage");
   const brokerage = within(form).getByRole("group", { name: /Joint brokerage/ });
   const summary = within(brokerage).getByText("Advanced: asset mix");
@@ -316,7 +319,7 @@ test("health coverage inputs go into the run request", async () => {
   const server = setup();
   renderPage();
   const form = await screen.findByRole("form", { name: "Scenario" });
-  openTab("Health and cliffs");
+  openTab("Health care");
   fireEvent.click(within(form).getByRole("button", { name: "Add coverage" }));
   const group = within(form).getByRole("group", { name: /^Coverage \S+ from 2026$/ });
   fireEvent.change(within(group).getByLabelText("To year (blank: end)"), {
@@ -325,6 +328,7 @@ test("health coverage inputs go into the run request", async () => {
   fireEvent.change(within(group).getByLabelText("Benchmark SLCSP premium, yearly (today's $)"), {
     target: { value: "11000" },
   });
+  confirmAdd("coverage");
   fireEvent.change(within(form).getByLabelText("IRMAA MAGI for 2024 (sets 2026 premiums)"), {
     target: { value: "150000" },
   });
@@ -357,14 +361,16 @@ test("save creates a new version with the note and shows it in the history", asy
   const server = setup();
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
-  expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled(); // nothing changed yet
+  const save = screen.getByRole("button", { name: "Save as version 2" });
+  expect(save).toBeDisabled(); // nothing changed yet
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "91000" },
   });
-  fireEvent.change(screen.getByLabelText("Version note"), { target: { value: "leaner" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(saveMenuButton("Add a note…"));
+  fireEvent.change(screen.getByLabelText("Note for version 2"), { target: { value: "leaner" } });
+  fireEvent.click(save);
 
-  expect(await screen.findByText("Saved as version 2.")).toBeInTheDocument();
+  expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
   const [call] = calls(server, "/api/plans/1/versions", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as {
     scenario: Scenario;
@@ -389,17 +395,21 @@ test("edits are autosaved to the server as a draft and reopened after a reload",
   });
   await waitFor(() => expect(calls(server, "/api/plans/1/draft", "PUT")).toHaveLength(1));
   expect(server.plans.get(1)!.detail.draft?.scenario.spending.annual).toBe("77000");
-  expect(await screen.findByRole("status")).toHaveTextContent("draft kept on the server");
+  expect(await screen.findByTestId("save-chip")).toHaveTextContent(
+    "Changes kept — not yet a version",
+  );
 
   first.unmount(); // "close the browser"
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
   expect(screen.getByLabelText("Yearly spending (today's $)")).toHaveValue(77000);
-  expect(screen.getByText(/Reopened your unsaved edits/)).toBeInTheDocument();
+  // The save-state line says it; no separate "Reopened" banner (UX I-S5).
+  expect(screen.getByTestId("save-chip")).toHaveTextContent("Changes kept — not yet a version");
   openHistory();
   expect(screen.getByRole("table", { name: "Versions" })).toHaveTextContent("v1");
 
-  fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+  vi.spyOn(window, "confirm").mockReturnValue(true); // Discard asks first
+  fireEvent.click(saveMenuButton("Discard changes since version 1…"));
   await waitFor(() => expect(server.plans.get(1)!.detail.draft).toBeNull());
   await screen.findByRole("form", { name: "Scenario", hidden: true });
   expect(screen.getByLabelText("Yearly spending (today's $)", { selector: "input" })).toHaveValue(
@@ -420,10 +430,10 @@ test("open an old version and restore it as the latest", async () => {
   await waitFor(() =>
     expect(within(old).getByLabelText("Scenario name")).toHaveValue("Test couple"),
   );
-  expect(screen.getByRole("status")).toHaveTextContent("Viewing version 1 (latest is 2)");
+  expect(screen.getByTestId("save-chip")).toHaveTextContent("Viewing version 1 · latest is 2");
 
   fireEvent.click(screen.getByRole("button", { name: "Restore version 1" }));
-  expect(await screen.findByText("Saved as version 3.")).toBeInTheDocument();
+  expect(await screen.findByText(/All saved · version 3/)).toBeInTheDocument();
   expect(server.plans.get(1)!.scenarios.get(3)!.name).toBe("Test couple");
   expect(screen.getByRole("table", { name: "Versions" })).toHaveTextContent(
     "Restored from version 1",

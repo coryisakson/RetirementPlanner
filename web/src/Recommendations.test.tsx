@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { RecommendRequest } from "./api";
 import ProjectionPage from "./ProjectionPage";
 import { PRESETS } from "./testRecommend";
-import { fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
+import { SAVE_BUTTON, fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
 
 beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
@@ -32,7 +32,7 @@ test("recommendations: weights saved with the plan, run, cards, history diff and
   });
   expect(within(weights).getByRole("group", { name: "Success rate" })).toHaveTextContent("A lot");
   expect(within(panel).getByText(/Save the plan first/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", SAVE_BUTTON));
   await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
   expect(server.plans.get(1)!.scenarios.get(2)!.recommendation).toMatchObject({
     preset: "safety_first",
@@ -124,5 +124,5 @@ test("editing the recommendation weights does not rerun the projection", async (
   await new Promise((r) => setTimeout(r, 1000)); // longer than the rerun debounce
   expect(runs()).toBe(before);
   // The edit is still an unsaved plan change.
-  expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  expect(screen.getByRole("button", SAVE_BUTTON)).toBeEnabled();
 });

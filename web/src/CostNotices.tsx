@@ -1,7 +1,7 @@
 import type { CostNotice } from "./costWarnings";
 
 const LABEL: Record<CostNotice["key"], string> = {
-  "timeline-from-location": "Location timeline note",
+  "timeline-from-location": "Where you live note",
   "home-tax-not-calculated": "Home property tax notice",
   "escrow-replaces-home-tax": "Escrow property tax note",
   "ownership-after-payoff": "Ownership costs after payoff note",

@@ -10,6 +10,7 @@ import json
 import sqlite3
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -103,8 +104,8 @@ def test_alembic_cli_config_upgrades(tmp_path: Path, monkeypatch: pytest.MonkeyP
     command.upgrade(Config(str(root / "alembic.ini")), "head")
     con = sqlite3.connect(tmp_path / "cli" / "planner.db")
     assert con.execute("SELECT version_num FROM alembic_version").fetchone() == (
-        "0011",
-    )  # 0011: draft_change (0010: plan.draft_rev, 0009: app_setting)
+        "0012",
+    )  # 0012: wizard_draft (0011: draft_change, 0010: plan.draft_rev)
     con.close()
 
 
@@ -119,7 +120,7 @@ def test_entrypoint_migrate_command_uses_data_dir(
     migrate.main()
     assert "latest schema" in capsys.readouterr().out
     con = sqlite3.connect(tmp_path / "vol" / "planner.db")
-    assert con.execute("SELECT version_num FROM alembic_version").fetchall() == [("0011",)]
+    assert con.execute("SELECT version_num FROM alembic_version").fetchall() == [("0012",)]
     con.close()
 
 
@@ -321,6 +322,9 @@ def test_export_import_round_trip(client: TestClient) -> None:
     new_id = imported.json()["id"]
     assert new_id != pid
     again = client.get(f"/api/plans/{new_id}/export").json()
+    # A name clash is marked on import (I-S12); everything else is identical.
+    assert again["plan"]["name"] == "Round trip (imported)"
+    again["plan"]["name"] = original["plan"]["name"]
     assert _strip(again) == _strip(original)
     assert len(client.get("/api/plans").json()) == 2  # never overwrites
 
@@ -453,3 +457,23 @@ def test_v1_version_in_db_and_v1_import_are_upgraded(client: TestClient) -> None
     run = client.post(f"/api/plans/{pid}/versions/1/run")
     assert run.status_code == 200, run.text
     assert "lifetime_cliff_costs" in run.json()["summary"]
+
+
+def test_export_filenames_carry_the_date(client: TestClient) -> None:
+    pid = _create(client, "Retire at 62")["id"]
+    today = datetime.now(UTC).date().isoformat()
+    whole = client.get(f"/api/plans/{pid}/export").headers["content-disposition"]
+    assert f'filename="retire-at-62-{today}.json"' in whole
+    one = client.get(f"/api/plans/{pid}/versions/1/export").headers["content-disposition"]
+    assert f'filename="retire-at-62-v1-{today}.json"' in one
+
+
+def test_import_with_a_name_clash_says_imported(client: TestClient) -> None:
+    pid = _create(client, "Twin")["id"]
+    export = client.get(f"/api/plans/{pid}/export").json()
+    first = client.post("/api/plans/import", json=export).json()
+    second = client.post("/api/plans/import", json=export).json()
+    assert first["name"] == "Twin (imported)"
+    assert second["name"] == "Twin (imported 2)"
+    export["plan"]["name"] = "Fresh name"
+    assert client.post("/api/plans/import", json=export).json()["name"] == "Fresh name"

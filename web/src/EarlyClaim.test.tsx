@@ -50,8 +50,8 @@ test("the early-claim checkbox round-trips and keeps the saved claim age", () =>
 
 test("claim-age fields show 62 and are locked while on, then show the saved age again", () => {
   openForm({ ...SAMPLE, ss_claim_early_reinvest: true });
-  openTab("Income and Social Security"); // the switch is in the strategy bar; the fields it locks here
-  const group = () => screen.getByRole("group", { name: "Taxpayer wages and Social Security" });
+  openTab("Income"); // the switch is in the strategy bar; the fields it locks here
+  const group = () => screen.getByRole("group", { name: "You: wages and Social Security" });
   const years = () => within(group()).getByLabelText("Claim age (years)") as HTMLInputElement;
   const months = () => within(group()).getByLabelText("and months") as HTMLInputElement;
   expect(years().value).toBe("62");

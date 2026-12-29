@@ -58,7 +58,9 @@ def default_candidates(scenario: Scenario) -> list[TimelineCandidate]:
     """The plan's own timeline, then each of its profiles for the whole horizon."""
     out: list[TimelineCandidate] = []
     if scenario.location_timeline:
-        out.append(TimelineCandidate(label="Plan timeline", timeline=scenario.location_timeline))
+        out.append(
+            TimelineCandidate(label="Your plan's moves", timeline=scenario.location_timeline)
+        )
     for p in scenario.locations:
         seg = (LocationSegment(location_id=p.id, start_year=scenario.start_year),)
         if seg != scenario.location_timeline:

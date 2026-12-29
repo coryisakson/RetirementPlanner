@@ -59,7 +59,9 @@ export function accountLabel(
   if (id === "ss-reinvest" && info?.name) return info.name; // the household's, not a person's
   const kind = info?.kind ?? plan?.account.kind ?? "";
   const owner = info?.owner ?? plan?.account.owner ?? "taxpayer";
-  const who = owners[owner] || (owner === "spouse" ? "Spouse" : "Taxpayer");
+  // A person without a name is "You" / "Your spouse" (personNames): "Your 401k".
+  const name = owners[owner] || (owner === "spouse" ? "Your spouse" : "You");
+  const who = name === "You" ? "Your" : name === "Your spouse" ? "Your spouse's" : name;
   const base = info?.name || plan?.account.name || KIND_LABELS[kind] || id;
   const employer = info?.employer || (plan?.account.employer as string | undefined) || "";
   const named = base.toLowerCase().startsWith(who.toLowerCase()) ? base : `${who} ${base}`;
