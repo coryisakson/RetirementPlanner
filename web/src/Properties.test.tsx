@@ -70,16 +70,25 @@ test("add, edit and remove round-trip through the scenario", () => {
   let last: Scenario = start;
   wrap(<Harness start={start} onScenario={(s) => (last = s)} />);
   fireEvent.click(screen.getByRole("button", { name: "Add a property" }));
+  // A draft: the value starts empty (no made-up $400,000) and nothing is written before Add.
+  expect(screen.getByLabelText("Property 1 value")).toHaveValue(null);
+  expect(screen.getByLabelText("Property 1 located at")).toHaveValue(MCCALL.id);
+  const add = screen.getByRole("button", { name: "Add property" });
+  expect(add).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Property 1 value"), { target: { value: "425000" } });
+  expect(last.properties ?? []).toHaveLength(0);
+  fireEvent.click(add);
   expect(last.properties).toHaveLength(1);
   const added = last.properties![0];
   expect(added.rented).toBe(false);
   expect(added.location_id).toBe(MCCALL.id);
+  expect(added.value).toBe("425000");
+  openDrawer("Property 1");
 
   fireEvent.change(screen.getByLabelText("Property 1 label"), { target: { value: "Lake lot" } });
   fireEvent.change(screen.getByLabelText("Property 1 located at"), {
     target: { value: "us-id-mccall" },
   });
-  fireEvent.change(screen.getByLabelText("Property 1 value"), { target: { value: "425000" } });
   fireEvent.change(screen.getByLabelText("Property 1 growth"), { target: { value: "0.03" } });
   fireEvent.change(screen.getByLabelText("Property 1 sold year"), { target: { value: "2045" } });
   fireEvent.click(screen.getByLabelText("Property 1 rented"));
@@ -101,9 +110,11 @@ test("add, edit and remove round-trip through the scenario", () => {
   expect(last.properties![0].sold_year).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Add a property" }));
+  fireEvent.change(screen.getByLabelText("Property 2 value"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add property" }));
   expect(new Set(last.properties!.map((p) => p.id)).size).toBe(2);
   openDrawer("Lake lot");
-  fireEvent.click(screen.getByRole("button", { name: "Remove property 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete property" }));
   expect(last.properties).toHaveLength(1);
   expect(last.properties![0].id).not.toBe(added.id);
 });

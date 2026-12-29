@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { OneOffSpending, Scenario } from "./api";
 import { planEnd } from "./costWarnings";
 import { Field } from "./FormFields";
-import { fromPercent, money } from "./format";
+import { fromPercent, isAmount, money } from "./format";
 import NumberInput, { useNumberBlocked } from "./NumberInput";
 import RepeatingList from "./RepeatingList";
 
@@ -172,7 +172,8 @@ export default function OneOffSpendingFields({
             : null
         }
         empty="No one-time items."
-        newItem={() => ({ year: nextYear, amount: "0", label: "" })}
+        newItem={() => ({ year: nextYear, amount: "", label: "" })}
+        ready={(o) => isAmount(o.amount) && Number.isInteger(o.year)}
         duplicate={(o) => ({ ...o, year: nextYear })}
         renderEditor={(o, update, i) => (
           <>

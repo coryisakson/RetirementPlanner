@@ -8,7 +8,7 @@ import {
 } from "./api";
 import Explainer from "./Explainer";
 import { Check, Field } from "./FormFields";
-import { fromPercent, money, toPercent } from "./format";
+import { fromPercent, isAmount, money, toPercent } from "./format";
 import NumberInput from "./NumberInput";
 import RepeatingList from "./RepeatingList";
 
@@ -49,18 +49,20 @@ export default function EstateFields({
   const estate: EstatePlan = { ...DEFAULT_ESTATE, ...(scenario.estate ?? {}) };
   const setEstate = (patch: Partial<EstatePlan>) => onChange({ estate: { ...estate, ...patch } });
   const heirs = estate.heirs;
-  const newHeir = (): Heir => {
+  const freshId = () => {
     let n = heirs.length + 1;
     while (heirs.some((h) => h.id === `heir-${n}`)) n += 1;
-    return {
-      id: `heir-${n}`,
-      name: `Heir ${n}`,
-      relationship: "child",
-      birth_date: "2000-01-01",
-      income: "60000",
-      filing_status: "single",
-    };
+    return `heir-${n}`;
   };
+  // A new heir is a draft with the name, birth date and income empty (input-screens.md §14).
+  const newHeir = (): Heir => ({
+    id: freshId(),
+    name: "",
+    relationship: "child",
+    birth_date: "",
+    income: "",
+    filing_status: "single",
+  });
   // A removed heir also loses their beneficiary designations.
   const setHeirs = (next: Heir[]) => {
     const kept = new Set(next.map((h) => h.id));
@@ -110,8 +112,9 @@ export default function EstateFields({
         }
         empty="No heirs yet. Add the people who inherit; their income and filing status set the tax on inherited IRAs and plans."
         newItem={newHeir}
-        duplicate={(h) => ({ ...structuredClone(h), id: newHeir().id, name: `${h.name} copy` })}
-        renderEditor={(h, update, _i, remove) => (
+        ready={(h) => h.name.trim() !== "" && h.birth_date !== "" && isAmount(h.income)}
+        duplicate={(h) => ({ ...structuredClone(h), id: freshId(), name: `${h.name} copy` })}
+        renderEditor={(h, update) => (
           <div className="row" aria-label={`Heir ${h.name || h.id}`}>
             <Field label="Heir name">
               <input value={h.name} onChange={(e) => update({ ...h, name: e.target.value })} />
@@ -162,9 +165,6 @@ export default function EstateFields({
               checked={h.disabled_or_chronically_ill ?? false}
               onChange={(on) => update({ ...h, disabled_or_chronically_ill: on })}
             />
-            <button type="button" className="danger" onClick={remove}>
-              Delete heir
-            </button>
           </div>
         )}
       />

@@ -356,7 +356,8 @@ test("the heir editor's delete is a red text button, not the primary", () => {
   openTab("Estate and heirs");
   openDrawer("Jo");
   const del = screen.getByRole("button", { name: "Delete heir" });
-  expect(del).toHaveClass("danger");
+  expect(del).toHaveClass("danger-text");
+  expect(screen.getByRole("button", { name: "Done" })).not.toHaveClass("secondary");
 });
 
 test("a side panel focuses its first field and keeps Tab inside", () => {

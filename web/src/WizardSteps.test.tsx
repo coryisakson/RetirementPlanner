@@ -53,8 +53,9 @@ test("Accounts: Add account opens the drawer and the account lands in the draft"
   await openStep("Accounts");
   expect(screen.getByText(/No accounts yet/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "cash" } });
-  const drawer = screen.getByRole("dialog", { name: "Cash 1" });
+  const drawer = screen.getByRole("dialog", { name: "New account" });
   fireEvent.change(within(drawer).getByLabelText("Balance"), { target: { value: "25000" } });
+  fireEvent.click(within(drawer).getByRole("button", { name: "Add account" }));
   await waitFor(() => expect(stored().accounts).toHaveLength(1));
   expect(stored().accounts[0].account.name).toBe("Cash 1");
   expect(stored().accounts[0].account).toMatchObject({ kind: "cash", balance: "25000" });
@@ -90,6 +91,9 @@ test("Spending: annual amount, inflation switch and one-off items", async () => 
   });
   fireEvent.click(screen.getByLabelText("Rise with inflation"));
   fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+  const draft = screen.getByRole("dialog", { name: "New item" });
+  fireEvent.change(within(draft).getByLabelText("Amount of item 1"), { target: { value: "8000" } });
+  fireEvent.click(within(draft).getByRole("button", { name: "Add item" }));
   await waitFor(() => expect(stored().spending.one_off).toHaveLength(1));
   expect(stored().spending.annual).toBe("60000");
   expect(stored().spending.indexed).toBe(!SAMPLE.spending.indexed);

@@ -18,7 +18,7 @@ import CostNotices from "./CostNotices";
 import { effectiveTimeline, housingNotices, planEnd } from "./costWarnings";
 import Explainer from "./Explainer";
 import { Field } from "./FormFields";
-import { money } from "./format";
+import { isAmount, money } from "./format";
 import HelpTip from "./HelpTip";
 import NumberInput from "./NumberInput";
 import PageAnswer from "./PageAnswer";
@@ -26,7 +26,7 @@ import PhoneCards from "./PhoneCards";
 import { blockedLabel, placeTitle } from "./placeLabels";
 import PlaceCard from "./PlaceCard";
 import { libraryHref, takeAddPlace } from "./placesRoute";
-import RepeatingList from "./RepeatingList";
+import RepeatingList, { AddDrawer } from "./RepeatingList";
 import WhereYouLive, {
   homeAway,
   PlacePicker,
@@ -50,15 +50,27 @@ const POLICIES: [MortgagePolicy, string][] = [
   ["payoff", "Pay off in one sum in a chosen year"],
 ];
 
-const NEW_MORTGAGE: MortgagePlan = {
-  balance: "300000.00",
-  annual_rate: "0.065",
-  monthly_payment: "2275.00",
-  remaining_months: 240,
+/** A mortgage being filled in: the months left may still be blank. */
+type MortgageDraft = Omit<MortgagePlan, "remaining_months"> & { remaining_months: number | null };
+
+/** A new mortgage starts with its loan figures empty (input-screens.md §14), never a sample loan. */
+const NEW_MORTGAGE: MortgageDraft = {
+  balance: "",
+  annual_rate: "",
+  monthly_payment: "",
+  remaining_months: null,
   escrow_annual: "0.00",
   escrow_property_tax: "0.00",
   policy: "keep",
 };
+
+/** The mortgage to add, or null while a loan figure is missing. */
+function mortgageOf(d: MortgageDraft): MortgagePlan | null {
+  const months = d.remaining_months;
+  if (months === null || !Number.isInteger(months) || months < 1) return null;
+  if (![d.balance, d.annual_rate, d.monthly_payment].every(isAmount)) return null;
+  return { ...d, remaining_months: months };
+}
 
 export function nameOf(p: LocationProfile | undefined, id: string): string {
   return p ? p.name || p.id : id;
@@ -354,8 +366,15 @@ export function MortgageSection({
   const places = planPlaces(scenario);
   const placeOf = (id: string) => places.find((p) => p.id === id);
   const m = scenario.mortgage ?? null;
-  const setM = (next: Partial<MortgagePlan>) =>
-    onChange({ ...scenario, mortgage: { ...(m ?? NEW_MORTGAGE), ...next } });
+  const setM = (next: Partial<MortgageDraft>) =>
+    m &&
+    onChange({
+      ...scenario,
+      mortgage: { ...m, ...next, remaining_months: next.remaining_months ?? m.remaining_months },
+    });
+  // A new mortgage or home is a draft until its Add button (nothing is written before).
+  const [newM, setNewM] = useState<MortgageDraft | null>(null);
+  const [newHome, setNewHome] = useState<HomePlan | null>(null);
   return (
     <>
       <p className="muted tab-intro" data-testid="housing-guide">
@@ -367,130 +386,50 @@ export function MortgageSection({
       <CostNotices notices={housingNotices(scenario)} />
       <Collapsible id="mortgage" title="Mortgage" summary={mortgageSummary(m)}>
         {m === null ? (
-          <button type="button" className="secondary" onClick={() => setM({})}>
+          <button type="button" className="secondary" onClick={() => setNewM(NEW_MORTGAGE)}>
             Add a mortgage
           </button>
         ) : (
           <>
-            <div className="row">
-              {(
-                [
-                  ["balance", "Balance owed", "mortgage.balance"],
-                  ["annual_rate", "Annual rate (0.065 = 6.5%)", "mortgage.annual_rate"],
-                  ["monthly_payment", "Monthly payment (P&I)", "mortgage.monthly_payment"],
-                  ["escrow_annual", "Escrow a year (tax + insurance)", "mortgage.escrow_annual"],
-                  ["escrow_property_tax", "of which property tax", "mortgage.escrow_property_tax"],
-                ] as [keyof MortgagePlan, string, string][]
-              ).map(([k, label, help]) => (
-                <Field key={k} label={label} help={help}>
-                  <NumberInput
-                    value={String(m[k] ?? "")}
-                    onValue={(_, text) => setM({ [k]: text })}
-                  />
-                </Field>
-              ))}
-              <Field label="Months left" help="mortgage.remaining_months">
-                <NumberInput
-                  value={m.remaining_months}
-                  onValue={(n) => setM({ remaining_months: n })}
-                />
-              </Field>
-            </div>
-            <div className="row">
-              <Field label="Policy" help="mortgage.policy">
-                <select
-                  value={m.policy}
-                  onChange={(e) => setM({ policy: e.target.value as MortgagePolicy })}
-                >
-                  {POLICIES.map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {m.policy === "accelerate" && (
-                <Field label="Extra principal a month" help="mortgage.extra_monthly">
-                  <NumberInput
-                    value={m.extra_monthly}
-                    onValue={(_, text) => setM({ extra_monthly: text })}
-                  />
-                </Field>
-              )}
-              {m.policy === "payoff" && (
-                <>
-                  <Field label="Payoff year" help="mortgage.payoff_year">
-                    <NumberInput value={m.payoff_year} onValue={(n) => setM({ payoff_year: n })} />
-                  </Field>
-                  <Field label="Paid from account" help="mortgage.payoff_account">
-                    <select
-                      value={m.payoff_account_id ?? ""}
-                      onChange={(e) => setM({ payoff_account_id: e.target.value })}
-                    >
-                      <option value="">Choose…</option>
-                      {scenario.accounts.map((a) => (
-                        <option key={a.account.id} value={a.account.id}>
-                          {a.account.name || a.account.id}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                </>
-              )}
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => onChange({ ...scenario, mortgage: null })}
-              >
-                Remove mortgage
-              </button>
-            </div>
+            <MortgageFields m={m} setM={setM} accounts={scenario.accounts} />
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => onChange({ ...scenario, mortgage: null })}
+            >
+              Remove mortgage
+            </button>
           </>
+        )}
+        {newM && (
+          <AddDrawer
+            title="New mortgage"
+            addText="Add mortgage"
+            canAdd={mortgageOf(newM) !== null}
+            onCancel={() => setNewM(null)}
+            onAdd={() => {
+              onChange({ ...scenario, mortgage: mortgageOf(newM) });
+              setNewM(null);
+            }}
+          >
+            <MortgageFields
+              m={newM}
+              setM={(next) => setNewM({ ...newM, ...next })}
+              accounts={scenario.accounts}
+            />
+          </AddDrawer>
         )}
       </Collapsible>
       <Collapsible id="home" title="Home (property taxes)" summary={homeSummary(scenario)}>
         {scenario.home ? (
           <>
             <div className="row">
-              <Field label="Home value (today's $)" help="home.value">
-                <NumberInput
-                  value={scenario.home.value}
-                  onValue={(_, text) =>
-                    onChange({ ...scenario, home: { ...scenario.home!, value: text } })
-                  }
-                />
-              </Field>
-              <AssessedField
-                label="Assessed / market value (%)"
-                help="home.assessed_ratio"
-                ariaLabel="Home assessed ratio"
-                ratio={scenario.home.assessed_ratio}
-                onRatio={(r) =>
-                  onChange({ ...scenario, home: { ...scenario.home!, assessed_ratio: r } })
-                }
+              <HomeFields
+                home={scenario.home}
+                places={places}
+                scenario={scenario}
+                onSet={(next) => onChange({ ...scenario, home: { ...scenario.home!, ...next } })}
               />
-              <Field label="Where is the home?" help="home.location">
-                <select
-                  aria-label="Where is the home?"
-                  value={scenario.home.location_id}
-                  onChange={(e) =>
-                    onChange({
-                      ...scenario,
-                      home: { ...scenario.home!, location_id: e.target.value },
-                    })
-                  }
-                >
-                  {!places.some((p) => p.id === scenario.home!.location_id) && (
-                    <option value={scenario.home.location_id}>Choose a place…</option>
-                  )}
-                  {places.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {nameOf(p, p.id)}
-                    </option>
-                  ))}
-                </select>
-                <span className="muted small">{livesHere(scenario, scenario.home)}</span>
-              </Field>
               <button
                 type="button"
                 className="secondary"
@@ -528,18 +467,158 @@ export function MortgageSection({
             type="button"
             className="secondary"
             disabled={places.length === 0}
-            onClick={() =>
-              onChange({
-                ...scenario,
-                home: { value: "500000.00", location_id: newItemPlace(scenario, places) },
-              })
-            }
+            onClick={() => setNewHome({ value: "", location_id: newItemPlace(scenario, places) })}
           >
             Add a home
           </button>
         )}
+        {newHome && (
+          <AddDrawer
+            title="New home"
+            addText="Add home"
+            canAdd={isAmount(newHome.value) && places.some((p) => p.id === newHome.location_id)}
+            onCancel={() => setNewHome(null)}
+            onAdd={() => {
+              onChange({ ...scenario, home: newHome });
+              setNewHome(null);
+            }}
+          >
+            <div className="row">
+              <HomeFields
+                home={newHome}
+                places={places}
+                scenario={scenario}
+                onSet={(next) => setNewHome({ ...newHome, ...next })}
+              />
+            </div>
+          </AddDrawer>
+        )}
       </Collapsible>
       <PropertiesBlock scenario={scenario} onChange={onChange} />
+    </>
+  );
+}
+
+/** A mortgage's own fields (payments, escrow, policy): an existing one's, or a new draft's. */
+function MortgageFields({
+  m,
+  setM,
+  accounts,
+}: {
+  m: MortgageDraft;
+  setM: (next: Partial<MortgageDraft>) => void;
+  accounts: Scenario["accounts"];
+}) {
+  return (
+    <>
+      <div className="row">
+        {(
+          [
+            ["balance", "Balance owed", "mortgage.balance"],
+            ["annual_rate", "Annual rate (0.065 = 6.5%)", "mortgage.annual_rate"],
+            ["monthly_payment", "Monthly payment (P&I)", "mortgage.monthly_payment"],
+            ["escrow_annual", "Escrow a year (tax + insurance)", "mortgage.escrow_annual"],
+            ["escrow_property_tax", "of which property tax", "mortgage.escrow_property_tax"],
+          ] as [keyof MortgageDraft, string, string][]
+        ).map(([k, label, help]) => (
+          <Field key={k} label={label} help={help}>
+            <NumberInput value={String(m[k] ?? "")} onValue={(_, text) => setM({ [k]: text })} />
+          </Field>
+        ))}
+        <Field label="Months left" help="mortgage.remaining_months">
+          <NumberInput
+            value={m.remaining_months ?? ""}
+            onValue={(n) => setM({ remaining_months: n })}
+          />
+        </Field>
+      </div>
+      <div className="row">
+        <Field label="Policy" help="mortgage.policy">
+          <select
+            value={m.policy}
+            onChange={(e) => setM({ policy: e.target.value as MortgagePolicy })}
+          >
+            {POLICIES.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {m.policy === "accelerate" && (
+          <Field label="Extra principal a month" help="mortgage.extra_monthly">
+            <NumberInput
+              value={m.extra_monthly}
+              onValue={(_, text) => setM({ extra_monthly: text })}
+            />
+          </Field>
+        )}
+        {m.policy === "payoff" && (
+          <>
+            <Field label="Payoff year" help="mortgage.payoff_year">
+              <NumberInput value={m.payoff_year} onValue={(n) => setM({ payoff_year: n })} />
+            </Field>
+            <Field label="Paid from account" help="mortgage.payoff_account">
+              <select
+                value={m.payoff_account_id ?? ""}
+                onChange={(e) => setM({ payoff_account_id: e.target.value })}
+              >
+                <option value="">Choose…</option>
+                {accounts.map((a) => (
+                  <option key={a.account.id} value={a.account.id}>
+                    {a.account.name || a.account.id}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The home's value, assessed ratio and place: the plan's home, or a new draft's. */
+function HomeFields({
+  home,
+  places,
+  scenario,
+  onSet,
+}: {
+  home: HomePlan;
+  places: LocationProfile[];
+  scenario: Scenario;
+  onSet: (next: Partial<HomePlan>) => void;
+}) {
+  return (
+    <>
+      <Field label="Home value (today's $)" help="home.value">
+        <NumberInput value={home.value} onValue={(_, text) => onSet({ value: text })} />
+      </Field>
+      <AssessedField
+        label="Assessed / market value (%)"
+        help="home.assessed_ratio"
+        ariaLabel="Home assessed ratio"
+        ratio={home.assessed_ratio}
+        onRatio={(r) => onSet({ assessed_ratio: r })}
+      />
+      <Field label="Where is the home?" help="home.location">
+        <select
+          aria-label="Where is the home?"
+          value={home.location_id}
+          onChange={(e) => onSet({ location_id: e.target.value })}
+        >
+          {!places.some((p) => p.id === home.location_id) && (
+            <option value={home.location_id}>Choose a place…</option>
+          )}
+          {places.map((p) => (
+            <option key={p.id} value={p.id}>
+              {nameOf(p, p.id)}
+            </option>
+          ))}
+        </select>
+        <span className="muted small">{livesHere(scenario, home)}</span>
+      </Field>
     </>
   );
 }
@@ -866,7 +945,7 @@ function PropertiesBlock({
             id: `property-${n}`,
             label: `Property ${n}`,
             location_id: newItemPlace(scenario, profiles),
-            value: "400000.00",
+            value: "",
             growth: null,
             sold_year: null,
             rented: false,
@@ -878,7 +957,8 @@ function PropertiesBlock({
           id: `property-${freshId()}`,
           label: `${x.label} copy`,
         })}
-        renderEditor={(x, update, i, remove) => {
+        ready={(x) => isAmount(x.value) && profiles.some((p) => p.id === x.location_id)}
+        renderEditor={(x, update, i) => {
           const n = i + 1;
           const set = (next: Partial<PropertyPlan>) => update({ ...x, ...next });
           return (
@@ -946,14 +1026,6 @@ function PropertiesBlock({
                     onChange={(e) => set({ rented: e.target.checked })}
                   />
                 </Field>
-                <button
-                  type="button"
-                  className="secondary"
-                  aria-label={`Remove property ${n}`}
-                  onClick={remove}
-                >
-                  Remove
-                </button>
               </div>
               <SaleFields
                 scenario={scenario}

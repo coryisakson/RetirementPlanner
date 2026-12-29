@@ -55,13 +55,36 @@ test("accounts are summary rows: name, type, owner, balance, and a total", () =>
   expect(screen.queryByLabelText("Cost basis")).toBeNull();
 });
 
-test("Add account picks a type and opens the drawer on the new account", () => {
+test("Add account picks a type and opens a draft; the balance starts empty and is required", () => {
+  latest = null;
   open({ ...SAMPLE, accounts: [] });
   expect(screen.getByText(/No accounts yet/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "roth_ira" } });
+  const drawer = screen.getByRole("dialog", { name: "New account" });
+  const contributions = within(drawer).getByLabelText("Contributions (basis)");
+  expect(contributions).toHaveValue(null); // empty, not a made-up $0
+  const add = within(drawer).getByRole("button", { name: "Add account" });
+  expect(add).toBeDisabled();
+  expect(latest).toBeNull(); // nothing written while drafting
+  fireEvent.change(contributions, { target: { value: "20000" } });
+  expect(latest).toBeNull();
+  fireEvent.click(add);
   expect(latest!.accounts.map((p) => p.account.name)).toEqual(["Roth IRA 1"]);
-  const drawer = screen.getByRole("dialog", { name: "Roth IRA 1" });
-  expect(within(drawer).getByLabelText("Contributions (basis)")).toBeInTheDocument();
+  expect(latest!.accounts[0].account.contributions).toBe("20000");
+});
+
+test("a new account's draft: Cancel and Esc write nothing", () => {
+  latest = null;
+  open();
+  for (const close of ["Cancel", "Escape"]) {
+    fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "cash" } });
+    const drawer = screen.getByRole("dialog", { name: "New account" });
+    fireEvent.change(within(drawer).getByLabelText("Balance"), { target: { value: "5" } });
+    if (close === "Cancel") fireEvent.click(within(drawer).getByRole("button", { name: "Cancel" }));
+    else fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }
+  expect(latest).toBeNull();
 });
 
 test("editing in the drawer updates the scenario and the row live", () => {

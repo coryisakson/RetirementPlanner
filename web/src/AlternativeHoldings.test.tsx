@@ -42,12 +42,18 @@ function open(initial: Scenario = { ...SAMPLE, accounts: [] }) {
 beforeEach(legacyLanding);
 afterEach(() => vi.restoreAllMocks());
 
+/** Adds a holding through its draft (the value is required), then opens it to edit live. */
 async function addHolding() {
   fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "alternative" } });
-  const drawer = screen.getByRole("dialog", { name: "Alternative holding 1" });
+  const draft = screen.getByRole("dialog", { name: "New account" });
   // The defaults arrive from the API and are stored on the holding.
-  await within(drawer).findByDisplayValue("0.6");
-  return drawer;
+  await within(draft).findByDisplayValue("0.6");
+  fireEvent.change(within(draft).getByLabelText("Current value (your estimate)"), {
+    target: { value: "10000" },
+  });
+  fireEvent.click(within(draft).getByRole("button", { name: "Add account" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit Alternative holding 1" }));
+  return screen.getByRole("dialog", { name: "Alternative holding 1" });
 }
 
 test("adding an alternative holding prefills every default from the presets endpoint", async () => {

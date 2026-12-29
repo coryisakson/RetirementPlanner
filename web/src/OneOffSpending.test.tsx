@@ -125,20 +125,30 @@ test("missing or empty one_off renders an empty list and writes nothing", () => 
 
 test("add, edit and remove rows; a scenario without one_off gains it only on add", () => {
   const group = openSpending(withItems(undefined));
-  fireEvent.click(within(group).getByRole("button", { name: "Add item" }));
-  expect(latest!.spending.one_off).toEqual([{ year: 2027, amount: "0", label: "" }]);
+  const addButton = () => within(group).getAllByRole("button", { name: "Add item" })[0];
+  const draft = () => within(group).getByRole("dialog", { name: "New item" });
+  fireEvent.click(addButton());
+  // A draft: the amount starts empty and nothing is written until Add.
+  expect(within(draft()).getByLabelText("Amount of item 1")).toHaveValue(null);
+  expect(within(draft()).getByRole("button", { name: "Add item" })).toBeDisabled();
+  expect(latest).toBeNull();
   fireEvent.change(within(group).getByLabelText("Amount of item 1"), {
     target: { value: "12500.50" },
   });
   fireEvent.change(within(group).getByLabelText("Label of item 1"), { target: { value: "Car" } });
-  fireEvent.click(within(group).getByRole("button", { name: "Add item" }));
+  expect(latest).toBeNull();
+  fireEvent.click(within(draft()).getByRole("button", { name: "Add item" }));
+  expect(latest!.spending.one_off).toEqual([{ year: 2027, amount: "12500.50", label: "Car" }]);
+  fireEvent.click(addButton());
   fireEvent.change(within(group).getByLabelText("Year of item 2"), { target: { value: "2031" } });
+  fireEvent.change(within(group).getByLabelText("Amount of item 2"), { target: { value: "0" } });
+  fireEvent.click(within(draft()).getByRole("button", { name: "Add item" }));
   expect(latest!.spending.one_off).toEqual([
     { year: 2027, amount: "12500.50", label: "Car" },
     { year: 2031, amount: "0", label: "" },
   ]);
   openDrawer("Car (2027)");
-  fireEvent.click(within(group).getByRole("button", { name: "Delete Car (2027)" }));
+  fireEvent.click(within(group).getByRole("button", { name: "Delete item" }));
   expect(latest!.spending.one_off).toEqual([{ year: 2031, amount: "0", label: "" }]);
   // Nothing else in the scenario changed.
   expect({ ...latest!, spending: { ...latest!.spending, one_off: undefined } }).toEqual({
@@ -258,10 +268,13 @@ test("Show math panel shows the spending split for a year with a one-time item",
   expect(dl).toHaveTextContent(/total spending need\$149,500/);
 });
 
-test("Add item opens the drawer on the new item; Duplicate copies it to the next year", () => {
+test("Add item opens a draft in the next year; Duplicate copies it to the next year", () => {
   const group = openSpending(withItems([{ year: 2030, amount: "9000", label: "Roof" }]));
   fireEvent.click(within(group).getByRole("button", { name: "Add item" }));
-  expect(within(group).getByRole("dialog", { name: "One-time item (2031)" })).toBeInTheDocument();
+  const draft = within(group).getByRole("dialog", { name: "New item" });
+  expect(within(draft).getByLabelText("Year of item 2")).toHaveValue(2031);
+  fireEvent.click(within(draft).getByRole("button", { name: "Cancel" }));
+  expect(latest).toBeNull();
   fireEvent.click(within(group).getByRole("button", { name: "Duplicate Roof (2030)" }));
-  expect(latest!.spending.one_off!.at(-1)).toEqual({ year: 2032, amount: "9000", label: "Roof" });
+  expect(latest!.spending.one_off!.at(-1)).toEqual({ year: 2031, amount: "9000", label: "Roof" });
 });

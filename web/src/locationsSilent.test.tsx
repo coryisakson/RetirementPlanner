@@ -121,10 +121,17 @@ test("a new home and a new property start where you live now, not at the first p
   fakeServer();
   const calls: Scenario[] = [];
   wrap(<Harness start={PLAN} calls={calls} />);
+  // Both are drafts (I-S3): the place is filled in, the value is not, and nothing is written.
   fireEvent.click(screen.getByRole("button", { name: "Add a home" }));
-  expect(calls.at(-1)!.home!.location_id).toBe(MCCALL.id);
+  const home = screen.getByRole("dialog", { name: "New home" });
+  expect(within(home).getByRole("combobox", { name: "Where is the home?" })).toHaveValue(MCCALL.id);
+  expect(within(home).getByLabelText(/^Home value/)).toHaveValue(null);
+  fireEvent.click(within(home).getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: "Add a property" }));
-  expect(calls.at(-1)!.properties![0].location_id).toBe(MCCALL.id);
+  const property = screen.getByRole("dialog", { name: "New property" });
+  expect(within(property).getByLabelText("Property 1 located at")).toHaveValue(MCCALL.id);
+  expect(within(property).getByLabelText("Property 1 value")).toHaveValue(null);
+  expect(calls).toEqual([]);
 });
 
 test("with a saved entry from the start year, that entry's place is where you live now", () => {
@@ -133,7 +140,10 @@ test("with a saved entry from the start year, that entry's place is where you li
   const start = { ...PLAN, location_timeline: [{ location_id: SULMONA.id, start_year: 2026 }] };
   wrap(<Harness start={{ ...start, locations: [STUTTGART, MCCALL, SULMONA] }} calls={calls} />);
   fireEvent.click(screen.getByRole("button", { name: "Add a home" }));
-  expect(calls.at(-1)!.home!.location_id).toBe(SULMONA.id);
+  const home = screen.getByRole("dialog", { name: "New home" });
+  fireEvent.change(within(home).getByLabelText(/^Home value/), { target: { value: "300000" } });
+  fireEvent.click(within(home).getByRole("button", { name: "Add home" }));
+  expect(calls.at(-1)!.home).toEqual({ value: "300000", location_id: SULMONA.id });
 });
 
 test("the home and domicile lists include the plan's own place when it is not a plan copy", () => {

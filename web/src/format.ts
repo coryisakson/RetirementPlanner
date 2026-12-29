@@ -8,6 +8,14 @@ export function money(value: number): string {
   return usd.format(Math.round(value) === 0 ? 0 : value);
 }
 
+/** A typed dollar amount of $0 or more (a new item's required money field starts as ""). */
+export function isAmount(value: unknown): boolean {
+  if (typeof value !== "string" && typeof value !== "number") return false;
+  if (String(value).trim() === "") return false;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0;
+}
+
 /** A stored UTC timestamp in the browser's local time, minutes precision. */
 export function when(iso: string): string {
   return new Date(iso).toLocaleString("en-US", {

@@ -2512,6 +2512,51 @@ html {
   margin: 0.25rem 0;
 }
 
+/* "Deleted … Undo" (input-screens.md IP12): fixed at the bottom, so it is in view on phones. */
+.undo-toast.snackbar {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  z-index: 110;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+}
+
+.undo-toast.snackbar button.link {
+  color: #93c5fd;
+}
+
+/* An existing item's footer: "Changes apply as you type · Undo", then Delete / Done. */
+.edit-foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: var(--space-4);
+  padding: 0.5rem 0;
+  background: #fff;
+  border-top: 1px solid var(--border);
+}
+
+.edit-foot > p {
+  margin: 0;
+}
+
+/* Nothing to undo yet: the link reads as plain text. */
+.edit-foot button.link:disabled {
+  color: inherit;
+  text-decoration: none;
+  cursor: default;
+}
+
+.edit-foot .drawer-foot {
+  margin-top: 0.5rem;
+}
+
 /* Compare where to live (locations-ui.md §2.9): the options, then one card per result. */
 .where-options,
 .where-results {

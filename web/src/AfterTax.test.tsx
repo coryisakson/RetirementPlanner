@@ -332,6 +332,9 @@ test("a new 401(k) defaults to conversion off and shows no warning", () => {
   );
   openTab("Accounts and 401(k)s");
   fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
+  const draft = screen.getByRole("dialog", { name: "New account" });
+  fireEvent.change(within(draft).getByLabelText(/^Pre-tax/), { target: { value: "1000" } });
+  fireEvent.click(within(draft).getByRole("button", { name: "Add account" }));
   const features = latest!.accounts[0].account.features!;
   expect(features.allows_in_plan_roth_conversion).toBe(false);
   expect(features.allows_after_tax).toBe(false);

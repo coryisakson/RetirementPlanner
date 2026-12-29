@@ -69,12 +69,35 @@ test("timeline editor adds segments, ticks the regime checklist and sets the mor
   fireEvent.click(screen.getByLabelText("Town population not over 20,000"));
   expect(last.locations![1].special_regime!.checklist[0].ticked).toBe(true);
   expect(screen.getByDisplayValue("1.0957")).toBeTruthy(); // EUR FX assumption
+  // A new mortgage is a draft with its loan figures empty (I-S3), written on "Add mortgage".
   fireEvent.click(screen.getByRole("button", { name: "Add a mortgage" }));
-  fireEvent.change(screen.getByRole("combobox", { name: "Policy" }), {
+  const draft = screen.getByRole("dialog", { name: "New mortgage" });
+  const add = within(draft).getByRole("button", { name: "Add mortgage" });
+  for (const [label, value] of [
+    [/^Balance owed/, "250000"],
+    [/^Annual rate/, "0.06"],
+    [/^Monthly payment/, "1800"],
+    [/^Months left/, "200"],
+  ] as const) {
+    const box = within(draft).getByLabelText(label);
+    expect(box).toHaveValue(null);
+    expect(add).toBeDisabled();
+    fireEvent.change(box, { target: { value } });
+  }
+  fireEvent.change(within(draft).getByRole("combobox", { name: "Policy" }), {
     target: { value: "payoff" },
   });
-  expect(last.mortgage?.policy).toBe("payoff");
-  expect(screen.getByText("Payoff year")).toBeTruthy();
+  expect(within(draft).getByText("Payoff year")).toBeTruthy();
+  expect(last.mortgage ?? null).toBeNull();
+  fireEvent.click(add);
+  expect(last.mortgage).toMatchObject({
+    balance: "250000",
+    annual_rate: "0.06",
+    monthly_payment: "1800",
+    remaining_months: 200,
+    policy: "payoff",
+  });
+  expect(screen.queryByRole("dialog", { name: "New mortgage" })).toBeNull();
 });
 
 test("location sub-headings are h3, not h4 (no skipped heading level)", () => {

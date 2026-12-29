@@ -103,17 +103,14 @@ test("every input tab opens with a How this works note", () => {
 test("health and estate fields all have a ? or are exempt", () => {
   open({ ...SAMPLE, estate: { ...DEFAULT_ESTATE } });
   openTab("Health and cliffs");
-  // One row of each coverage kind shows every coverage field.
+  // A new row of each coverage kind (in its draft) shows every coverage field.
   for (const kind of ["aca", "medicare"]) {
     fireEvent.click(screen.getByRole("button", { name: "Add coverage" }));
-    const rows = screen.getAllByRole("group", { name: /^Coverage/ });
-    fireEvent.change(within(rows[rows.length - 1]).getByLabelText("Coverage"), {
-      target: { value: kind },
-    });
-  }
-  for (const id of ["health"]) {
-    const panel = document.getElementById(`input-panel-${id}`) as HTMLElement;
-    expect(unhelped(panel), id).toEqual([]);
+    const draft = screen.getByRole("dialog", { name: "New coverage" });
+    fireEvent.change(within(draft).getByLabelText("Coverage"), { target: { value: kind } });
+    const panel = document.getElementById("input-panel-health") as HTMLElement;
+    expect(unhelped(panel), kind).toEqual([]);
+    fireEvent.click(within(draft).getByRole("button", { name: "Cancel" }));
   }
   openTab("Estate and heirs");
   fireEvent.click(screen.getByRole("button", { name: "Add heir" }));

@@ -21,7 +21,7 @@ import HealthCostsFields, {
   OOP_MEDICAL_ID,
 } from "./HealthCosts";
 import { confirmRemoveSpouse, withoutSpouse, workingMedical } from "./medical";
-import { money } from "./format";
+import { isAmount, money } from "./format";
 import { COVERAGE_LABELS, capitalize, personName, personNames } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
 import { SPENDING_FLOOR_NOTE, SPENDING_NOTE } from "./help";
@@ -30,7 +30,7 @@ import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
 import { coverageOverlaps, overlapText } from "./errors";
-import RepeatingList, { RecountContext } from "./RepeatingList";
+import RepeatingList, { AddDrawer, RecountContext } from "./RepeatingList";
 import Sidebar from "./Sidebar";
 import { TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
@@ -307,7 +307,15 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
   };
   // Blank separation year: still working there, so the plan's separation is the retirement year.
   if (kind === "employer_plan") plan.current_employer = true;
+  // The balance the user must type (input-screens.md §14): empty, never a made-up $0.
+  (plan.account as Record<string, unknown>)[mainBalance(kind)] = "";
   return plan;
+}
+
+/** The account field a new account cannot be added without: its balance, the pre-tax balance of
+ * a workplace plan, or a Roth IRA's contributions. */
+function mainBalance(kind: string): string {
+  return kind === "employer_plan" ? "pre_tax" : kind === "roth_ira" ? "contributions" : "balance";
 }
 
 /** A copy of an account with a fresh id and name ("Alex 401(k) copy"). */
@@ -569,7 +577,6 @@ function AccountFields({
   names,
   startYear,
   onChange,
-  onRemove,
   result,
   hsaMedical,
 }: {
@@ -579,7 +586,6 @@ function AccountFields({
   names: Record<string, string>;
   startYear: number;
   onChange: (p: AccountPlan) => void;
-  onRemove: () => void;
   result?: ProjectionResult | null;
   hsaMedical?: HsaMedical;
 }) {
@@ -719,9 +725,6 @@ function AccountFields({
           </Field>
         </Advanced>
       )}
-      <button type="button" className="secondary" onClick={onRemove}>
-        Remove {name}
-      </button>
     </fieldset>
   );
 }
@@ -746,7 +749,8 @@ function CoverageFields({
   /** People's names by owner id (`personNames`). */
   names: Record<string, string>;
   onChange: (p: CoveragePeriod) => void;
-  onRemove: () => void;
+  /** Removes the row (a new row's draft has none: its drawer has Cancel). */
+  onRemove?: () => void;
   /** "Alex has two coverages in 2031.": this row shares a year with an earlier one. */
   overlap?: string | null;
 }) {
@@ -830,11 +834,29 @@ function CoverageFields({
           onChange={(on) => set({ part_d: on })}
         />
       )}
-      <button type="button" className="secondary" onClick={onRemove}>
-        Remove coverage
-      </button>
+      {onRemove && (
+        <button type="button" className="secondary" onClick={onRemove}>
+          Remove coverage
+        </button>
+      )}
     </div>
   );
+}
+
+/** A new coverage row can be added: whole years in order, and an ACA row's benchmark typed in. */
+function coverageReady(c: CoveragePeriod): boolean {
+  if (!Number.isInteger(c.start_year)) return false;
+  if (c.end_year != null && c.end_year < c.start_year) return false;
+  return c.kind !== "aca" || isAmount(c.slcsp_annual);
+}
+
+/** Where a new coverage row starts: the year after the person's last row ends, else the plan's
+ * start year. A new row never starts on top of one already there (input-screens.md I5). */
+function newCoverageStart(coverage: CoveragePeriod[], person: string, startYear: number): number {
+  const own = coverage.filter((c) => c.person === person);
+  if (!own.length) return startYear;
+  const last = Math.max(...own.map((c) => c.end_year ?? c.start_year));
+  return Math.max(startYear, last + 1);
 }
 
 /** The household's medical expenses and what the other HSAs already take, for the HSA cap field. */
@@ -961,6 +983,16 @@ function HealthFields({
   const loc = scenario.location;
   const expansion = loc?.medicaid_expansion.value;
   const overlaps = coverageOverlaps(health.coverage);
+  // A new row is a draft until "Add coverage": empty benchmark, after the person's last row.
+  const [newCoverage, setNewCoverage] = useState<CoveragePeriod | null>(null);
+  const addCoverage = useRef<HTMLButtonElement>(null);
+  const endNewCoverage = () => {
+    setNewCoverage(null);
+    addCoverage.current?.focus();
+  };
+  const newOverlap = newCoverage
+    ? (coverageOverlaps([...health.coverage, newCoverage]).at(-1) ?? null)
+    : null;
   return (
     <fieldset id={HEALTH_COVERAGE_ID}>
       <legend>Health coverage and cliffs</legend>
@@ -983,22 +1015,51 @@ function HealthFields({
       <button
         type="button"
         className="secondary"
+        ref={addCoverage}
         onClick={() =>
-          setHealth({
-            coverage: [
-              ...health.coverage,
-              {
-                person: "taxpayer",
-                kind: "aca",
-                start_year: scenario.start_year,
-                slcsp_annual: "0",
-              },
-            ],
+          setNewCoverage({
+            person: "taxpayer",
+            kind: "aca",
+            start_year: newCoverageStart(health.coverage, "taxpayer", scenario.start_year),
+            slcsp_annual: "",
           })
         }
       >
         Add coverage
       </button>
+      {newCoverage && (
+        <AddDrawer
+          title="New coverage"
+          addText="Add coverage"
+          canAdd={newOverlap === null && coverageReady(newCoverage)}
+          onCancel={endNewCoverage}
+          onAdd={() => {
+            setHealth({ coverage: [...health.coverage, newCoverage] });
+            endNewCoverage();
+          }}
+        >
+          {newOverlap !== null && (
+            <p className="field-error" role="status">
+              {overlapText(scenario, newCoverage.person, newOverlap)} Change the years first.
+            </p>
+          )}
+          <CoverageFields
+            period={newCoverage}
+            owners={owners}
+            names={personNames(scenario)}
+            onChange={(p) =>
+              setNewCoverage(
+                p.person === newCoverage.person
+                  ? p
+                  : {
+                      ...p,
+                      start_year: newCoverageStart(health.coverage, p.person, scenario.start_year),
+                    },
+              )
+            }
+          />
+        </AddDrawer>
+      )}
       <p className="muted wrap-anywhere">
         Location:{" "}
         {loc ? `${loc.name || loc.id}${loc.us_resident ? "" : " (not US-resident)"}` : "none"}.
@@ -1395,14 +1456,14 @@ export function AccountsFields({
         empty="No accounts yet. Add each cash, brokerage, IRA, 401(k) and HSA balance you hold."
         newItem={(kind) => newAccount(kind ?? "cash", scenario)}
         duplicate={(p) => duplicateAccount(p, scenario)}
-        renderEditor={(plan, update, _i, remove) => (
+        ready={(p) => isAmount(p.account[mainBalance(p.account.kind)])}
+        renderEditor={(plan, update) => (
           <AccountFields
             plan={plan}
             owners={owners}
             names={personNames(scenario)}
             startYear={scenario.start_year}
             onChange={update}
-            onRemove={remove}
             result={result}
             hsaMedical={{
               medical: workingMedical(scenario),

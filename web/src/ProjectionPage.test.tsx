@@ -13,6 +13,8 @@ import {
   openTab,
   showHelp,
   type FakeServer,
+  addAccount,
+  confirmAdd,
 } from "./testServer";
 import type { Scenario } from "./api";
 
@@ -162,11 +164,11 @@ test("removing and adding accounts", async () => {
   await screen.findByRole("form", { name: "Scenario" });
   openTab("Accounts and 401(k)s");
   openDrawer("Savings");
-  fireEvent.click(screen.getByRole("button", { name: "Remove Savings" }));
-  expect(screen.queryByRole("button", { name: "Remove Savings" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+  expect(screen.queryByRole("button", { name: "Edit Savings" })).toBeNull();
   // New accounts are numbered per kind: the first Roth IRA is "Roth IRA 1".
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "roth_ira" } });
-  expect(screen.getByRole("group", { name: /Roth IRA 1/ })).toBeInTheDocument();
+  addAccount("roth_ira");
+  expect(screen.getByRole("button", { name: "Edit Roth IRA 1" })).toBeInTheDocument();
 });
 
 test("several 401(k)s: add, edit employer, separation and Roth share, remove", async () => {
@@ -174,10 +176,9 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
   openTab("Accounts and 401(k)s");
-  const add = () =>
-    fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
+  const add = () => addAccount("employer_plan");
   add();
-  add(); // each Add opens the drawer on the new account
+  add(); // each Add goes through a draft
   openDrawer("401(k) 2");
   const second = screen.getByRole("group", { name: /^401\(k\) 2/ });
   // A new plan is at the current employer: separation blank.
@@ -207,10 +208,10 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
     target: { value: "100" },
   });
 
-  fireEvent.click(screen.getByRole("button", { name: "Remove 401(k) 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
   expect(screen.queryByRole("group", { name: /^401\(k\) 1/ })).toBeNull();
   add(); // numbering skips the name and id still in use
-  expect(screen.getByRole("group", { name: /^401\(k\) 3/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Edit 401(k) 3" })).toBeInTheDocument();
 
   await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
   await screen.findByRole("tab", { name: "Year by year" });
@@ -326,6 +327,7 @@ test("health coverage inputs go into the run request", async () => {
   fireEvent.change(within(group).getByLabelText("Benchmark SLCSP premium, yearly (today's $)"), {
     target: { value: "11000" },
   });
+  confirmAdd("coverage");
   fireEvent.change(within(form).getByLabelText("IRMAA MAGI for 2024 (sets 2026 premiums)"), {
     target: { value: "150000" },
   });

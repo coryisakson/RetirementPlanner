@@ -184,15 +184,23 @@ test("an overlapping coverage is reported at the row before anything is saved", 
   const { form } = await openPlan({
     ...named,
     health: {
-      coverage: [{ person: "taxpayer", kind: "employer", start_year: 2026 }],
+      coverage: [
+        { person: "taxpayer", kind: "employer", start_year: 2026 },
+        { person: "taxpayer", kind: "medicare", start_year: 2026 },
+      ],
       prior_magi: {},
       near_cliff_margin: "5000",
     },
   });
   fireEvent.click(screen.getByRole("tab", { name: /^Health/ }));
-  fireEvent.click(within(form).getByRole("button", { name: "Add coverage" }));
   const groups = within(form).getAllByRole("group", { name: /^Coverage Alex/ });
   expect(within(groups[1]).getByText("Alex has two coverages in 2026.")).toBeInTheDocument();
+  // A new row that would overlap says so in its draft and cannot be added (I-S3).
+  fireEvent.click(within(form).getByRole("button", { name: "Add coverage" }));
+  const draft = screen.getByRole("dialog", { name: "New coverage" });
+  expect(within(draft).getByText(/Alex has two coverages in 2027\. Change the years/)).toBeTruthy();
+  expect(within(draft).getByRole("button", { name: "Add coverage" })).toBeDisabled();
+  fireEvent.click(within(draft).getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
   expect(await screen.findByTestId("save-blocked")).toHaveTextContent(
     "Health care › Alex: Alex has two coverages in 2026.",

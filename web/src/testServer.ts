@@ -537,6 +537,30 @@ export function openDrawer(name: string) {
   fireEvent.click(screen.getByRole("button", { name: `Edit ${name}` }));
 }
 
+/** The box a new account cannot be added without (its balance), by kind. */
+const MAIN_BALANCE: Record<string, RegExp> = {
+  employer_plan: /^Pre-tax/,
+  roth_ira: /^Contributions \(basis\)/,
+  alternative: /^Current value/,
+};
+
+/** Add an account through its draft (input-screens.md §14): pick the type, type the required
+ * balance, press "Add account". The drawer closes; open the account with `openDrawer`. */
+export function addAccount(kind: string, balance = "0") {
+  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: kind } });
+  const draft = screen.getByRole("dialog", { name: "New account" });
+  fireEvent.change(within(draft).getByLabelText(MAIN_BALANCE[kind] ?? /^Balance/), {
+    target: { value: balance },
+  });
+  fireEvent.click(within(draft).getByRole("button", { name: "Add account" }));
+}
+
+/** Press a draft's add button ("Add heir") in the open "New …" drawer. */
+export function confirmAdd(noun: string) {
+  const draft = screen.getByRole("dialog", { name: `New ${noun}` });
+  fireEvent.click(within(draft).getByRole("button", { name: `Add ${noun}` }));
+}
+
 /** Open the "?" popover of a field (by the field's label text) inside `scope`, and return the
  * popover. Keyboard focus opens it, as it does for a keyboard user. */
 export function showHelp(scope: HTMLElement | null, field: string): HTMLElement {

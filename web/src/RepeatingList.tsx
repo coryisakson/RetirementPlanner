@@ -8,7 +8,8 @@ export interface ListColumn<T> {
   numeric?: boolean;
 }
 
-const UNDO_MS = 5000;
+/** How long "Deleted … Undo" stays (input-screens.md IP12: 10 s or until the next delete). */
+export const UNDO_MS = 10000;
 
 /** Set by the form: recount the invalid fields. A list calls it after its rows or drawer change
  * (a change event only fires for typing, not for add, delete, undo or closing a drawer). */
@@ -28,8 +29,11 @@ export interface DraftAdd<T, D> {
 }
 
 /** A compact table of summary rows for a repeating list (accounts, properties, ...). Each row has
- * Edit / Duplicate / Delete (with a 5 second Undo) and optional Move up/down; Edit opens a side
- * drawer holding the caller's editor, which changes the item live (no OK/Cancel). */
+ * Edit / Duplicate / Delete (with a 10 second Undo) and optional Move up/down; Edit opens a side
+ * drawer holding the caller's editor, which changes the item live, with Delete / Done and an
+ * "Undo changes to this item" in its footer. Add opens the same editor on a new item that is a
+ * draft (input-screens.md §14): nothing is written until the footer's Add, and Cancel, Esc or
+ * Close leave the list untouched. */
 export default function RepeatingList<T, D = never>({
   label,
   noun,
@@ -49,6 +53,7 @@ export default function RepeatingList<T, D = never>({
   duplicate,
   sort,
   draft,
+  ready,
 }: {
   /** Names the table ("Accounts"). */
   label: string;
@@ -60,8 +65,10 @@ export default function RepeatingList<T, D = never>({
   /** The item's name for the row actions ("Edit Alex 401(k)") and the drawer title. */
   itemName: (item: T, index: number) => string;
   /** A new item with the caller's defaults; `type` is the picked type when `types` is given.
-   * Not needed with `draft`. */
+   * It is a draft until the user presses Add. Not needed with `draft`. */
   newItem?: (type?: string) => T;
+  /** Whether a new item is complete enough to add (default: always); Add is disabled until then. */
+  ready?: (item: T) => boolean;
   /** The item's fields; `update` replaces the item (applied live). */
   renderEditor: (
     item: T,
@@ -91,7 +98,12 @@ export default function RepeatingList<T, D = never>({
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const [drafting, setDrafting] = useState<{ value: D } | null>(null);
+  /** A new item being filled in (not in the list yet). */
+  const [fresh, setFresh] = useState<{ item: T } | null>(null);
+  /** The open item as it was when its drawer opened, for "Undo changes to this item". */
+  const [snapshot, setSnapshot] = useState<T | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const typePicker = useRef<HTMLSelectElement>(null);
   const [undo, setUndo] = useState<{ item: T; index: number } | null>(null);
   const table = useRef<HTMLTableElement>(null);
   const refocus = useRef<number | null>(null);
@@ -120,10 +132,26 @@ export default function RepeatingList<T, D = never>({
     setOpen(null);
   };
   const commit = (next: T[]) => (sort ? sort(next) : next);
+  const openItem = (i: number, item: T) => {
+    setFresh(null);
+    setDrafting(null);
+    setSnapshot(structuredClone(item));
+    setOpen(i);
+  };
   const append = (item: T) => {
     const next = commit([...items, item]);
     onChange(next);
-    setOpen(next.indexOf(item));
+    openItem(next.indexOf(item), item);
+  };
+  const startNew = (type?: string) => {
+    if (!newItem) return;
+    setOpen(null);
+    setFresh({ item: newItem(type) });
+  };
+  const endNew = (item: T | null) => {
+    setFresh(null);
+    if (item !== null) onChange(commit([...items, item]));
+    (addButton.current ?? typePicker.current)?.focus();
   };
   const remove = (i: number) => {
     setUndo({ item: items[i], index: i });
@@ -199,7 +227,7 @@ export default function RepeatingList<T, D = never>({
                         className="secondary"
                         data-edit={i}
                         aria-label={`Edit ${name}`}
-                        onClick={() => setOpen(i)}
+                        onClick={() => openItem(i, item)}
                       >
                         Edit
                       </button>
@@ -264,7 +292,7 @@ export default function RepeatingList<T, D = never>({
         </div>
       )}
       {undo && (
-        <p className="muted undo-toast" role="status">
+        <p className="undo-toast snackbar" role="status">
           Deleted {itemName(undo.item, undo.index)}.{" "}
           <button type="button" className="link" onClick={restore}>
             Undo
@@ -275,10 +303,11 @@ export default function RepeatingList<T, D = never>({
         <label className="field">
           <span>{add}</span>
           <select
+            ref={typePicker}
             disabled={addDisabled}
             value=""
             onChange={(e) => {
-              if (e.target.value && newItem) append(newItem(e.target.value));
+              if (e.target.value) startNew(e.target.value);
             }}
           >
             <option value="">Choose a type…</option>
@@ -296,7 +325,7 @@ export default function RepeatingList<T, D = never>({
           ref={addButton}
           disabled={addDisabled}
           onClick={() => {
-            if (!draft) return newItem && append(newItem());
+            if (!draft) return startNew();
             setOpen(null);
             setDrafting({ value: draft.make() });
           }}
@@ -316,6 +345,22 @@ export default function RepeatingList<T, D = never>({
           }}
         />
       )}
+      {fresh && (
+        <AddDrawer
+          title={`New ${noun}`}
+          addText={`Add ${noun}`}
+          canAdd={ready ? ready(fresh.item) : true}
+          onCancel={() => endNew(null)}
+          onAdd={() => endNew(fresh.item)}
+        >
+          {renderEditor(
+            fresh.item,
+            (item) => setFresh({ item }),
+            items.length,
+            () => setFresh(null),
+          )}
+        </AddDrawer>
+      )}
       {current !== null && (
         <Drawer title={itemName(items[current], current)} onClose={close}>
           {renderEditor(
@@ -324,9 +369,87 @@ export default function RepeatingList<T, D = never>({
             current,
             () => remove(current),
           )}
+          <EditFoot
+            noun={noun}
+            changed={
+              snapshot !== null && JSON.stringify(snapshot) !== JSON.stringify(items[current])
+            }
+            onUndo={() => snapshot !== null && update(current, structuredClone(snapshot))}
+            onDelete={() => remove(current)}
+            onDone={close}
+          />
         </Drawer>
       )}
     </div>
+  );
+}
+
+/** An existing item's footer: edits apply as typed; Delete on the left, Done on the right, and an
+ * undo back to the item as it was when the drawer opened. */
+export function EditFoot({
+  noun,
+  changed,
+  onUndo,
+  onDelete,
+  onDone,
+}: {
+  noun: string;
+  changed: boolean;
+  onUndo: () => void;
+  onDelete?: () => void;
+  onDone: () => void;
+}) {
+  return (
+    <div className="sheet-foot edit-foot">
+      <p className="muted small">
+        Changes apply as you type ·{" "}
+        <button type="button" className="link" disabled={!changed} onClick={onUndo}>
+          Undo changes to this {noun}
+        </button>
+      </p>
+      <div className="drawer-foot">
+        {onDelete && (
+          <button type="button" className="danger-text" onClick={onDelete}>
+            Delete {noun}
+          </button>
+        )}
+        <button type="button" onClick={onDone}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A new item's drawer: the fields, then Cancel and the add button. Nothing is written until the
+ * add button; Cancel, Esc and Close write nothing. */
+export function AddDrawer({
+  title,
+  addText,
+  canAdd,
+  onCancel,
+  onAdd,
+  children,
+}: {
+  title: string;
+  addText: string;
+  canAdd: boolean;
+  onCancel: () => void;
+  onAdd: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Drawer title={title} onClose={onCancel}>
+      {children}
+      <div className="drawer-foot sheet-foot">
+        <button type="button" className="secondary" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" disabled={!canAdd} onClick={onAdd}>
+          {addText}
+        </button>
+      </div>
+    </Drawer>
   );
 }
 
@@ -344,16 +467,14 @@ function DraftDrawer<T, D>({
 }) {
   const item = draft.toItem(value);
   return (
-    <Drawer title={draft.title} onClose={() => onClose(null)}>
+    <AddDrawer
+      title={draft.title}
+      addText={draft.addText}
+      canAdd={item !== null}
+      onCancel={() => onClose(null)}
+      onAdd={() => onClose(item)}
+    >
       {draft.render(value, onSet)}
-      <div className="drawer-foot">
-        <button type="button" className="secondary" onClick={() => onClose(null)}>
-          Cancel
-        </button>
-        <button type="button" disabled={item === null} onClick={() => onClose(item)}>
-          {draft.addText}
-        </button>
-      </div>
-    </Drawer>
+    </AddDrawer>
   );
 }

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Wizard from "./Wizard";
 import { RESULT } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { addAccount, fakeServer } from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
 
 // Synthetic scenarios only.
@@ -126,7 +126,7 @@ test("Projection so far is hidden until accounts exist, then follows the draft",
 
   typeBirthDate();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "cash" } });
+  addAccount("cash", "1000");
   const strip = await screen.findByRole("region", { name: "Projection so far" }, { timeout: 3000 });
   await waitFor(() => expect(strip).toHaveTextContent("Funded through 2027"), { timeout: 3000 });
   expect(strip).toHaveTextContent("Net to heirs");
