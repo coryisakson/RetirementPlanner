@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { OneOffSpending, Scenario } from "./api";
+import { planEnd } from "./costWarnings";
 import { Field } from "./FormFields";
 import { fromPercent, money } from "./format";
 import NumberInput, { useNumberBlocked } from "./NumberInput";
@@ -38,14 +39,17 @@ const MAX_REPEAT_YEARS = 100;
 
 function RepeatHelper({
   startYear,
+  endYear,
   onAdd,
 }: {
   startYear: number;
+  /** The plan's last year, when it is known (a birth date is entered). */
+  endYear?: number;
   /** Returns the years skipped because they already had an item. */
   onAdd: (generated: OneOffSpending[]) => number[];
 }) {
   const [from, setFrom] = useState(String(startYear));
-  const [to, setTo] = useState(String(startYear + 2));
+  const [to, setTo] = useState(String(Math.min(startYear + 2, endYear ?? Infinity)));
   const [first, setFirst] = useState("");
   const [growth, setGrowth] = useState("0");
   const [label, setLabel] = useState("");
@@ -83,10 +87,22 @@ function RepeatHelper({
       <legend>Repeat an item</legend>
       <div className="repeat-fields">
         <Field label="Start year" help="oneoff.repeat_years">
-          <NumberInput value={from} onValue={(_, text) => setFrom(text)} />
+          <NumberInput
+            min={startYear}
+            max={endYear}
+            inputMode="numeric"
+            value={from}
+            onValue={(_, text) => setFrom(text)}
+          />
         </Field>
         <Field label="End year" help="oneoff.repeat_end">
-          <NumberInput value={to} onValue={(_, text) => setTo(text)} />
+          <NumberInput
+            min={startYear}
+            max={endYear}
+            inputMode="numeric"
+            value={to}
+            onValue={(_, text) => setTo(text)}
+          />
         </Field>
         <Field label="First-year amount (nominal $)" help="oneoff.repeat_amount">
           <NumberInput
@@ -196,6 +212,7 @@ export default function OneOffSpendingFields({
       )}
       <RepeatHelper
         startYear={scenario.start_year}
+        endYear={planEnd(scenario)}
         onAdd={(generated) => {
           const merged = mergeRepeat(items, generated);
           if (merged.items.length !== items.length) onChange(merged.items);

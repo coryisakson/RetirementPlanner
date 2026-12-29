@@ -130,20 +130,25 @@ test("with plans, creation is secondary and sample/import sit under Other ways t
 });
 
 test("a bad import file shows the reason", async () => {
-  fakeServer();
+  const server = fakeServer();
   renderPage();
   await screen.findByRole("heading", { name: /build your first retirement plan/i });
   const notJson = new File(["{oops"], "x.json", { type: "application/json" });
   fireEvent.change(screen.getByLabelText("Import plan file"), { target: { files: [notJson] } });
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Import failed: That file is not valid JSON.",
+    "This isn't a plan file. Choose a file you exported from Retirement & Tax Planner (.json).",
   );
 
   const wrong = new File([JSON.stringify({ hello: 1 })], "y.json", { type: "application/json" });
   fireEvent.change(screen.getByLabelText("Import plan file"), { target: { files: [wrong] } });
+  // The server's refusal reads the same, never as its path ("format: not a plan export").
   await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent("format: not a plan export"),
+    expect(
+      server.fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/api/plans/import")),
+    ).toHaveLength(1),
   );
+  expect(screen.getByRole("alert")).toHaveTextContent(/^This isn't a plan file/);
+  expect(screen.getByRole("alert")).not.toHaveTextContent("format");
 });
 
 test("each row shows Duplicate and groups the other actions under a More menu", async () => {

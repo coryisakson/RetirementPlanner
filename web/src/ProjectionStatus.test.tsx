@@ -23,7 +23,7 @@ test("error: shows the message and a Re-run button that runs again", () => {
       what="cliffs"
     />,
   );
-  expect(screen.getByRole("status")).toHaveTextContent("rmd rule blocked");
+  expect(screen.getByRole("status")).toHaveTextContent(/rmd rule blocked/i);
   fireEvent.click(screen.getByRole("button", { name: "Re-run" }));
   expect(onRun).toHaveBeenCalledTimes(1);
 });

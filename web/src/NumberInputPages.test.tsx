@@ -49,16 +49,24 @@ test("life expectancy: clear, type 65, shows 65 (no 0 and no leading zero)", asy
 });
 
 test("a blank required box blocks Save and Save as new plan, is listed in the issues and flagged on the results", async () => {
-  const { form } = await openPlan();
+  const { form, server } = await openPlan();
   fireEvent.change(within(form).getByLabelText("Scenario name"), { target: { value: "Renamed" } });
   const save = screen.getByRole("button", { name: /^Save/ });
   expect(save).toBeEnabled();
   clearAndLeave(life(form));
 
-  expect(save).toBeDisabled();
+  // Save stays clickable (UX I-S1): it goes to the box instead of saving.
+  expect(save).toBeEnabled();
   expect(screen.getByRole("button", { name: /Save as new plan/ })).toBeDisabled();
-  expect(screen.getByText(/Saving is blocked/)).toHaveTextContent("Life expectancy is required");
+  expect(screen.getByTestId("save-blocked")).toHaveTextContent(
+    "Can't save yet — 1 thing to fix: You › Life expectancy is required",
+  );
   expect(screen.getByText(/do not reflect Life expectancy/)).toBeInTheDocument();
+  const before = server.plans.get(1)!.detail.versions.length;
+  fireEvent.click(save);
+  await waitFor(() => expect(life(form)).toHaveFocus());
+  expect(server.plans.get(1)!.detail.versions.length).toBe(before);
+  life(form).blur();
 
   // The header issue count lists it and Go to field jumps to the box.
   fireEvent.click(screen.getByRole("button", { name: /issues? to review/ }));
@@ -73,7 +81,7 @@ test("a blank required box blocks Save and Save as new plan, is listed in the is
   // Fixing the box lifts every block.
   fireEvent.change(life(form), { target: { value: "90" } });
   expect(screen.getByRole("button", { name: /^Save/ })).toBeEnabled();
-  expect(screen.queryByText(/Saving is blocked/)).toBeNull();
+  expect(screen.queryByTestId("save-blocked")).toBeNull();
 });
 
 test("the error survives a tab switch", async () => {
@@ -83,7 +91,7 @@ test("the error survives a tab switch", async () => {
   fireEvent.click(screen.getByRole("tab", { name: "Household" }));
   expect(life(form)).toHaveDisplayValue("");
   expect(life(form)).toHaveAttribute("aria-invalid", "true");
-  expect(screen.getByText(/Saving is blocked/)).toBeInTheDocument();
+  expect(screen.getByTestId("save-blocked")).toBeInTheDocument();
 });
 
 test("wizard: Next, Skip and Finish are blocked while a required box is blank", async () => {

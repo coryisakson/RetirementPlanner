@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createPlan, type Scenario } from "./api";
+import { plainError } from "./errors";
 import { useNumberBlocked } from "./NumberInput";
 
 /**
@@ -91,7 +92,7 @@ export default function CopyToNewPlan({
       </button>
       {create.error && (
         <span role="alert" className="error">
-          {create.error.message}
+          {plainError(create.error)}
         </span>
       )}
     </span>

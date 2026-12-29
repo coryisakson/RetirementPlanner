@@ -144,12 +144,13 @@ test("an out-of-range number is an inline error on blur and is not replaced", ()
   leave();
   expect(box()).toHaveDisplayValue("95");
   expect(box()).toHaveAttribute("aria-invalid", "true");
-  expect(screen.getAllByText("Must be at most 80.").length).toBeGreaterThan(0);
-  expect(screen.getByText(/Saving is blocked/)).toHaveTextContent("Must be at most 80");
+  // Both limits are said in one message (input-screens.md §15).
+  expect(screen.getAllByText("Enter a number between 50 and 80.").length).toBeGreaterThan(0);
+  expect(screen.getByText(/Saving is blocked/)).toHaveTextContent("between 50 and 80");
   type("45");
   leave();
   expect(box()).toHaveDisplayValue("45");
-  expect(screen.getAllByText("Must be at least 50.").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Enter a number between 50 and 80.").length).toBeGreaterThan(0);
 });
 
 test("strict never sends an out-of-range number to the model", () => {

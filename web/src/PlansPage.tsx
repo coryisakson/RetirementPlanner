@@ -11,6 +11,7 @@ import {
   updatePlan,
   type PlanSummary,
 } from "./api";
+import { importErrorText, plainError } from "./errors";
 import CopyToNewPlan from "./CopyToNewPlan";
 import EmptyState from "./EmptyState";
 import { relativeTime, when } from "./format";
@@ -304,7 +305,7 @@ function PlanRow({
         </details>
         {(update.error ?? remove.error) && (
           <span role="alert" className="error">
-            {(update.error ?? remove.error)?.message}
+            {plainError(update.error ?? remove.error)}
           </span>
         )}
       </td>
@@ -402,7 +403,7 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
       <WelcomeBand state={band} />
       {(create.error ?? doImport.error) && (
         <p role="alert" className="error">
-          {doImport.error ? `Import failed: ${doImport.error.message}` : create.error?.message}
+          {doImport.error ? importErrorText(doImport.error) : plainError(create.error)}
         </p>
       )}
       <div className="plans-list" aria-busy={plans.isPending}>
@@ -423,7 +424,7 @@ export default function PlansPage({ onOpen }: { onOpen: (id: number) => void }) 
             <p>
               <strong>We couldn&apos;t load your plans.</strong>
             </p>
-            <p className="muted">{plans.error?.message}</p>
+            <p className="muted">{plainError(plans.error)}</p>
             <button type="button" onClick={() => void plans.refetch()}>
               Try again
             </button>

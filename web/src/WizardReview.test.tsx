@@ -90,7 +90,9 @@ test("server validation paths are listed with links to the step that owns them",
 
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("The server rejected the plan");
-  expect(alert).toHaveTextContent("taxpayer.birth_date: Input should be a valid date");
+  expect(alert).toHaveTextContent("You › Birth date: Enter a date.");
+  expect(alert).toHaveTextContent("Spending › Yearly spending: Enter a number.");
+  expect(alert).not.toHaveTextContent(/taxpayer\.|Input should be/);
   expect(onCreated).not.toHaveBeenCalled();
   expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toBeNull(); // the draft is kept
 

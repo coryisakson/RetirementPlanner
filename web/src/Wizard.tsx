@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { barePath, plainError, serverIssue, validationErrors } from "./errors";
 import {
-  ApiError,
   createPlan,
   fetchSample,
   runProjection,
@@ -160,15 +160,9 @@ function stepOfPath(path: string): number | null {
   return tab === null ? null : (STEP_OF_TAB[tab] ?? null);
 }
 
-/** The "path: message" pairs of a 422 (the same text the editor reads its tab badges from);
- * the create endpoint nests the scenario under `scenario.`. */
+/** The path/message pairs of a 422; the create endpoint nests the scenario under `scenario.`. */
 function validationItems(error: Error | null): { path: string; msg: string }[] {
-  if (!(error instanceof ApiError) || error.status !== 422) return [];
-  return error.message.split("; ").map((part) => {
-    const i = part.indexOf(": ");
-    const path = (i < 0 ? part : part.slice(0, i)).replace(/^scenario\./, "");
-    return { path, msg: i < 0 ? "" : part.slice(i + 2) };
-  });
+  return validationErrors(error).map((e) => ({ path: barePath(e.path), msg: e.message }));
 }
 
 function GoToStep({ step, goTo }: { step: number; goTo: (step: number) => void }) {
@@ -238,16 +232,18 @@ function ReviewStep({
               <ul>
                 {items.map((it, i) => {
                   const step = stepOfPath(it.path);
+                  const plain = serverIssue(it.path, it.msg, scenario);
                   return (
                     <li key={i}>
-                      {it.path}: {it.msg} {step !== null && <GoToStep step={step} goTo={goTo} />}
+                      {plain.label}: {plain.message}{" "}
+                      {step !== null && <GoToStep step={step} goTo={goTo} />}
                     </li>
                   );
                 })}
               </ul>
             </>
           ) : (
-            <p>Could not create the plan: {error.message}</p>
+            <p>Could not create the plan: {plainError(error, scenario)}</p>
           )}
         </div>
       )}
@@ -357,7 +353,7 @@ export default function Wizard({
   if (!draft) {
     return sample.error ? (
       <p role="alert" className="error">
-        Could not load the starting values: {sample.error.message}
+        Could not load the starting values: {plainError(sample.error)}
       </p>
     ) : (
       <p>Loading…</p>

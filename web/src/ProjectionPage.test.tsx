@@ -120,12 +120,15 @@ test("a blocked rule is reported by name", async () => {
       { status: 409 },
     );
   renderPage();
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "rmd.applicable_age_by_birth_date[3].applicable_age",
+  // Named in words, not as the rule path (UX I-S1).
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(
+    "This plan needs a tax rule value that is not verified yet (RMD rules › Applicable age by birth date › Applicable age)",
   );
+  expect(alert).not.toHaveTextContent("rmd.applicable");
 });
 
-test("validation errors show field paths", async () => {
+test("validation errors name the field as on screen", async () => {
   const server = setup();
   server.run = () =>
     new Response(
@@ -135,9 +138,7 @@ test("validation errors show field paths", async () => {
       { status: 422 },
     );
   renderPage();
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "taxpayer.birth_date: Input should be a valid date",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("You › Birth date: Enter a date.");
 });
 
 test("show the math expands the row's trace", () => {

@@ -113,7 +113,8 @@ test("an invalid account in a closed drawer warns on its row and is reported as 
   openDrawer("Savings");
   expect(reported).toHaveLength(1);
   expect(reported[0].label).toBe("Balance");
-  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Balance"), {
+  // The box shows its error at once (the label's text grows by it), so match the label's start.
+  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText(/^Balance/), {
     target: { value: "10" },
   });
   expect(reported).toHaveLength(0);

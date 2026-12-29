@@ -1259,6 +1259,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** The response's `detail` as sent (validation items, blocked rules), for `errors.ts`. */
+    public detail?: unknown,
   ) {
     super(message);
   }
@@ -1289,7 +1291,10 @@ export function describeError(status: number, body: unknown): string {
 
 async function parse<T>(res: Response): Promise<T> {
   const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(describeError(res.status, body), res.status);
+  if (!res.ok) {
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    throw new ApiError(describeError(res.status, body), res.status, detail);
+  }
   return body as T;
 }
 

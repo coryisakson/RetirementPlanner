@@ -1,6 +1,7 @@
-import { useId, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { fromPercent, toPercent } from "./format";
 import HelpTip from "./HelpTip";
+import { browserMessage } from "./issues";
 import NumberInput from "./NumberInput";
 import { FieldProblemContext } from "./numberErrors";
 
@@ -55,11 +56,22 @@ export function Field({
       );
       return;
     }
-    setProblem(el.validity.valid ? "" : el.validationMessage || "This value is not allowed.");
+    setProblem(el.validity.valid ? "" : browserMessage(el));
   };
+  // A required field the plan arrived without (a blank birth date) is flagged on load, and the
+  // flag follows the value when it changes from outside (undo, a chat edit).
+  const labelRef = useRef<HTMLLabelElement>(null);
+  // After every render: the same message again leaves the state as it is, so this settles.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the field's value comes from children
+  useEffect(() => {
+    const el = labelRef.current?.querySelector<HTMLInputElement>("input[required]");
+    if (!el || el.dataset.numberInput !== undefined) return;
+    setProblem(el.validity.valid ? "" : browserMessage(el));
+  });
   return (
     <WithHelp help={help} label={label}>
       <label
+        ref={labelRef}
         className={`${inline ? "field inline" : "field"}${shownProblem ? " has-problem" : ""}`}
         onInput={check}
         onInvalidCapture={check}

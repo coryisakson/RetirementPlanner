@@ -1,7 +1,8 @@
 import { ApiError } from "./api";
 
-/** The app's query retry rule: the library's default of three tries, except a 404, which will not
- * change by asking again (a deleted plan is reported at once). */
+/** The app's query retry rule: the library's default of three tries, except when the server
+ * refused the request (a 4xx: a deleted plan, invalid inputs), which will not change by asking
+ * again. */
 export function retryUnlessNotFound(failures: number, error: unknown): boolean {
-  return !(error instanceof ApiError && error.status === 404) && failures < 3;
+  return !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failures < 3;
 }

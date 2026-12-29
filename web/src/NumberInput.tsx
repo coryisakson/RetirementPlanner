@@ -7,7 +7,7 @@ import {
   type InputHTMLAttributes,
   type ReactElement,
 } from "react";
-import { fieldName } from "./issues";
+import { fieldName, rangeText } from "./issues";
 import {
   blockedMessage,
   FieldProblemContext,
@@ -54,8 +54,7 @@ interface Bounds {
 /** Why `n` is outside the allowed range, in the browser's words; null when it is inside. (The
  * step only sets how the arrows move: money boxes take cents although their step is 1.) */
 function rangeProblem(n: number, { min, max }: Bounds): string | null {
-  if (min !== undefined && n < min) return `Must be at least ${min}.`;
-  if (max !== undefined && n > max) return `Must be at most ${max}.`;
+  if ((min !== undefined && n < min) || (max !== undefined && n > max)) return rangeText(min, max);
   return null;
 }
 
@@ -123,12 +122,12 @@ function NumberInputImpl({
   const bounds: Bounds = { min, max };
   const [text, setText] = useState(keyOf(value));
   const [prevKey, setPrevKey] = useState(keyOf(value));
-  /** The user emptied the box. A box that is blank from the start is not an error. */
+  /** The user emptied the box. A box that is blank from the start is not an error, unless the
+   * model holds null for it (a required value missing from an imported or chat-edited plan). */
   const [cleared, setCleared] = useState(false);
   /** The box holds something a number box cannot read (such as "-"): its value reads as "". */
   const [unreadable, setUnreadable] = useState(false);
   const [touched, setTouched] = useState(false);
-  const [seen, setSeen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(label ?? "");
 
@@ -149,25 +148,29 @@ function NumberInputImpl({
   let problem: string | null = null;
   if (!disabled) {
     if (parsed.kind === "blank") {
-      if (cleared && !nullable) problem = `${labelText} is required`;
+      if ((cleared || value === null) && !nullable) problem = `${labelText} is required`;
     } else if (parsed.kind === "bad") problem = "Enter a number.";
     else problem = rangeProblem(parsed.n, bounds);
   }
-  // Reported once the user leaves the box: they may be part-way through typing a number.
-  const shown = problem !== null && !editing && (touched || seen);
+  // Reported once the user leaves the box (they may be part-way through typing a number), and at
+  // once for what the plan arrived with, so a loaded plan is checked without touching each box.
+  const shown = problem !== null && !editing;
+  // A required value the plan arrived without: the server refuses it, so it blocks like an edit.
+  const missing = parsed.kind === "blank" && value === null && !nullable && !disabled;
+  const reported = touched || missing;
 
   useEffect(() => {
-    if (label === undefined && ref.current) setName(fieldName(ref.current));
+    if (label === undefined && ref.current) setName(fieldName(ref.current, false));
   }, [label]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.setCustomValidity(problem ?? "");
-    if (problem && touched) el.closest("details")?.setAttribute("open", "");
+    if (problem && reported) el.closest("details")?.setAttribute("open", "");
     recount();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recount when the problem changes
-  }, [problem, touched]);
+  }, [problem, reported]);
 
   // The error is shared with the page (buttons, results) only for what the user changed.
   useEffect(() => {
@@ -175,9 +178,9 @@ function NumberInputImpl({
     if (!el) return;
     setNumberError(
       ownErrId,
-      problem && touched ? { label: labelText, message: problem, el } : null,
+      problem && reported ? { label: labelText, message: problem, el } : null,
     );
-  }, [ownErrId, problem, touched, labelText]);
+  }, [ownErrId, problem, reported, labelText]);
   useEffect(() => () => setNumberError(ownErrId, null), [ownErrId]);
 
   // Inside a Field the field shows the message (and outlines itself); otherwise the box does.
@@ -218,7 +221,6 @@ function NumberInputImpl({
 
   const finish = () => {
     setEditing(false);
-    setSeen(true);
     if (parsed.kind === "blank") {
       if (nullable) onValue(null, "");
       return;

@@ -9,6 +9,7 @@ import {
   type VersionDiff,
   type VersionInfo,
 } from "./api";
+import { plainError } from "./errors";
 import { money, when } from "./format";
 import PageAnswer from "./PageAnswer";
 import { historyAnswer } from "./pageAnswers";
@@ -96,7 +97,7 @@ function Compare({ planId, a, b }: { planId: number; a: number; b: number }) {
     queryFn: () => diffVersions(planId, a, b),
   });
   if (diff.isPending) return <p>Comparing…</p>;
-  if (diff.error) return <p role="alert">Compare failed: {diff.error.message}</p>;
+  if (diff.error) return <p role="alert">Compare failed: {plainError(diff.error)}</p>;
   const d = diff.data;
   return (
     <section aria-label="Version comparison" className="compare">

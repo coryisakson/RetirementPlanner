@@ -29,14 +29,14 @@ import CliffChart from "./CliffChart";
 import { Icon } from "./icons";
 import IssuesPanel from "./IssuesPanel";
 import {
-  parseServerErrors,
+  issuePrefix,
   pathLabel,
-  plainMessage,
   projectionWarnings,
   type FieldIssue,
   type IssueRow,
-  type ServerError,
 } from "./issues";
+import { barePath, plainError, serverIssue, validationErrors } from "./errors";
+import { errorText, useNumberErrors } from "./numberErrors";
 import { CapStrategyCompare } from "./ComparePage";
 import CompareModes, {
   COMPARE_PART,
@@ -48,7 +48,7 @@ import CopyToNewPlan from "./CopyToNewPlan";
 import ConversionChart from "./ConversionChart";
 import { keepMine, mergeDraft, type DraftConflict as FieldConflict } from "./draftMerge";
 import { describeReturnPath, money, when } from "./format";
-import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
+import { StaleResultsNote } from "./NumberInput";
 import { markChanged, snapshotFields } from "./highlightChanged";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
@@ -203,13 +203,6 @@ function usePins(planId: number): [Pin[], (p: Pin[]) => void] {
     }
   };
   return [pins, set];
-}
-
-/** Validation paths of a 422 ("taxpayer.birth_date: msg; ..."), to badge the input tabs. */
-/** The server's 422 validation errors, one per field; empty for any other error. */
-function serverErrors(error: Error | null): ServerError[] {
-  if (!(error instanceof ApiError) || error.status !== 422) return [];
-  return parseServerErrors(error.message);
 }
 
 /** What `summary.score` adds up (`run.py`, the projection's `score`). */
@@ -423,7 +416,7 @@ function Editor({
   const [reopenedDraft] = useState(draftAt); // the draft found when this version was opened
   const dirty = canonical(scenario) !== canonical(version.scenario);
   // A number box that is blank or mistyped: the plan cannot be saved until it is fixed.
-  const blocked = useNumberBlocked();
+  const numberErrors = useNumberErrors();
   const latest = plan.latest_version ?? version.number;
   // The sidebar shows one group's panel at a time: the inputs of the selected input tab, or the
   // results of the selected output tab. The group is remembered; a link with only `?in=` opens
@@ -735,17 +728,19 @@ function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rerun only when the inputs change
   }, [strategyKey]);
 
-  // Ctrl/Cmd+S saves a version; leaving the page with unsaved edits asks first.
+  // Ctrl/Cmd+S does what Save does (set below, once the problems are known); leaving the page with
+  // unsaved edits asks first.
+  const trySave = useRef<() => void>(() => {});
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (dirty && !blocked && !save.isPending) save.mutate();
+        trySave.current();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dirty, blocked, save]);
+  }, []);
   useEffect(() => {
     if (!dirty) return;
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -819,7 +814,12 @@ function Editor({
     [withdrawalAccounts],
   );
   const savedRef = dirty ? null : { planId: plan.id, version: version.number };
-  const serverRows = serverErrors(run.error);
+  // The server's validation errors: of the run, and of a refused Save or draft write, so those
+  // reach the issues list too (once per field).
+  const serverRows = [run.error, save.error, draft.error]
+    .flatMap((e) => validationErrors(e))
+    .filter((e, i, all) => all.findIndex((x) => x.path === e.path) === i);
+  const toolbarError = save.error ?? draft.error ?? discard.error ?? pin.error;
 
   let status: string;
   if (dirty) {
@@ -880,24 +880,26 @@ function Editor({
     else setInTab(tab);
     setPendingFocus({ tab, path, el });
   };
+  /** "Go to field" for a server error's path; undefined when no input tab holds it. */
+  const goToPath = (path: string) => {
+    const bare = barePath(path);
+    const tab = inputTabOf(bare);
+    return tab
+      ? () => goToField(BUDGET_MARKET_AREAS.includes(tab) ? "budget-market" : tab, bare)
+      : undefined;
+  };
   const errorRows: IssueRow[] = [
-    ...serverRows.map((e, i): IssueRow => {
-      const tab = inputTabOf(e.path);
-      return {
-        key: `server:${i}`,
-        label: pathLabel(e.path),
-        message: plainMessage(e.message),
-        go: tab
-          ? () => goToField(BUDGET_MARKET_AREAS.includes(tab) ? "budget-market" : tab, e.path)
-          : undefined,
-      };
-    }),
+    ...serverRows.map((e, i): IssueRow => ({
+      key: `server:${i}`,
+      ...serverIssue(e.path, e.message, scenario),
+      go: goToPath(e.path),
+    })),
     ...(run.error && serverRows.length === 0
       ? [
           {
             key: "run",
             label: "The projection did not run",
-            message: plainMessage(run.error.message),
+            message: plainError(run.error, scenario),
           },
         ]
       : []),
@@ -908,6 +910,46 @@ function Editor({
       go: () => goToField(f.tab, undefined, f.el),
     })),
   ];
+  // What stops Save: every number box in error, and the fields and rows the server would refuse
+  // (a blank date, overlapping coverages). Save stays clickable and goes to the first of them.
+  const fieldIssues = [...inputFields, ...budgetMarketFields];
+  const saveProblems = [
+    ...numberErrors.map((e) => {
+      const prefix = issuePrefix(e.el);
+      const text = errorText(e);
+      return {
+        key: e.id,
+        text: prefix ? `${prefix} › ${text}` : text,
+        go: () => {
+          const tab = fieldIssues.find((f) => f.el === e.el)?.tab;
+          if (tab) goToField(tab, undefined, e.el);
+          else e.el.focus();
+        },
+      };
+    }),
+    ...fieldIssues
+      .filter((f) => f.blocking && f.el.dataset.numberInput === undefined)
+      .map((f) => ({
+        key: f.key,
+        text: `${f.label}: ${f.message}`,
+        go: () => goToField(f.tab, undefined, f.el),
+      })),
+  ];
+  const doSave = () => {
+    if (!dirty || save.isPending) return;
+    if (saveProblems.length > 0) saveProblems[0].go();
+    else save.mutate();
+  };
+  useEffect(() => {
+    trySave.current = doSave;
+  });
+  // The first server error of a refused Save or draft write, to offer "Go to field" beside it.
+  const toolbarGo = validationErrors(toolbarError)
+    .map((e) => goToPath(e.path))
+    .find((go) => go !== undefined);
+  const runGo = validationErrors(run.error)
+    .map((e) => goToPath(e.path))
+    .find((go) => go !== undefined);
   const warningRows: IssueRow[] = projectionWarnings(result).map((w) => ({
     key: `warn:${w.key}`,
     label: w.severity === "High" ? "Needs attention" : "Worth a look",
@@ -932,6 +974,11 @@ function Editor({
           ? document.querySelector(".budget-market")
           : document.getElementById(`input-panel-${tab}`);
       let target: HTMLElement | null | undefined = el?.isConnected ? el : null;
+      // A field that names its scenario path, else the label that reads like the path's end.
+      if (!target && path && root)
+        target = Array.from(root.querySelectorAll<HTMLElement>("[data-path]")).find(
+          (f) => f.dataset.path === path,
+        );
       if (!target && path && root) {
         const name = pathLabel(path.split(".").pop() ?? "").toLowerCase();
         target = Array.from(root.querySelectorAll("label"))
@@ -1032,13 +1079,13 @@ function Editor({
                 aria-label="Save version"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  save.mutate();
+                  doSave();
                 }}
               >
                 <button
                   type="submit"
                   className={dirty ? "save dirty" : "save"}
-                  disabled={!dirty || blocked || save.isPending}
+                  disabled={!dirty || save.isPending}
                   title="Save a new version (Ctrl/Cmd+S)"
                 >
                   {save.isPending ? (
@@ -1103,7 +1150,15 @@ function Editor({
                 </PhoneFold>
               </form>
             </div>
-            <BlockedNote what="Saving" />
+            {saveProblems.length > 0 && (
+              <p className="field-error blocked-note" role="alert" data-testid="save-blocked">
+                {`Can't save yet — ${saveProblems.length} ${saveProblems.length === 1 ? "thing" : "things"} to fix: `}
+                {saveProblems.map((p) => p.text).join(" · ")}{" "}
+                <button type="button" className="link" onClick={saveProblems[0].go}>
+                  Go to field
+                </button>
+              </p>
+            )}
             {plan.copied_from && (
               <p className="muted small copied-from">
                 Copied from{" "}
@@ -1124,9 +1179,17 @@ function Editor({
             <p className="muted small" role="status">
               {status}
             </p>
-            {(save.error ?? draft.error ?? discard.error ?? pin.error) && (
+            {toolbarError && (
               <p role="alert" className="error">
-                {(save.error ?? draft.error ?? discard.error ?? pin.error)?.message}
+                {plainError(toolbarError, scenario)}
+                {toolbarGo && (
+                  <>
+                    {" "}
+                    <button type="button" className="link" onClick={toolbarGo}>
+                      Go to field
+                    </button>
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -1209,8 +1272,16 @@ function Editor({
             onOpenHealthCosts={openHealthCosts}
           />
           {run.error && (
-            <p role="alert" className="error">
-              {run.error.message}
+            <p role="alert" className="error" data-testid="run-error">
+              {plainError(run.error, scenario)}
+              {runGo && (
+                <>
+                  {" "}
+                  <button type="button" className="link" onClick={runGo}>
+                    Go to field
+                  </button>
+                </>
+              )}
             </p>
           )}
 
@@ -1555,11 +1626,11 @@ export default function ProjectionPage({
         This plan was not found. It may have been deleted. <a href="#/">All plans</a>
       </p>
     );
-  if (plan.error) return <p role="alert">Could not load the plan: {plan.error.message}</p>;
+  if (plan.error) return <p role="alert">Could not load the plan: {plainError(plan.error)}</p>;
   const p = plan.data;
   if (number === null) return <p role="alert">This plan has no saved versions.</p>;
   if (version.isPending) return <p role="status">Loading version {number}…</p>;
-  if (version.error) return <p role="alert">Could not load version: {version.error.message}</p>;
+  if (version.error) return <p role="alert">Could not load version: {plainError(version.error)}</p>;
 
   // The server-side draft belongs to the version it was based on.
   const draft = p.draft && p.draft.base_version === number ? p.draft : null;
@@ -1585,7 +1656,7 @@ export default function ProjectionPage({
           <>
             {restore.error && (
               <p role="alert" className="error">
-                {restore.error.message}
+                {plainError(restore.error)}
               </p>
             )}
             <VersionHistory

@@ -16,7 +16,13 @@ import {
 import Advanced from "./Advanced";
 import { BUCKET_LABEL, BUCKETS, budgetBuckets, type Bucket } from "./costBuckets";
 import CostNotices from "./CostNotices";
-import { housingNotices, locationNotice, OVERLAP_TEXT, overlappingYears } from "./costWarnings";
+import {
+  housingNotices,
+  locationNotice,
+  OVERLAP_TEXT,
+  overlappingYears,
+  planEnd,
+} from "./costWarnings";
 import Explainer from "./Explainer";
 import { FeieSegmentFields } from "./FeiePanel";
 import { Check, Field } from "./FormFields";
@@ -285,6 +291,9 @@ export function LocationsSection({
               <Field label="From year" help="timeline.start_year">
                 <NumberInput
                   aria-label={`Segment ${i + 1} start year`}
+                  min={scenario.start_year}
+                  max={planEnd(scenario)}
+                  inputMode="numeric"
                   value={seg.start_year}
                   onValue={(n) => update({ ...seg, start_year: n })}
                 />

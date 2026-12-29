@@ -268,9 +268,10 @@ test("validation errors show in the issues fly-out, not as badges on the input t
   expect(within(panel).getByRole("heading", { name: /Fix these first/ })).toBeInTheDocument();
   const rows = within(panel).getAllByTestId("issue-row");
   expect(rows).toHaveLength(2);
-  expect(rows[0]).toHaveTextContent("Taxpayer, Birth date");
-  expect(rows[0]).toHaveTextContent("Enter a valid date.");
-  expect(rows[1]).toHaveTextContent("Accounts, item 1, Balance");
+  // Labels as on screen (names, not roles or paths) and plain messages (UX I-S1).
+  expect(rows[0]).toHaveTextContent("You › Birth date");
+  expect(rows[0]).toHaveTextContent("Enter a date.");
+  expect(rows[1]).toHaveTextContent("Joint brokerage › Balance");
   expect(rows[1]).toHaveTextContent("Enter a number.");
   // The panel does not block the page.
   expect(panel).toHaveAttribute("aria-modal", "false");
@@ -940,7 +941,7 @@ test("a server error on a spending path counts as an issue and opens the Budget 
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(screen.getByRole("button", { name: "1 issue to review, open the first" }));
   const panel = screen.getByRole("dialog", { name: "Issues" });
-  expect(within(panel).getByTestId("issue-row")).toHaveTextContent("Spending, Annual");
+  expect(within(panel).getByTestId("issue-row")).toHaveTextContent("Spending › Yearly spending");
   // "Go to field" opens the Budget and Market panel (it stays collapsed until asked).
   fireEvent.click(within(panel).getByRole("button", { name: "Go to field" }));
   expect(toggle).toHaveAttribute("aria-expanded", "true");

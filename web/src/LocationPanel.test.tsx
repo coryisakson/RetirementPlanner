@@ -7,7 +7,7 @@ import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
 import LocationsPage, { sourcedLeaves } from "./LocationsPage";
 import { MCCALL, RESULT, SAMPLE, STUTTGART, SULMONA, TIMELINES } from "./testFixtures";
 import ScenarioForm from "./ScenarioForm";
-import { fakeServer, openTab, showHelp } from "./testServer";
+import { fakeServer, openDrawer, openTab, showHelp } from "./testServer";
 import YearTable from "./YearTable";
 
 afterEach(() => vi.restoreAllMocks());
@@ -82,14 +82,15 @@ test("timeline segments are rows; editing a start year re-sorts and the drawer f
   expect(within(table).getAllByRole("row")).toHaveLength(3); // header + 2 segments
   expect(within(table).getByRole("columnheader", { name: "Until year" })).toBeTruthy();
   const years = () => last.location_timeline!.map((s) => s.start_year);
-  const [first] = years();
-  // Segment 2 is open; move it before the first one.
-  fireEvent.change(screen.getByLabelText("Segment 2 start year"), {
-    target: { value: String(first - 3) },
+  const [first, second] = years();
+  // Segment 1 is reopened and moved after the second one (within the plan's years).
+  openDrawer(`Segment 1, from ${first}`);
+  fireEvent.change(screen.getByLabelText("Segment 1 start year"), {
+    target: { value: String(second + 2) },
   });
-  expect(years()).toEqual([first - 3, first]);
-  expect(screen.getByRole("dialog", { name: `Segment 1, from ${first - 3}` })).toBeTruthy();
-  expect(screen.getByLabelText("Segment 1 start year")).toHaveValue(first - 3);
+  expect(years()).toEqual([second, second + 2]);
+  expect(screen.getByRole("dialog", { name: `Segment 2, from ${second + 2}` })).toBeTruthy();
+  expect(screen.getByLabelText("Segment 2 start year")).toHaveValue(second + 2);
 });
 
 test("timeline comparison lists results and blocked timelines with the values to fill", async () => {

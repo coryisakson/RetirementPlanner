@@ -29,6 +29,7 @@ import AlternativeFields from "./AlternativeFields";
 import OneOffSpendingFields from "./OneOffSpending";
 import { buckets } from "./PlanSummary";
 import { collectInvalid, issueSignature, type FieldIssue } from "./issues";
+import { coverageOverlaps, overlapText } from "./errors";
 import RepeatingList, { RecountContext } from "./RepeatingList";
 import Sidebar from "./Sidebar";
 import { TabPanel, useTabState, type TabDef } from "./Tabs";
@@ -88,8 +89,12 @@ export function PersonFields({
   basic?: boolean;
 }) {
   const set = (patch: Partial<PersonPlan>) => onChange({ ...person, ...patch });
+  const owner = title === "Spouse" ? "spouse" : "taxpayer";
   return (
-    <fieldset>
+    <fieldset
+      data-owner={owner}
+      data-issue-prefix={person.name?.trim() || (owner === "spouse" ? "Your spouse" : "You")}
+    >
       <legend>{title}</legend>
       <Field label="Name (for labels)">
         <input value={person.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
@@ -97,6 +102,8 @@ export function PersonFields({
       <Field label="Birth date">
         <input
           type="date"
+          required
+          data-path={`${owner}.birth_date`}
           value={person.birth_date}
           onChange={(e) => set({ birth_date: e.target.value })}
         />
@@ -104,6 +111,7 @@ export function PersonFields({
       <Field label="Retirement date (first day not working)" help="taxpayer.retirement_date">
         <input
           type="date"
+          data-path={`${owner}.retirement_date`}
           value={person.retirement_date ?? ""}
           onChange={(e) => set({ retirement_date: e.target.value || null })}
         />
@@ -112,6 +120,7 @@ export function PersonFields({
         <NumberInput
           min={50}
           max={120}
+          data-path={`${owner}.life_expectancy`}
           value={person.life_expectancy}
           onValue={(n) => set({ life_expectancy: n })}
         />
@@ -730,6 +739,7 @@ function CoverageFields({
   names,
   onChange,
   onRemove,
+  overlap,
 }: {
   period: CoveragePeriod;
   owners: Owner[];
@@ -737,14 +747,30 @@ function CoverageFields({
   names: Record<string, string>;
   onChange: (p: CoveragePeriod) => void;
   onRemove: () => void;
+  /** "Alex has two coverages in 2031.": this row shares a year with an earlier one. */
+  overlap?: string | null;
 }) {
   const set = (patch: Partial<CoveragePeriod>) => onChange({ ...period, ...patch });
+  const who = personName(names, period.person);
   return (
     <div
       className="health-row"
       role="group"
-      aria-label={`Coverage ${personName(names, period.person)} from ${period.start_year}`}
+      aria-label={`Coverage ${who} from ${period.start_year}`}
     >
+      {overlap && (
+        // Checked here as on the server (which refuses the plan), so it is fixed at the row.
+        <p
+          className="field-error"
+          role="status"
+          data-row-invalid=""
+          data-row-blocking=""
+          data-row-label={`Health care › ${who}`}
+          title={overlap}
+        >
+          {overlap}
+        </p>
+      )}
       <Field label="Person">
         <select value={period.person} onChange={(e) => set({ person: e.target.value })}>
           {owners.map((o) => (
@@ -934,6 +960,7 @@ function HealthFields({
   const setHealth = (patch: Partial<HealthPlan>) => onChange({ health: { ...health, ...patch } });
   const loc = scenario.location;
   const expansion = loc?.medicaid_expansion.value;
+  const overlaps = coverageOverlaps(health.coverage);
   return (
     <fieldset id={HEALTH_COVERAGE_ID}>
       <legend>Health coverage and cliffs</legend>
@@ -944,6 +971,9 @@ function HealthFields({
           period={c}
           owners={owners}
           names={personNames(scenario)}
+          overlap={
+            overlaps[i] === null ? null : overlapText(scenario, c.person, overlaps[i] ?? undefined)
+          }
           onChange={(p) =>
             setHealth({ coverage: health.coverage.map((x, j) => (j === i ? p : x)) })
           }
@@ -1147,6 +1177,15 @@ export function inputTabDefs(): TabDef[] {
 type SetScenario = (patch: Partial<Scenario>) => void;
 
 /** Plan name, filing status and years. `basic` leaves out the end year. */
+/** The start years a plan may have: this year ± 1, widened to include `current`. */
+export function startYearBounds(current: number, now = new Date().getFullYear()) {
+  const ok = Number.isFinite(current);
+  return {
+    min: ok ? Math.min(current, now - 1) : now - 1,
+    max: ok ? Math.max(current, now + 1) : now + 1,
+  };
+}
+
 export function HouseholdFields({
   scenario,
   set,
@@ -1156,6 +1195,9 @@ export function HouseholdFields({
   set: SetScenario;
   basic?: boolean;
 }) {
+  // A plan starts this year, give or take one; the year it was opened with stays allowed, so an
+  // older plan is not flagged for its own start.
+  const [years] = useState(() => startYearBounds(scenario.start_year));
   return (
     <fieldset>
       <legend>Household</legend>
@@ -1178,7 +1220,14 @@ export function HouseholdFields({
         </select>
       </Field>
       <Field label="Start year" help="start_year">
-        <NumberInput value={scenario.start_year} onValue={(n) => set({ start_year: n })} />
+        <NumberInput
+          min={years.min}
+          max={years.max}
+          inputMode="numeric"
+          data-path="start_year"
+          value={scenario.start_year}
+          onValue={(n) => set({ start_year: n })}
+        />
       </Field>
       {!basic && (
         <Field label="End year (blank: last life expectancy)" help="end_year">
@@ -1399,6 +1448,10 @@ export default function ScenarioForm({
   const [tab, setTab] = standalone ? own : [controlledTab, onTab];
   const ref = useRef<HTMLFormElement>(null);
   const [fields, recount] = useInvalidFields(ref);
+  // Recounted after every change of the inputs too, not only typing: an added row, an undo or a
+  // chat edit can make a field or row invalid (and the plan as loaded is checked at once).
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- recount when the inputs change
+  useEffect(() => recount(), [scenario]);
   const invalid = countsByTab(fields);
   const counts = canonicalCounts(invalid);
   useEffect(() => {

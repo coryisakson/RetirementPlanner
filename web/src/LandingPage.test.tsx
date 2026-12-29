@@ -227,7 +227,7 @@ test("AC-15: a failed list shows a retryable alert and no create or import contr
   renderPage();
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("We couldn't load your plans.");
-  expect(alert).toHaveTextContent("database is locked");
+  expect(alert).toHaveTextContent(/database is locked/i);
   expect(
     screen.getByRole("heading", { level: 2, name: "Welcome to your retirement plans." }),
   ).toBeInTheDocument();

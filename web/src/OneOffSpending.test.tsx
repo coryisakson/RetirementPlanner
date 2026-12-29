@@ -21,7 +21,8 @@ const PLAN8_ITEMS: OneOffSpending[] = Array.from({ length: 30 }, (_, i) => ({
 function withItems(one_off: OneOffSpending[] | undefined): Scenario {
   const spending = { ...SAMPLE.spending, one_off };
   if (one_off === undefined) delete spending.one_off;
-  return { ...SAMPLE, start_year: 2027, spending };
+  // No end year: the plan runs to the last life expectancy (2065), so the helper's years fit.
+  return { ...SAMPLE, start_year: 2027, end_year: null, spending };
 }
 
 let latest: Scenario | null = null;

@@ -11,6 +11,9 @@ export interface FieldIssue {
   label: string;
   message: string;
   el: HTMLElement;
+  /** The server would refuse it too (a blank date, overlapping rows): Save stops at it. Out of
+   * range values from a loaded plan are listed but do not stop Save. */
+  blocking?: boolean;
 }
 
 /** One row of the issues fly-out. `errors` are "Fix these first", `warnings` are "Heads up". */
@@ -76,23 +79,43 @@ export function plainMessage(msg: string): string {
   return /[.!?]$/.test(s) ? s : `${s}.`;
 }
 
-function browserMessage(f: HTMLInputElement): string {
-  const v = f.validity;
-  if (v.valueMissing) return "This field is required.";
-  if (v.rangeUnderflow) return `Must be at least ${f.min}.`;
-  if (v.rangeOverflow) return `Must be at most ${f.max}.`;
-  if (v.stepMismatch) return "Not an allowed step for this field.";
-  if (v.badInput || v.typeMismatch || v.patternMismatch) return "Not a valid value for this field.";
-  return f.validationMessage ? plainMessage(f.validationMessage) : "Not a valid value.";
+/** "Enter a number between 50 and 120." (or the one limit there is). */
+export function rangeText(min: string | number | undefined, max: string | number | undefined) {
+  const lo = min === undefined || min === "" ? null : min;
+  const hi = max === undefined || max === "" ? null : max;
+  if (lo !== null && hi !== null) return `Enter a number between ${lo} and ${hi}.`;
+  if (lo !== null) return `Must be at least ${lo}.`;
+  return `Must be at most ${hi}.`;
 }
 
-export function fieldName(f: HTMLInputElement): string {
+/** Why the browser rejects a field, in plain words (never the browser's own message). */
+export function browserMessage(f: HTMLInputElement): string {
+  const v = f.validity;
+  // A number box's own message (see NumberInput), set as its custom validity.
+  if (v.customError && f.dataset.numberInput !== undefined)
+    return plainMessage(f.validationMessage);
+  if (f.type === "date" && (v.valueMissing || v.badInput)) return "Enter a date.";
+  if (v.valueMissing) return "This field is required.";
+  if (v.rangeUnderflow || v.rangeOverflow) return rangeText(f.min, f.max);
+  if (v.stepMismatch) return "Enter a whole number.";
+  if (v.badInput || v.typeMismatch || v.patternMismatch) return "Enter a valid value.";
+  return f.validationMessage ? plainMessage(f.validationMessage) : "Enter a valid value.";
+}
+
+/** The field's visible label, after the name of the person or item it belongs to when its group
+ * says one (`data-issue-prefix`): "Alex › Birth date". */
+export function fieldName(f: HTMLInputElement, withPrefix = true): string {
   const aria = f.getAttribute("aria-label");
-  if (aria) return aria;
   const label = f.closest("label");
   const span = label?.querySelector(":scope > span");
-  return (span ?? label)?.textContent?.trim() || "Field";
+  const own = aria || (span ?? label)?.textContent?.trim() || "Field";
+  const prefix = withPrefix ? issuePrefix(f) : null;
+  return prefix && !aria ? `${prefix} › ${own}` : own;
 }
+
+/** The person or item a field belongs to, when its group names one. */
+export const issuePrefix = (el: Element) =>
+  el.closest("[data-issue-prefix]")?.getAttribute("data-issue-prefix") ?? null;
 
 /** The fields and list rows under `root` that the browser rejects, tagged with their `tab`. */
 export function collectInvalid(root: Element | null | undefined, tab: string): FieldIssue[] {
@@ -106,16 +129,24 @@ export function collectInvalid(root: Element | null | undefined, tab: string): F
       label: fieldName(f),
       message: browserMessage(f),
       el: f,
+      // A blank required field (a date) is refused by the server too.
+      blocking: f.validity.valueMissing || f.validity.badInput,
     });
   });
   root?.querySelectorAll("[data-row-invalid]").forEach((el, i) => {
     const edit = el.closest("tr")?.querySelector("[data-edit]");
+    // A row outside a list table (a coverage period) names itself and focuses its first field.
+    const group = el.closest("[role=group]");
     out.push({
       key: `${tab}:row:${i}`,
       tab,
-      label: edit?.getAttribute("aria-label")?.replace(/^Edit /, "") || "List item",
+      label:
+        el.getAttribute("data-row-label") ||
+        edit?.getAttribute("aria-label")?.replace(/^Edit /, "") ||
+        "List item",
       message: plainMessage(el.getAttribute("title") ?? "This item has a problem"),
-      el: el as HTMLElement,
+      el: (edit ? el : (group?.querySelector<HTMLElement>("input, select") ?? el)) as HTMLElement,
+      blocking: el.hasAttribute("data-row-blocking"),
     });
   });
   return out;
@@ -123,7 +154,7 @@ export function collectInvalid(root: Element | null | undefined, tab: string): F
 
 /** A stable string for comparing two issue lists (the elements themselves are not compared). */
 export const issueSignature = (list: FieldIssue[]) =>
-  JSON.stringify(list.map((i) => [i.key, i.label, i.message]));
+  JSON.stringify(list.map((i) => [i.key, i.label, i.message, !!i.blocking]));
 
 const years = (list: number[]) =>
   list.length > 3 ? `${list.slice(0, 3).join(", ")}…` : list.join(", ");

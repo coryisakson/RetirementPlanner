@@ -59,7 +59,15 @@ export function locationNotice(s: Scenario): CostNotice | null {
 }
 
 /** The last projected year: the end year, else the last death (the engine's `horizon_end`). */
-function horizonEnd(s: Scenario): number {
+/** The plan's last year as an input bound; undefined while it cannot be told (no birth date). */
+export function planEnd(s: Scenario): number | undefined {
+  const people = [s.taxpayer, ...(s.spouse ? [s.spouse] : [])];
+  if (people.some((p) => !/^\d{4}/.test(p.birth_date ?? ""))) return undefined;
+  const end = horizonEnd(s);
+  return Number.isFinite(end) && end >= s.start_year ? end : undefined;
+}
+
+export function horizonEnd(s: Scenario): number {
   const people = [s.taxpayer, ...(s.spouse ? [s.spouse] : [])];
   const deaths = people.map(
     (p) => p.death_year ?? Number(p.birth_date.slice(0, 4)) + p.life_expectancy,
