@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   inspectLocation,
   type LocationEntry,
@@ -10,7 +10,7 @@ import {
 import { Field } from "./FormFields";
 import NumberInput from "./NumberInput";
 import { placeTitle, valueLabel } from "./placeLabels";
-import { libraryHref } from "./placesRoute";
+import { libraryHref, REVEAL_PLACE, takeReveal } from "./placesRoute";
 import { homeMultiplier, ProfileFacts } from "./ProfileFacts";
 import { Collapsible } from "./Tabs";
 import { placeIdAt, sortedEntries, yearsText } from "./WhereYouLive";
@@ -345,17 +345,39 @@ export default function PlaceCard({
     setReview(false);
   };
 
+  // Compare's "Fill in N values" opens this card and puts the focus on what to fill in.
+  const [reveal, setReveal] = useState(0);
+  const fillRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const take = () => {
+      if (takeReveal(p.id)) setReveal((n) => n + 1);
+    };
+    take();
+    window.addEventListener(REVEAL_PLACE, take);
+    return () => window.removeEventListener(REVEAL_PLACE, take);
+  }, [p.id]);
+  useEffect(() => {
+    if (!reveal) return;
+    // Once the card has opened and the tab is shown.
+    const t = setTimeout(() => {
+      const el = fillRef.current;
+      el?.scrollIntoView?.({ block: "center" });
+      el?.querySelector<HTMLElement>("input, select")?.focus();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [reveal]);
+
   const regime = p.special_regime;
   const ticked = regime ? regime.checklist.filter((c) => c.ticked).length : 0;
   const title = placeTitle(p);
 
   return (
-    <Collapsible id={`location.${p.id}`} title={title} summary={summary}>
+    <Collapsible id={`location.${p.id}`} title={title} summary={summary} reveal={reveal}>
       <p className="muted small place-status" data-testid={`place-status-${p.id}`}>
         {summary}
       </p>
       {(fill.length > 0 || fxShown || baseTop) && (
-        <div className="to-fill-in">
+        <div className="to-fill-in" ref={fillRef}>
           <h4>To fill in</h4>
           {fill.map((u) => (
             <FillIn key={u.path} profile={p} item={u} onChange={onFill(u)} />

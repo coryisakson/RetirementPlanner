@@ -62,3 +62,20 @@ export function setLeaveGuard(ask: (() => boolean) | null) {
 export function mayLeave(): boolean {
   return guard ? guard() : true;
 }
+
+// Compare's "Fill in N values" asks the place's card to open on its "To fill in". The card may not
+// be mounted yet: it takes the request when it mounts.
+let reveal: string | null = null;
+export const REVEAL_PLACE = "rp-reveal-place";
+
+export function revealPlace(id: string) {
+  reveal = id;
+  window.dispatchEvent(new Event(REVEAL_PLACE));
+}
+
+/** True once when the card of place `id` was asked to open. */
+export function takeReveal(id: string): boolean {
+  if (reveal !== id) return false;
+  reveal = null;
+  return true;
+}

@@ -17,6 +17,13 @@ function wrap(node: ReactNode) {
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
 }
 
+/** Compare where to live: one more option, a move to `placeId` in the suggested year. */
+function addOption(placeId: string) {
+  fireEvent.click(screen.getByRole("button", { name: "+ Add an option" }));
+  const picks = screen.getAllByLabelText(/^Option [B-Z]: move to$/);
+  fireEvent.change(picks[picks.length - 1]!, { target: { value: placeId } });
+}
+
 const PLAN: Scenario = {
   ...SAMPLE,
   locations: [MCCALL, SULMONA],
@@ -120,7 +127,8 @@ test("Now and each move are rows; a move's year commits on blur and never passes
 test("timeline comparison lists results and blocked timelines with the values to fill", async () => {
   fakeServer();
   wrap(<TimelineComparePanel scenario={PLAN} />);
-  fireEvent.click(screen.getByRole("button", { name: "Compare where to live" }));
+  addOption(SULMONA.id);
+  fireEvent.click(screen.getByRole("button", { name: "Compare" }));
   const table = await screen.findByRole("table", { name: "Details by place" });
   expect(within(table).getByText("McCall, Idaho throughout")).toBeTruthy();
   expect(within(table).getByText("$61,000")).toBeTruthy();
@@ -148,7 +156,8 @@ test("with the property and wealth tax columns a blocked timeline spans every co
       : served(url, init),
   );
   wrap(<TimelineComparePanel scenario={PLAN} />);
-  fireEvent.click(screen.getByRole("button", { name: "Compare where to live" }));
+  addOption(SULMONA.id);
+  fireEvent.click(screen.getByRole("button", { name: "Compare" }));
   const table = await screen.findByRole("table", { name: "Details by place" });
   const columns = within(table).getAllByRole("columnheader").length;
   const blocked = within(table).getByText(/Blocked:/);

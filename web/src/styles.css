@@ -2512,6 +2512,69 @@ html {
   margin: 0.25rem 0;
 }
 
+/* Compare where to live (locations-ui.md §2.9): the options, then one card per result. */
+.where-options,
+.where-results {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.where-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.25rem 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.where-letter {
+  font-weight: 600;
+  min-width: 1.5rem;
+}
+
+.where-remove {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.where-problem {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.where-result {
+  margin-bottom: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.where-result p {
+  margin: 0 0 0.25rem;
+}
+
+.where-result-title {
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .where-option {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.5rem;
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .where-result button {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
 .update-chip {
   font-size: 0.85rem;
   padding: 0.15rem 0.6rem;

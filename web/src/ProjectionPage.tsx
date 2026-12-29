@@ -56,6 +56,7 @@ import PlanSummary from "./PlanSummary";
 import ProjectionStatus from "./ProjectionStatus";
 import { FeieResults } from "./FeiePanel";
 import { TimelineComparePanel } from "./LocationPanel";
+import { revealPlace } from "./placesRoute";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
 import PageAnswer from "./PageAnswer";
@@ -1514,6 +1515,11 @@ function Editor({
                       <TimelineComparePanel
                         scenario={scenario}
                         onAddTimeline={() => openInput("locations")}
+                        onChange={setScenario}
+                        onFillIn={(id) => {
+                          openInput("locations");
+                          revealPlace(id);
+                        }}
                         nested
                       />
                     ),

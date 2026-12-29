@@ -190,7 +190,7 @@ export function samePlaceProblem(
 
 /** A year box that commits on blur or Enter, never per keystroke (typing "2031" passes through
  * 2, 20 and 203). `onCommit` returns the problem to show, or null when it took the year. */
-function YearField({
+export function YearField({
   label,
   ariaLabel,
   value,
@@ -244,7 +244,7 @@ function YearField({
 }
 
 /** The plan's places first, then the library's others ("From the library"). */
-function PlacePicker({
+export function PlacePicker({
   ariaLabel,
   value,
   places,

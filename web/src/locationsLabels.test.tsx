@@ -100,7 +100,9 @@ test("the places library shows labels, not paths, and no old words outside the J
 test("the comparison names blocked values in words and uses no old words", async () => {
   fakeServer();
   const { container } = wrap(<TimelineComparePanel scenario={PLAN} />);
-  fireEvent.click(screen.getByRole("button", { name: "Compare where to live" }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Add an option" }));
+  fireEvent.change(screen.getByLabelText("Option B: move to"), { target: { value: SULMONA.id } });
+  fireEvent.click(screen.getByRole("button", { name: "Compare" }));
   await screen.findByRole("table", { name: "Details by place" });
   const text = visible(container);
   expect(text).not.toMatch(CODE);

@@ -29,9 +29,12 @@ import { libraryHref, takeAddPlace } from "./placesRoute";
 import RepeatingList from "./RepeatingList";
 import WhereYouLive, {
   homeAway,
+  PlacePicker,
   placeIdAt,
   planPlaces,
+  sortedEntries,
   stretches,
+  YearField,
   yearsText,
 } from "./WhereYouLive";
 import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
@@ -1076,14 +1079,187 @@ export function TimelineCostTable({ rows }: { rows: TimelineRow[] }) {
   );
 }
 
+/** An option the user built in Compare (locations-ui.md §2.9): move to `placeId` in `year`. */
+export interface PlaceOption {
+  key: number;
+  placeId: string;
+  year: number | null;
+}
+
+/** The plan's moves under "move to `placeId` in `year`": the saved ones before that year, then
+ * the move, which runs onward. It is what the comparison runs and what "Use in my plan" writes. */
+export function optionTimeline(s: Scenario, placeId: string, year: number): LocationSegment[] {
+  return [
+    ...sortedEntries(s)
+      .map((e) => e.seg)
+      .filter((seg) => seg.start_year < year),
+    { location_id: placeId, start_year: year },
+  ];
+}
+
+function optionYearProblem(s: Scenario, year: number | null): string | null {
+  const end = planEnd(s);
+  if (
+    year === null ||
+    !Number.isInteger(year) ||
+    year <= s.start_year ||
+    (end !== undefined && year > end)
+  )
+    return `Enter a year from ${s.start_year + 1}${end === undefined ? " on" : ` to ${end}`}.`;
+  return null;
+}
+
+/** Why an option cannot be compared, or null. */
+export function optionProblem(s: Scenario, o: PlaceOption): string | null {
+  if (!o.placeId) return "Choose a place.";
+  const year = optionYearProblem(s, o.year);
+  if (year) return year;
+  if (placeIdAt(s, o.year! - 1) === o.placeId)
+    return `You already live in ${nameOf(
+      planPlaces(s).find((p) => p.id === o.placeId),
+      o.placeId,
+    )} then.`;
+  return null;
+}
+
+/** The one suggested option (decision D-L5): a move to the plan's only other place in the first
+ * full year after the first retirement. None when there are several others, or none. */
+export function defaultOptions(s: Scenario): PlaceOption[] {
+  const now = nowPlaceId(s);
+  const others = planPlaces(s).filter((p) => p.id !== now);
+  if (others.length !== 1) return [];
+  const o = { key: 1, placeId: others[0]!.id, year: suggestedMoveYear(s) };
+  return optionProblem(s, o) || placeIdAt(s, o.year) === o.placeId ? [] : [o];
+}
+
+/** "Stay in McCall" or "McCall, then Sulmona from 2031": the plan's own Now and moves. */
+function planText(s: Scenario): string {
+  const name = (id: string) =>
+    nameOf(
+      planPlaces(s).find((p) => p.id === id),
+      id,
+    );
+  const moves = sortedEntries(s).filter((e) => e.seg.start_year > s.start_year);
+  const nowId = placeIdAt(s, s.start_year);
+  const now = nowId ? name(nowId) : "No place chosen";
+  return moves.length
+    ? [now, ...moves.map((e) => `${name(e.seg.location_id)} from ${e.seg.start_year}`)].join(
+        ", then ",
+      )
+    : nowId
+      ? `Stay in ${now}`
+      : "No place chosen: US federal tax only";
+}
+
+/** One option as run: its letter (A is the plan), its words and the moves it ran with. */
+export interface RanOption {
+  letter: string;
+  text: string;
+  timeline: LocationSegment[];
+}
+
+const LOWER: Record<Bucket, string> = {
+  living: "living costs",
+  health: "health care",
+  housing: "housing",
+  taxes: "taxes",
+  other: "other costs",
+};
+
+const leftAtEnd = (r: TimelineRow) => Number(r.after_tax_ending_balance ?? 0);
+
+/** ", mainly lower taxes": the cost bucket where `best` saves most against `other`. */
+function mainly(best: TimelineRow, other: TimelineRow): string {
+  const a = budgetBuckets(best.lifetime_budget);
+  const b = budgetBuckets(other.lifetime_budget);
+  if (!a || !b) return "";
+  const k = BUCKETS.reduce((m, x) => (b[x] - a[x] > b[m] - a[m] ? x : m), BUCKETS[0]);
+  return b[k] - a[k] > 0 ? `, mainly lower ${LOWER[k]}` : "";
+}
+
+/** The answer sentence (results-pages §11): the option that leaves the most after tax without
+ * running short, against the plan (or the runner-up when the plan is best), and why. */
+export function whereAnswer(rows: TimelineRow[], ran: RanOption[]): string {
+  const name = (i: number, mid = false) => {
+    const o = ran[i];
+    if (!o) return rows[i]!.label;
+    if (i === 0) return mid ? "your plan today" : "Your plan today";
+    return `${mid ? "option" : "Option"} ${o.letter} (${o.text})`;
+  };
+  const blocked = rows.filter((r) => !r.ran).length;
+  const tail = blocked
+    ? ` ${blocked === 1 ? "1 option can't" : `${blocked} options can't`} run yet: fill in ${blocked === 1 ? "its" : "their"} values below.`
+    : "";
+  const ok = rows
+    .map((r, i) => ({ r, i }))
+    .filter((x) => x.r.ran && !x.r.shortfall_years)
+    .sort((x, y) => leftAtEnd(y.r) - leftAtEnd(x.r));
+  if (!ok.length) return `No option runs without running short of money.${tail}`;
+  const best = ok[0]!;
+  if (ok.length === 1)
+    return `${name(best.i)} leaves ${money(leftAtEnd(best.r))} at the end, after tax; no other option runs without running short of money.${tail}`;
+  const other = best.i === 0 ? ok[1]! : (ok.find((x) => x.i === 0) ?? ok[1]!);
+  const gap = Math.round(leftAtEnd(best.r) - leftAtEnd(other.r));
+  if (gap === 0)
+    return `${name(best.i)} and ${name(other.i, true)} leave the same at the end, after tax.${tail}`;
+  const why = mainly(best.r, other.r);
+  return best.i === 0
+    ? `Your plan today leaves the most at the end: ${money(gap)} more than ${name(other.i, true)}${why}.${tail}`
+    : `${name(best.i)} leaves ${money(gap)} more at the end than ${name(other.i, true)}${why}.${tail}`;
+}
+
+/** A blocked option's line: how many values to fill in, in words, and a link per place. */
+function BlockedOption({
+  row: r,
+  places,
+  onFillIn,
+}: {
+  row: TimelineRow;
+  places: LocationProfile[];
+  onFillIn?: (placeId: string) => void;
+}) {
+  if (!r.blocked_paths.length) return <p className="warn">Can&apos;t run: {r.blocked}</p>;
+  const n = r.blocked_paths.length;
+  const perPlace = new Map<string, number>();
+  for (const b of r.blocked_paths) {
+    const id = /^location:([^.\s]+)\./.exec(b)?.[1];
+    if (id) perPlace.set(id, (perPlace.get(id) ?? 0) + 1);
+  }
+  return (
+    <>
+      <p className="warn">
+        Can&apos;t run yet: fill in {n} value{n === 1 ? "" : "s"} (
+        {r.blocked_paths.map((b) => blockedLabel(b, places)).join("; ")}).
+      </p>
+      {onFillIn &&
+        [...perPlace].map(([id, k]) => (
+          <button key={id} type="button" className="link" onClick={() => onFillIn(id)}>
+            Fill in {k} value{k === 1 ? "" : "s"} for{" "}
+            {nameOf(
+              places.find((p) => p.id === id),
+              id,
+            )}{" "}
+            ›
+          </button>
+        ))}
+    </>
+  );
+}
+
 export function TimelineComparePanel({
   scenario,
   onAddTimeline,
+  onChange,
+  onFillIn,
   nested = false,
 }: {
   scenario: Scenario;
-  /** Open the Locations input tab (the empty state's one action). */
+  /** Open the Where you live input tab (the empty state's one action). */
   onAddTimeline?: () => void;
+  /** "Use option X in my plan" writes the option's moves into the plan (not saved). */
+  onChange?: (s: Scenario) => void;
+  /** Open the place's "To fill in" on the Where you live tab. */
+  onFillIn?: (placeId: string) => void;
   /** Shown as a mode of the Compare tab, under its page answer: this panel's own answer is then
    * a plain lead sentence, so the page keeps one answer. */
   nested?: boolean;
@@ -1097,41 +1273,98 @@ export function TimelineComparePanel({
       <PageAnswer live={live}>{children}</PageAnswer>
     );
   const profiles = scenario.locations ?? [];
-  const candidates: TimelineCandidate[] = [];
-  if (scenario.location_timeline?.length)
-    candidates.push({ label: "Your plan's moves", timeline: scenario.location_timeline });
-  for (const p of profiles)
-    candidates.push({
-      label: `${nameOf(p, p.id)} throughout`,
-      timeline: [{ location_id: p.id, start_year: scenario.start_year }],
+  const places = planPlaces(scenario);
+  const [options, setOptions] = useState<PlaceOption[]>(() => defaultOptions(scenario));
+  const setOption = (key: number, o: Partial<PlaceOption>) =>
+    setOptions(options.map((x) => (x.key === key ? { ...x, ...o } : x)));
+  const letter = (i: number) => String.fromCharCode(66 + i); // B, C, … (A is the plan)
+  const run = useMutation({
+    mutationFn: async (ran: RanOption[]) => ({
+      ran,
+      result: await compareTimelines(
+        scenario,
+        ran.map((o): TimelineCandidate => ({
+          label: `${o.letter}: ${o.text}`,
+          timeline: o.timeline,
+        })),
+      ),
+    }),
+  });
+  const [used, setUsed] = useState<{ prior: LocationSegment[] | undefined; text: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (used === null) return;
+    const t = setTimeout(() => setUsed(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [used]);
+  const ready = options.filter((o) => !optionProblem(scenario, o));
+  const compare = () =>
+    run.mutate([
+      // Option A is the plan's own moves exactly as saved, so it runs as the plan does.
+      { letter: "A", text: planText(scenario), timeline: scenario.location_timeline ?? [] },
+      ...options.flatMap((o, i) =>
+        optionProblem(scenario, o)
+          ? []
+          : [
+              {
+                letter: letter(i),
+                text: `Move to ${nameOf(
+                  places.find((p) => p.id === o.placeId),
+                  o.placeId,
+                )} in ${o.year}`,
+                timeline: optionTimeline(scenario, o.placeId, o.year!),
+              },
+            ],
+      ),
+    ]);
+  const use = (o: RanOption) => {
+    setUsed({
+      prior: scenario.location_timeline,
+      text: `Your moves now follow option ${o.letter}: ${o.text}. Save to keep them.`,
     });
-  const us = profiles.find((p) => p.us_resident);
-  const moveYear = suggestedMoveYear(scenario);
-  if (us && moveYear > scenario.start_year)
-    for (const p of profiles.filter((x) => !x.us_resident))
-      candidates.push({
-        label: `${nameOf(us, us.id)} to ${moveYear - 1}, then ${nameOf(p, p.id)}`,
-        timeline: [
-          { location_id: us.id, start_year: scenario.start_year },
-          { location_id: p.id, start_year: moveYear },
-        ],
-      });
-  const run = useMutation({ mutationFn: () => compareTimelines(scenario, candidates) });
-  // One timeline (the plan's own place) leaves nothing to compare.
-  if (candidates.length < 2)
+    onChange?.({ ...scenario, location_timeline: o.timeline });
+    run.reset(); // the plan is now that option: its old results no longer say "your plan today"
+  };
+  const undo = () => {
+    if (!used) return;
+    const next = { ...scenario, location_timeline: used.prior };
+    if (used.prior === undefined) delete next.location_timeline; // as saved: no key at all
+    onChange?.(next);
+    setUsed(null);
+  };
+  const undoToast = used && (
+    <p className="muted undo-toast" role="status">
+      {used.text}{" "}
+      <button type="button" className="link" onClick={undo}>
+        Undo
+      </button>
+    </p>
+  );
+  // Only the plan's own place: nothing to move to yet.
+  const now = nowPlaceId(scenario);
+  if (!places.some((p) => p.id !== now) && !options.length)
     return (
-      <section aria-label="Compare locations">
+      <section aria-label="Compare where to live">
         {answer(
-          "You have no places to compare yet. Add places on Inputs › Where you live to compare what living in each one costs after tax and health care.",
+          "You have no other places in this plan yet. Add one to compare what living there costs after tax and health care.",
         )}
-        {onAddTimeline && (
-          <button type="button" onClick={onAddTimeline}>
-            Add a place
-          </button>
-        )}
+        <div className="row-actions">
+          {onAddTimeline && (
+            <button type="button" onClick={onAddTimeline}>
+              Add a place
+            </button>
+          )}
+          <a className="button secondary" href={libraryHref()}>
+            Find one in the library
+          </a>
+        </div>
+        {undoToast}
       </section>
     );
-  const hasBuckets = run.data?.rows.some((r) => budgetBuckets(r.lifetime_budget)) ?? false;
+  const data = run.data?.result;
+  const ran = run.data?.ran ?? [];
+  const hasBuckets = data?.rows.some((r) => budgetBuckets(r.lifetime_budget)) ?? false;
   const detailCols = [
     "US tax",
     "Local tax",
@@ -1143,29 +1376,127 @@ export function TimelineComparePanel({
     "Medicare surcharge",
     "Left at the end, after tax",
   ];
+  const end = planEnd(scenario);
+  const allowed = `Allowed: ${scenario.start_year + 1}${end === undefined ? " onward" : ` – ${end}`}.`;
   return (
-    <section aria-label="Compare locations">
+    <section aria-label="Compare where to live">
       {answer(
-        run.data
-          ? run.data.reason
-          : `Not run yet: runs the same plan with ${candidates.length} choices of where to live and compares tax, health costs and what is left at the end.`,
+        data
+          ? whereAnswer(data.rows, ran)
+          : ready.length
+            ? `Not run yet: compares your plan today with ${ready.length} other option${ready.length === 1 ? "" : "s"} of where to live, on tax, health costs and what is left at the end.`
+            : "Add an option below: a place in this plan and the year you would move there.",
         true,
       )}
-      <p className="help">
-        The same plan for each choice of where to live. A choice that needs an unverified value is
-        listed with the values to fill in for that place.
-      </p>
-      <button type="button" onClick={() => run.mutate()} disabled={run.isPending}>
-        {run.isPending ? "Comparing…" : "Compare where to live"}
+      <h3>Compare where to live</h3>
+      <ol className="where-options" aria-label="Options">
+        <li className="where-option">
+          <span className="where-letter">A</span>
+          <span>
+            {planText(scenario)} <span className="muted small">(your plan today)</span>
+          </span>
+        </li>
+        {options.map((o, i) => {
+          const L = letter(i);
+          const problem = optionProblem(scenario, o);
+          return (
+            <li key={o.key} className="where-option">
+              <span className="where-letter">{L}</span>
+              <Field label="Move to" help="location.add_profile">
+                <PlacePicker
+                  ariaLabel={`Option ${L}: move to`}
+                  value={o.placeId}
+                  places={places}
+                  library={[]}
+                  onPick={(id) => setOption(o.key, { placeId: id })}
+                />
+              </Field>
+              <YearField
+                label="In"
+                ariaLabel={`Option ${L}: move year`}
+                value={o.year}
+                help="timeline.start_year"
+                hint={allowed}
+                onCommit={(year) => {
+                  const p = optionYearProblem(scenario, year);
+                  setOption(o.key, { year });
+                  return p;
+                }}
+              />
+              <button
+                type="button"
+                className="link where-remove"
+                aria-label={`Remove option ${L}`}
+                onClick={() => setOptions(options.filter((x) => x.key !== o.key))}
+              >
+                ×
+              </button>
+              {problem && o.placeId && !optionYearProblem(scenario, o.year) && (
+                <p className="field-error where-problem">{problem}</p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="row-actions">
+        <button
+          type="button"
+          className="secondary"
+          onClick={() =>
+            setOptions([
+              ...options,
+              {
+                key: Math.max(0, ...options.map((o) => o.key)) + 1,
+                placeId: "",
+                year: suggestedMoveYear(scenario),
+              },
+            ])
+          }
+        >
+          + Add an option
+        </button>
+        <span className="muted small">
+          From places in this plan · <a href={libraryHref()}>library…</a>
+        </span>
+      </div>
+      <p className="muted small">Runs each option on a copy; your plan is not changed.</p>
+      <button type="button" onClick={compare} disabled={run.isPending || !ready.length}>
+        {run.isPending ? "Comparing…" : "Compare"}
       </button>
+      {undoToast}
       {run.error && (
         <p role="alert" className="error">
           {run.error.message}
         </p>
       )}
-      {run.data && (
+      {data && (
         <>
-          <TimelineCostTable rows={run.data.rows} />
+          <ul className="where-results" aria-label="Options compared">
+            {data.rows.map((r, i) => {
+              const o = ran[i];
+              return (
+                <li key={r.label} className="where-result">
+                  <p className="where-result-title">{o ? `${o.letter}: ${o.text}` : r.label}</p>
+                  {r.ran ? (
+                    <p>
+                      {money(leftAtEnd(r))} left at the end, after tax
+                      {r.shortfall_years
+                        ? ` · runs short of money in ${r.shortfall_years} year${r.shortfall_years === 1 ? "" : "s"}`
+                        : ""}
+                    </p>
+                  ) : (
+                    <BlockedOption row={r} places={places} onFillIn={onFillIn} />
+                  )}
+                  {r.ran && o && i > 0 && onChange && (
+                    <button type="button" className="secondary" onClick={() => use(o)}>
+                      Use option {o.letter} in my plan
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <TimelineCostTable rows={data.rows} />
           <details className="fold" open={!hasBuckets}>
             <summary>Tax and health details by place</summary>
             <div className="table-wrap">
@@ -1181,7 +1512,7 @@ export function TimelineComparePanel({
                   </tr>
                 </thead>
                 <tbody {...rowgroup}>
-                  {run.data.rows.map((r) => {
+                  {data.rows.map((r) => {
                     const b = r.lifetime_budget;
                     // One cell per header column, for a blocked row's span too.
                     const assets = hasBuckets

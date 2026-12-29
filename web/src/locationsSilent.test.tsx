@@ -176,7 +176,7 @@ test("the comparison's move year follows the first retirement, never a fixed yea
   expect(suggestedMoveYear(noDates)).toBe(2027);
 
   wrap(<TimelineComparePanel scenario={{ ...PLAN, locations: [MCCALL, STUTTGART] }} />);
-  fireEvent.click(screen.getByRole("button", { name: "Compare where to live" }));
+  fireEvent.click(screen.getByRole("button", { name: "Compare" }));
   await screen.findByRole("table", { name: "Details by place" });
   const call = server.fetchMock.mock.calls.find(([u]) =>
     String(u).endsWith("/api/strategies/timelines"),
@@ -184,7 +184,10 @@ test("the comparison's move year follows the first retirement, never a fixed yea
   const body = JSON.parse(String(call[1]!.body)) as {
     candidates: { label: string; timeline: { start_year: number }[] }[];
   };
-  const move = body.candidates.find((c) => c.timeline.length === 2)!;
-  expect(move.label).toBe("McCall, Idaho to 2030, then Stuttgart (copy)");
-  expect(move.timeline.map((s) => s.start_year)).toEqual([2026, 2031]);
+  // L-S7: the plan, then the one suggested move (the engine keeps Now until it starts).
+  expect(body.candidates.map((c) => c.label)).toEqual([
+    "A: Stay in McCall, Idaho",
+    "B: Move to Stuttgart (copy) in 2031",
+  ]);
+  expect(body.candidates[1]!.timeline.map((s) => s.start_year)).toEqual([2031]);
 });

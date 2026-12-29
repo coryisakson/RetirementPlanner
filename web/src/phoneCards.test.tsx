@@ -188,7 +188,9 @@ test("Locations: one card per timeline, cheapest first, blocked last", () => {
 test("Locations: the tax and health details are one card per timeline", async () => {
   fakeServer();
   render(wrap(<TimelineComparePanel scenario={{ ...SAMPLE, locations: [MCCALL, SULMONA] }} />));
-  fireEvent.click(screen.getByRole("button", { name: "Compare where to live" }));
+  fireEvent.click(screen.getByRole("button", { name: "+ Add an option" }));
+  fireEvent.change(screen.getByLabelText("Option B: move to"), { target: { value: SULMONA.id } });
+  fireEvent.click(screen.getByRole("button", { name: "Compare" }));
   expectCards(await screen.findByRole("table", { name: "Details by place" }));
 });
 
