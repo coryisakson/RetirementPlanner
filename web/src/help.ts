@@ -879,7 +879,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "These inputs set who is in the plan and the years it covers.",
       "Each person's age drives Social Security, Medicare, required withdrawals and early-withdrawal rules.",
       "The projection runs one calendar year at a time from the start year to the last life expectancy, or to the death year if you set one.",
-      "Federal tax is always computed from the filing status; local tax comes from the location you pick later.",
+      "Federal tax is always computed from the filing status; local tax comes from where you live (Where you live).",
     ],
     sourceKey: "form_1040",
     simplifications: [

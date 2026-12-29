@@ -31,7 +31,7 @@ async function openStep(title: string) {
 test("About you: name, filing status, taxpayer fields and the spouse toggle update the draft", async () => {
   await openStep("About you");
   fireEvent.change(screen.getByLabelText("Scenario name"), { target: { value: "Ours" } });
-  fireEvent.change(screen.getByLabelText("Birth date"), { target: { value: "1975-01-02" } });
+  fireEvent.change(screen.getByLabelText(/^Birth date/), { target: { value: "1975-01-02" } });
   fireEvent.change(screen.getByLabelText("Life expectancy (age)"), { target: { value: "90" } });
   await waitFor(() => expect(stored().name).toBe("Ours"));
   expect(stored().taxpayer.birth_date).toBe("1975-01-02");

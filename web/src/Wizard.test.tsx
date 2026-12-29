@@ -40,7 +40,15 @@ test("the blank draft keeps the sample's valid shape but clears the household", 
   expect(draft.mortgage).toBeNull();
   expect(draft.home).toBeNull();
   expect(draft.assumptions).toEqual(SAMPLE.assumptions);
-  expect(draft.taxpayer).toEqual(SAMPLE.taxpayer);
+  // I-S2 (D1): the person starts empty; only the plan-until age is a starting value.
+  expect(draft.taxpayer).toEqual({
+    name: "",
+    birth_date: "",
+    retirement_date: null,
+    wages: "0.00",
+    life_expectancy: SAMPLE.taxpayer.life_expectancy,
+    social_security: null,
+  });
   expect(draft.spending.annual).toBe(SAMPLE.spending.annual);
   expect(SAMPLE.accounts.length).toBeGreaterThan(0); // the sample itself is not mutated
 });
@@ -174,9 +182,11 @@ test("sets expectations: time estimate, what stays in the browser, what starts f
     ),
   ).toBeInTheDocument();
   expect(
-    screen.getByText(/returns, inflation, spending and your personal details start from sample/i),
+    screen.getByText(/returns, inflation, spending and the plan-until age start from typical/i),
   ).toBeInTheDocument();
-  expect(screen.getByText(/accounts and spouse start empty/i)).toBeInTheDocument();
+  expect(
+    screen.getByText(/everything about you, your savings and heirs starts empty/i),
+  ).toBeInTheDocument();
   expect(screen.queryByText(/nothing is saved until you finish/i)).toBeNull();
 });
 

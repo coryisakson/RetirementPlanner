@@ -28,8 +28,14 @@ const posts = (server: ReturnType<typeof fakeServer>) =>
     ([url, init]) => String(url) === "/api/plans" && init?.method === "POST",
   );
 
+/** I-S2: the birth date starts empty and Create waits for it. */
+function typeBirthDate() {
+  fireEvent.change(screen.getByLabelText(/^Birth date/), { target: { value: "1968-03-15" } });
+}
+
 async function toReview() {
   await screen.findByRole("heading", { name: "About you" });
+  typeBirthDate();
   fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
   expect(screen.getByRole("heading", { name: "Review and create" })).toBeInTheDocument();
 }
@@ -38,6 +44,7 @@ test("nothing is posted until Create plan, which posts the draft and opens the n
   const { server, onCreated } = setup();
   await screen.findByRole("heading", { name: "About you" });
   fireEvent.change(screen.getByLabelText("Scenario name"), { target: { value: "Ours" } });
+  typeBirthDate();
   fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
   expect(posts(server)).toHaveLength(0);
   // The read-only plan summary shows the draft.
@@ -117,6 +124,7 @@ test("Projection so far is hidden until accounts exist, then follows the draft",
   await screen.findByRole("heading", { name: "About you" });
   expect(screen.queryByRole("region", { name: "Projection so far" })).not.toBeInTheDocument();
 
+  typeBirthDate();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "cash" } });
   const strip = await screen.findByRole("region", { name: "Projection so far" }, { timeout: 3000 });

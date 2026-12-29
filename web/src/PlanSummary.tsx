@@ -237,8 +237,8 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
           rows={people.map(([role, p]) => [
             capitalize(role),
             p.name || dash,
-            p.birth_date,
-            s.start_year - Number(p.birth_date.slice(0, 4)),
+            p.birth_date || dash,
+            p.birth_date ? s.start_year - Number(p.birth_date.slice(0, 4)) : dash,
             p.retirement_date ?? dash,
             p.life_expectancy,
           ])}

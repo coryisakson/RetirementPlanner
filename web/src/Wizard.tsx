@@ -4,18 +4,20 @@ import { barePath, plainError, serverIssue, validationErrors } from "./errors";
 import {
   createPlan,
   fetchSample,
+  listLocations,
   runProjection,
   type PersonPlan,
   type ProjectionResult,
   type Scenario,
 } from "./api";
 import Explainer from "./Explainer";
-import { Check } from "./FormFields";
+import { Check, Field } from "./FormFields";
 import HealthCostsFields, { HEALTH_COSTS_ID } from "./HealthCosts";
 import { confirmRemoveSpouse, withoutSpouse } from "./medical";
 import { money } from "./format";
 import { TYPICAL_VALUES } from "./help";
 import { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
+import { placeTitle } from "./placeLabels";
 import PlanSummary from "./PlanSummary";
 import { DRAFT_DELAY_MS } from "./ProjectionPage";
 import SocialSecurityCard from "./PlanSwitches";
@@ -44,16 +46,128 @@ export const WIZARD_STEPS = [
 
 const LAST = WIZARD_STEPS.length - 1;
 
-/** A person with nothing entered yet, for "Add a spouse" (dates start at the taxpayer's). */
+/** A person with nothing entered yet, for "Add a spouse" (D1: no date copied from the taxpayer). */
 function newSpouse(s: Scenario): PersonPlan {
   return {
     name: "",
-    birth_date: s.taxpayer.birth_date,
+    birth_date: "",
     retirement_date: null,
     wages: "0.00",
     life_expectancy: s.taxpayer.life_expectancy,
     social_security: null,
   };
+}
+
+/** "Where do you live now?" (I-S2): a place from the library becomes the plan's own place and
+ * its only listed one; none picked leaves the plan with no state or local tax. */
+function WhereYouLiveNow({
+  scenario,
+  set,
+}: {
+  scenario: Scenario;
+  set: (patch: Partial<Scenario>) => void;
+}) {
+  const library = useQuery({ queryKey: ["locations"], queryFn: listLocations });
+  const places = (library.data ?? [])
+    .map((e) => e.profile)
+    .sort((a, b) => placeTitle(a).localeCompare(placeTitle(b)));
+  return (
+    <>
+      <Field label="Where do you live now?">
+        <select
+          value={scenario.location?.id ?? ""}
+          onChange={(e) => {
+            const p = places.find((x) => x.id === e.target.value);
+            set(p ? { location: p, locations: [p] } : { location: null, locations: [] });
+          }}
+        >
+          <option value="">Not picked (no state or local tax)</option>
+          {places.map((p) => (
+            <option key={p.id} value={p.id}>
+              {placeTitle(p)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <p className="muted help">
+        Sets state and local income tax and property tax. Not listed? Leave it, and add your place
+        under Where you live once the plan is made.
+      </p>
+    </>
+  );
+}
+
+/** Birth year plus 65: the year Medicare starts (the engine's default coverage from 65). */
+function medicareYear(p: PersonPlan): number {
+  return Number(p.birth_date.slice(0, 4)) + 65;
+}
+
+const isZero = (v: string | null | undefined) => !v || Number(v) === 0;
+
+/** What a wizard draft still lacks: `needed` stops Create (the server needs it), `check` are
+ * warnings, including every value still at the sample's starting value (criterion 1). */
+export function draftChecks(
+  scenario: Scenario,
+  blank: Scenario | null,
+): { needed: { text: string; step: number }[]; check: { text: string; step: number }[] } {
+  const needed: { text: string; step: number }[] = [];
+  const check: { text: string; step: number }[] = [];
+  const people: [string, PersonPlan][] = [["You", scenario.taxpayer]];
+  if (scenario.spouse) people.push(["Your spouse", scenario.spouse]);
+  for (const [who, p] of people) {
+    const owner = who === "You" ? "taxpayer" : "spouse";
+    if (!p.birth_date)
+      needed.push({ text: `${who === "You" ? "Your" : "Your spouse's"} birth date`, step: 0 });
+    if (!p.retirement_date)
+      check.push({
+        text: isZero(p.wages)
+          ? `${who}: no retirement date or wages entered, so the plan counts this person as already retired.`
+          : `${who}: wages but no retirement date, so the wages run every year of the plan.`,
+        step: 0,
+      });
+    else if (p.birth_date) {
+      const retired = Number(p.retirement_date.slice(0, 4));
+      const medicare = medicareYear(p);
+      const covered = (scenario.health?.coverage ?? []).some((c) => c.person === owner);
+      if (retired < medicare && !covered)
+        check.push({
+          text: `${who}: health insurance from ${retired} until Medicare in ${medicare} isn't entered, so no premium or marketplace credit is counted. Add it on the Health tab once the plan is made.`,
+          step: 0,
+        });
+    }
+    if (!p.social_security) check.push({ text: `${who}: Social Security isn't entered.`, step: 2 });
+  }
+  if (!scenario.name.trim()) check.push({ text: "The plan has no name.", step: 0 });
+  if (!scenario.location)
+    check.push({
+      text: "Where you live isn't picked: no state or local tax is counted.",
+      step: 0,
+    });
+  if (scenario.accounts.length === 0)
+    check.push({
+      text: "No accounts entered: the projection starts with nothing saved.",
+      step: 1,
+    });
+  if (blank) {
+    if (scenario.spending.annual === blank.spending.annual)
+      check.push({ text: "Annual spending is still the starting value.", step: 3 });
+    for (const [who, p] of people)
+      if (p.life_expectancy === blank.taxpayer.life_expectancy)
+        check.push({
+          text: `${who}: plan-until age (${p.life_expectancy}) is still the starting value.`,
+          step: 0,
+        });
+    const a = scenario.assumptions;
+    const b = blank.assumptions;
+    if (
+      a.inflation === b.inflation &&
+      a.returns.stocks === b.returns.stocks &&
+      a.returns.bonds === b.returns.bonds &&
+      a.returns.cash === b.returns.cash
+    )
+      check.push({ text: "Inflation and returns are still the starting values.", step: 4 });
+  }
+  return { needed, check };
 }
 
 function StepBody({
@@ -78,6 +192,7 @@ function StepBody({
             onChange={(p) => set({ taxpayer: p })}
             basic
           />
+          <WhereYouLiveNow scenario={scenario} set={set} />
           <Check
             label="Add a spouse"
             checked={scenario.spouse !== null}
@@ -210,20 +325,24 @@ function ReviewStep({
   onCreate: () => void;
 }) {
   const blocked = useNumberBlocked();
-  const warnings: { text: string; step: number }[] = [];
-  if (!scenario.name.trim()) warnings.push({ text: "The plan has no name.", step: 0 });
-  if (blank && scenario.taxpayer.birth_date === blank.taxpayer.birth_date)
-    warnings.push({ text: "Birth date is still the starting value.", step: 0 });
-  if (scenario.accounts.length === 0)
-    warnings.push({
-      text: "No accounts entered: the projection starts with nothing saved.",
-      step: 1,
-    });
-  if (blank && scenario.spending.annual === blank.spending.annual)
-    warnings.push({ text: "Annual spending is still the starting value.", step: 3 });
+  const { needed, check: warnings } = draftChecks(scenario, blank);
+  // Create with something the server needs still empty lists it here instead of posting.
+  const [tried, setTried] = useState(false);
   const items = validationItems(error);
   return (
     <div className="wizard-review">
+      {needed.length > 0 && (
+        <div role={tried ? "alert" : undefined} className={tried ? "error" : "notice"}>
+          <p>Fill these in first:</p>
+          <ul>
+            {needed.map((n) => (
+              <li key={n.text}>
+                {n.text} <GoToStep step={n.step} goTo={goTo} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {error && (
         <div role="alert" className="error">
           {items.length > 0 ? (
@@ -268,7 +387,14 @@ function ReviewStep({
         }}
       />
       <div className="actions">
-        <button type="button" disabled={pending || blocked} onClick={onCreate}>
+        <button
+          type="button"
+          disabled={pending || blocked}
+          onClick={() => {
+            setTried(true);
+            if (needed.length === 0) onCreate();
+          }}
+        >
           Create plan
         </button>
         <BlockedNote what="Creating the plan" />
@@ -321,7 +447,12 @@ export default function Wizard({
   const projection = useQuery({
     queryKey: ["wizard-projection", settled],
     queryFn: () => runProjection(settled as Scenario),
-    enabled: settled !== null && settled.accounts.length > 0,
+    // Not before the birth dates are in: the server cannot run a person without one.
+    enabled:
+      settled !== null &&
+      settled.accounts.length > 0 &&
+      !!settled.taxpayer.birth_date &&
+      (!settled.spouse || !!settled.spouse.birth_date),
     retry: false,
     placeholderData: keepPreviousData,
   });
@@ -368,8 +499,8 @@ export default function Wizard({
       {(!phone || step === 0) && (
         <p className="muted">
           About 5 minutes. Your answers stay in this browser until you finish; then the plan is
-          saved on your server. Returns, inflation, spending and your personal details start from
-          sample values to replace; accounts and spouse start empty.
+          saved on your server. Returns, inflation, spending and the plan-until age start from
+          typical values to replace; everything about you, your savings and heirs starts empty.
         </p>
       )}
       {restored && (

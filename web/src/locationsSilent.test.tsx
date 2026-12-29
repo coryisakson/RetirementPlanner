@@ -158,10 +158,11 @@ test("the home and domicile lists include the plan's own place when it is not a 
   ]);
 });
 
-test("a wizard plan holds only its own place; the library keeps the seeds", () => {
+test("a wizard plan holds no place until step 1 picks one; the library keeps the seeds", () => {
+  // I-S2: the sample's own place is no longer kept either (WizardIs2.test.tsx picks one).
   const draft = blankDraft({ ...PLAN, locations: [STUTTGART, SULMONA, MCCALL] });
-  expect(draft.locations!.map((p) => p.id)).toEqual([MCCALL.id]);
-  expect(draft.location!.id).toBe(MCCALL.id);
+  expect(draft.locations).toEqual([]);
+  expect(draft.location).toBeNull();
   expect(blankDraft({ ...PLAN, location: null }).locations).toEqual([]);
 });
 

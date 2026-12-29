@@ -3,10 +3,11 @@ import type { Scenario } from "./api";
 export const DRAFT_KEY = "rp.wizard.draft";
 export const STEP_KEY = "rp.wizard.step";
 
-/** A scenario with nothing entered about the household, built from the sample so every required
- * field is valid: accounts, spouse, one-off items, properties, the location timeline, mortgage
- * and home are cleared, and only the plan's own place is kept; the sample's taxpayer,
- * assumptions and strategy defaults are kept. */
+/** A scenario with nothing entered about the household (UX I-S2, owner decision D1): the person
+ * starts empty (no name, birth date, retirement date, wages or Social Security), and accounts,
+ * spouse, heirs, health coverage, one-off items, properties, places, mortgage and home are
+ * cleared. Only the plan-until age, spending, assumptions and strategy defaults come from the
+ * sample, and Review lists each one still at its starting value. */
 export function blankDraft(sample: Scenario): Scenario {
   const clone = JSON.parse(JSON.stringify(sample)) as Scenario;
   return {
@@ -14,18 +15,29 @@ export function blankDraft(sample: Scenario): Scenario {
     // Never the sample's own name: a fresh draft is the user's plan.
     name: "My plan",
     filing_status: "single",
+    taxpayer: {
+      name: "",
+      birth_date: "",
+      retirement_date: null,
+      wages: "0.00",
+      life_expectancy: clone.taxpayer.life_expectancy,
+      social_security: null,
+    },
     spouse: null,
-    // Drop anything that names the spouse; the server rejects references to a person not in the household.
-    health: clone.health
-      ? { ...clone.health, coverage: clone.health.coverage.filter((c) => c.person !== "spouse") }
-      : clone.health,
+    // No coverage rows: the engine derives each year's coverage from the dates entered
+    // (employer while working, Medicare from 65); Review says when years before 65 are open.
+    health: clone.health ? { ...clone.health, coverage: [] } : clone.health,
+    // No heirs and no beneficiary choices (they named the sample's people and accounts).
+    estate: clone.estate ? { ...clone.estate, heirs: [], designations: [] } : clone.estate,
     accounts: [],
     spending: { ...clone.spending, one_off: [] },
     properties: [],
-    // Only the plan's own place: the sample's other places stay in the library, so a new plan
-    // never offers (or compares) places the user did not choose.
-    locations: (clone.locations ?? []).filter((p) => p.id === clone.location?.id),
+    // No place until step 1 asks: the library keeps the seeds, and a new plan never holds (or
+    // compares) places the user did not choose.
+    location: null,
+    locations: [],
     location_timeline: [],
+    domicile_state_id: null,
     mortgage: null,
     home: null,
     never_claim_social_security: false,
