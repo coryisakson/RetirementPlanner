@@ -137,7 +137,8 @@ test("AC-9/21: one list request, with archived included; nothing else is fetched
   renderPage();
   await table();
   const urls = server.fetchMock.mock.calls.map((c) => String(c[0]));
-  expect(urls).toEqual(["/api/plans?include_archived=true"]);
+  // One plans list request; the only other fetch is the unfinished wizard plan (I-S6).
+  expect([...urls].sort()).toEqual(["/api/plans?include_archived=true", "/api/wizard-draft"]);
   const other = screen.getByText("Other ways to start").closest("details")!;
   expect(other).not.toHaveAttribute("open");
   expect(other).toContainElement(screen.getByLabelText("New plan name"));

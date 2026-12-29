@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import ProjectionPage from "./ProjectionPage";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, openTab } from "./testServer";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -29,10 +29,10 @@ const projectionBodies = (server: ReturnType<typeof fakeServer>) =>
     .filter(([u]) => String(u) === "/api/projection/run")
     .map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Scenario);
 
-/** The spending strategy is edited in the Budget and Market panel, collapsed by default. */
+/** The spending strategy is edited in the Spending tab, under "More options". */
 async function expandBudgetMarket() {
-  const toggle = await screen.findByRole("button", { name: "Budget and Market" });
-  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  await screen.findByRole("button", { name: "Assumptions" });
+  openTab("Spending");
 }
 
 const pick = () =>

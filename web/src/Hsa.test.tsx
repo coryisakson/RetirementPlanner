@@ -61,7 +61,7 @@ function open(result?: ProjectionResult) {
 
 test("HSA coverage tier defaults to self-only and persists the choice", () => {
   open();
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer("Family HSA");
   const card = screen.getByRole("group", { name: /^Family HSA/ });
   const tier = within(card).getByLabelText("HSA coverage tier");
@@ -72,7 +72,7 @@ test("HSA coverage tier defaults to self-only and persists the choice", () => {
 
 test("the applicable limit comes from the run's rules, not the UI", () => {
   open(WITH_LIMIT);
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer("Family HSA");
   const card = screen.getByRole("group", { name: /^Family HSA/ });
   // Self-only is selected and the run holds only the family limit: no dollars are invented.
@@ -85,7 +85,7 @@ test("the applicable limit comes from the run's rules, not the UI", () => {
 
 test("household out-of-pocket medical input renders at 0 and persists", () => {
   open();
-  openTab("Health and cliffs");
+  openTab("Health care");
   const input = screen.getByLabelText("Household out-of-pocket medical per year (today's $)");
   expect(input).toHaveValue(0);
   fireEvent.change(input, { target: { value: "7500" } });

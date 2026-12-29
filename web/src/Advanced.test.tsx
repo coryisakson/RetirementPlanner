@@ -34,7 +34,7 @@ const fold = (title: RegExp) => screen.getByText(title).closest("details") as HT
 
 test("the health fold is collapsed by default and holds the rarely edited fields", () => {
   open();
-  openTab("Health and cliffs");
+  openTab("Health care");
   const health = fold(/^Advanced: poverty-level size/);
   expect(health.open).toBe(false);
   expect(
@@ -53,7 +53,7 @@ test("the health fold is collapsed by default and holds the rarely edited fields
 
 test("opening a fold is remembered", async () => {
   open();
-  openTab("Health and cliffs");
+  openTab("Health care");
   fireEvent.click(fold(/^Advanced: poverty-level size/).querySelector("summary") as HTMLElement);
   expect(fold(/^Advanced: poverty-level size/).open).toBe(true);
   // the toggle event is dispatched after the click
@@ -65,7 +65,7 @@ test("opening a fold is remembered", async () => {
 
 test("a rejected field in a collapsed fold is still counted for the tab badge", () => {
   open();
-  openTab("Health and cliffs");
+  openTab("Health care");
   const health = fold(/^Advanced: poverty-level size/);
   expect(health.open).toBe(false);
   fireEvent.change(
@@ -82,7 +82,7 @@ test("a rejected field in a collapsed fold is still counted for the tab badge", 
 
 test("the taxable yields, exchange rates and living costs are folded away too", () => {
   open({ ...SAMPLE, locations: [MCCALL, SULMONA] });
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   fireEvent.click(screen.getByRole("button", { name: "Edit Joint brokerage" }));
   const yields = fold(/^Advanced: dividends and gains paid out/);
   expect(yields.open).toBe(false);

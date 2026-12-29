@@ -929,10 +929,10 @@ export default function MonteCarloPanel({
         Spending strategy: {SPENDING_LABELS[strategy.kind ?? "fixed"]}.{" "}
         {onOpenBudgetMarket ? (
           <button type="button" className="link" onClick={onOpenBudgetMarket}>
-            Change it in Budget and Market
+            Change it in Spending
           </button>
         ) : (
-          "Change it in Budget and Market"
+          "Change it in Spending"
         )}
         .
       </p>

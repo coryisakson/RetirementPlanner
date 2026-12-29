@@ -230,7 +230,7 @@ def test_tab_names_match_the_web_app() -> None:
     inputs = (web / "ScenarioForm.tsx").read_text()
     block = inputs[inputs.index("export const INPUT_TABS") :]
     block = block[: block.index("] as const")]
-    found = review + re.findall(r'^    id: "(\w+)"', block, re.M)
+    found = re.findall(r'^    id: "(\w+)"', block, re.M) + review
     assert tuple(found) == mcp_server.INPUT_TABS
 
 

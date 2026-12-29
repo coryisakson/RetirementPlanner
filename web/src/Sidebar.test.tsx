@@ -232,7 +232,7 @@ test("every plan-page sidebar id has its own icon, hidden from assistive tech", 
     expect(tab.querySelector(".side-mono")).toBeNull();
   }
   // Names are the long labels, unchanged.
-  expect(screen.getByRole("tab", { name: "Household" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "You and your household" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Market risk" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Ideas" })).toBeInTheDocument();
 });

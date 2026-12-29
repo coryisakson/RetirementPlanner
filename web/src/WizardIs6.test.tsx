@@ -170,7 +170,7 @@ test("step 1: who is in the plan decides the filing status; Head of household is
   await screen.findByRole("heading", { name: "About you" });
   expect(screen.queryByLabelText("Filing status")).toBeNull();
   expect(screen.getByRole("radio", { name: "Just me" })).toBeChecked();
-  expect(screen.getByText(/most plans use 90–95/)).toBeInTheDocument();
+  expect(screen.getByText(/most plans use 90–95/i)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("radio", { name: "Me and my spouse/partner" }));
   expect(screen.getByLabelText("Your spouse's first name")).toBeInTheDocument();
@@ -244,7 +244,7 @@ test("step 4 leaves out the working-years floor and the Budget and Market pointe
   );
   expect(screen.getByTestId("spending-note")).toBeInTheDocument();
   expect(screen.queryByTestId("spending-floor-note")).toBeNull();
-  expect(screen.queryByText(/Budget and Market panel/)).toBeNull();
+  expect(screen.queryByText(/strategy is on the Spending tab/)).toBeNull();
 });
 
 test("step 5: Middle of the road by default; My own numbers opens the boxes, no real estate", async () => {

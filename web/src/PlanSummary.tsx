@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { AccountPlan, CoveragePeriod, HealthPhase, PersonPlan, Scenario } from "./api";
 import CostNotices from "./CostNotices";
-import { effectiveTimeline, housingNotices, locationNotice } from "./costWarnings";
+import { effectiveTimeline, housingNotices, locationNotice, type CostNotice } from "./costWarnings";
 import { money, percent } from "./format";
 import { SPENDING_NOTE } from "./help";
 import {
@@ -36,6 +36,17 @@ export interface PlanSummaryProps {
   canOpen?: (id: string) => boolean;
   /** Show the Print button (default true; the wizard's folded copy leaves it out). */
   printable?: boolean;
+  /** Opens the page with a checklist (Review tab): these problems, then the premiums not entered
+   * and the cost notices. Each line has an "Edit ›" link. Absent: no checklist (the wizard). */
+  problems?: ChecklistItem[];
+}
+
+export interface ChecklistItem {
+  key: string;
+  text: string;
+  /** Opens this input tab when `go` is not given. */
+  tab?: string;
+  go?: () => void;
 }
 
 const FILING: Record<string, string> = {
@@ -172,6 +183,7 @@ export default function PlanSummary({
   saved,
   canOpen,
   printable = true,
+  problems,
 }: PlanSummaryProps) {
   const changes = saved ? diffScenarios(saved, s) : [];
   const people: [string, PersonPlan][] = [["taxpayer", s.taxpayer]];
@@ -209,6 +221,24 @@ export default function PlanSummary({
   const coverage = s.health?.coverage ?? [];
   const oneOff = s.spending.one_off ?? [];
   const link = { onOpenInput, canOpen };
+  const checklist: ChecklistItem[] | null = problems
+    ? [
+        ...problems,
+        ...people.flatMap(([role]) => {
+          const entry = costsOf(s).find((c) => c.person === role);
+          return phasesReached(s, role as Owner)
+            .filter((p) => entry?.[p]?.premium_annual == null || entry[p]?.premium_annual === "")
+            .map((p) => ({
+              key: `premium:${role}:${p}`,
+              text: `${nameOf(role)}: ${PHASE_TITLE[p]} premium not entered (counted as $0)`,
+              tab: "health",
+            }));
+        }),
+        ...[...housingNotices(s), locationNotice(s)]
+          .filter((n): n is CostNotice => n !== null && n.level === "warn")
+          .map((n) => ({ key: `notice:${n.key}`, text: n.text, tab: n.tab })),
+      ]
+    : null;
 
   return (
     <section className="plan-summary" aria-label="Plan summary">
@@ -227,6 +257,35 @@ export default function PlanSummary({
           </button>
         )}
       </div>
+
+      {checklist && (
+        <section className="summary-checklist" aria-label="Checklist">
+          <h3>
+            {checklist.length === 0
+              ? "✓ All set"
+              : `${checklist.length} thing${checklist.length === 1 ? "" : "s"} to check`}
+          </h3>
+          {checklist.length === 0 ? (
+            <p>Nothing is missing or in error. Check the figures below against your records.</p>
+          ) : (
+            <ul>
+              {checklist.map((c) => {
+                const open = c.go ?? (c.tab ? () => onOpenInput(c.tab as string) : undefined);
+                return (
+                  <li key={c.key}>
+                    {c.text}{" "}
+                    {open && (
+                      <button type="button" className="link" onClick={open}>
+                        Edit ›
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       {saved && (
         <details className="summary-changes no-print" open={changes.length > 0}>

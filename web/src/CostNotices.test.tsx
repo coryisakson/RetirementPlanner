@@ -154,7 +154,7 @@ test("Locations: a saved same-year pair is flagged at its row; an edit cannot ma
 test("Health tab: the location line stands alone (its tax is counted, nothing to warn)", () => {
   fakeServer();
   wrap(<ScenarioForm scenario={PLAN} onChange={() => {}} />);
-  openTab("Health and cliffs");
+  openTab("Health care");
   expect(screen.getByText(/Location: McCall, Idaho/)).toBeTruthy();
   expect(screen.queryByRole("note", { name: /location timeline/i })).toBeNull();
 });

@@ -365,7 +365,7 @@ test("state of domicile (Locations tab) lists only US-resident profiles and roun
     );
   }
   wrap(<Own />);
-  openTab("Household");
+  openTab("You and your household");
   const household = document.getElementById("input-panel-household") as HTMLElement;
   expect(
     within(household).queryByLabelText("A state that still taxes you after you leave"),

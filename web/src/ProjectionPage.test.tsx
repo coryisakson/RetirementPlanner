@@ -163,7 +163,7 @@ test("removing and adding accounts", async () => {
   setup();
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer("Savings");
   fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
   expect(screen.queryByRole("button", { name: "Edit Savings" })).toBeNull();
@@ -176,7 +176,7 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
   const server = setup();
   renderPage();
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   const add = () => addAccount("employer_plan");
   add();
   add(); // each Add goes through a draft
@@ -238,7 +238,7 @@ test("asset mix sits in a collapsed advanced section and saved mixes are kept", 
   const server = setup();
   renderPage();
   const form = await screen.findByRole("form", { name: "Scenario" });
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer("Joint brokerage");
   const brokerage = within(form).getByRole("group", { name: /Joint brokerage/ });
   const summary = within(brokerage).getByText("Advanced: asset mix");
@@ -319,7 +319,7 @@ test("health coverage inputs go into the run request", async () => {
   const server = setup();
   renderPage();
   const form = await screen.findByRole("form", { name: "Scenario" });
-  openTab("Health and cliffs");
+  openTab("Health care");
   fireEvent.click(within(form).getByRole("button", { name: "Add coverage" }));
   const group = within(form).getByRole("group", { name: /^Coverage \S+ from 2026$/ });
   fireEvent.change(within(group).getByLabelText("To year (blank: end)"), {

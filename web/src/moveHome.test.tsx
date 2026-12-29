@@ -207,7 +207,7 @@ test("on the plan page, Sell it on your move opens the Where you live tab", () =
     return <ScenarioForm scenario={s} onChange={setS} />;
   }
   wrap(<Own />);
-  openTab("Mortgage and housing");
+  openTab("Home and property");
   fireEvent.click(screen.getByRole("button", { name: "Sell it on your move ›" }));
   expect(screen.getByRole("tab", { name: /^Where you live/ })).toHaveAttribute(
     "aria-selected",

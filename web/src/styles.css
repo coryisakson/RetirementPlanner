@@ -1326,6 +1326,28 @@ td.winner {
   margin-left: 0.35rem;
 }
 
+.tab-mark {
+  margin-left: 0.35rem;
+  font-size: 0.8em;
+}
+
+.tab-mark.needs {
+  color: var(--color-danger);
+}
+
+.tab-mark.ok {
+  color: var(--color-ok);
+}
+
+.summary-checklist {
+  margin: 0.5rem 0 1rem;
+}
+
+.summary-checklist ul {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
+}
+
 .badge.busy {
   background: var(--bg-selected);
   color: var(--color-action);

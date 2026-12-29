@@ -15,7 +15,9 @@ import { Check, Field, MoneyInput, PercentInput } from "./FormFields";
 import NumberInput from "./NumberInput";
 import Advanced from "./Advanced";
 import Explainer from "./Explainer";
+import SpendingTab from "./SpendingTab";
 import HealthCostsFields, {
+  HEALTH_COSTS_ID,
   HEALTH_COVERAGE_ID,
   NEAR_CLIFF_MARGIN_ID,
   OOP_MEDICAL_ID,
@@ -1189,28 +1191,40 @@ function HealthAdvanced({
 export const INPUT_TABS = [
   {
     id: "household",
-    label: "Household",
-    short: "Household",
+    label: "You and your household",
+    short: "You and household",
     // Plus one section per person (`data-owner`), headed by the person's name.
     sections: ["Household"],
   },
   {
-    id: "accounts",
-    label: "Accounts and 401(k)s",
-    short: "Accounts",
-    sections: ["Accounts (balances at December 31 before the start year)"],
-  },
-  {
     id: "income",
-    label: "Income and Social Security",
+    label: "Income",
     short: "Income",
     // One section per person (`data-owner`): "Alex: wages and Social Security".
     sections: [],
   },
   {
+    id: "accounts",
+    label: "Savings and accounts",
+    short: "Savings",
+    sections: ["Accounts (balances at December 31 before the start year)"],
+  },
+  {
+    id: "spending",
+    label: "Spending",
+    short: "Spending",
+    sections: ["Spending"],
+  },
+  {
+    id: "mortgage",
+    label: "Home and property",
+    short: "Home",
+    sections: ["Mortgage", "Home (property taxes)", "Other properties (property taxes)"],
+  },
+  {
     id: "health",
-    label: "Health and cliffs",
-    short: "Health",
+    label: "Health care",
+    short: "Health care",
     sections: ["Health coverage and cliffs", "Health costs"],
   },
   {
@@ -1220,15 +1234,9 @@ export const INPUT_TABS = [
     sections: ["Where you live"],
   },
   {
-    id: "mortgage",
-    label: "Mortgage and housing",
-    short: "Housing",
-    sections: ["Mortgage", "Home (property taxes)", "Other properties (property taxes)"],
-  },
-  {
     id: "estate",
-    label: "Estate and heirs",
-    short: "Estate",
+    label: "Heirs",
+    short: "Heirs",
     sections: ["Estate: heirs and beneficiaries"],
   },
 ] as const;
@@ -1236,13 +1244,13 @@ export const INPUT_TABS = [
 export type InputTab = (typeof INPUT_TABS)[number]["id"];
 export const INPUT_TAB_IDS: string[] = INPUT_TABS.map((t) => t.id);
 
-/** Spending and assumptions are not input tabs: the Budget and Market panel holds them (the wizard still has
- * a step for each). */
-export const BUDGET_MARKET_AREAS: readonly string[] = ["spending", "assumptions"];
+/** The market assumptions are not an input tab: the Assumptions bar holds them (the wizard still has
+ * a step for them). */
+export const BUDGET_MARKET_AREAS: readonly string[] = ["assumptions"];
 
-/** The input tab (or Budget and Market area) holding a scenario field, from a validation path like
+/** The input tab (or the Assumptions bar) holding a scenario field, from a validation path like
  * "taxpayer.birth_date". */
-export function inputTabOf(path: string): InputTab | "spending" | "assumptions" | null {
+export function inputTabOf(path: string): InputTab | "assumptions" | null {
   const [head, next] = path.split(".");
   if (["name", "filing_status", "start_year", "end_year"].includes(head)) return "household";
   if (head === "taxpayer" || head === "spouse")
@@ -1279,9 +1287,28 @@ const countsByTab = (items: FieldIssue[]) => {
 const canonicalCounts = (c: Record<string, number>) =>
   JSON.stringify(Object.entries(c).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-/** The input tabs for the navigation. They carry no error badges: the issues fly-out lists problems. */
-export function inputTabDefs(): TabDef[] {
-  return INPUT_TABS.map((t) => ({ id: t.id, label: t.label, short: t.short }));
+/** The input tabs for the navigation. `attention` names the tabs with a problem: they show ●, the
+ * others ✓ (the issues fly-out lists the problems). */
+export function inputTabDefs(attention?: ReadonlySet<string>): TabDef[] {
+  return INPUT_TABS.map((t) => ({
+    id: t.id,
+    label: t.label,
+    short: t.short,
+    badge: attention && attentionMark(attention.has(t.id)),
+  }));
+}
+
+/** ● needs attention, ✓ all set. Decoration: the Review checklist and issues fly-out say it in words. */
+export function attentionMark(needs: boolean) {
+  return (
+    <span
+      className={`tab-mark ${needs ? "needs" : "ok"}`}
+      aria-hidden="true"
+      title={needs ? "Needs attention" : "All set"}
+    >
+      {needs ? "●" : "✓"}
+    </span>
+  );
 }
 
 type SetScenario = (patch: Partial<Scenario>) => void;
@@ -1394,9 +1421,7 @@ export function SpendingFields({
         checked={scenario.spending.indexed}
         onChange={(on) => set({ spending: { ...scenario.spending, indexed: on } })}
       />
-      {!guided && (
-        <p className="muted help">The spending strategy is in the Budget and Market panel.</p>
-      )}
+      {!guided && <p className="muted help">The spending strategy is on the Spending tab.</p>}
       {onOpenHealthCosts && (
         <p className="muted help">
           Health premiums and out-of-pocket medical are not part of this amount:{" "}
@@ -1705,6 +1730,19 @@ export default function ScenarioForm({
               setTab("health");
               // The tab panel is mounted already; scroll after it is shown.
               setTimeout(() => document.getElementById(OOP_MEDICAL_ID)?.scrollIntoView?.(), 0);
+            }}
+          />,
+        )}
+
+        {panel(
+          "spending",
+          <SpendingTab
+            scenario={scenario}
+            onChange={onChange}
+            onOpenAccounts={() => setTab("accounts")}
+            onOpenHealthCosts={() => {
+              setTab("health");
+              setTimeout(() => document.getElementById(HEALTH_COSTS_ID)?.scrollIntoView?.(), 0);
             }}
           />,
         )}

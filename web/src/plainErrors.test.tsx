@@ -221,7 +221,10 @@ test("the start year is near today, and a plan's own start year stays allowed", 
   expect(startYearBounds(2026, 2026)).toEqual({ min: 2025, max: 2027 });
   expect(startYearBounds(2024, 2028)).toEqual({ min: 2024, max: 2029 });
   const { form } = await openPlan();
-  const start = within(form).getByLabelText(/^Start year/);
+  // (The Spending tab's "Repeat an item" helper has its own "Start year" box: pick the plan's.)
+  const start = within(form)
+    .getAllByLabelText(/^Start year/)
+    .find((el) => el.getAttribute("data-path") === "start_year")!;
   const thisYear = new Date().getFullYear();
   expect(start).toHaveAttribute("min", String(Math.min(named.start_year, thisYear - 1)));
   expect(start).toHaveAttribute("max", String(Math.max(named.start_year, thisYear + 1)));

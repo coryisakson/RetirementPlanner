@@ -7,6 +7,7 @@ import { HELP, HELP_EXEMPT } from "./help";
 import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
 import BudgetMarketBar from "./BudgetMarketBar";
+import SpendingTab from "./SpendingTab";
 import { fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
 
 // Synthetic household only.
@@ -74,7 +75,7 @@ test("household and income fields all have a ? or are exempt", () => {
 
 test("every account type's drawer fields have a ? or are exempt", () => {
   open({ ...SAMPLE, accounts: [] });
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   for (const kind of ["cash", "taxable", "traditional_ira", "roth_ira", "employer_plan", "hsa"]) {
     fireEvent.change(screen.getByLabelText("Add account"), { target: { value: kind } });
     const drawer = screen.getByRole("dialog");
@@ -102,7 +103,7 @@ test("every input tab opens with a How this works note", () => {
 
 test("health and estate fields all have a ? or are exempt", () => {
   open({ ...SAMPLE, estate: { ...DEFAULT_ESTATE } });
-  openTab("Health and cliffs");
+  openTab("Health care");
   // A new row of each coverage kind (in its draft) shows every coverage field.
   for (const kind of ["aca", "medicare"]) {
     fireEvent.click(screen.getByRole("button", { name: "Add coverage" }));
@@ -112,7 +113,7 @@ test("health and estate fields all have a ? or are exempt", () => {
     expect(unhelped(panel), kind).toEqual([]);
     fireEvent.click(within(draft).getByRole("button", { name: "Cancel" }));
   }
-  openTab("Estate and heirs");
+  openTab("Heirs");
   fireEvent.click(screen.getByRole("button", { name: "Add heir" }));
   expect(unhelped(screen.getByRole("dialog")), "heir").toEqual([]);
   const panel = document.getElementById("input-panel-estate") as HTMLElement;
@@ -159,14 +160,19 @@ test("locations and housing fields all have a ? or are exempt, drawers included"
   fireEvent.click(within(seg).getAllByLabelText(/claim foreign earned income exclusion/)[0]);
   fireEvent.click(within(seg).getAllByLabelText(/also housing exclusion/)[0]);
   expect(unhelped(seg), "feie").toEqual([]);
-  openTab("Mortgage and housing");
+  openTab("Home and property");
   const housing = document.getElementById("input-panel-mortgage") as HTMLElement;
   expect(unhelped(housing), "housing").toEqual([]);
   fireEvent.click(within(housing).getByRole("button", { name: "Edit Synthetic lot" }));
   expect(unhelped(screen.getByRole("dialog")), "property").toEqual([]);
 });
 
-test("spending and assumptions fields in the Budget and Market panel all have a ? or are exempt", () => {
+test("spending fields in the Spending tab all have a ? or are exempt", () => {
+  render(<SpendingTab scenario={SAMPLE} onChange={() => {}} />);
+  expect(unhelped(screen.getByRole("group", { name: "Spending" }))).toEqual([]);
+});
+
+test("assumptions fields in the Assumptions bar all have a ? or are exempt", () => {
   render(
     <BudgetMarketBar
       planId={1}
@@ -178,5 +184,5 @@ test("spending and assumptions fields in the Budget and Market panel all have a 
       real={false}
     />,
   );
-  expect(unhelped(screen.getByRole("region", { name: /Budget and Market/ }))).toEqual([]);
+  expect(unhelped(screen.getByRole("region", { name: "Assumptions" }))).toEqual([]);
 });

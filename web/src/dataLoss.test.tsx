@@ -130,7 +130,7 @@ const AFTER_TAX_PLAN: AccountPlan = {
 test("unticking the after-tax feature says what it clears; Cancel keeps the money", () => {
   const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
   renderForm({ ...SAMPLE, accounts: [AFTER_TAX_PLAN] });
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer("Empower 401(k)");
   const box = screen.getByLabelText("Plan allows after-tax (non-Roth) contributions");
   fireEvent.click(box);
@@ -149,7 +149,7 @@ test("unticking the after-tax feature with nothing entered is not asked", () => 
     contributions: { employee_deferral: "20000", employer: "0", after_tax: "0" },
   };
   renderForm({ ...SAMPLE, accounts: [empty] });
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer("Empower 401(k)");
   fireEvent.click(screen.getByLabelText("Plan allows after-tax (non-Roth) contributions"));
   expect(ask).not.toHaveBeenCalled();
@@ -172,33 +172,32 @@ const stored = () => JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)!) as Sc
 test("wizard: unticking a spouse with a name asks first; Cancel keeps the spouse", async () => {
   renderWizard();
   await screen.findByRole("heading", { name: "About you" });
-  fireEvent.click(screen.getByLabelText("Add a spouse"));
-  const names = screen.getAllByLabelText("Name (for labels)");
-  fireEvent.change(names[names.length - 1], { target: { value: "Sam" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Me and my spouse/partner" }));
+  fireEvent.change(screen.getByLabelText("Your spouse's first name"), { target: { value: "Sam" } });
   await waitFor(() => expect(stored().spouse?.name).toBe("Sam"));
 
   const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
-  fireEvent.click(screen.getByLabelText("Add a spouse"));
+  fireEvent.click(screen.getByRole("radio", { name: "Just me" }));
   expect(ask.mock.calls[0][0]).toMatch(/Remove Sam/);
-  expect(screen.getByLabelText("Add a spouse")).toBeChecked();
+  expect(screen.getByRole("radio", { name: "Me and my spouse/partner" })).toBeChecked();
   expect(stored().spouse?.name).toBe("Sam");
 });
 
 test("wizard: Back stays enabled while a field is invalid", async () => {
   renderWizard();
   await screen.findByRole("heading", { name: "About you" });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  await screen.findByRole("heading", { name: "Accounts" });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await screen.findByRole("heading", { name: "Your savings" });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await screen.findByRole("heading", { name: "Income and Social Security" });
   const wages = screen.getAllByLabelText(/Annual wages/)[0];
   fireEvent.change(wages, { target: { value: "" } });
   fireEvent.blur(wages);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeDisabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled());
   const back = screen.getByRole("button", { name: "Back" });
   expect(back).toBeEnabled();
   fireEvent.click(back);
-  expect(screen.getByRole("heading", { name: "Accounts" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Your savings" })).toBeInTheDocument();
 });
 
 // --- plan page: discard, restore, open version, drafts --------------------------------------------
@@ -361,7 +360,7 @@ const WITH_HEIR: Scenario = {
 
 test("the heir editor's delete is a red text button, not the primary", () => {
   renderForm(WITH_HEIR);
-  openTab("Estate and heirs");
+  openTab("Heirs");
   openDrawer("Jo");
   const del = screen.getByRole("button", { name: "Delete heir" });
   expect(del).toHaveClass("danger-text");
@@ -370,7 +369,7 @@ test("the heir editor's delete is a red text button, not the primary", () => {
 
 test("a side panel focuses its first field and keeps Tab inside", () => {
   renderForm(WITH_HEIR);
-  openTab("Estate and heirs");
+  openTab("Heirs");
   openDrawer("Jo");
   const panel = screen.getByRole("dialog");
   const first = within(panel).getAllByRole("textbox")[0];
@@ -388,7 +387,7 @@ test("a side panel focuses its first field and keeps Tab inside", () => {
 
 test("Esc outside the side panel leaves it open", () => {
   renderForm(WITH_HEIR);
-  openTab("Estate and heirs");
+  openTab("Heirs");
   openDrawer("Jo");
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(screen.getByRole("dialog")).toBeInTheDocument();

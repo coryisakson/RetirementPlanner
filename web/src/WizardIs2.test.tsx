@@ -56,6 +56,14 @@ function setup() {
   return { server, onCreated };
 }
 
+/** Jump to the last step from the step list (there is no Skip to review any more). */
+const toReview = () =>
+  fireEvent.click(
+    within(screen.getByRole("list", { name: "Steps" })).getByRole("button", {
+      name: "Review and create",
+    }),
+  );
+
 const posts = (server: ReturnType<typeof fakeServer>) =>
   server.fetchMock.mock.calls.filter(
     ([url, init]) => String(url) === "/api/plans" && init?.method === "POST",
@@ -84,9 +92,9 @@ test("the blank draft drops the sample person, heirs, coverage and places", () =
 test("step 1 asks where you live from the library; the plan holds only that place", async () => {
   const { server, onCreated } = setup();
   await screen.findByRole("heading", { name: "About you" });
-  expect(screen.getByLabelText("Name (for labels)")).toHaveValue("");
-  expect(screen.getByLabelText(/^Birth date/)).toHaveValue("");
-  const where = screen.getByLabelText("Where do you live now?");
+  expect(screen.getByLabelText("Your first name")).toHaveValue("");
+  expect(screen.getByLabelText(/^Date of birth/)).toHaveValue("");
+  const where = screen.getByLabelText("Where do you live?");
   expect(where).toHaveValue("");
   await waitFor(() =>
     expect(
@@ -94,8 +102,8 @@ test("step 1 asks where you live from the library; the plan holds only that plac
     ).toBeTruthy(),
   );
   fireEvent.change(where, { target: { value: MCCALL.id } });
-  fireEvent.change(screen.getByLabelText(/^Birth date/), { target: { value: "1968-03-15" } });
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  fireEvent.change(screen.getByLabelText(/^Date of birth/), { target: { value: "1968-03-15" } });
+  toReview();
   fireEvent.click(screen.getByRole("button", { name: "Create plan" }));
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith(1));
   expect(posts(server)).toHaveLength(1);
@@ -110,11 +118,11 @@ test("step 1 asks where you live from the library; the plan holds only that plac
 test("choosing no place leaves the plan without one", async () => {
   setup();
   await screen.findByRole("heading", { name: "About you" });
-  const where = screen.getByLabelText("Where do you live now?");
+  const where = screen.getByLabelText("Where do you live?");
   await waitFor(() => expect(within(where).getAllByRole("option").length).toBeGreaterThan(1));
   fireEvent.change(where, { target: { value: STUTTGART.id } });
   fireEvent.change(where, { target: { value: "" } });
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  toReview();
   const list = screen.getByRole("list", { name: "Unfinished items" });
   expect(within(list).getByText(/where you live isn't picked/i)).toBeInTheDocument();
 });
@@ -122,7 +130,7 @@ test("choosing no place leaves the plan without one", async () => {
 test("Review lists what is not entered and every value still at its starting value", async () => {
   setup();
   await screen.findByRole("heading", { name: "About you" });
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  toReview();
   const list = screen.getByRole("list", { name: "Unfinished items" });
   for (const text of [
     /where you live isn't picked/i,
@@ -140,25 +148,26 @@ test("Review lists what is not entered and every value still at its starting val
 test("Create waits for the birth date: nothing is posted and the step is named", async () => {
   const { server, onCreated } = setup();
   await screen.findByRole("heading", { name: "About you" });
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  toReview();
   fireEvent.click(screen.getByRole("button", { name: "Create plan" }));
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Fill these in first");
   expect(alert).toHaveTextContent("Your birth date");
   expect(posts(server)).toHaveLength(0);
   expect(onCreated).not.toHaveBeenCalled();
-  fireEvent.click(within(alert).getByRole("button", { name: "Go to step About you" }));
+  fireEvent.click(within(alert).getByRole("button", { name: "Go to About you" }));
   expect(screen.getByRole("heading", { name: "About you" })).toHaveFocus();
 });
 
 test("retiring before 65 says the years until Medicare have no coverage entered", async () => {
   setup();
   await screen.findByRole("heading", { name: "About you" });
-  fireEvent.change(screen.getByLabelText(/^Birth date/), { target: { value: "1968-03-15" } });
-  fireEvent.change(screen.getByLabelText(/^Retirement date/), {
+  fireEvent.change(screen.getByLabelText(/^Date of birth/), { target: { value: "1968-03-15" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
+  fireEvent.change(screen.getByLabelText(/^I plan to stop on/), {
     target: { value: "2030-07-01" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  toReview();
   const list = screen.getByRole("list", { name: "Unfinished items" });
   expect(
     within(list).getByText(/health insurance from 2030 until medicare in 2033 isn't entered/i),

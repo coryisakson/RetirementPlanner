@@ -6,6 +6,7 @@ import type { LocationEntry, LocationProfile, ProjectionResult, Scenario, YearRo
 import BudgetMarketBar from "./BudgetMarketBar";
 import BudgetTotals, { budgetColumns, budgetTotalSummary } from "./BudgetTotals";
 import HealthCostsFields, { HealthPremiumsNotice } from "./HealthCosts";
+import SpendingTab from "./SpendingTab";
 import { MCCALL, RESULT, SAMPLE } from "./testFixtures";
 import { fakeServer } from "./testServer";
 
@@ -474,8 +475,15 @@ test("the Budget panel shows the total and links to Health costs", () => {
     </QueryClientProvider>,
   );
   expect(screen.getByTestId("budget-market-summary")).toHaveTextContent(/Yearly costs/);
-  fireEvent.click(screen.getByRole("button", { name: "Budget and Market" }));
-  expect(screen.getByTestId("spending-note")).toHaveTextContent(/does NOT include health premiums/);
+  fireEvent.click(screen.getByRole("button", { name: "Assumptions" }));
   fireEvent.click(screen.getAllByRole("button", { name: /Health costs/ })[0]);
+  expect(onOpen).toHaveBeenCalled();
+});
+
+test("the Spending tab carries the note and links to Health costs", () => {
+  const onOpen = vi.fn();
+  render(<SpendingTab scenario={SAMPLE} onChange={vi.fn()} onOpenHealthCosts={onOpen} />);
+  expect(screen.getByTestId("spending-note")).toHaveTextContent(/does NOT include health premiums/);
+  fireEvent.click(screen.getByRole("button", { name: /Health costs/ }));
   expect(onOpen).toHaveBeenCalled();
 });

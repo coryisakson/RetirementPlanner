@@ -45,7 +45,7 @@ function open(medical: string, accounts: AccountPlan[], name = "First HSA") {
       />
     </QueryClientProvider>,
   );
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer(name);
   return screen.getByRole("group", { name: new RegExp(`^${name}`) });
 }
@@ -113,7 +113,7 @@ test("with no medical expenses entered the field is disabled with a hint", () =>
 test("the link goes to the tab where medical expenses are entered", () => {
   const card = open("6000", [hsa("a", "First HSA")]);
   fireEvent.click(within(card).getByRole("button", { name: "Health tab" }));
-  expect(screen.getByRole("tab", { name: /^Health and cliffs/ })).toHaveAttribute(
+  expect(screen.getByRole("tab", { name: /^Health care/ })).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -150,7 +150,7 @@ function openWithCosts(medical: string, working: [string, string | null][]) {
       />
     </QueryClientProvider>,
   );
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer("First HSA");
   return screen.getByRole("group", { name: /^First HSA/ });
 }

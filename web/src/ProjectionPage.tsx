@@ -72,6 +72,7 @@ import RecommendationsPanel from "./RecommendationsPanel";
 import ScenarioForm, {
   INPUT_TAB_IDS,
   BUDGET_MARKET_AREAS,
+  attentionMark,
   inputTabDefs,
   inputTabOf,
 } from "./ScenarioForm";
@@ -157,7 +158,7 @@ const HISTORY_TAB = { id: "history", label: "Version history" } as const;
 type OutputTab = (typeof OUTPUT_TABS)[number]["id"] | typeof HISTORY_TAB.id;
 const OUTPUT_TAB_IDS: string[] = [...OUTPUT_TABS.map((t) => t.id), HISTORY_TAB.id];
 
-/** Plan summary is the first input tab: a recap of the inputs, not a result. */
+/** Plan summary is the last input tab: a checked recap of the inputs, not a result. */
 export const REVIEW_TAB = { id: "review", label: "Review your inputs", short: "Review" } as const;
 
 /** The retired `?out=summary` link (bookmarks, the chat) opens Inputs › Review your inputs: the
@@ -477,7 +478,7 @@ function Editor({
     TAB_ALIASES,
     (old) => askSection(TAB_REDIRECTS[old].section),
   );
-  const [inTab, selectInTab] = useTabState("in", [REVIEW_TAB.id, ...INPUT_TAB_IDS], "household");
+  const [inTab, selectInTab] = useTabState("in", [...INPUT_TAB_IDS, REVIEW_TAB.id], "household");
   // Fields the browser rejects: in the input tabs, and in the Budget and Market panel (which also
   // opens and scrolls into view on a bumped signal).
   const [inputFields, setInputFields] = useState<FieldIssue[]>([]);
@@ -959,7 +960,17 @@ function Editor({
     </TabPanel>
   );
 
-  const inputTabs = [REVIEW_TAB, ...inputTabDefs()];
+  // ● on a tab with a field the browser rejects or a path the server refused; Review is ● when any is.
+  const attention = new Set<string>(
+    [
+      ...inputFields.map((f) => f.tab),
+      ...serverRows.map((e) => inputTabOf(barePath(e.path))),
+    ].filter((t): t is string => !!t && t !== "assumptions"),
+  );
+  const inputTabs = [
+    ...inputTabDefs(attention),
+    { ...REVIEW_TAB, badge: attentionMark(attention.size > 0) },
+  ];
   const goToField = (tab: string, path?: string, el?: HTMLElement) => {
     if (tab === "budget-market") openBudgetMarket();
     else setInTab(tab);
@@ -1078,7 +1089,7 @@ function Editor({
     }, 0);
     return () => clearTimeout(t);
   }, [pendingFocus]);
-  // Links to the removed Spending and Assumptions tabs land on the Budget and Market panel.
+  // The Assumptions link opens the bar; every other id is an input tab.
   const openInput = (id: string) =>
     BUDGET_MARKET_AREAS.includes(id) ? openBudgetMarket() : setInTab(id);
   const navGroups: NavGroup[] = [
@@ -1370,7 +1381,16 @@ function Editor({
             <h2>{inputTabs.find((t) => t.id === inTab)?.label ?? "Inputs"}</h2>
             <TabPanel prefix="input" id={REVIEW_TAB.id} active={inTab === REVIEW_TAB.id}>
               {inTab === REVIEW_TAB.id && (
-                <PlanSummary scenario={scenario} onOpenInput={openInput} saved={version.scenario} />
+                <PlanSummary
+                  scenario={scenario}
+                  onOpenInput={openInput}
+                  saved={version.scenario}
+                  problems={errorRows.map((r) => ({
+                    key: r.key,
+                    text: `${r.label}: ${r.message}`,
+                    go: r.go,
+                  }))}
+                />
               )}
             </TabPanel>
             <ScenarioForm
@@ -1630,7 +1650,7 @@ function Editor({
                 scenario={scenario}
                 onChange={setScenario}
                 saved={savedRef}
-                onOpenBudgetMarket={openBudgetMarket}
+                onOpenBudgetMarket={() => setInTab("spending")}
                 onStatus={(s) => {
                   setBusyFor("montecarlo")(s.running);
                   if (s.successRate !== null) setSuccessRate(s.successRate);

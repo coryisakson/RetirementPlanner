@@ -54,25 +54,25 @@ const EMPTY: Scenario = {
 
 test("collapsed with a one-line summary when the plan is populated", () => {
   render(<Harness />);
-  const toggle = screen.getByRole("button", { name: /Budget and Market/ });
+  const toggle = screen.getByRole("button", { name: /Assumptions/ });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByTestId("budget-market-summary")).toHaveTextContent(
-    "Spend $105,000/yr, rises with inflation · Stocks 6.0%, Bonds 3.5%, Cash 2.0%, Real estate 4.0% · Inflation 2.5%",
+    "Inflation 2.5% · Stocks 6.0%, Bonds 3.5%, Cash 2.0%, Real estate 4.0%",
   );
-  expect(screen.getByRole("region", { name: "Budget and Market" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Assumptions" })).toBeVisible();
 });
 
 test("collapsed by default, even for an empty plan, and the choice is remembered", () => {
   expect(isPopulated(SAMPLE)).toBe(true);
   expect(isPopulated(EMPTY)).toBe(false);
   const { unmount } = render(<Harness initial={EMPTY} />);
-  const toggle = screen.getByRole("button", { name: /Budget and Market/ });
+  const toggle = screen.getByRole("button", { name: /Assumptions/ });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(toggle);
   expect(window.localStorage.getItem("rp.budgetMarketOpen.1")).toBe("1");
   unmount();
   render(<Harness initial={EMPTY} />);
-  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: /Assumptions/ })).toHaveAttribute(
     "aria-expanded",
     "true",
   );
@@ -81,59 +81,66 @@ test("collapsed by default, even for an empty plan, and the choice is remembered
 test("a state remembered under the old What-if key still applies", () => {
   window.localStorage.setItem("rp.whatIfOpen.1", "1");
   render(<Harness initial={SAMPLE} />);
-  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: /Assumptions/ })).toHaveAttribute(
     "aria-expanded",
     "true",
   );
 });
 
-test("summary says flat spending when it does not rise with inflation", () => {
+test("the summary no longer carries spending (the Spending tab owns it)", () => {
   const flat = { ...SAMPLE, spending: { ...SAMPLE.spending, indexed: false } };
-  expect(budgetMarketSummary(flat)).toContain("stays flat");
+  expect(budgetMarketSummary(flat)).not.toContain("stays flat");
+  expect(budgetMarketSummary(flat)).not.toContain("Spend");
 });
 
 test("the fields stay mounted while collapsed and edit the scenario when expanded", () => {
   render(<Harness />);
-  expect(screen.getByLabelText("Yearly spending (today's $)")).not.toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
-  fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
-    target: { value: "90000" },
-  });
-  expect(screen.getByTestId("annual")).toHaveTextContent("90000");
+  expect(screen.getByLabelText("Stocks yearly return (%)")).not.toBeVisible();
+  expect(screen.queryByLabelText("Yearly spending (today's $)")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Assumptions/ }));
   fireEvent.change(screen.getByLabelText("Stocks yearly return (%)"), { target: { value: "5" } });
   expect(screen.getByTestId("stocks")).toHaveTextContent("0.05");
-  fireEvent.click(screen.getByLabelText("Rises with inflation"));
-  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Assumptions/ }));
   expect(screen.getByTestId("budget-market-summary")).toHaveTextContent(
-    "Spend $90,000/yr, stays flat · Stocks 5.0%",
+    "Inflation 2.5% · Stocks 5.0%",
   );
+});
+
+test("cash, real estate and health inflation sit under More options", () => {
+  render(<Harness />);
+  const more = screen.getByText("More options: cash, real estate and health inflation");
+  const details = more.closest("details") as HTMLElement;
+  expect(within(details).getByLabelText("Cash yearly return (%)")).toBeInTheDocument();
+  expect(within(details).getByLabelText("Real estate yearly return (%)")).toBeInTheDocument();
+  expect(within(details).getByLabelText(/^Health inflation rate/)).toBeInTheDocument();
+  expect(within(details).queryByLabelText("Stocks yearly return (%)")).toBeNull();
 });
 
 test("nudge buttons change spending, returns and inflation", () => {
   render(<Harness />);
-  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Spending -10%" }));
+  fireEvent.click(screen.getByRole("button", { name: /Assumptions/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Spending 10% lower" }));
   expect(screen.getByTestId("annual")).toHaveTextContent("94500");
-  fireEvent.click(screen.getByRole("button", { name: "Spending +10%" }));
+  fireEvent.click(screen.getByRole("button", { name: "Spending 10% higher" }));
   expect(screen.getByTestId("annual")).toHaveTextContent("103950");
-  fireEvent.click(screen.getByRole("button", { name: "Returns -1 pt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Returns 1% lower" }));
   expect(screen.getByTestId("stocks")).toHaveTextContent("0.05");
-  fireEvent.click(screen.getByRole("button", { name: "Returns +1 pt" }));
-  fireEvent.click(screen.getByRole("button", { name: "Returns +1 pt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Returns 1% higher" }));
+  fireEvent.click(screen.getByRole("button", { name: "Returns 1% higher" }));
   expect(screen.getByTestId("stocks")).toHaveTextContent("0.07");
-  fireEvent.click(screen.getByRole("button", { name: "Inflation +0.5 pt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Inflation 0.5% higher" }));
   expect(screen.getByTestId("inflation")).toHaveTextContent("0.03");
-  fireEvent.click(screen.getByRole("button", { name: "Inflation -0.5 pt" }));
-  fireEvent.click(screen.getByRole("button", { name: "Inflation -0.5 pt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Inflation 0.5% lower" }));
+  fireEvent.click(screen.getByRole("button", { name: "Inflation 0.5% lower" }));
   expect(screen.getByTestId("inflation")).toHaveTextContent("0.02");
 });
 
 test("Reset to saved appears only when changed and restores the saved values", () => {
   render(<Harness />);
-  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Assumptions/ }));
   expect(screen.queryByRole("button", { name: "Reset to saved" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Spending -10%" }));
-  fireEvent.click(screen.getByRole("button", { name: "Returns +1 pt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Spending 10% lower" }));
+  fireEvent.click(screen.getByRole("button", { name: "Returns 1% higher" }));
   fireEvent.click(screen.getByRole("button", { name: "Reset to saved" }));
   expect(screen.getByTestId("annual")).toHaveTextContent("105000.00");
   expect(screen.getByTestId("stocks")).toHaveTextContent("0.06");
@@ -142,7 +149,7 @@ test("Reset to saved appears only when changed and restores the saved values", (
 
 test("shows the net-to-heirs change against the saved version", () => {
   render(<Harness result={withHeirs("512340")} savedResult={withHeirs("500000")} />);
-  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Assumptions/ }));
   expect(screen.getByTestId("budget-market-delta")).toHaveTextContent(
     "Net to heirs +$12,340 vs saved",
   );
@@ -156,47 +163,32 @@ const WITH_ROOF = {
   },
 } as Scenario;
 
-test("the one-off list lives in the panel, and the strategy is named", () => {
+test("the one-off list and the strategy are not in the bar (they moved to the Spending tab)", () => {
   render(<Harness initial={WITH_ROOF} />);
-  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
-  const region = screen.getByRole("region", { name: "Budget and Market" });
-  expect(within(region).getByText("Roof")).toBeInTheDocument();
-  expect(within(region).getByText(/1 item, \$12,000 in total/)).toBeInTheDocument();
-  fireEvent.click(within(region).getByRole("button", { name: "Add item" }));
-  expect(within(region).getByLabelText("Amount of item 2")).toBeInTheDocument();
-  const strategy = within(region).getByRole("group", { name: "Spending strategy" });
-  expect(within(strategy).getByLabelText("Strategy")).toHaveDisplayValue(
-    "Fixed (the plan's spending, indexed)",
-  );
+  const region = screen.getByRole("region", { name: "Assumptions" });
+  expect(within(region).queryByText("Roof")).toBeNull();
+  expect(within(region).queryByRole("button", { name: "Add item" })).toBeNull();
+  expect(within(region).queryByRole("group", { name: "Spending strategy" })).toBeNull();
 });
 
-test("the collapsed summary mentions the one-offs when there are any", () => {
-  expect(budgetMarketSummary(SAMPLE)).not.toContain("one-off");
-  expect(budgetMarketSummary(WITH_ROOF)).toContain("1 one-off, $12,000 total");
-  const two = {
-    ...WITH_ROOF,
-    spending: {
-      ...WITH_ROOF.spending,
-      one_off: [
-        { label: "Roof", year: 2028, amount: "12000" },
-        { label: "Car", year: 2030, amount: "33000" },
-      ],
-    },
-  } as Scenario;
-  expect(budgetMarketSummary(two)).toContain("2 one-offs, $45,000 total");
+test("the collapsed summary does not mention the one-offs", () => {
+  expect(budgetMarketSummary(WITH_ROOF)).not.toContain("one-off");
 });
 
-test("both explainers are in the panel", () => {
+test("the assumptions explainer is in the panel", () => {
   render(<Harness />);
-  const region = screen.getByRole("region", { name: "Budget and Market" });
-  expect(region.querySelectorAll("details.explainer")).toHaveLength(2);
+  const region = screen.getByRole("region", { name: "Assumptions" });
+  expect(region.querySelectorAll("details.explainer")).toHaveLength(1);
 });
 
 test("opens itself and reports the count when a field is invalid", () => {
   const onInvalid = vi.fn();
-  const bad = { ...SAMPLE, spending: { ...SAMPLE.spending, annual: "-5" } } as Scenario;
+  const bad = {
+    ...SAMPLE,
+    assumptions: { ...SAMPLE.assumptions, inflation: "-2" },
+  } as Scenario;
   render(<Harness initial={bad} onInvalid={onInvalid} />);
-  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: /Assumptions/ })).toHaveAttribute(
     "aria-expanded",
     "true",
   );
@@ -205,12 +197,12 @@ test("opens itself and reports the count when a field is invalid", () => {
 
 test("an open signal expands a collapsed panel", () => {
   const { rerender } = render(<Harness openSignal={0} />);
-  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: /Assumptions/ })).toHaveAttribute(
     "aria-expanded",
     "false",
   );
   rerender(<Harness openSignal={1} />);
-  expect(screen.getByRole("button", { name: /Budget and Market/ })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: /Assumptions/ })).toHaveAttribute(
     "aria-expanded",
     "true",
   );
@@ -218,7 +210,7 @@ test("an open signal expands a collapsed panel", () => {
 
 test("health inflation can be set, shows in the summary, and resets to the saved blank", () => {
   render(<Harness />);
-  fireEvent.click(screen.getByRole("button", { name: /Budget and Market/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Assumptions/ }));
   const box = screen.getByLabelText(/^Health inflation rate/, {
     selector: "input",
   }) as HTMLInputElement;

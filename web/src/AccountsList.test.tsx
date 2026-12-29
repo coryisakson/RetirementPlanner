@@ -36,7 +36,7 @@ function open(initial: Scenario = SAMPLE) {
       <Harness initial={initial} />
     </QueryClientProvider>,
   );
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
 }
 
 beforeEach(legacyLanding);
@@ -129,7 +129,7 @@ test("an invalid account in a closed drawer warns on its row and is reported as 
   };
   open(bad);
   expect(screen.getByTitle("A balance is below $0")).toBeInTheDocument();
-  const tab = screen.getByRole("tab", { name: /^Accounts and 401\(k\)s/ });
+  const tab = screen.getByRole("tab", { name: /^Savings and accounts/ });
   expect(tab).not.toHaveTextContent("error");
   expect(reported).toHaveLength(1);
 
@@ -155,11 +155,11 @@ test("a heir with a problem is reported while their drawer is closed, then clear
     filing_status: "single" as const,
   };
   open({ ...SAMPLE, estate: { ...DEFAULT_ESTATE, heirs: [heir] } });
-  const tab = screen.getByRole("tab", { name: /^Estate and heirs/ });
+  const tab = screen.getByRole("tab", { name: /^Heirs/ });
   expect(tab).not.toHaveTextContent("error");
   expect(reported).toHaveLength(1);
   expect(reported[0].tab).toBe("estate");
-  openTab("Estate and heirs");
+  openTab("Heirs");
   openDrawer("Synthetic heir");
   fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Birth date"), {
     target: { value: "1990-05-01" },

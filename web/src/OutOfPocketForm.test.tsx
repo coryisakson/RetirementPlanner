@@ -54,7 +54,7 @@ const COUPLE: Scenario = {
 
 test("the Health tab holds the coverage card, then out-of-pocket, then premiums, then Advanced", () => {
   open(COUPLE);
-  openTab("Health and cliffs");
+  openTab("Health care");
   const order = [
     document.getElementById("health-coverage"),
     document.getElementById("oop-medical"),
@@ -73,7 +73,7 @@ test("the Health tab holds the coverage card, then out-of-pocket, then premiums,
 
 test("removing the spouse drops their coverage and health costs, which the engine rejects otherwise", () => {
   open(COUPLE);
-  openTab("Household");
+  openTab("You and your household");
   const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.change(screen.getByLabelText("Filing status"), { target: { value: "single" } });
   expect(ask.mock.calls[0][0]).toMatch(/health rows/); // named in the question first

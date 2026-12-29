@@ -78,7 +78,7 @@ function openCard(initial: Scenario, name: string, result?: ProjectionResult) {
       <Harness initial={initial} result={result} />
     </QueryClientProvider>,
   );
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   openDrawer(name);
   return screen.getByRole("group", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) });
 }
@@ -330,7 +330,7 @@ test("a new 401(k) defaults to conversion off and shows no warning", () => {
       <Harness initial={withAccounts()} />
     </QueryClientProvider>,
   );
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
   fireEvent.change(screen.getByLabelText("Add account"), { target: { value: "employer_plan" } });
   const draft = screen.getByRole("dialog", { name: "New account" });
   fireEvent.change(within(draft).getByLabelText(/^Pre-tax/), { target: { value: "1000" } });

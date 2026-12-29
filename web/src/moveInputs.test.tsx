@@ -1,5 +1,5 @@
 // Results-pages review slice P-S5: inputs move out of results pages. The spending strategy is
-// edited in Budget and Market only (not the Active strategy bar, not Monte Carlo); the near-cliff
+// edited in the Spending tab only (not the Active strategy bar, not Monte Carlo); the near-cliff
 // warning margin is edited on the Health tab only (the Taxes and cliffs tab shows it).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import BudgetMarketBar from "./BudgetMarketBar";
 import ProjectionPage from "./ProjectionPage";
+import SpendingTab from "./SpendingTab";
 import { SAMPLE } from "./testFixtures";
 import { expandStrategyBar, fakeServer, legacyLanding, openTab } from "./testServer";
 
@@ -32,12 +33,13 @@ function Bar({ initial }: { initial: Scenario }) {
         savedResult={null}
         real={false}
       />
+      <SpendingTab scenario={scenario} onChange={setScenario} />
       <output data-testid="strategy">{JSON.stringify(scenario.spending.strategy ?? null)}</output>
     </>
   );
 }
 
-const openBar = () => fireEvent.click(screen.getByRole("button", { name: "Budget and Market" }));
+const openBar = () => fireEvent.click(screen.getByRole("button", { name: "Assumptions" }));
 
 test("the Active strategy bar no longer edits the spending strategy", async () => {
   fakeServer().addPlan("Our plan", SAMPLE);
@@ -50,7 +52,7 @@ test("the Active strategy bar no longer edits the spending strategy", async () =
   expect(within(bar).getByTestId("active-strategy")).toHaveTextContent(/^Fixed · /);
 });
 
-test("Budget and Market edits the strategy and its parameters, and Reset restores them", () => {
+test("the Spending tab edits the strategy and its parameters, and the bar's Reset restores them", () => {
   render(<Bar initial={SAMPLE} />);
   openBar();
   const group = screen.getByRole("group", { name: "Spending strategy" });
@@ -78,7 +80,7 @@ test("a stored essentials strategy with both amounts at 0 is flagged while the p
     },
   } as Scenario;
   render(<Bar initial={zero} />);
-  expect(screen.getByRole("button", { name: "Budget and Market" })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: "Assumptions" })).toHaveAttribute(
     "aria-expanded",
     "false",
   );

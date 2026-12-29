@@ -105,7 +105,7 @@ test("Health tab: the Medicaid source is a link, money boxes drop '.00', the Adv
     return <ScenarioForm scenario={s} onChange={setS} />;
   }
   wrap(<Own />);
-  openTab("Health and cliffs");
+  openTab("Health care");
   const panel = document.getElementById("input-panel-health") as HTMLElement;
   const hrefs = within(panel)
     .getAllByRole("link", { name: "Source" })
@@ -186,9 +186,9 @@ test("the input page heading names the open tab, not the generic 'Inputs'", asyn
   server.addPlan("Our plan");
   wrap(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
-  openTab("Mortgage and housing");
+  openTab("Home and property");
   const region = screen.getByRole("region", { name: "Inputs" });
   expect(within(region).getByRole("heading", { level: 2 })).toHaveTextContent(
-    /^Mortgage and housing$/,
+    /^Home and property$/,
   );
 });

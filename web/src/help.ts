@@ -987,7 +987,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
     body: [
       "Annual spending is what the household wants to spend in today's dollars; it rises with inflation unless you untick that.",
       "One-time items are added on top in the year you give.",
-      "The spending strategy (fixed, guardrails, percentage rules) is chosen in the Budget and Market panel of the plan page.",
+      "The spending strategy (fixed, guardrails, percentage rules) is chosen on the Spending tab of the plan page, under More options.",
       "Spending decides how much is needed; the tax engine decides which accounts pay for it.",
       SPENDING_NOTE,
     ],

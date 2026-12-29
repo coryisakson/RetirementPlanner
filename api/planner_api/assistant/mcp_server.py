@@ -51,14 +51,15 @@ OUTPUT_TABS = (
 # Retired results tabs, still accepted: the browser opens their part of the tab that replaced them.
 OLD_OUTPUT_TABS = ("waterfall", "cliffs", "levers", "recommendations", "locations")
 INPUT_TABS = (
-    "review",
     "household",
-    "accounts",
     "income",
+    "accounts",
+    "spending",
+    "mortgage",
     "health",
     "locations",
-    "mortgage",
     "estate",
+    "review",
 )
 # Plan summary moved to the inputs as "Review your inputs"; its old results id still opens it.
 OLD_SUMMARY_TAB = "summary"
@@ -173,8 +174,9 @@ def build_server(assistant: Assistant) -> MCPServer:
         timelines and other plans; "locations" opens the location timelines), montecarlo
         (market risk), ideas (one change at a time and the full recommendations; "levers" and
         "recommendations" open those parts), roth, history (version history). Input tabs:
-        review (review your inputs: the plan summary; "summary" opens it too), household,
-        accounts, income, health, locations, mortgage, estate. "locations" is both: `group`
+        household, income, accounts (savings), spending, mortgage (home and property), health
+        (health care), locations (where you live), estate (heirs), review (review your inputs:
+        the plan summary; "summary" opens it too). "locations" is both: `group`
         ("results" or "inputs") says which; without it the results one (Compare's location
         timelines) opens."""
         if group not in (None, "results", "inputs"):

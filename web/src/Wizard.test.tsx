@@ -53,27 +53,28 @@ test("the blank draft keeps the sample's valid shape but clears the household", 
   expect(SAMPLE.accounts.length).toBeGreaterThan(0); // the sample itself is not mutated
 });
 
-test("Next, Back and Skip move between the steps and update the progress", async () => {
+test("Continue, Back and the step list move between the steps and update the progress", async () => {
   fakeServer();
   renderWizard();
   expect(await screen.findByRole("heading", { name: "About you" })).toBeInTheDocument();
-  expect(screen.getByText("Step 1 of 6")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+  expect(screen.getByText("Step 1 of 6 · About you")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  expect(screen.getByRole("heading", { name: "Accounts" })).toBeInTheDocument();
-  expect(screen.getByText("Step 2 of 6")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByRole("heading", { name: "Your savings" })).toBeInTheDocument();
+  expect(screen.getByText("Step 2 of 6 · Your savings")).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Skip this step" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(screen.getByRole("heading", { name: "Income and Social Security" })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.getByRole("heading", { name: "Accounts" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Your savings" })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  const list = screen.getByRole("list", { name: "Steps" });
+  fireEvent.click(within(list).getByRole("button", { name: "Review and create" }));
   expect(screen.getByRole("heading", { name: "Review and create" })).toBeInTheDocument();
-  expect(screen.getByText("Step 6 of 6")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+  expect(screen.getByText("Step 6 of 6 · Review and create")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
 });
 
 test("the step list marks the current step and focus follows to the heading", async () => {
@@ -82,30 +83,25 @@ test("the step list marks the current step and focus follows to the heading", as
   await screen.findByRole("heading", { name: "About you" });
   const items = screen.getAllByRole("listitem");
   expect(items[0]).toHaveAttribute("aria-current", "step");
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(screen.getAllByRole("listitem")[1]).toHaveAttribute("aria-current", "step");
   expect(screen.getAllByRole("listitem")[0]).not.toHaveAttribute("aria-current");
-  expect(screen.getByRole("heading", { name: "Accounts" })).toHaveFocus();
+  expect(screen.getByRole("heading", { name: "Your savings" })).toHaveFocus();
 });
 
-test("completed steps are marked visited and the step list is an unstyled, spaced list", async () => {
+test("passed steps are marked and the step list is an unstyled, spaced list", async () => {
   fakeServer();
   renderWizard();
   await screen.findByRole("heading", { name: "About you" });
   const items = () => within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
-  expect(items().some((li) => li.classList.contains("visited"))).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  expect(items().map((li) => li.classList.contains("visited"))).toEqual([
-    true,
-    true,
-    false,
-    false,
-    false,
-    false,
-  ]);
-  expect(items()[0]).toHaveTextContent("(completed)");
-  expect(items()[2]).not.toHaveTextContent("(completed)");
+  const passed = (li: Element) => li.classList.contains("done") || li.classList.contains("skipped");
+  expect(items().some(passed)).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  // Nothing was entered, so both passed steps are "skipped" (a ✓ needs the step filled in).
+  expect(items().map(passed)).toEqual([true, true, false, false, false, false]);
+  expect(items()[0]).toHaveTextContent("(skipped)");
+  expect(items()[2]).not.toHaveTextContent("(skipped)");
   // Each step label is its own button, so labels cannot run together.
   expect(items()[0].querySelectorAll("button")).toHaveLength(1);
 
@@ -113,7 +109,7 @@ test("completed steps are marked visited and the step list is an unstyled, space
     new RegExp(`(?:^|\\n)${sel.replace(/\./g, "\\.")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
   expect(rule(".wizard-steps")).toMatch(/list-style: none/);
   expect(rule(".wizard-steps")).toMatch(/gap: [^;]*1\.5rem/);
-  expect(rule(".wizard-steps li.visited::before")).toMatch(/content:/);
+  expect(rule(".wizard-steps li.skipped::before")).toMatch(/content:/);
 });
 
 test("disabled buttons use explicit colours, not opacity, and controls share one height", () => {
@@ -133,12 +129,12 @@ test("the draft and step survive a remount", async () => {
   fakeServer();
   const first = renderWizard();
   await screen.findByRole("heading", { name: "About you" });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toBeNull());
   first.view.unmount();
 
   renderWizard();
-  expect(await screen.findByRole("heading", { name: "Accounts" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Your savings" })).toBeInTheDocument();
   expect(JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)!).accounts).toEqual([]);
 });
 
@@ -146,10 +142,11 @@ test("Cancel clears the draft and returns to the list", async () => {
   fakeServer();
   const { onCancel } = renderWizard();
   await screen.findByRole("heading", { name: "About you" });
-  fireEvent.click(screen.getByRole("button", { name: "Next" })); // a stored draft needs progress
+  fireEvent.click(screen.getByRole("button", { name: "Continue" })); // a stored draft needs progress
   await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toBeNull());
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(onCancel).toHaveBeenCalled();
+  await waitFor(() => expect(onCancel).toHaveBeenCalled());
   expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull();
 });
 
@@ -159,16 +156,19 @@ test("a11y: named step list and progress, text status, focus on the heading for 
   await screen.findByRole("heading", { name: "About you" });
   const list = screen.getByRole("list", { name: "Steps" });
   expect(list.tagName).toBe("OL");
-  expect(screen.getByRole("progressbar", { name: "Step 1 of 6" })).toHaveAttribute("value", "1");
+  expect(screen.getByRole("progressbar", { name: "Step 1 of 6 · About you" })).toHaveAttribute(
+    "value",
+    "1",
+  );
   // The current step is also said in words, not only by style.
   expect(within(list).getByText("(current step)")).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Skip to review" }));
+  fireEvent.click(within(list).getByRole("button", { name: "Review and create" }));
   expect(screen.getByRole("heading", { name: "Review and create" })).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.getByRole("heading", { name: "Assumptions" })).toHaveFocus();
-  fireEvent.click(within(list).getByRole("button", { name: "Accounts" }));
-  expect(screen.getByRole("heading", { name: "Accounts" })).toHaveFocus();
+  expect(screen.getByRole("heading", { name: "Markets" })).toHaveFocus();
+  fireEvent.click(within(list).getByRole("button", { name: "Your savings" }));
+  expect(screen.getByRole("heading", { name: "Your savings" })).toHaveFocus();
 });
 
 test("sets expectations: time estimate, what stays in the browser, what starts from samples", async () => {
@@ -178,7 +178,7 @@ test("sets expectations: time estimate, what stays in the browser, what starts f
   expect(screen.getByText(/about 5 minutes/i)).toBeInTheDocument();
   expect(
     screen.getByText(
-      /your answers stay in this browser until you finish; then the plan is saved on your server/i,
+      /after this first step your answers are saved on your server as you go, so you can finish later/i,
     ),
   ).toBeInTheDocument();
   expect(
@@ -195,16 +195,16 @@ test("a fresh blank draft is named My plan, never the sample's name", async () =
   fakeServer();
   renderWizard();
   await screen.findByRole("heading", { name: "About you" });
-  expect(screen.getByLabelText("Scenario name")).toHaveValue("My plan");
+  expect(screen.getByLabelText("Plan name")).toHaveValue("My plan");
   expect(screen.queryByText(/continuing your unfinished plan/i)).toBeNull();
 });
 
 test("a stored draft shows the continuing notice, and Start over clears it and resets the fields", async () => {
   fakeServer();
   const first = renderWizard();
-  const name = await screen.findByLabelText("Scenario name");
+  const name = await screen.findByLabelText("Plan name");
   fireEvent.change(name, { target: { value: "Ours" } });
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await waitFor(() =>
     expect(JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)!).name).toBe("Ours"),
   );
@@ -212,10 +212,10 @@ test("a stored draft shows the continuing notice, and Start over clears it and r
 
   renderWizard();
   expect(await screen.findByText(/continuing your unfinished plan/i)).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Accounts" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Your savings" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Start over" }));
   expect(screen.queryByText(/continuing your unfinished plan/i)).toBeNull();
   expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull();
   expect(screen.getByRole("heading", { name: "About you" })).toBeInTheDocument();
-  expect(screen.getByLabelText("Scenario name")).toHaveValue("My plan");
+  expect(screen.getByLabelText("Plan name")).toHaveValue("My plan");
 });

@@ -620,7 +620,16 @@ export function showHelp(scope: HTMLElement | null, field: string): HTMLElement 
 /** Select an input or output tab on the plan page by the start of its label. */
 export function openTab(label: string) {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${escaped}`) }));
+  const tabs = screen.getAllByRole("tab", { name: new RegExp(`^${escaped}`) });
+  // An input tab and a results tab can share a name ("Heirs"): the inputs one wins.
+  fireEvent.click(tabs.find((t) => t.closest('[aria-label="Inputs"]')) ?? tabs[0]);
+}
+
+/** Select a results tab by the start of its label, even when an input tab shares the name ("Heirs"). */
+export function openResultsTab(label: string) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tabs = screen.getAllByRole("tab", { name: new RegExp(`^${escaped}`) });
+  fireEvent.click(tabs.find((t) => !t.closest('[aria-label="Inputs"]')) ?? tabs[0]);
 }
 
 /** The toolbar's "Save as version N" button (UX I-S5). */

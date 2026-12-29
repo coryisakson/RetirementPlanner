@@ -87,14 +87,14 @@ test("a blank required box blocks Save and Make a copy, is listed in the issues 
 test("the error survives a tab switch", async () => {
   const { form } = await openPlan();
   clearAndLeave(life(form));
-  fireEvent.click(screen.getByRole("tab", { name: "Income and Social Security" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Household" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Income" }));
+  fireEvent.click(screen.getByRole("tab", { name: "You and your household" }));
   expect(life(form)).toHaveDisplayValue("");
   expect(life(form)).toHaveAttribute("aria-invalid", "true");
   expect(screen.getByTestId("save-blocked")).toBeInTheDocument();
 });
 
-test("wizard: Next, Skip and Finish are blocked while a required box is blank", async () => {
+test("wizard: Continue and the step list are blocked while a required box is blank", async () => {
   fakeServer();
   render(
     <QueryClientProvider client={client()}>
@@ -102,17 +102,21 @@ test("wizard: Next, Skip and Finish are blocked while a required box is blank", 
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { name: "About you" });
-  const box = screen.getByLabelText("Life expectancy (age)");
+  const box = screen.getByLabelText("Plan until age");
   clearAndLeave(box);
   expect(box).toHaveAttribute("aria-invalid", "true");
-  for (const name of ["Next", "Skip this step", "Skip to review"])
-    expect(screen.getByRole("button", { name })).toBeDisabled();
-  expect(screen.getByText(/Moving on is blocked/)).toHaveTextContent("Life expectancy is required");
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  expect(
+    within(screen.getByRole("list", { name: "Steps" })).getByRole("button", {
+      name: "Review and create",
+    }),
+  ).toBeDisabled();
+  expect(screen.getByText(/Moving on is blocked/)).toHaveTextContent("Plan until age is required");
   // Nothing was written for the blank: the draft never holds 0.
   const draft = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY) ?? "{}") as {
     taxpayer?: { life_expectancy?: number };
   };
   expect(draft.taxpayer?.life_expectancy).not.toBe(0);
   fireEvent.change(box, { target: { value: "88" } });
-  expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
 });

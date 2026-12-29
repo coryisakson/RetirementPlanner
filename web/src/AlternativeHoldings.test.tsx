@@ -36,7 +36,7 @@ function open(initial: Scenario = { ...SAMPLE, accounts: [] }) {
       <Harness initial={initial} />
     </QueryClientProvider>,
   );
-  openTab("Accounts and 401(k)s");
+  openTab("Savings and accounts");
 }
 
 beforeEach(legacyLanding);

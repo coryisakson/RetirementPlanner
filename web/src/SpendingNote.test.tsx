@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { EXPLAINERS, HELP, SPENDING_NOTE } from "./help";
 import ProjectionPage from "./ProjectionPage";
 import Wizard from "./Wizard";
-import { fakeServer } from "./testServer";
+import { fakeServer, openTab } from "./testServer";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -28,7 +28,7 @@ test("the note says what the plan already calculates and what to enter", () => {
   expect(SPENDING_NOTE).toContain("Health costs");
 });
 
-test("the note shows in the Budget and Market panel", async () => {
+test("the note shows in the Spending tab", async () => {
   fakeServer().addPlan("Synthetic plan");
   render(
     <QueryClientProvider client={client()}>
@@ -36,8 +36,8 @@ test("the note shows in the Budget and Market panel", async () => {
     </QueryClientProvider>,
   );
   await screen.findByRole("region", { name: "Strategy bar" });
-  const panel = screen.getByRole("region", { name: "Budget and Market" });
-  fireEvent.click(within(panel).getByRole("button", { name: /Budget and Market/ }));
+  openTab("Spending");
+  const panel = screen.getByRole("tabpanel", { name: "Spending" });
   expect(within(panel).getByTestId("spending-note")).toHaveTextContent(SPENDING_NOTE);
   expect(within(panel).getByTestId("spending-note")).toBeVisible();
 });
@@ -50,8 +50,8 @@ test("the note shows in the wizard's Spending step", async () => {
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { name: "About you" });
-  for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  expect(screen.getByRole("heading", { name: "Spending" })).toBeInTheDocument();
+  for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByRole("heading", { name: "Your spending" })).toBeInTheDocument();
   expect(screen.getByTestId("spending-note")).toHaveTextContent(SPENDING_NOTE);
   expect(screen.getByTestId("spending-note")).toBeVisible();
 });
