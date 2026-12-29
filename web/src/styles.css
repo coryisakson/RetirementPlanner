@@ -3184,6 +3184,92 @@ button.move-row:hover {
   }
 }
 
+/* A list on a phone is a stack of cards: the whole card opens the editor (I-S10). */
+.card-list {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.list-card {
+  position: relative;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.list-card[aria-current="true"] {
+  background: var(--bg-selected);
+}
+
+.list-card-open {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.list-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.list-card-rest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.list-card-warning {
+  margin: 0;
+  padding: 0 0.75rem 0.6rem;
+  color: #8a5a00;
+  font-size: 0.9rem;
+}
+
+.list-card-move {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0 0.5rem 0.5rem;
+}
+
+.list-card-total {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.6rem 0.75rem;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  /* The editor is a full-screen sheet under the header's top edge, with its footer in view. */
+  .drawer {
+    top: 0;
+    border-left: 0;
+    box-shadow: none;
+    z-index: 120;
+  }
+
+  .drawer-head button,
+  .drawer-foot button,
+  .list-card-move button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
+  .drawer-foot {
+    flex-wrap: wrap;
+  }
+}
+
 /* --- phone widths: after every base rule above so these win --------------------- */
 @media (max-width: 480px) {
   /* Text inputs with a minimum width must not push past the screen. */

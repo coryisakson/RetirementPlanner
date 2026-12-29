@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Drawer from "./Drawer";
+import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
 
 export interface ListColumn<T> {
   header: string;
@@ -110,7 +111,8 @@ export default function RepeatingList<T, D = never>({
   const addButton = useRef<HTMLButtonElement>(null);
   const typePicker = useRef<HTMLSelectElement>(null);
   const [undo, setUndo] = useState<{ item: T; index: number } | null>(null);
-  const table = useRef<HTMLTableElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const phone = useMediaQuery(PHONE_QUERY);
   const refocus = useRef<number | null>(null);
   const add = addLabel ?? `Add ${noun}`;
   const recount = useContext(RecountContext);
@@ -126,7 +128,7 @@ export default function RepeatingList<T, D = never>({
     if (open === null && refocus.current !== null) {
       const i = refocus.current;
       refocus.current = null;
-      table.current?.querySelector<HTMLElement>(`[data-edit="${i}"]`)?.focus();
+      root.current?.querySelector<HTMLElement>(`[data-edit="${i}"]`)?.focus();
     }
   });
 
@@ -186,12 +188,76 @@ export default function RepeatingList<T, D = never>({
   const current = open !== null && open < items.length ? open : null;
 
   return (
-    <div className="repeating-list">
+    <div className="repeating-list" ref={root}>
       {items.length === 0 ? (
         <p className="muted">{empty}</p>
+      ) : phone ? (
+        <ul className="card-list" aria-label={label}>
+          {items.map((item, i) => {
+            const name = itemName(item, i);
+            const warning = warn?.(item) ?? null;
+            const lead = columns.findIndex((c, j) => j > 0 && c.numeric);
+            return (
+              <li key={i} className="list-card" aria-current={current === i ? "true" : undefined}>
+                <button
+                  type="button"
+                  className="list-card-open"
+                  data-edit={i}
+                  aria-label={`Edit ${name}`}
+                  onClick={() => openItem(i, item)}
+                >
+                  <span className="list-card-top">
+                    <strong>{columns[0]?.cell(item, i, items)}</strong>
+                    {lead > 0 && <span className="num">{columns[lead].cell(item, i, items)}</span>}
+                  </span>
+                  <span className="list-card-rest muted">
+                    {columns.map((c, j) =>
+                      j === 0 || j === lead ? null : <span key={j}>{c.cell(item, i, items)}</span>,
+                    )}
+                  </span>
+                </button>
+                {warning && (
+                  <p
+                    className="list-card-warning"
+                    data-row-invalid={current === i ? undefined : ""}
+                  >
+                    {warning}
+                  </p>
+                )}
+                {reorder && (
+                  <span className="list-card-move">
+                    <button
+                      type="button"
+                      className="secondary"
+                      aria-label={`Move ${name} up`}
+                      disabled={i === 0}
+                      onClick={() => move(i, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      aria-label={`Move ${name} down`}
+                      disabled={i === items.length - 1}
+                      onClick={() => move(i, 1)}
+                    >
+                      ↓
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+          {totalRow && (
+            <li className="list-card list-card-total">
+              {totalRow.map((c, j) => (c === null || c === "" ? null : <span key={j}>{c}</span>))}
+            </li>
+          )}
+        </ul>
       ) : (
         <div className="table-wrap">
-          <table ref={table} className="summary-table list-table" aria-label={label}>
+          <table className="summary-table list-table" aria-label={label}>
             <thead>
               <tr>
                 {columns.map((c) => (
@@ -425,6 +491,16 @@ export default function RepeatingList<T, D = never>({
             }
             onUndo={() => snapshot !== null && update(current, structuredClone(snapshot))}
             onDelete={() => remove(current)}
+            onDuplicate={
+              phone && duplicate !== null
+                ? () =>
+                    append(
+                      duplicate
+                        ? duplicate(items[current], items)
+                        : structuredClone(items[current]),
+                    )
+                : undefined
+            }
             onDone={close}
           />
         </Drawer>
@@ -440,12 +516,15 @@ export function EditFoot({
   changed,
   onUndo,
   onDelete,
+  onDuplicate,
   onDone,
 }: {
   noun: string;
   changed: boolean;
   onUndo: () => void;
   onDelete?: () => void;
+  /** Phone only: the cards have no Duplicate button, so it sits here. */
+  onDuplicate?: () => void;
   onDone: () => void;
 }) {
   return (
@@ -460,6 +539,11 @@ export function EditFoot({
         {onDelete && (
           <button type="button" className="danger-text" onClick={onDelete}>
             Delete {noun}
+          </button>
+        )}
+        {onDuplicate && (
+          <button type="button" className="secondary" onClick={onDuplicate}>
+            Duplicate {noun}
           </button>
         )}
         <button type="button" onClick={onDone}>

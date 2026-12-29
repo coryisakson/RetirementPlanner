@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 
+import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
+
 const FOCUSABLE =
   "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], summary";
 
@@ -20,6 +22,7 @@ export default function Drawer({
   const ref = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const headingId = useId();
+  const phone = useMediaQuery(PHONE_QUERY);
   useEffect(() => {
     const first = body.current?.querySelector<HTMLElement>("input, select, textarea");
     (first ?? ref.current)?.focus();
@@ -51,7 +54,7 @@ export default function Drawer({
       ref={ref}
       className="drawer"
       role="dialog"
-      aria-modal="false"
+      aria-modal={phone ? "true" : "false"}
       aria-labelledby={headingId}
       tabIndex={-1}
       onKeyDown={onKeyDown}
