@@ -22,6 +22,12 @@ const LOT: PropertyPlan = {
   rented: false,
 };
 
+/** Opens a folded section (the sale part starts closed). */
+function openSection(title: string) {
+  const b = screen.getByRole("button", { name: new RegExp(title) });
+  if (b.getAttribute("aria-expanded") === "false") fireEvent.click(b);
+}
+
 function plan(properties?: PropertyPlan[], home = false): Scenario {
   return {
     ...SAMPLE,
@@ -49,6 +55,7 @@ test("a property has Sale and Rental subsections with help text", () => {
   fakeServer();
   wrap(<Harness start={plan([LOT])} onScenario={() => {}} />);
   openDrawer("Synthetic lot");
+  openSection("Property 1: sale");
   expect(screen.getByText("Property 1: sale")).toBeTruthy();
   expect(screen.getByText("Property 1: rental")).toBeTruthy();
   expect(showHelp(null, "Cost basis (today's $, blank: value)")).toHaveTextContent(
@@ -67,11 +74,19 @@ test("sale fields are stored as decimals and the proceeds account lists taxable 
   let last: Scenario = plan([LOT]);
   wrap(<Harness start={plan([LOT])} onScenario={(s) => (last = s)} />);
   openDrawer("Synthetic lot");
+  openSection("Property 1: sale");
   fireEvent.change(screen.getByLabelText("Property 1 cost basis"), { target: { value: "300000" } });
   fireEvent.change(screen.getByLabelText("Property 1 selling costs"), { target: { value: "7.5" } });
+  // Reinvesting is an explicit option, off until ticked (owner decision, 2026-12-29).
+  expect(screen.queryByLabelText("Property 1 proceeds account")).toBeNull();
+  expect(last.properties![0].sale_proceeds_to ?? null).toBeNull();
+  const tick = screen.getByLabelText(/^Reinvest the proceeds/);
+  expect(tick).not.toBeChecked();
+  fireEvent.click(tick);
   const select = screen.getByLabelText("Property 1 proceeds account") as HTMLSelectElement;
   const options = Array.from(select.options).map((o) => o.value);
-  expect(options).toEqual(["", "brokerage", "cash"]);
+  expect(options).toEqual(["brokerage", "cash"]);
+  expect(last.properties![0].sale_proceeds_to).toBe("brokerage");
   fireEvent.change(select, { target: { value: "cash" } });
   const p = last.properties![0];
   expect(p.purchase_basis).toBe("300000");
@@ -79,7 +94,7 @@ test("sale fields are stored as decimals and the proceeds account lists taxable 
   expect(p.sale_proceeds_to).toBe("cash");
   // blank basis means the start value; the first account again means the default
   fireEvent.change(screen.getByLabelText("Property 1 cost basis"), { target: { value: "" } });
-  fireEvent.change(select, { target: { value: "" } });
+  fireEvent.click(screen.getByLabelText(/^Reinvest the proceeds/));
   expect(last.properties![0].purchase_basis).toBeNull();
   expect(last.properties![0].sale_proceeds_to).toBeNull();
   // out of range selling costs are not committed
@@ -119,11 +134,11 @@ test("the home has a Sale section only: sold year, primary residence, no rental"
   fakeServer();
   let last: Scenario = plan(undefined, true);
   wrap(<Harness start={plan(undefined, true)} onScenario={(s) => (last = s)} />);
-  expect(screen.getByText("Home: sale")).toBeTruthy();
+  openSection("Home: sale");
   expect(screen.queryByText("Home: rental")).toBeNull();
-  expect((screen.getByLabelText("Home primary residence") as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByLabelText("Primary residence") as HTMLInputElement).checked).toBe(true);
   fireEvent.change(screen.getByLabelText("Home sold year"), { target: { value: "2040" } });
-  fireEvent.click(screen.getByLabelText("Home primary residence"));
+  fireEvent.click(screen.getByLabelText("Primary residence"));
   fireEvent.change(screen.getByLabelText("Home cost basis"), { target: { value: "320000" } });
   expect(last.home).toMatchObject({
     sold_year: 2040,

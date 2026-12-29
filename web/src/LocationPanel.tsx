@@ -17,7 +17,7 @@ import { BUCKET_LABEL, BUCKETS, budgetBuckets, type Bucket } from "./costBuckets
 import CostNotices from "./CostNotices";
 import { effectiveTimeline, housingNotices, planEnd } from "./costWarnings";
 import Explainer from "./Explainer";
-import { Field, MoneyBox, MoneyInput, PercentBox, type MoneyPer } from "./FormFields";
+import { Check, Field, MoneyBox, MoneyInput, PercentBox, type MoneyPer } from "./FormFields";
 import { isAmount, money } from "./format";
 import HelpTip from "./HelpTip";
 import NumberInput from "./NumberInput";
@@ -746,6 +746,7 @@ function SaleFields({
     <Collapsible
       id={collapseId}
       title={`${name}: sale`}
+      defaultOpen={false}
       summary={
         x.sold_year
           ? `Sold in ${x.sold_year}, ${Number(x.selling_cost_pct ?? "0.06") * 100}% costs`
@@ -771,22 +772,33 @@ function SaleFields({
           help="sale.costs"
           onValue={(v) => onSet({ selling_cost_pct: v })}
         />
-        <Field label="Reinvest proceeds in" help="sale.proceeds">
-          <select
-            aria-label={`${name} proceeds account`}
-            value={x.sale_proceeds_to ?? ""}
-            onChange={(e) =>
-              onSet({ sale_proceeds_to: e.target.value === "" ? null : e.target.value })
+        {sinks.length > 0 && (
+          <Check
+            label="Reinvest the proceeds (off: they are spent in the year of the sale)"
+            help="sale.proceeds"
+            checked={!!x.sale_proceeds_to}
+            onChange={(on) =>
+              onSet({
+                sale_proceeds_to: on ? (x.sale_proceeds_to ?? sinks[0].account.id) : null,
+              })
             }
-          >
-            <option value="">Do not reinvest (spend the proceeds)</option>
-            {sinks.map((a) => (
-              <option key={a.account.id} value={a.account.id}>
-                {a.account.name || a.account.id}
-              </option>
-            ))}
-          </select>
-        </Field>
+          />
+        )}
+        {x.sale_proceeds_to && (
+          <Field label="Reinvest proceeds in">
+            <select
+              aria-label={`${name} proceeds account`}
+              value={x.sale_proceeds_to}
+              onChange={(e) => onSet({ sale_proceeds_to: e.target.value })}
+            >
+              {sinks.map((a) => (
+                <option key={a.account.id} value={a.account.id}>
+                  {a.account.name || a.account.id}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         {x.sale_proceeds_to && (
           <PctField
             label="Share reinvested (%)"
@@ -811,14 +823,12 @@ function SaleFields({
           </Field>
         )}
         {home && (
-          <Field label="Primary residence" help="sale.primary">
-            <input
-              type="checkbox"
-              aria-label={`${name} primary residence`}
-              checked={(x as HomePlan).primary_residence ?? true}
-              onChange={(e) => onSet({ primary_residence: e.target.checked })}
-            />
-          </Field>
+          <Check
+            label="Primary residence"
+            help="sale.primary"
+            checked={(x as HomePlan).primary_residence ?? true}
+            onChange={(on) => onSet({ primary_residence: on })}
+          />
         )}
       </div>
       <p className="help">

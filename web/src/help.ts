@@ -784,6 +784,10 @@ export const HELP: Record<string, HelpEntry> = {
     short:
       "How the heir is related to you; it sets how inherited retirement accounts must be emptied.",
   },
+  "heir.age": {
+    short:
+      "The heir's age at the start of the plan. A rough guess is fine; it sets how long they can wait to empty inherited retirement accounts. The exact birth date is under More.",
+  },
   "heir.income": {
     short:
       "The heir's other yearly income in today's dollars. It sets the tax they pay on inherited accounts.",

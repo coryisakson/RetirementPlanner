@@ -94,7 +94,7 @@ export default function RepeatingList<T, D = never>({
   /** Show Move up / Move down (only where the order means something). */
   reorder?: boolean;
   /** How to copy an item (default: a structured clone). */
-  duplicate?: (item: T, items: readonly T[]) => T;
+  duplicate?: ((item: T, items: readonly T[]) => T) | null;
   /** Keep the list in a derived order (a timeline by start year); the open drawer follows its item. */
   sort?: (items: T[]) => T[];
   /** Add through a draft instead of appending `newItem()` at once. */
@@ -236,16 +236,18 @@ export default function RepeatingList<T, D = never>({
                       >
                         Edit
                       </button>
-                      <button
-                        type="button"
-                        className="secondary"
-                        aria-label={`Duplicate ${name}`}
-                        onClick={() =>
-                          append(duplicate ? duplicate(item, items) : structuredClone(item))
-                        }
-                      >
-                        Duplicate
-                      </button>
+                      {duplicate !== null && (
+                        <button
+                          type="button"
+                          className="secondary"
+                          aria-label={`Duplicate ${name}`}
+                          onClick={() =>
+                            append(duplicate ? duplicate(item, items) : structuredClone(item))
+                          }
+                        >
+                          Duplicate
+                        </button>
+                      )}
                       {reorder && (
                         <>
                           <button

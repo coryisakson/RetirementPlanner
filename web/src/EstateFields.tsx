@@ -8,8 +8,10 @@ import {
 } from "./api";
 import Explainer from "./Explainer";
 import { Check, Field, MoneyInput, PercentBox } from "./FormFields";
+import Advanced from "./Advanced";
 import { ageInYearText, isAmount, money } from "./format";
 import { personNames } from "./labels";
+import NumberInput from "./NumberInput";
 import RepeatingList from "./RepeatingList";
 
 const REL_LABELS: Record<string, string> = {
@@ -36,6 +38,23 @@ function choiceOf(estate: EstatePlan, accountId: string): string {
   if (!d || d.primary.length === 0) return "default";
   if (d.primary.length === 1) return d.primary[0].beneficiary;
   return "heirs";
+}
+
+/** An heir's age in the plan's first year from a stored birth date ("" when none). */
+function heirAge(birth: string, startYear: number): string {
+  const y = /^\d{4}-\d{2}-\d{2}$/.test(birth) ? Number(birth.slice(0, 4)) : NaN;
+  return Number.isFinite(y) ? String(startYear - y) : "";
+}
+
+/** The birth date stored for an age typed in: January 1 of the derived year ("" when blank). */
+function birthDateForAge(n: number | null, startYear: number): string {
+  if (n === null || !Number.isInteger(n) || n < 0 || n > 120) return "";
+  return `${String(startYear - n).padStart(4, "0")}-01-01`;
+}
+
+function heirAgeText(birth: string, startYear: number): string {
+  const a = heirAge(birth, startYear);
+  return a === "" ? "" : `${a} in ${startYear}`;
 }
 
 /** Step 11: heirs, death-related settings and the beneficiary of each account. */
@@ -90,7 +109,6 @@ export default function EstateFields({
     <fieldset aria-label="Estate">
       <legend>Estate: heirs and beneficiaries</legend>
       <Explainer id="estate" />
-      <p className="muted">Enter a death year on a person to model survivor years.</p>
       <RepeatingList<Heir>
         label="Heirs"
         noun="heir"
@@ -101,20 +119,20 @@ export default function EstateFields({
         columns={[
           { header: "Name", cell: (h) => h.name || h.id },
           { header: "Relationship", cell: (h) => REL_LABELS[h.relationship] },
-          { header: "Birth date", cell: (h) => h.birth_date },
+          { header: "Age", cell: (h) => heirAgeText(h.birth_date, scenario.start_year) },
           { header: "Other income ($/yr)", cell: (h) => money(Number(h.income)), numeric: true },
         ]}
         warn={(h) =>
           !h.birth_date
-            ? "Enter a birth date"
+            ? "Enter an age"
             : !Number.isFinite(Number(h.income)) || Number(h.income) < 0
               ? "The income is not a dollar amount of $0 or more"
               : null
         }
         empty="No heirs yet. Add the people who inherit; their income and filing status set the tax on inherited IRAs and plans."
+        duplicate={null}
         newItem={newHeir}
         ready={(h) => h.name.trim() !== "" && h.birth_date !== "" && isAmount(h.income)}
-        duplicate={(h) => ({ ...structuredClone(h), id: freshId(), name: `${h.name} copy` })}
         renderEditor={(h, update) => (
           <div className="row" aria-label={`Heir ${h.name || h.id}`}>
             <Field label="Heir name">
@@ -134,11 +152,16 @@ export default function EstateFields({
                 ))}
               </select>
             </Field>
-            <Field label="Birth date" hint={ageInYearText(h.birth_date, scenario.start_year)}>
-              <input
-                type="date"
-                value={h.birth_date}
-                onChange={(e) => update({ ...h, birth_date: e.target.value })}
+            <Field label="Age today" help="heir.age" hint="Your best guess is fine.">
+              <NumberInput
+                nullable
+                inputMode="numeric"
+                min={0}
+                max={120}
+                value={heirAge(h.birth_date, scenario.start_year)}
+                onValue={(n) =>
+                  update({ ...h, birth_date: birthDateForAge(n, scenario.start_year) })
+                }
               />
             </Field>
             <MoneyInput
@@ -160,46 +183,36 @@ export default function EstateFields({
                 <option value="hoh">Head of household</option>
               </select>
             </Field>
-            <Check
-              label="Disabled or chronically ill"
-              help="heir.disabled"
-              checked={h.disabled_or_chronically_ill ?? false}
-              onChange={(on) => update({ ...h, disabled_or_chronically_ill: on })}
-            />
+            <Advanced id="heir-more" title="More">
+              <Field label="Birth date" hint={ageInYearText(h.birth_date, scenario.start_year)}>
+                <input
+                  type="date"
+                  value={h.birth_date}
+                  onChange={(e) => update({ ...h, birth_date: e.target.value })}
+                />
+              </Field>
+              <Check
+                label="Disabled or chronically ill"
+                help="heir.disabled"
+                checked={h.disabled_or_chronically_ill ?? false}
+                onChange={(on) => update({ ...h, disabled_or_chronically_ill: on })}
+              />
+            </Advanced>
           </div>
         )}
       />
 
-      <Field label="Heirs draw inherited pre-tax money" help="estate.heir_policy">
-        <select
-          value={estate.heir_policy}
-          onChange={(e) => setEstate({ heir_policy: e.target.value as EstatePlan["heir_policy"] })}
-        >
-          <option value="tax_minimizing">Tax-minimizing (engine picks the schedule)</option>
-          <option value="even">Evenly over the 10 years</option>
-          <option value="back_loaded">Back-loaded (only RMDs, rest in year 10)</option>
-        </select>
-      </Field>
       {scenario.spouse && (
         <>
-          <Field label="Surviving spouse keeps inherited IRAs/plans" help="estate.spouse_election">
-            <select
-              value={estate.spouse_election}
-              onChange={(e) =>
-                setEstate({ spouse_election: e.target.value as EstatePlan["spouse_election"] })
-              }
-            >
-              <option value="treat_as_own">As their own (rollover)</option>
-              <option value="inherited_ira">As an inherited IRA (no 10% tax before 59½)</option>
-            </select>
-          </Field>
-          <Check
-            label="Survivor keeps a home for a dependent child (qualifying surviving spouse)"
-            help="estate.survivor_dependent_child"
-            checked={estate.survivor_dependent_child ?? false}
-            onChange={(on) => setEstate({ survivor_dependent_child: on })}
-          />
-          <Field label="Survivor spending (% of the couple's)" help="estate.survivor_spending">
+          <h3>If one of you dies first</h3>
+          <p className="muted">
+            To model it, set an early death year on a person in the Household tab.
+          </p>
+          <Field
+            label="Survivor spending (% of the couple's)"
+            help="estate.survivor_spending"
+            hint="Many plans use 70–80%."
+          >
             <PercentBox
               min={1}
               max={200}
@@ -214,40 +227,89 @@ export default function EstateFields({
               onChange={(v) => setEstate({ pension_survivor_share: v })}
             />
           </Field>
-          <Check
-            label="Elect portability of the first spouse's unused estate exclusion"
-            help="estate.portability"
-            checked={estate.portability ?? true}
-            onChange={(on) => setEstate({ portability: on })}
-          />
         </>
       )}
 
-      <h3>Beneficiary of each account</h3>
-      {scenario.accounts.map((a) => (
-        <Field
-          key={a.account.id}
-          label={`${a.account.name || a.account.id}`}
-          help="estate.beneficiary"
-        >
+      <Advanced id="estate-more" title="More options">
+        <Field label="Heirs draw inherited pre-tax money" help="estate.heir_policy">
           <select
-            aria-label={`Beneficiary of ${a.account.name || a.account.id}`}
-            value={choiceOf(estate, a.account.id)}
-            onChange={(e) => designate(a.account.id, e.target.value)}
+            value={estate.heir_policy}
+            onChange={(e) =>
+              setEstate({ heir_policy: e.target.value as EstatePlan["heir_policy"] })
+            }
           >
-            <option value="default">
-              {spouse ? `${spouse}, then the heirs equally` : "The heirs equally"}
-            </option>
-            {spouse && <option value="spouse">{spouse} only</option>}
-            {heirs.length > 1 && <option value="heirs">The heirs equally (skip the spouse)</option>}
-            {heirs.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name || h.id}
-              </option>
-            ))}
+            <option value="tax_minimizing">Lowest tax (the planner picks the schedule)</option>
+            <option value="even">Evenly over the 10 years</option>
+            <option value="back_loaded">Back-loaded (minimum withdrawals, rest in year 10)</option>
           </select>
         </Field>
-      ))}
+        {scenario.spouse && (
+          <>
+            <Field
+              label="Surviving spouse keeps inherited IRAs/plans"
+              help="estate.spouse_election"
+            >
+              <select
+                value={estate.spouse_election}
+                onChange={(e) =>
+                  setEstate({ spouse_election: e.target.value as EstatePlan["spouse_election"] })
+                }
+              >
+                <option value="treat_as_own">As their own (rollover)</option>
+                <option value="inherited_ira">As an inherited IRA (no 10% tax before 59½)</option>
+              </select>
+            </Field>
+            <Check
+              label="Survivor keeps a home for a dependent child (qualifying surviving spouse)"
+              help="estate.survivor_dependent_child"
+              checked={estate.survivor_dependent_child ?? false}
+              onChange={(on) => setEstate({ survivor_dependent_child: on })}
+            />
+            <Check
+              label="Elect portability of the first spouse's unused estate exclusion (usually yes)"
+              help="estate.portability"
+              checked={estate.portability ?? true}
+              onChange={(on) => setEstate({ portability: on })}
+            />
+          </>
+        )}
+      </Advanced>
+
+      <h3>Who gets each account</h3>
+      <p>
+        {spouse
+          ? `All accounts go to ${spouse} first, then the heirs in equal shares.`
+          : "All accounts go to the heirs in equal shares."}{" "}
+        You can change it for one account.
+      </p>
+      <Advanced id="estate-beneficiaries" title="Change for one account">
+        {scenario.accounts.map((a) => (
+          <Field
+            key={a.account.id}
+            label={`${a.account.name || a.account.id}`}
+            help="estate.beneficiary"
+          >
+            <select
+              aria-label={`Beneficiary of ${a.account.name || a.account.id}`}
+              value={choiceOf(estate, a.account.id)}
+              onChange={(e) => designate(a.account.id, e.target.value)}
+            >
+              <option value="default">
+                {spouse ? `${spouse}, then the heirs equally` : "The heirs equally"}
+              </option>
+              {spouse && <option value="spouse">{spouse} only</option>}
+              {heirs.length > 1 && (
+                <option value="heirs">The heirs equally (skip the spouse)</option>
+              )}
+              {heirs.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name || h.id}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ))}
+      </Advanced>
     </fieldset>
   );
 }

@@ -148,9 +148,7 @@ function Harness({ onScenario }: { onScenario: (s: Scenario) => void }) {
 
 test("estate sub-headings are h3, not h4 (no skipped heading level)", () => {
   render(<Harness onScenario={() => {}} />);
-  expect(
-    screen.getByRole("heading", { level: 3, name: "Beneficiary of each account" }),
-  ).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 3, name: "Who gets each account" })).toBeTruthy();
   expect(screen.queryAllByRole("heading", { level: 4 })).toEqual([]);
 });
 
@@ -220,8 +218,8 @@ test("heirs are summary rows with a drawer; Delete also drops their designations
   fireEvent.change(within(dialog).getByLabelText("Heir name"), { target: { value: "Sam" } });
   expect(last.estate!.heirs.at(-1)!.name).toBe("Sam");
   expect(screen.getByRole("dialog", { name: "Sam" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Duplicate Sam" }));
-  expect(last.estate!.heirs.at(-1)!.name).toBe("Sam copy");
+  // An heir is a person, not a template: there is no Duplicate (input-screens.md §13.2).
+  expect(screen.queryByRole("button", { name: "Duplicate Sam" })).toBeNull();
   const account = SAMPLE.accounts[0].account;
   fireEvent.change(
     screen.getByRole("combobox", { name: `Beneficiary of ${account.name || account.id}` }),
