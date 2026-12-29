@@ -6,12 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
-import {
-  locationsSummary,
-  LocationsSection,
-  profileSummary,
-  TimelineComparePanel,
-} from "./LocationPanel";
+import { locationsSummary, LocationsSection, TimelineComparePanel } from "./LocationPanel";
+import { placeUses } from "./PlaceCard";
 import LocationsPage from "./LocationsPage";
 import { blockedLabel, countryName, placeTitle, valueLabel } from "./placeLabels";
 import PlanSummary from "./PlanSummary";
@@ -72,8 +68,9 @@ test("the last move reads onward in the list summary and card summary; FEIE only
   expect(locationsSummary(PLAN)).toBe(
     "3 places; McCall, Idaho from 2026, then Stuttgart (copy) from 2035 onward",
   );
-  expect(profileSummary(PLAN, STUTTGART)).toBe("Stuttgart (copy) 2035 onward");
-  expect(profileSummary(PLAN, SULMONA)).toBe("Sulmona, Italy no move here yet");
+  // L-S5: the card says what uses the place; the last move still reads "onward".
+  expect(placeUses(PLAN, STUTTGART.id)).toEqual(["the 2035 move (2035 onward)"]);
+  expect(placeUses(PLAN, SULMONA.id)).toEqual([]);
 });
 
 test("the Where you live tab shows no codes and none of the old words", () => {

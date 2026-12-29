@@ -550,7 +550,12 @@ export const HELP: Record<string, HelpEntry> = {
     long: "Idaho taxes its residents on all income, even while you live abroad. Choose it if you have kept Idaho domicile; leave blank if you have established non-residency. No credit is given for German tax. Social Security is exempt in Idaho.",
   },
   "location.living_cost_multiplier": {
-    short: "Scales this place's living costs: 1 is the profile's figure, 0.8 is 20% cheaper.",
+    short:
+      "Your spending in this place compared with what you entered: 100% is the same, 80% is 20% cheaper, 120% is 20% dearer.",
+  },
+  "location.fill_in": {
+    short:
+      "A value this place's source left empty. What you type is saved with the plan as provided by you, with today's date, and the runs that needed it then run.",
   },
   "location.add_profile": {
     short: "Copy a place from the library into this plan so the timeline can use it.",
@@ -931,7 +936,7 @@ export const EXPLAINERS: Record<string, ExplainerEntry> = {
       "With no entry, or before the first one, the plan's location counts as where you live, from the start year.",
       "The place you live adds its local tax, any special regime, health and living costs from its profile.",
       "Choose a state of domicile if a state keeps taxing you as a resident while you live abroad. In years you live in that state it is taxed once, as where you live.",
-      "Profiles are copied into the plan, so editing one here does not change the library.",
+      "Each place is copied into the plan. A value you fill in or change on its card stays in this plan; the Places library is not changed. When the library has newer values, the card offers them for review: nothing changes until you apply them.",
     ],
     simplifications: [
       "Foreign currency amounts use one fixed exchange rate for every year.",

@@ -4,6 +4,8 @@ import { vi, type MockInstance } from "vitest";
 import type {
   AcaMetrics,
   CumulativeBenefits,
+  LocationEntry,
+  LocationProfile,
   OptimizerJob,
   RecommendationRun,
   RecommendationWeights,
@@ -23,6 +25,31 @@ import {
   SAMPLE,
   TIMELINES,
 } from "./testFixtures";
+import { valueLabel } from "./placeLabels";
+
+/** The server's place check, simplified: every empty value (Medicaid only for a US place), an
+ * amount unless it is the Medicaid yes/no or a list of bands (a table). */
+export function inspectPlace(p: LocationProfile): LocationEntry {
+  const unverified: LocationEntry["unverified"] = [];
+  const walk = (node: unknown, path: string) => {
+    if (node === null || typeof node !== "object") return;
+    if (!Array.isArray(node) && "value" in node) {
+      const leaf = node as { value: unknown; todo?: string | null };
+      if (leaf.value === null && (p.us_resident || path !== "medicaid_expansion"))
+        unverified.push({
+          path,
+          label: valueLabel(path),
+          todo: leaf.todo ?? "",
+          kind: path === "medicaid_expansion" ? "yes_no" : /bands$/.test(path) ? "other" : "amount",
+        });
+      return;
+    }
+    if (Array.isArray(node)) node.forEach((x, i) => walk(x, `${path}[${i}]`));
+    else for (const [k, x] of Object.entries(node)) walk(x, path ? `${path}.${k}` : k);
+  };
+  walk(p, "");
+  return { profile: p, builtin: false, unverified, assumptions: [], updated_at: null };
+}
 
 /** Synthetic ACA metrics for the two sides of the fake strategy comparison. */
 export const ACA_A: AcaMetrics = {
@@ -413,6 +440,8 @@ export function fakeServer(): FakeServer {
         better: "b",
       });
     }
+    if (path === "/api/locations/inspect" && method === "POST")
+      return json(inspectPlace(body as LocationProfile));
     if (path === "/api/locations" && method === "GET") return json(LOCATIONS);
     if (path === "/api/locations" && method === "POST")
       return json({ profile: body, builtin: false, unverified: [], assumptions: [] }, 201);

@@ -90,6 +90,8 @@ test("the taxable yields, exchange rates and living costs are folded away too", 
   openTab("Where you live");
   // L-S3: an empty exchange rate is not folded: it is asked for on the place's card.
   expect(screen.getByLabelText("US dollars per EUR").closest("details")).toBeNull();
-  for (const d of screen.getAllByText(/^Advanced: living costs/))
-    expect((d.closest("details") as HTMLDetailsElement).open).toBe(false);
+  // L-S5: living costs are a percent on each place's card, under "About your household here".
+  expect(screen.queryByText(/^Advanced: living costs/)).toBeNull();
+  for (const box of screen.getAllByLabelText(/: living costs here vs your spending \(%\)$/))
+    expect(box.closest("details")).toBeNull();
 });

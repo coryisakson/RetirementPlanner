@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   compareTimelines,
   listLocations,
@@ -13,7 +13,6 @@ import {
   type TimelineCandidate,
   type TimelineRow,
 } from "./api";
-import Advanced from "./Advanced";
 import { BUCKET_LABEL, BUCKETS, budgetBuckets, type Bucket } from "./costBuckets";
 import CostNotices from "./CostNotices";
 import { effectiveTimeline, housingNotices, planEnd } from "./costWarnings";
@@ -25,7 +24,7 @@ import NumberInput from "./NumberInput";
 import PageAnswer from "./PageAnswer";
 import PhoneCards from "./PhoneCards";
 import { blockedLabel, placeTitle } from "./placeLabels";
-import { ProfileFacts } from "./ProfileFacts";
+import PlaceCard from "./PlaceCard";
 import RepeatingList from "./RepeatingList";
 import WhereYouLive, {
   homeAway,
@@ -38,6 +37,8 @@ import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable"
 import { Collapsible } from "./Tabs";
 
 export { planPlaces };
+
+const UNDO_MS = 5000;
 
 const POLICIES: [MortgagePolicy, string][] = [
   ["keep", "Keep (contract payments)"],
@@ -57,26 +58,6 @@ const NEW_MORTGAGE: MortgagePlan = {
 
 export function nameOf(p: LocationProfile | undefined, id: string): string {
   return p ? p.name || p.id : id;
-}
-
-/** The years a place is lived in: "2035-2045", "2046 onward" (the last move has no end). */
-function yearsAt(scenario: Scenario, id: string): string[] {
-  const t = scenario.location_timeline ?? [];
-  return t
-    .map((s, i) => ({ s, last: i + 1 >= t.length, end: t[i + 1]?.start_year - 1 }))
-    .filter(({ s }) => s.location_id === id)
-    .map(({ s, last, end }) => (last ? `${s.start_year} onward` : `${s.start_year}-${end}`));
-}
-
-/** One-line summary of a place for its collapsed header: "Stuttgart 2035-2045, FEIE on". FEIE
- * is named only when someone claims it (most people abroad are retired, with no wages). */
-export function profileSummary(scenario: Scenario, p: LocationProfile): string {
-  const years = yearsAt(scenario, p.id);
-  const feie = (scenario.location_timeline ?? []).some(
-    (s) => s.location_id === p.id && Object.values(s.feie ?? {}).some((c) => c?.claim_feie),
-  );
-  const where = years.length ? years.join(", ") : "no move here yet";
-  return `${nameOf(p, p.id)} ${where}${feie ? ", FEIE on" : ""}`;
 }
 
 export function locationsSummary(scenario: Scenario): string {
@@ -163,6 +144,12 @@ export function LocationsSection({
   const profiles = scenario.locations ?? [];
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const [pick, setPick] = useState("");
+  const [removed, setRemoved] = useState<{ prior: LocationProfile[]; text: string } | null>(null);
+  useEffect(() => {
+    if (removed === null) return;
+    const t = setTimeout(() => setRemoved(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [removed]);
   const setProfile = (p: LocationProfile) =>
     onChange({ ...scenario, locations: profiles.map((x) => (x.id === p.id ? p : x)) });
   const fx = scenario.assumptions.fx ?? {};
@@ -201,77 +188,37 @@ export function LocationsSection({
       <ul className="profiles">
         {profiles.map((p) => (
           <li key={p.id}>
-            <Collapsible
-              id={`location.${p.id}`}
-              title={placeTitle(p)}
-              summary={profileSummary(scenario, p)}
-            >
-              {p.currency && cardFx(p.currency) && (
-                <div className="needed-field">
-                  <Field label={`Needed: 1 ${p.currency} = $`} help="assumptions.fx">
-                    <NumberInput
-                      step={0.0001}
-                      aria-label={`US dollars per ${p.currency}`}
-                      value={fx[p.currency]}
-                      onValue={(_, text) => setFx(p.currency!, text)}
-                    />
-                  </Field>
-                </div>
-              )}
-              {p.special_regime && (
-                <details className="regime-checklist">
-                  <summary>{p.special_regime.name}: eligibility checklist</summary>
-                  {p.special_regime.checklist.map((c, i) => (
-                    <label key={c.key} className="check">
-                      <input
-                        type="checkbox"
-                        checked={c.ticked}
-                        onChange={(e) =>
-                          setProfile({
-                            ...p,
-                            special_regime: {
-                              ...p.special_regime!,
-                              checklist: p.special_regime!.checklist.map((x, j) =>
-                                j === i ? { ...x, ticked: e.target.checked } : x,
-                              ),
-                            },
-                          })
-                        }
-                      />
-                      {c.label}
-                    </label>
-                  ))}
-                  <p className="muted">
-                    The regime applies only when every item is ticked; then for{" "}
-                    {p.special_regime.duration_years.value ?? "?"} years from the move, after which
-                    the normal settings apply.
-                  </p>
-                </details>
-              )}
-              <ProfileFacts profile={p} onChange={setProfile} />
-              <Advanced id="profile" title="Advanced: living costs">
-                <Field label="Living-cost multiplier" help="location.living_cost_multiplier" inline>
-                  <NumberInput
-                    step={0.05}
-                    min={0.1}
-                    value={p.living_cost?.multiplier ?? "1"}
-                    onValue={(_, text) =>
-                      setProfile({
-                        ...p,
-                        living_cost: {
-                          extra_annual: "0",
-                          ...p.living_cost,
-                          multiplier: text,
-                        },
-                      })
-                    }
-                  />
-                </Field>
-              </Advanced>
-            </Collapsible>
+            <PlaceCard
+              scenario={scenario}
+              profile={p}
+              library={library.data?.find((e) => e.profile.id === p.id)}
+              fxShown={!!p.currency && cardFx(p.currency)}
+              fx={p.currency ? fx[p.currency] : undefined}
+              onFx={(text) => setFx(p.currency!, text)}
+              onChange={setProfile}
+              onRemove={() => {
+                setRemoved({ prior: profiles, text: `${placeTitle(p)} removed from this plan.` });
+                onChange({ ...scenario, locations: profiles.filter((x) => x.id !== p.id) });
+              }}
+            />
           </li>
         ))}
       </ul>
+      {removed && (
+        <p className="muted undo-toast" role="status">
+          {removed.text}{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              onChange({ ...scenario, locations: removed.prior });
+              setRemoved(null);
+            }}
+          >
+            Undo
+          </button>
+        </p>
+      )}
       <div className="row">
         <Field label="Add a place from the library" help="location.add_profile">
           <select value={pick} onChange={(e) => setPick(e.target.value)}>

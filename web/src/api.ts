@@ -435,11 +435,15 @@ export interface PropertyPlan {
   depreciable_basis?: Dec | null;
 }
 
+/** The box an empty value needs: a yes/no, a share (entered as a percent), an amount in the
+ * place's currency, a plain or whole number; "other" is a table (edited in the library). */
+export type ValueKind = "yes_no" | "rate" | "amount" | "number" | "whole" | "other";
+
 export interface LocationEntry {
   profile: LocationProfile;
   builtin: boolean;
   /** `path` is for the JSON editor; the screen shows `label`. */
-  unverified: { path: string; label: string; todo: string }[];
+  unverified: { path: string; label: string; todo: string; kind?: ValueKind }[];
   assumptions: string[];
   updated_at: string | null;
   /** Values that run but an official source disagrees with (TODO(verify) on a set value). */
@@ -1674,6 +1678,11 @@ export async function updateLocation(profile: LocationProfile): Promise<Location
   return parse<LocationEntry>(
     await fetch(`/api/locations/${encodeURIComponent(profile.id)}`, send("PUT", profile)),
   );
+}
+
+/** Check a plan's copy of a place (its empty and disputed values, labelled); nothing is saved. */
+export async function inspectLocation(profile: LocationProfile): Promise<LocationEntry> {
+  return parse<LocationEntry>(await fetch("/api/locations/inspect", send("POST", profile)));
 }
 
 export async function deleteLocation(id: string): Promise<void> {

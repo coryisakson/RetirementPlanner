@@ -74,7 +74,9 @@ test("location sub-headings are h3, not h4 (no skipped heading level)", () => {
   fakeServer();
   wrap(<Harness onScenario={() => {}} />);
   expect(screen.getByRole("heading", { level: 3, name: "Places in this plan" })).toBeTruthy();
-  expect(screen.queryAllByRole("heading", { level: 4 })).toEqual([]);
+  // L-S5: the only h4s are a place card's own sections, under that h3.
+  const h4 = screen.queryAllByRole("heading", { level: 4 }).map((h) => h.textContent);
+  expect(new Set(h4)).toEqual(new Set(["About your household here"]));
 });
 
 test("Now and each move are rows; a move's year commits on blur and never passes a neighbour", () => {

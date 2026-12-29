@@ -487,7 +487,7 @@ test("locations, each profile and the mortgage collapse to a summary and remembe
   fireEvent.click(stuttgart);
   expect(stuttgart).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByTestId(`summary-location.${STUTTGART.id}`)).toHaveTextContent(
-    "Stuttgart (copy) 2035 onward, FEIE on",
+    "Used by: the 2035 move (2035 onward) · FEIE on",
   );
   // The other place stays open.
   expect(screen.getByRole("button", { name: /^McCall/ })).toHaveAttribute("aria-expanded", "true");

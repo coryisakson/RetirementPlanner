@@ -2713,6 +2713,49 @@ button.move-row:hover {
   background: #fff8e5;
 }
 
+/* A place in the plan (L-S5): status line, values to fill in (amber), library update. */
+.place-status {
+  margin: 0 0 0.5rem;
+}
+.to-fill-in {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem;
+  border: 1px solid #d4a72c;
+  border-radius: 4px;
+  background: #fff8e5;
+}
+.to-fill-in h4,
+.collapsible-body h4 {
+  margin: 0.5rem 0 0.25rem;
+}
+.fill-in p.small {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+.library-update {
+  margin: 0.75rem 0;
+  padding: 0.5rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+.place-remove {
+  margin-top: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.place-remove span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal; /* .row-actions is nowrap */
+}
+@media (max-width: 640px) {
+  .place-remove button,
+  .library-update button {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 899px) {
   .year-strip {
     display: none;
