@@ -32,7 +32,11 @@ const REPORT: CheckReport = {
   ok: true,
   profile: PROFILE,
   repairs: [
-    { path: "medicaid_expansion", message: "medicaid_expansion was missing: set to unknown." },
+    {
+      path: "medicaid_expansion",
+      label: "Medicaid expansion status",
+      message: "Medicaid expansion status was missing: set to unknown.",
+    },
   ],
   unresolved: [
     {
@@ -80,7 +84,7 @@ function open() {
 test("the page explains profiles and offers the AI panel above the list", async () => {
   stubServer();
   const panel = await open();
-  expect(screen.getByRole("region", { name: "What is a location profile?" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "What is a place?" })).toBeTruthy();
   expect(screen.getByText(/per city only when the city has its own income tax/)).toBeTruthy();
   expect(within(panel).getByText(/unverified and are saved as unverified/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Start from blank" })).toBeTruthy();
@@ -161,37 +165,44 @@ test("check reply lists what was fixed and what is unknown, then Review opens th
   });
   expect(within(report).getByText("Fixed for you")).toBeTruthy();
   expect(within(report).getByText(/was missing: set to unknown/)).toBeTruthy();
+  // L-S2: labels, never the value's path.
+  expect(report.textContent).not.toMatch(/medicaid_expansion/);
   expect(within(report).getByText("Still unknown (blocks only runs that need them)")).toBeTruthy();
   expect(within(report).getByText(/blocks only the runs that need it/)).toBeTruthy();
   expect(within(report).getByText("No problems.")).toBeTruthy();
   fireEvent.click(within(report).getByRole("button", { name: "Review and create" }));
-  const editor = (await screen.findByLabelText("Profile JSON")) as HTMLTextAreaElement;
+  const editor = (await screen.findByLabelText("Place JSON")) as HTMLTextAreaElement;
   expect(JSON.parse(editor.value)).toEqual(PROFILE);
-  expect(screen.getByRole("button", { name: "Create profile" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Create place" })).toBeTruthy();
 });
 
-test("problems disable Review and create and are listed with their path", async () => {
+test("problems disable Review and create and are listed with their plain label", async () => {
   stubServer({
     ok: false,
     profile: { ...PROFILE, fpl_area: "Mars" },
     repairs: [],
     unresolved: [],
     errors: [
-      { path: "fpl_area", message: "Input should be 'contiguous_48_and_dc', 'alaska' or 'hawaii'" },
+      {
+        path: "fpl_area",
+        label: "Poverty-line area",
+        message: "Input should be 'contiguous_48_and_dc', 'alaska' or 'hawaii'",
+      },
     ],
   });
   const panel = await open();
   fireEvent.change(within(panel).getByLabelText("AI reply"), { target: { value: "{}" } });
   fireEvent.click(within(panel).getByRole("button", { name: "Check reply" }));
   const report = await within(panel).findByLabelText("Reply check report");
-  expect(within(report).getByText("fpl_area")).toBeTruthy();
+  expect(within(report).getByText("Poverty-line area")).toBeTruthy();
+  expect(within(report).queryByText("fpl_area")).toBeNull();
   expect(within(report).getByText(/Input should be/)).toBeTruthy();
   const create = within(report).getByRole("button", {
     name: "Review and create",
   }) as HTMLButtonElement;
   expect(create.disabled).toBe(true);
   fireEvent.click(create);
-  expect(screen.queryByLabelText("Profile JSON")).toBeNull();
+  expect(screen.queryByLabelText("Place JSON")).toBeNull();
 });
 
 test("editing the reply clears a stale report", async () => {

@@ -433,8 +433,14 @@ export const LOCATIONS: LocationEntry[] = [
   {
     profile: SULMONA,
     builtin: true,
-    unverified: [{ path: "local_tax.tables[0].schedule", todo: "TODO(verify) IRPEF" }],
-    assumptions: ["roth_distributions: taxable like a pension"],
+    unverified: [
+      {
+        path: "local_tax.tables[0].schedule",
+        label: "Income tax rates (table 1)",
+        todo: "TODO(verify) IRPEF",
+      },
+    ],
+    assumptions: ["Roth distributions: taxable like a pension"],
     updated_at: null,
   },
   {
@@ -446,6 +452,7 @@ export const LOCATIONS: LocationEntry[] = [
     disputed: [
       {
         path: "local_tax.surcharges[0].rate",
+        label: "Income tax surcharge rate (1)",
         todo: "TODO(verify) official source says 1.67% / 2.87% / 3.33%",
       },
     ],

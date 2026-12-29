@@ -21,7 +21,7 @@ const TESTS: [FeieTest, string][] = [
 export const REVOCATION_NOTE =
   "IRC 911(e): once made, the election applies to that year and every later year until you " +
   "revoke it. After revoking you cannot choose it again for 5 tax years without IRS consent. " +
-  "Unchecking the box on a later segment abroad is treated as a revocation and flagged.";
+  "Unchecking the box after a later move abroad is treated as a revocation and flagged.";
 
 export const EARNED_ONLY =
   "FEIE only excludes foreign EARNED income (wages and self-employment income for work done " +
@@ -31,7 +31,7 @@ export const EARNED_ONLY =
 /** The last year of the segment (the year before the next segment starts, or the plan end). */
 function segmentYears(s: Scenario, i: number): [number, number] {
   const t = s.location_timeline ?? [];
-  const end = i + 1 < t.length ? t[i + 1].start_year - 1 : (s.end_year ?? 9999);
+  const end = i + 1 < t.length ? t[i + 1].start_year - 1 : (s.end_year ?? Infinity);
   return [t[i].start_year, end];
 }
 
@@ -69,7 +69,7 @@ export function FeieSegmentFields({
   const earlier = (owner: Owner) =>
     (scenario.location_timeline ?? []).slice(0, index).some((s) => s.feie?.[owner]?.claim_feie);
   return (
-    <fieldset className="feie" aria-label={`Segment ${index + 1} FEIE`}>
+    <fieldset className="feie" aria-label={`Move ${index + 1} FEIE`}>
       <legend>Foreign earned income exclusion (Form 2555)</legend>
       {people.map(([owner, who]) => {
         const c: FeieClaim = seg.feie?.[owner] ?? { claim_feie: false };
@@ -79,7 +79,7 @@ export function FeieSegmentFields({
             <Check
               label={`${who}: Claim foreign earned income exclusion (Form 2555)`}
               help="feie.claim"
-              ariaLabel={`${who}: claim foreign earned income exclusion (Form 2555), segment ${index + 1}`}
+              ariaLabel={`${who}: claim foreign earned income exclusion (Form 2555), move ${index + 1}`}
               checked={c.claim_feie}
               onChange={(on) => set(owner, { claim_feie: on })}
             />
@@ -91,7 +91,7 @@ export function FeieSegmentFields({
             )}
             {!c.claim_feie && earlier(owner) && (
               <p className="warn">
-                Unchecked after an earlier FEIE segment: this revokes the election (IRC 911(e)).
+                Unchecked after an earlier move with FEIE: this revokes the election (IRC 911(e)).
               </p>
             )}
             {c.claim_feie && (
@@ -99,7 +99,7 @@ export function FeieSegmentFields({
                 <Check
                   label="also housing exclusion"
                   help="feie.housing"
-                  ariaLabel={`${who}: also housing exclusion, segment ${index + 1}`}
+                  ariaLabel={`${who}: also housing exclusion, move ${index + 1}`}
                   checked={c.claim_housing_exclusion ?? false}
                   onChange={(on) => set(owner, { claim_housing_exclusion: on })}
                 />
@@ -117,7 +117,7 @@ export function FeieSegmentFields({
                 )}
                 <Field label="Qualifying test" help="feie.test">
                   <select
-                    aria-label={`${who}: qualifying test, segment ${index + 1}`}
+                    aria-label={`${who}: qualifying test, move ${index + 1}`}
                     value={c.test ?? "auto"}
                     onChange={(e) => set(owner, { test: e.target.value as FeieTest })}
                   >

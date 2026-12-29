@@ -78,7 +78,9 @@ test("Income: wages, Social Security and the two switches", async () => {
     claim_age_years: 70,
   });
   expect(screen.getByLabelText(/Claim as early as possible/)).toBeDisabled();
-  expect(screen.queryByLabelText("State of domicile")).not.toBeInTheDocument();
+  expect(
+    screen.queryByLabelText("A state that still taxes you after you leave"),
+  ).not.toBeInTheDocument();
 });
 
 test("Spending: annual amount, inflation switch and one-off items", async () => {

@@ -54,7 +54,7 @@ test("the picker lists the five modes in the review's order", () => {
     "A pinned version",
     "A strategy preset",
     "An ACA income limit",
-    "A location timeline",
+    "Where to live",
     "Another plan or version",
   ]);
   expect(defaultCompareMode(0)).toBe("strategy");

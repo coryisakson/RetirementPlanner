@@ -24,6 +24,7 @@ from planner_api.location_schema import location_schema
 from planner_api.plans import Db
 from planner_api.projection import rules_dir
 from planner_engine.locations import LocationProfile, load_location_dir
+from planner_engine.locations.labels import value_label
 from planner_engine.rules.models import TODO_MARKER
 from planner_engine.rules.requirements import iter_leaves
 
@@ -42,7 +43,8 @@ def seeds() -> dict[str, LocationProfile]:
 
 
 class Unverified(BaseModel):
-    path: str
+    path: str  # for the JSON editor; the screen shows `label`
+    label: str
     todo: str
 
 
@@ -62,18 +64,22 @@ def _entry(p: LocationProfile, builtin: bool, updated: datetime | None = None) -
     # US Medicaid expansion means nothing for a place abroad (the cliffs skip Medicaid when not
     # US-resident), so its null is not a value to check there. Display only: the profile is kept.
     nulls = [
-        Unverified(path=path, todo=leaf.todo or "")
+        Unverified(path=path, label=value_label(path), todo=leaf.todo or "")
         for path, leaf in leaves
         if leaf.is_null and (p.us_resident or path != "medicaid_expansion")
     ]
     disputed = [
-        Unverified(path=path, todo=leaf.todo)
+        Unverified(path=path, label=value_label(path), todo=leaf.todo)
         for path, leaf in leaves
         if not leaf.is_null and leaf.todo and TODO_MARKER in leaf.todo
     ]
     notes: list[str] = []
     if p.local_tax is not None:
-        notes = [f"{t}: {r.assumption}" for t, r in p.local_tax.income.items() if r.assumption]
+        notes = [
+            f"{t.replace('_', ' ').capitalize()}: {r.assumption}"
+            for t, r in p.local_tax.income.items()
+            if r.assumption
+        ]
     return LocationEntry(
         profile=p,
         builtin=builtin,

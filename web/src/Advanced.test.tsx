@@ -87,7 +87,7 @@ test("the taxable yields, exchange rates and living costs are folded away too", 
   const yields = fold(/^Advanced: dividends and gains paid out/);
   expect(yields.open).toBe(false);
   expect(within(yields).getByLabelText("Average dividend yield (%)")).toBeInTheDocument();
-  openTab("Locations and timeline");
+  openTab("Where you live");
   expect(fold(/^Advanced: exchange rates/).open).toBe(false);
   for (const d of screen.getAllByText(/^Advanced: living costs/))
     expect((d.closest("details") as HTMLDetailsElement).open).toBe(false);

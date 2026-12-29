@@ -438,11 +438,12 @@ export interface PropertyPlan {
 export interface LocationEntry {
   profile: LocationProfile;
   builtin: boolean;
-  unverified: { path: string; todo: string }[];
+  /** `path` is for the JSON editor; the screen shows `label`. */
+  unverified: { path: string; label: string; todo: string }[];
   assumptions: string[];
   updated_at: string | null;
   /** Values that run but an official source disagrees with (TODO(verify) on a set value). */
-  disputed?: { path: string; todo: string }[];
+  disputed?: { path: string; label: string; todo: string }[];
 }
 
 /** A one-time spending item (engine OneOffSpending): nominal dollars of `year`; label may be "". */
@@ -1699,9 +1700,10 @@ export interface AiKit {
 export interface CheckReport {
   ok: boolean;
   profile: LocationProfile | null;
-  repairs: { path: string; message: string }[];
+  /** `message` starts with `label`; `path` is for the JSON editor only. */
+  repairs: { path: string; label: string; message: string }[];
   unresolved: { path: string; label: string; affects: string; kind: string }[];
-  errors: { path: string; message: string }[];
+  errors: { path: string; label: string; message: string }[];
 }
 
 /** The schema, a worked example and the prompt to paste into an AI chat for a new place. */

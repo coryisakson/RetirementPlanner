@@ -115,7 +115,7 @@ export default function App() {
             <nav>
               <a href="#/">← All plans</a>
             </nav>
-            <h2 className="page-title">Location profiles</h2>
+            <h2 className="page-title">Places library</h2>
             <LocationsPage />
           </>
         ) : planId === null ? (

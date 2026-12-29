@@ -1497,7 +1497,7 @@ function Editor({
                 <PageAnswer>
                   {pins.length > 0
                     ? `${pins.length} pinned option${pins.length === 1 ? "" : "s"}. Pick what to compare this plan with below.`
-                    : "Nothing compared yet: compare this plan with a strategy preset, an ACA income limit, a location timeline or another plan or version below, or pin saved versions from the strategy bar to see them side by side."}
+                    : "Nothing compared yet: compare this plan with a strategy preset, an ACA income limit, where to live or another plan or version below, or pin saved versions from the strategy bar to see them side by side."}
                 </PageAnswer>
                 <CompareModes
                   mode={compareMode}

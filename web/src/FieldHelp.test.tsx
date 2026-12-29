@@ -151,10 +151,10 @@ test("locations and housing fields all have a ? or are exempt, drawers included"
     home: { value: "500000.00", location_id: "us-id-mccall" },
     properties: [lot],
   });
-  openTab("Locations and timeline");
+  openTab("Where you live");
   const loc = document.getElementById("input-panel-locations") as HTMLElement;
   expect(unhelped(loc), "locations").toEqual([]);
-  fireEvent.click(within(loc).getByRole("button", { name: "Edit Segment 2, from 2030" }));
+  fireEvent.click(within(loc).getByRole("button", { name: "Edit Move 2, from 2030" }));
   const seg = screen.getByRole("dialog");
   expect(unhelped(seg), "segment").toEqual([]);
   // The exclusion block shows for a non-US segment: tick its boxes to show every field.

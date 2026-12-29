@@ -480,15 +480,16 @@ function Sections() {
 test("locations, each profile and the mortgage collapse to a summary and remember it", () => {
   fakeServer();
   const first = wrap(<Sections />);
-  const stuttgart = screen.getByRole("button", { name: "Stuttgart (copy) (DE, EUR)" });
+  // L-S2: the place and its country by name, not "(DE, EUR)".
+  const stuttgart = screen.getByRole("button", { name: "Stuttgart (copy), Germany" });
   expect(stuttgart).toHaveAttribute("aria-expanded", "true");
   expect(screen.queryByTestId(`summary-location.${STUTTGART.id}`)).toBeNull();
   fireEvent.click(stuttgart);
   expect(stuttgart).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByTestId(`summary-location.${STUTTGART.id}`)).toHaveTextContent(
-    "Stuttgart (copy) 2035-2045, FEIE on",
+    "Stuttgart (copy) 2035 onward, FEIE on",
   );
-  // The other profile stays open.
+  // The other place stays open.
   expect(screen.getByRole("button", { name: /McCall/ })).toHaveAttribute("aria-expanded", "true");
 
   const mortgage = screen.getByRole("button", { name: "Mortgage" });
@@ -498,17 +499,17 @@ test("locations, each profile and the mortgage collapse to a summary and remembe
     "$300,000 at 6.50%, 240 months left, Keep",
   );
 
-  const all = screen.getByRole("button", { name: "Locations and timeline" });
+  const all = screen.getByRole("button", { name: "Where you live" });
   fireEvent.click(all);
-  expect(screen.queryByRole("button", { name: "Add segment" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add a move" })).toBeNull();
   expect(screen.getByTestId("summary-locations")).toHaveTextContent(
-    "2 profiles; McCall, Idaho from 2026, then Stuttgart (copy) from 2035",
+    "2 places; McCall, Idaho from 2026, then Stuttgart (copy) from 2035",
   );
 
   // Reload: the collapsed state is remembered.
   first.unmount();
   wrap(<Sections />);
-  expect(screen.getByRole("button", { name: "Locations and timeline" })).toHaveAttribute(
+  expect(screen.getByRole("button", { name: "Where you live" })).toHaveAttribute(
     "aria-expanded",
     "false",
   );
@@ -516,8 +517,8 @@ test("locations, each profile and the mortgage collapse to a summary and remembe
     "aria-expanded",
     "false",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Locations and timeline" }));
-  expect(screen.getByRole("button", { name: "Stuttgart (copy) (DE, EUR)" })).toHaveAttribute(
+  fireEvent.click(screen.getByRole("button", { name: "Where you live" }));
+  expect(screen.getByRole("button", { name: "Stuttgart (copy), Germany" })).toHaveAttribute(
     "aria-expanded",
     "false",
   );

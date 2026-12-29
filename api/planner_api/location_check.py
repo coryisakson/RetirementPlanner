@@ -26,6 +26,7 @@ from pydantic import BaseModel, ValidationError
 from planner_api.location_prompt import AI_SOURCE_PREFIX, slugify
 from planner_api.location_schema import location_schema
 from planner_engine.locations import LocationProfile
+from planner_engine.locations.labels import value_label
 from planner_engine.locations.models import USER_SOURCE_PREFIX
 from planner_engine.rules.models import TODO_MARKER
 from planner_engine.rules.requirements import iter_leaves
@@ -36,13 +37,19 @@ ID_MAX = 80
 
 
 class Repair(BaseModel):
-    path: str
-    message: str
+    path: str  # for the JSON editor; the screen shows `label` and `message`
+    label: str
+    message: str  # starts with `label`, never with the path
 
 
 class Problem(BaseModel):
     path: str
+    label: str
     message: str
+
+
+def _problem(path: str, message: str) -> Problem:
+    return Problem(path=path, label=value_label(path), message=message)
 
 
 class Unresolved(BaseModel):
@@ -158,8 +165,10 @@ class _Fixer:
         self.repairs: list[Repair] = []
         self.entered: list[str] = []  # leaves given today's date as the date entered
 
-    def note(self, path: str, message: str) -> None:
-        self.repairs.append(Repair(path=path, message=message))
+    def note(self, path: str, rest: str) -> None:
+        """Record a repair: the message is the value's plain label followed by `rest`."""
+        label = value_label(path)
+        self.repairs.append(Repair(path=path, label=label, message=f"{label} {rest}"))
 
     # identity
     def identity(self) -> None:
@@ -167,7 +176,7 @@ class _Fixer:
             v = self.data.get(key)
             if isinstance(v, str) and v != v.strip().upper():
                 self.data[key] = v.strip().upper()
-                self.note(key, f"{key} upper-cased to {self.data[key]}.")
+                self.note(key, f"upper-cased to {self.data[key]}.")
         raw = self.data.get("id")
         base = slugify(raw) if isinstance(raw, str) else ""
         if not base:
@@ -179,8 +188,8 @@ class _Fixer:
             pid = f"{base}-{n}"
             n += 1
         if pid != raw:
-            why = "already used by another profile" if base in self.taken else "made a slug"
-            self.note("id", f"id {raw!r} {why}: now {pid!r}.")
+            why = "already used by another place" if base in self.taken else "made a slug"
+            self.note("id", f"{raw!r} {why}: now {pid!r}.")
         self.data["id"] = pid
 
     def medicaid(self) -> None:
@@ -188,7 +197,7 @@ class _Fixer:
             self.data["medicaid_expansion"] = null_leaf("Medicaid expansion status not given")
             self.note(
                 "medicaid_expansion",
-                "medicaid_expansion was missing: set to unknown (Medicaid is then not evaluated).",
+                "was missing: set to unknown (Medicaid is then not evaluated).",
             )
 
     # leaves
@@ -209,37 +218,31 @@ class _Fixer:
         leaf = parent[key]
         if not isinstance(leaf, dict) or "value" not in leaf:
             parent[key] = null_leaf(f"AI gave {json.dumps(leaf)[:60]} without a source")
-            self.note(where, f"{where} was not a {{value, source}} leaf: replaced with unknown.")
+            self.note(where, "had no value with a source: replaced with unknown.")
             return
         if leaf["value"] is None:
             if not isinstance(leaf.get("todo"), str) or TODO_MARKER not in leaf["todo"]:
                 leaf["todo"] = f"{TODO_MARKER} value not given"
-                self.note(where, f"{where} is unknown but had no TODO note: one added.")
+                self.note(where, "is unknown but had no TODO note: one added.")
             return
         source = leaf.get("source")
         if not isinstance(source, str) or not source.strip():
             leaf["source"] = f"{AI_SOURCE_PREFIX}source not given"
-            self.note(where, f"{where} had a value but no source: marked 'source not given'.")
+            self.note(where, "had a value but no source: marked 'source not given'.")
         elif source.startswith(AI_SOURCE_PREFIX):
             pass
         elif source.startswith(USER_SOURCE_PREFIX):
             leaf["source"] = f"{AI_SOURCE_PREFIX}{source.removeprefix(USER_SOURCE_PREFIX)}"
-            self.note(
-                where, f"{where} source rewritten to say it came from an AI chat (unverified)."
-            )
+            self.note(where, "source rewritten to say it came from an AI chat (unverified).")
         elif source.startswith("https://"):
             leaf["source"] = f"{AI_SOURCE_PREFIX}{source}"
-            self.note(
-                where, f"{where} cites a page but an AI reply is unverified: source marked as such."
-            )
+            self.note(where, "cites a page but an AI reply is unverified: source marked as such.")
         else:
             leaf["source"] = f"{AI_SOURCE_PREFIX}source not given"
-            self.note(where, f"{where} had an invalid source ({source[:40]!r}): replaced.")
+            self.note(where, f"had an invalid source ({source[:40]!r}): replaced.")
         verified = leaf.get("verified")
         if verified is True:
-            self.note(
-                where, f"{where} claimed verified: true. An AI reply is never verified: reset."
-            )
+            self.note(where, "claimed verified: true. An AI reply is never verified: reset.")
         if not (isinstance(verified, str) and DATE_RE.fullmatch(verified)):
             leaf["verified"] = self.today.isoformat()
             if verified is not True:
@@ -247,10 +250,11 @@ class _Fixer:
 
     def summarise_entered(self) -> None:
         if self.entered:
-            shown = ", ".join(self.entered[:4]) + (", ..." if len(self.entered) > 4 else "")
+            labels = [value_label(w) for w in self.entered[:4]]
+            shown = ", ".join(labels) + (", ..." if len(self.entered) > 4 else "")
             self.note(
                 "(all values)",
-                f"{len(self.entered)} value(s) marked verified: false or without a date were "
+                f"({len(self.entered)}) marked verified: false or without a date were "
                 f"stored with today's date ({self.today.isoformat()}) as the date entered, "
                 f"still labelled unverified: {shown}.",
             )
@@ -277,17 +281,17 @@ class _Fixer:
         )
         if block in ("local_tax", "special_regime", "inheritance"):
             self.data[block] = None
-            self.note(block, f"{block} could not be read ({message}): set to none.")
+            self.note(block, f"could not be read ({message}): set to none.")
         elif block == "health" and not us:
             self.data["health"] = {
                 "kind": "fixed_annual",
                 "minimum_annual": null_leaf("yearly health cost per person"),
                 "note": "unknown: add later",
             }
-            self.note(block, f"health could not be read ({message}): set to unknown.")
+            self.note(block, f"could not be read ({message}): set to unknown.")
         elif block in ("asset_taxes", "living_cost", "health"):
             del self.data[block]
-            self.note(block, f"{block} could not be read ({message}): the defaults apply.")
+            self.note(block, f"could not be read ({message}): the defaults apply.")
         else:
             return False
         return True
@@ -317,7 +321,7 @@ def _fix_errors(fx: _Fixer, exc: ValidationError) -> list[Problem]:
         msg = _short(err["msg"])
         if err["type"] == "extra_forbidden":
             if fx.drop(loc):
-                fx.note(fmt_path(loc), f"{fmt_path(loc)} is not a field of the schema: dropped.")
+                fx.note(fmt_path(loc), "is not a field of the schema: dropped.")
                 changed = True
             continue
         leaf = fx.leaf_prefix(loc)
@@ -330,54 +334,21 @@ def _fix_errors(fx: _Fixer, exc: ValidationError) -> list[Problem]:
                 parent[leaf[-1]] = null_leaf(f"AI value rejected: {msg}")
                 fx.note(
                     fmt_path(leaf),
-                    f"{fmt_path(leaf)} was rejected ({msg}): replaced with unknown.",
+                    f"was rejected ({msg}): replaced with unknown.",
                 )
                 changed = True
                 continue
         if loc and isinstance(loc[0], str) and fx.reset_block(loc[0], msg):
             changed = True
             continue
-        left.append(Problem(path=fmt_path(loc) or "(profile)", message=msg))
+        left.append(_problem(fmt_path(loc) or "(profile)", msg))
     return [] if changed else left
-
-
-def _label(path: str) -> str:
-    """A plain label for a leaf path."""
-    table = [
-        (r"^medicaid_expansion$", "Medicaid expansion status"),
-        (r"^local_tax\.tables\[(\d+)\]\.schedule$", "Income tax rates (table {0})"),
-        (
-            r"^local_tax\.tables\[(\d+)\]\.joint_schedule$",
-            "Income tax rates for couples (table {0})",
-        ),
-        (r"^local_tax\.surcharges\[(\d+)\]\.rate$", "Income tax surcharge rate ({0})"),
-        (r"^local_tax\.flat_groups\.(\w+)\.rate$", "Flat tax rate ({0})"),
-        (r"^local_tax\.income\.(\w+)\.", "Share of {0} taxed"),
-        (r"^asset_taxes\.home_property_rate$", "Home property tax rate"),
-        (r"^asset_taxes\.home_exemption_share$", "Homeowner exemption share"),
-        (r"^asset_taxes\.home_exemption_cap$", "Homeowner exemption cap"),
-        (r"^asset_taxes\.home_multiplier$", "Property tax multiplier"),
-        (r"^asset_taxes\.financial_assets_rate$", "Tax on financial assets"),
-        (r"^asset_taxes\.foreign_property_rate$", "Tax on a home abroad"),
-        (r"^health\.minimum_annual$", "Yearly health cost per person"),
-        (r"^health\.income_cap$", "Health contribution income cap"),
-        (r"^health\.components\[(\d+)\]\.", "Health contribution rate ({0})"),
-        (r"^special_regime\.rate$", "Special regime rate"),
-        (r"^special_regime\.duration_years$", "Special regime duration"),
-        (r"^inheritance\.bands$", "Inheritance tax bands"),
-        (r"^inheritance\.exemptions\[(\d+)\]\.", "Inheritance allowance ({0})"),
-    ]
-    for pattern, text in table:
-        m = re.search(pattern, path)
-        if m:
-            return text.format(*m.groups())
-    return path.replace("_", " ").replace(".", " > ")
 
 
 def unresolved_values(profile: LocationProfile) -> list[Unresolved]:
     out: list[Unresolved] = []
     for path, leaf in iter_leaves(profile):
-        label = _label(path)
+        label = value_label(path)
         if leaf.is_null:
             out.append(
                 Unresolved(
@@ -416,7 +387,7 @@ def check_reply(text: str, taken_ids: set[str], today: date | None = None) -> Ch
             ok=False,
             repairs=[],
             unresolved=[],
-            errors=[Problem(path="(reply)", message=why or "No JSON object found")],
+            errors=[_problem("(reply)", why or "No JSON object found")],
         )
     fx = _Fixer(data, taken_ids, today or date.today())
     fx.identity()
@@ -440,5 +411,5 @@ def check_reply(text: str, taken_ids: set[str], today: date | None = None) -> Ch
             errors=[],
         )
     else:
-        errors = [Problem(path="(profile)", message="Could not repair after many attempts.")]
+        errors = [_problem("(profile)", "Could not repair after many attempts.")]
     return CheckResult(ok=False, profile=fx.data, repairs=fx.repairs, unresolved=[], errors=errors)

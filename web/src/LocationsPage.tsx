@@ -9,6 +9,7 @@ import {
   type LocationProfile,
 } from "./api";
 import AddPlacePanel from "./AddPlacePanel";
+import { placeTitle, valueLabel } from "./placeLabels";
 import { homeMultiplier, ProfileFacts } from "./ProfileFacts";
 
 interface SourcedLeaf {
@@ -90,9 +91,7 @@ function Sources({ profile }: { profile: LocationProfile }) {
         <tbody>
           {leaves.map((l) => (
             <tr key={l.path} className={l.value === null ? "warn" : undefined}>
-              <td>
-                <code>{l.path}</code>
-              </td>
+              <td>{valueLabel(l.path)}</td>
               <td className="clip">{show(l.value).slice(0, 120)}</td>
               <td>
                 <Provenance l={l} />
@@ -133,7 +132,7 @@ function Editor({
   });
   return (
     <form
-      aria-label="Edit location profile"
+      aria-label="Edit place"
       onSubmit={(e) => {
         e.preventDefault();
         try {
@@ -151,7 +150,7 @@ function Editor({
         value you supply yourself uses a source starting &quot;Provided by …&quot;; add{" "}
         {'"estimate": true'} for an editable default. Values from an AI chat say
         &quot;unverified&quot; in their source: replace it once you have checked the official page.
-        Percentages are fractions (0.05 = 5%); amounts are in the profile&apos;s currency.
+        Percentages are fractions (0.05 = 5%); amounts are in the place&apos;s currency.
       </p>
       {current && (
         <ProfileFacts
@@ -163,7 +162,7 @@ function Editor({
         />
       )}
       <textarea
-        aria-label="Profile JSON"
+        aria-label="Place JSON"
         rows={24}
         cols={100}
         value={text}
@@ -171,7 +170,7 @@ function Editor({
       />
       <div className="actions">
         <button type="submit" disabled={save.isPending}>
-          {isNew ? "Create profile" : "Save profile"}
+          {isNew ? "Create place" : "Save place"}
         </button>
         <button type="button" className="secondary" onClick={onDone}>
           Cancel
@@ -207,7 +206,7 @@ export default function LocationsPage() {
     mutationFn: deleteLocation,
     onSuccess: () => void client.invalidateQueries({ queryKey: ["locations"] }),
   });
-  if (list.isPending) return <p>Loading profiles…</p>;
+  if (list.isPending) return <p>Loading places…</p>;
   if (list.error)
     return (
       <p role="alert" className="error">
@@ -220,15 +219,15 @@ export default function LocationsPage() {
     );
   return (
     <div>
-      <section aria-label="What is a location profile?">
-        <h3>What is a location profile?</h3>
+      <section aria-label="What is a place?">
+        <h3>What is a place?</h3>
         <p className="help">
-          A profile is a place you might live. It holds that place&apos;s local income tax, property
+          A place is somewhere you might live. It holds that place&apos;s local income tax, property
           tax, health cost and living cost; US federal tax is always computed on top. Make one per
           country, per US state, or per city only when the city has its own income tax or its costs
           are quite different. Pick a built-in below, copy it to change it, or add a new place with
-          an AI chat. Built-in profiles are read-only. Add a profile to a plan under the plan&apos;s
-          Inputs › Locations (<a href="#/">All plans</a>).
+          an AI chat. Built-in places are read-only. Add a place to a plan under the plan&apos;s
+          Inputs › Where you live (<a href="#/">All plans</a>).
         </p>
       </section>
       <AddPlacePanel onReview={(profile) => setEditing({ profile, isNew: true })} />
@@ -242,23 +241,19 @@ export default function LocationsPage() {
       {list.data.map((e: LocationEntry) => (
         <section key={e.profile.id} aria-label={e.profile.name || e.profile.id}>
           <h3>
-            {e.profile.name || e.profile.id}{" "}
-            <span className="muted">
-              ({e.profile.country}, {e.profile.currency ?? "USD"})
-            </span>{" "}
-            {e.builtin && <span className="badge">built-in</span>}
+            {placeTitle(e.profile)} {e.builtin && <span className="badge">built-in</span>}
           </h3>
           {e.unverified.length > 0 && (
             <p className="warn">
               {e.unverified.length} unverified value(s):{" "}
-              {e.unverified.map((u) => u.path).join(", ")}
+              {Array.from(new Set(e.unverified.map((u) => u.label))).join(", ")}
             </p>
           )}
           {(e.disputed ?? []).length > 0 && (
             <ul className="warn">
               {e.disputed!.map((d) => (
                 <li key={d.path}>
-                  <code>{d.path}</code>: {d.todo}
+                  <strong>{d.label}</strong>: {d.todo}
                 </li>
               ))}
             </ul>
@@ -267,7 +262,7 @@ export default function LocationsPage() {
             !(e.profile.asset_taxes as Record<string, unknown> | undefined)?.home_base_amount && (
               <p className="warn">
                 Grundsteuermessbetrag not entered: property tax for a home here is unknown (copy the
-                profile, or edit the plan&apos;s copy, to enter it).
+                place, or edit the plan&apos;s copy, to enter it).
               </p>
             )}
           {e.assumptions.length > 0 && (

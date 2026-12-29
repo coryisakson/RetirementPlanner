@@ -31,6 +31,7 @@ import HelpTip from "./HelpTip";
 import NumberInput from "./NumberInput";
 import PageAnswer from "./PageAnswer";
 import PhoneCards from "./PhoneCards";
+import { blockedLabel, placeTitle } from "./placeLabels";
 import { ProfileFacts } from "./ProfileFacts";
 import RepeatingList from "./RepeatingList";
 import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
@@ -56,36 +57,37 @@ export function nameOf(p: LocationProfile | undefined, id: string): string {
   return p ? p.name || p.id : id;
 }
 
-/** The years a profile is in force on the timeline: "2035-2045", "2046-end". */
+/** The years a place is lived in: "2035-2045", "2046 onward" (the last move has no end). */
 function yearsAt(scenario: Scenario, id: string): string[] {
   const t = scenario.location_timeline ?? [];
   return t
-    .map((s, i) => ({ s, end: i + 1 < t.length ? t[i + 1].start_year - 1 : scenario.end_year }))
+    .map((s, i) => ({ s, last: i + 1 >= t.length, end: t[i + 1]?.start_year - 1 }))
     .filter(({ s }) => s.location_id === id)
-    .map(({ s, end }) => (end == null ? `${s.start_year}-end` : `${s.start_year}-${end}`));
+    .map(({ s, last, end }) => (last ? `${s.start_year} onward` : `${s.start_year}-${end}`));
 }
 
-/** One-line summary of a profile for its collapsed header: "Stuttgart 2035-2045, FEIE on". */
+/** One-line summary of a place for its collapsed header: "Stuttgart 2035-2045, FEIE on". FEIE
+ * is named only when someone claims it (most people abroad are retired, with no wages). */
 export function profileSummary(scenario: Scenario, p: LocationProfile): string {
   const years = yearsAt(scenario, p.id);
   const feie = (scenario.location_timeline ?? []).some(
     (s) => s.location_id === p.id && Object.values(s.feie ?? {}).some((c) => c?.claim_feie),
   );
-  const where = years.length ? years.join(", ") : "not on the timeline";
-  return `${nameOf(p, p.id)} ${where}${p.us_resident ? "" : `, FEIE ${feie ? "on" : "off"}`}`;
+  const where = years.length ? years.join(", ") : "no move here yet";
+  return `${nameOf(p, p.id)} ${where}${feie ? ", FEIE on" : ""}`;
 }
 
 export function locationsSummary(scenario: Scenario): string {
   const profiles = scenario.locations ?? [];
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const t = scenario.location_timeline ?? [];
-  const n = `${profiles.length} profile${profiles.length === 1 ? "" : "s"}`;
-  if (!profiles.length && !scenario.location) return "No location profiles (US federal tax only)";
+  const n = `${profiles.length} place${profiles.length === 1 ? "" : "s"}`;
+  if (!profiles.length && !scenario.location) return "No places (US federal tax only)";
   if (!t.length)
     return scenario.location
-      ? `${n}; ${nameOf(scenario.location, scenario.location.id)} from ${scenario.start_year} (no entry saved)`
-      : `${n}; no timeline (US federal tax only)`;
-  return `${n}; ${t.map((s) => `${nameOf(byId[s.location_id], s.location_id)} from ${s.start_year}`).join(", then ")}`;
+      ? `${n}; ${nameOf(scenario.location, scenario.location.id)} from ${scenario.start_year} onward`
+      : `${n}; no place to live chosen (US federal tax only)`;
+  return `${n}; ${t.map((s, i) => `${nameOf(byId[s.location_id], s.location_id)} from ${s.start_year}${i + 1 === t.length ? " onward" : ""}`).join(", then ")}`;
 }
 
 export function mortgageSummary(m: MortgagePlan | null | undefined): string {
@@ -144,8 +146,8 @@ function homeSummary(scenario: Scenario): string {
   return `${money(Number(h.value))} at ${nameOf(p, h.location_id)}`;
 }
 
-/** Timeline editor, plan copies of location profiles, FX and the regime checklist. Each profile
- * collapses to a summary line. */
+/** Where you live: the moves, the plan's copies of its places, FX and the regime checklist. Each
+ * place collapses to a summary line. */
 export function LocationsSection({
   scenario,
   onChange,
@@ -174,14 +176,14 @@ export function LocationsSection({
     !Number.isInteger(year) || year <= scenario.start_year || (end !== undefined && year > end)
       ? `Enter a year from ${yearRange}.`
       : timeline.some((x) => x.start_year === year)
-        ? `An entry already starts in ${year}.`
+        ? `A move already starts in ${year}.`
         : null;
 
   return (
-    <Collapsible id="locations" title="Locations and timeline" summary={locationsSummary(scenario)}>
+    <Collapsible id="locations" title="Where you live" summary={locationsSummary(scenario)}>
       <Explainer id="locations" />
       <CostNotices notices={[locationNotice(scenario)].filter((n) => n !== null)} />
-      <Field label="State of domicile" help="domicile_state">
+      <Field label="A state that still taxes you after you leave" help="domicile_state">
         <select
           value={scenario.domicile_state_id ?? ""}
           onChange={(e) => onChange({ ...scenario, domicile_state_id: e.target.value || null })}
@@ -198,17 +200,17 @@ export function LocationsSection({
       </Field>
       <p className="muted help">The state that keeps taxing you as a resident, even abroad.</p>
       <p className="help">
-        Where you live each year: your tax home. Each entry runs from its year until the next entry
-        starts; the last one has no end. With no entry, the plan&apos;s location counts as one entry
-        from the start year, with its state income tax and home property tax.
+        Where you live each year: your tax home. Each move runs from its year until the next move;
+        the last one runs onward, with no end. With no move, the plan&apos;s place counts from the
+        start year onward, with its state income tax and home property tax.
       </p>
-      <h3>Profiles in this plan</h3>
+      <h3>Places in this plan</h3>
       <ul className="profiles">
         {profiles.map((p) => (
           <li key={p.id}>
             <Collapsible
               id={`location.${p.id}`}
-              title={`${nameOf(p, p.id)} (${p.country}, ${p.currency ?? "USD"})`}
+              title={placeTitle(p)}
               summary={profileSummary(scenario, p)}
             >
               {p.special_regime && (
@@ -266,7 +268,7 @@ export function LocationsSection({
         ))}
       </ul>
       <div className="row">
-        <Field label="Add a profile from the library" help="location.add_profile">
+        <Field label="Add a place from the library" help="location.add_profile">
           <select value={pick} onChange={(e) => setPick(e.target.value)}>
             <option value="">Choose…</option>
             {(library.data ?? [])
@@ -291,22 +293,21 @@ export function LocationsSection({
         </button>
       </div>
 
-      <h3>Timeline</h3>
+      <h3>Moves</h3>
       <RepeatingList<LocationSegment, { location_id: string; start_year: number | null }>
-        label="Location timeline"
-        noun="segment"
-        addLabel="Add segment"
+        label="Moves"
+        noun="move"
+        addLabel="Add a move"
         addDisabled={profiles.length === 0}
         items={timeline}
         onChange={setTimeline}
         sort={(t) => [...t].sort((x, y) => x.start_year - y.start_year)}
-        itemName={(seg, i) => `Segment ${i + 1}, from ${seg.start_year}`}
+        itemName={(seg, i) => `Move ${i + 1}, from ${seg.start_year}`}
         columns={[
           { header: "From year", cell: (seg) => seg.start_year },
           {
             header: "Until year",
-            cell: (_seg, i, all) =>
-              i + 1 < all.length ? all[i + 1].start_year - 1 : "end of plan",
+            cell: (_seg, i, all) => (i + 1 < all.length ? all[i + 1].start_year - 1 : "onward"),
           },
           {
             header: "Lives at",
@@ -321,16 +322,16 @@ export function LocationsSection({
             ? OVERLAP_TEXT(seg.start_year)
             : byId[seg.location_id]
               ? null
-              : "Its location is not in this plan"
+              : "Its place is not in this plan"
         }
         empty={
           scenario.location
-            ? `No entry saved: ${nameOf(scenario.location, scenario.location.id)} counts as where you live from ${scenario.start_year}, with no end date. Add a segment to say where you live from a given year.`
-            : "No timeline: US federal tax only. Add a segment to say where you live from a given year."
+            ? `No move saved: ${nameOf(scenario.location, scenario.location.id)} counts as where you live from ${scenario.start_year} onward. Add a move to say where you live from a given year.`
+            : "No place to live chosen: US federal tax only. Add a move to say where you live from a given year."
         }
         draft={{
-          title: "New segment",
-          addText: "Add this segment",
+          title: "New move",
+          addText: "Add this move",
           // Empty until the user picks: a new entry never moves the household on its own.
           make: () => ({ location_id: "", start_year: null }),
           toItem: (d) =>
@@ -342,7 +343,7 @@ export function LocationsSection({
               <div className="row">
                 <Field label="Live at" help="timeline.location">
                   <select
-                    aria-label="New segment location"
+                    aria-label="New move place"
                     value={d.location_id}
                     onChange={(e) => set({ ...d, location_id: e.target.value })}
                   >
@@ -359,7 +360,7 @@ export function LocationsSection({
                       would keep the last valid year while showing another. The draft checks. */}
                   <NumberInput
                     nullable
-                    aria-label="New segment start year"
+                    aria-label="New move start year"
                     inputMode="numeric"
                     value={d.start_year}
                     onValue={(n) => set({ ...d, start_year: n })}
@@ -379,7 +380,7 @@ export function LocationsSection({
             <div className="row">
               <Field label="From year" help="timeline.start_year">
                 <NumberInput
-                  aria-label={`Segment ${i + 1} start year`}
+                  aria-label={`Move ${i + 1} start year`}
                   min={scenario.start_year}
                   max={planEnd(scenario)}
                   inputMode="numeric"
@@ -389,7 +390,7 @@ export function LocationsSection({
               </Field>
               <Field label="Live at" help="timeline.location">
                 <select
-                  aria-label={`Segment ${i + 1} location`}
+                  aria-label={`Move ${i + 1} place`}
                   value={seg.location_id}
                   onChange={(e) => update({ ...seg, location_id: e.target.value })}
                 >
@@ -408,7 +409,7 @@ export function LocationsSection({
               <Check
                 label="SOFA exemption (no local health premiums or German income tax for these years)"
                 help="timeline.sofa"
-                ariaLabel={`Segment ${i + 1} SOFA exemption`}
+                ariaLabel={`Move ${i + 1} SOFA exemption`}
                 checked={seg.sofa_exemption ?? false}
                 onChange={(on) => update({ ...seg, sofa_exemption: on })}
               />
@@ -1132,12 +1133,12 @@ export function TimelineCostTable({ rows }: { rows: TimelineRow[] }) {
   return (
     <>
       <PhoneCards
-        label="Lifetime costs by timeline"
+        label="Lifetime costs by place"
         caption="Lifetime costs, nominal dollars"
         cards={cards}
       />
       <div className="table-wrap has-phone-cards">
-        <table className="mini compare" aria-label="Lifetime costs by timeline">
+        <table className="mini compare" aria-label="Lifetime costs by place">
           <caption>Lifetime costs, nominal dollars</caption>
           <thead>
             <tr>
@@ -1195,7 +1196,7 @@ export function TimelineComparePanel({
   const profiles = scenario.locations ?? [];
   const candidates: TimelineCandidate[] = [];
   if (scenario.location_timeline?.length)
-    candidates.push({ label: "Plan timeline", timeline: scenario.location_timeline });
+    candidates.push({ label: "Your plan's moves", timeline: scenario.location_timeline });
   for (const p of profiles)
     candidates.push({
       label: `${nameOf(p, p.id)} throughout`,
@@ -1218,7 +1219,7 @@ export function TimelineComparePanel({
     return (
       <section aria-label="Compare locations">
         {answer(
-          "You have no location timelines to compare yet. Add places on Inputs › Locations to compare what living in each one costs after tax and health care.",
+          "You have no places to compare yet. Add places on Inputs › Where you live to compare what living in each one costs after tax and health care.",
         )}
         {onAddTimeline && (
           <button type="button" onClick={onAddTimeline}>
@@ -1244,15 +1245,15 @@ export function TimelineComparePanel({
       {answer(
         run.data
           ? run.data.reason
-          : `Not run yet: runs the same plan under ${candidates.length} timelines and compares tax, health costs and what is left at the end.`,
+          : `Not run yet: runs the same plan with ${candidates.length} choices of where to live and compares tax, health costs and what is left at the end.`,
         true,
       )}
       <p className="help">
-        The same plan under each timeline. A timeline that needs an unverified value is listed with
-        the values to fill in the profile.
+        The same plan for each choice of where to live. A choice that needs an unverified value is
+        listed with the values to fill in for that place.
       </p>
       <button type="button" onClick={() => run.mutate()} disabled={run.isPending}>
-        {run.isPending ? "Comparing…" : "Compare timelines"}
+        {run.isPending ? "Comparing…" : "Compare where to live"}
       </button>
       {run.error && (
         <p role="alert" className="error">
@@ -1263,12 +1264,12 @@ export function TimelineComparePanel({
         <>
           <TimelineCostTable rows={run.data.rows} />
           <details className="fold" open={!hasBuckets}>
-            <summary>Tax and health details by timeline</summary>
+            <summary>Tax and health details by place</summary>
             <div className="table-wrap">
-              <table className="mini stack-table" aria-label="Timeline details" {...stackTable}>
+              <table className="mini stack-table" aria-label="Details by place" {...stackTable}>
                 <thead {...rowgroup}>
                   <tr {...row}>
-                    <th {...colHead}>Timeline</th>
+                    <th {...colHead}>Where you live</th>
                     {detailCols.map((h) => (
                       <th key={h} {...colHead}>
                         {h}
@@ -1307,7 +1308,9 @@ export function TimelineComparePanel({
                           ))
                         ) : (
                           <td colSpan={cells.length} className="warn" role="cell">
-                            Blocked: {r.blocked_paths.join("; ") || r.blocked}
+                            Blocked: needs{" "}
+                            {r.blocked_paths.map((b) => blockedLabel(b, profiles)).join("; ") ||
+                              r.blocked}
                           </td>
                         )}
                       </tr>

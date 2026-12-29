@@ -39,7 +39,7 @@ export function overlappingYears(t: LocationSegment[]): number[] {
 }
 
 export const OVERLAP_TEXT = (year: number) =>
-  `Two entries start in ${year}. Entries cannot overlap: change one start year or remove one.`;
+  `Two moves start in ${year}. Moves cannot overlap: change one start year or remove one.`;
 
 /** How the plan's location fills the years the timeline leaves open (null: it leaves none). */
 export function locationNotice(s: Scenario): CostNotice | null {
@@ -52,7 +52,7 @@ export function locationNotice(s: Scenario): CostNotice | null {
     level: "info",
     text:
       t.length === 0
-        ? `No timeline entered: ${where} counts as where you live from ${s.start_year}, with no end date. Its state income tax and home property tax are included.`
+        ? `No move entered: ${where} counts as where you live from ${s.start_year} onward. Its state income tax and home property tax are included.`
         : `Before ${first}, ${where} counts as where you live (from ${s.start_year}). Its state income tax and home property tax are included in those years.`,
     tab: "locations",
   };
@@ -117,7 +117,7 @@ export function housingNotices(s: Scenario): CostNotice[] {
       level: "warn",
       text: `Property tax on your home is not calculated: ${placeName(homeProfile, s.home.location_id)} has no property tax rate.`,
       detail:
-        "Enter the rate in that location’s profile, or enter your yearly bill as the escrow’s property tax.",
+        "Enter the rate in that place, or enter your yearly bill as the escrow’s property tax.",
       tab: "mortgage",
     });
 

@@ -53,8 +53,8 @@ test("the sidebar shows the results in three groups, with the review's names", a
   expect(ids).not.toContain("history");
   expect(ids).not.toContain("summary");
   expect(screen.queryByRole("tab", { name: /history/i })).toBeNull();
-  // Only one item is named "Locations": the input tab.
-  expect(screen.getAllByRole("tab", { name: /Locations/ })).toHaveLength(1);
+  // Only one item is named "Where you live": the input tab.
+  expect(screen.getAllByRole("tab", { name: /Where you live/ })).toHaveLength(1);
 });
 
 test("a tab in the Explore group is the one selected when it is shown", async () => {

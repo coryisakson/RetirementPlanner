@@ -6,7 +6,7 @@ export const COMPARE_MODES = [
   { id: "pinned", label: "A pinned version" },
   { id: "strategy", label: "A strategy preset" },
   { id: "aca", label: "An ACA income limit" },
-  { id: "places", label: "A location timeline" },
+  { id: "places", label: "Where to live" },
   { id: "other", label: "Another plan or version" },
 ] as const;
 export type CompareMode = (typeof COMPARE_MODES)[number]["id"];

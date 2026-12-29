@@ -42,41 +42,41 @@ function Harness({ start, calls }: { start: Scenario; calls: Scenario[] }) {
   );
 }
 
-test("Add segment opens an empty draft; Cancel and Esc leave the scenario untouched", () => {
+test("Add a move opens an empty draft; Cancel and Esc leave the scenario untouched", () => {
   fakeServer();
   const calls: Scenario[] = [];
   wrap(<Harness start={PLAN} calls={calls} />);
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  let dialog = screen.getByRole("dialog", { name: "New segment" });
-  expect(within(dialog).getByLabelText("New segment location")).toHaveValue("");
-  expect(within(dialog).getByLabelText("New segment start year")).toHaveValue(null);
-  expect(within(dialog).getByRole("button", { name: "Add this segment" })).toBeDisabled();
-  fireEvent.change(within(dialog).getByLabelText("New segment location"), {
+  fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
+  let dialog = screen.getByRole("dialog", { name: "New move" });
+  expect(within(dialog).getByLabelText("New move place")).toHaveValue("");
+  expect(within(dialog).getByLabelText("New move start year")).toHaveValue(null);
+  expect(within(dialog).getByRole("button", { name: "Add this move" })).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText("New move place"), {
     target: { value: STUTTGART.id },
   });
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  dialog = screen.getByRole("dialog", { name: "New segment" });
-  expect(within(dialog).getByLabelText("New segment location")).toHaveValue(""); // a fresh draft
-  fireEvent.keyDown(within(dialog).getByLabelText("New segment location"), { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
+  dialog = screen.getByRole("dialog", { name: "New move" });
+  expect(within(dialog).getByLabelText("New move place")).toHaveValue(""); // a fresh draft
+  fireEvent.keyDown(within(dialog).getByLabelText("New move place"), { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(calls).toEqual([]);
-  expect(screen.getByText(/No entry saved: McCall, Idaho counts as where you live/)).toBeTruthy();
+  expect(screen.getByText(/No move saved: McCall, Idaho counts as where you live/)).toBeTruthy();
 });
 
 test("a draft is added only with a place and a year after the start year, inside the plan", () => {
   fakeServer();
   const calls: Scenario[] = [];
   wrap(<Harness start={PLAN} calls={calls} />);
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  const dialog = screen.getByRole("dialog", { name: "New segment" });
-  const add = within(dialog).getByRole("button", { name: "Add this segment" });
-  const year = within(dialog).getByLabelText("New segment start year");
+  fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
+  const dialog = screen.getByRole("dialog", { name: "New move" });
+  const add = within(dialog).getByRole("button", { name: "Add this move" });
+  const year = within(dialog).getByLabelText("New move start year");
   fireEvent.change(year, { target: { value: "2031" } });
   expect(add).toBeDisabled(); // no place yet
-  fireEvent.change(within(dialog).getByLabelText("New segment location"), {
+  fireEvent.change(within(dialog).getByLabelText("New move place"), {
     target: { value: STUTTGART.id },
   });
   // The start year is where you live now: an Add never replaces it.
@@ -94,16 +94,16 @@ test("a draft is added only with a place and a year after the start year, inside
   expect(screen.queryByRole("dialog")).toBeNull();
 
   // A second entry in the same year would overlap: blocked in the draft.
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  const again = screen.getByRole("dialog", { name: "New segment" });
-  fireEvent.change(within(again).getByLabelText("New segment location"), {
+  fireEvent.click(screen.getByRole("button", { name: "Add a move" }));
+  const again = screen.getByRole("dialog", { name: "New move" });
+  fireEvent.change(within(again).getByLabelText("New move place"), {
     target: { value: MCCALL.id },
   });
-  fireEvent.change(within(again).getByLabelText("New segment start year"), {
+  fireEvent.change(within(again).getByLabelText("New move start year"), {
     target: { value: "2031" },
   });
-  expect(within(again).getByRole("button", { name: "Add this segment" })).toBeDisabled();
-  expect(within(again).getByRole("status")).toHaveTextContent("An entry already starts in 2031.");
+  expect(within(again).getByRole("button", { name: "Add this move" })).toBeDisabled();
+  expect(within(again).getByRole("status")).toHaveTextContent("A move already starts in 2031.");
 });
 
 test("no code path picks the first listed place", () => {
@@ -140,7 +140,10 @@ test("the home and domicile lists include the plan's own place when it is not a 
       .map((o) => o.textContent);
   expect(options("Located at")).toEqual(["Stuttgart (copy)", "McCall, Idaho"]);
   expect(screen.getByRole("combobox", { name: "Located at" })).toHaveValue(MCCALL.id);
-  expect(options("State of domicile")).toEqual(["None", "McCall, Idaho"]);
+  expect(options("A state that still taxes you after you leave")).toEqual([
+    "None",
+    "McCall, Idaho",
+  ]);
 });
 
 test("a wizard plan holds only its own place; the library keeps the seeds", () => {
@@ -161,8 +164,8 @@ test("the comparison's move year follows the first retirement, never a fixed yea
   expect(suggestedMoveYear(noDates)).toBe(2027);
 
   wrap(<TimelineComparePanel scenario={{ ...PLAN, locations: [MCCALL, STUTTGART] }} />);
-  fireEvent.click(screen.getByRole("button", { name: "Compare timelines" }));
-  await screen.findByRole("table", { name: "Timeline details" });
+  fireEvent.click(screen.getByRole("button", { name: "Compare where to live" }));
+  await screen.findByRole("table", { name: "Details by place" });
   const call = server.fetchMock.mock.calls.find(([u]) =>
     String(u).endsWith("/api/strategies/timelines"),
   )!;

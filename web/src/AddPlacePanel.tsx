@@ -123,8 +123,8 @@ export default function AddPlacePanel({ onReview }: { onReview: (p: LocationProf
     <section aria-label="Add a place with an AI chat">
       <h3>Add a place with an AI chat</h3>
       <p className="help">
-        Ask any AI chat to draft the profile, paste its reply here and the app checks it. Anything
-        the AI cannot resolve stays unknown instead of guessed.
+        Ask any AI chat to draft the place, paste its reply here and the app checks it. Anything the
+        AI cannot resolve stays unknown instead of guessed.
       </p>
       <p className="warn">
         Values from an AI chat are unverified and are saved as unverified: check them against the
@@ -245,9 +245,7 @@ export default function AddPlacePanel({ onReview }: { onReview: (p: LocationProf
           ) : (
             <ul>
               {report.repairs.map((r, i) => (
-                <li key={`${r.path}-${i}`}>
-                  <code>{r.path}</code>: {r.message}
-                </li>
+                <li key={`${r.path}-${i}`}>{r.message}</li>
               ))}
             </ul>
           )}
@@ -258,7 +256,7 @@ export default function AddPlacePanel({ onReview }: { onReview: (p: LocationProf
             <ul>
               {report.unresolved.map((u) => (
                 <li key={u.path}>
-                  <code>{u.path}</code>: {u.affects}
+                  <strong>{u.label}</strong>: {u.affects}
                 </li>
               ))}
             </ul>
@@ -270,7 +268,7 @@ export default function AddPlacePanel({ onReview }: { onReview: (p: LocationProf
             <ul className="error">
               {report.errors.map((e, i) => (
                 <li key={`${e.path}-${i}`}>
-                  <code>{e.path}</code>: {e.message}
+                  <strong>{e.label}</strong>: {e.message}
                 </li>
               ))}
             </ul>

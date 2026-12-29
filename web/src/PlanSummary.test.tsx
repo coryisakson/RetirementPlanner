@@ -179,7 +179,7 @@ test("each section heading links to its input tab", () => {
     ["Income and Social Security", "income"],
     ["Spending", "spending"],
     ["Health and cliffs", "health"],
-    ["Locations and timeline", "locations"],
+    ["Where you live", "locations"],
     ["Housing", "mortgage"],
     ["Assumptions", "assumptions"],
     ["Estate and heirs", "estate"],

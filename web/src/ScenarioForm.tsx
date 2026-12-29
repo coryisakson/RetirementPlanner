@@ -1105,9 +1105,9 @@ export const INPUT_TABS = [
   },
   {
     id: "locations",
-    label: "Locations and timeline",
-    short: "Locations",
-    sections: ["Locations and timeline"],
+    label: "Where you live",
+    short: "Where you live",
+    sections: ["Where you live"],
   },
   {
     id: "mortgage",

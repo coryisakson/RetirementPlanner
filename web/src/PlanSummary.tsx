@@ -361,18 +361,19 @@ export default function PlanSummary({ scenario: s, onOpenInput, saved }: PlanSum
         </p>
       </Section>
 
-      <Section title="Locations and timeline" tab="locations" {...link}>
+      <Section title="Where you live" tab="locations" {...link}>
         {timeline.length === 0 ? (
-          <p>No location: US federal tax only.</p>
+          <p>No place to live chosen: US federal tax only.</p>
         ) : (
           <Table
-            name="Location timeline"
-            head={[["From (year)", true], ["Location"], ["Notes"]]}
-            rows={timeline.map((seg) => [
+            name="Where you live"
+            head={[["From (year)", true], ["Until (year)", true], ["Place"], ["Notes"]]}
+            rows={timeline.map((seg, i) => [
               seg.start_year,
+              i + 1 < timeline.length ? timeline[i + 1].start_year - 1 : "onward",
               locationName(seg.location_id),
               [
-                entered.includes(seg) ? "" : "your plan location (no entry saved)",
+                entered.includes(seg) ? "" : "your plan's place (no move saved)",
                 seg.sofa_exemption ? "SOFA exemption" : "",
                 Object.values(seg.feie ?? {}).some((c) => c?.claim_feie) ? "FEIE claimed" : "",
               ]
