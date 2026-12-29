@@ -33,8 +33,8 @@ def test_library_lists_seeds_with_unverified_values(client: TestClient) -> None:
     assert all(e["builtin"] for e in by_id.values())
     sul = by_id["it-sulmona"]
     # The IRPEF table is filled (user-provided 2026-11-30); the succession tax is still null.
+    # No US Medicaid flag for a place abroad (L-S1): it is not a value to check there.
     assert [u["path"] for u in sul["unverified"]] == [
-        "medicaid_expansion",
         *(f"inheritance.exemptions[{i}].exemption" for i in range(7)),
         "inheritance.bands",
     ]

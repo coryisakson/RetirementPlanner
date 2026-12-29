@@ -8,7 +8,7 @@ import OverviewPage, { type OverviewPageProps } from "./OverviewPage";
 import PlanSummary from "./PlanSummary";
 import ScenarioForm from "./ScenarioForm";
 import { MCCALL, RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, openDrawer, openTab } from "./testServer";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -120,12 +120,19 @@ test("Locations: with no entry the plan location is the open-ended entry", () =>
 
 test("Locations: two entries in the same year are flagged with the plain overlap message", () => {
   fakeServer();
+  // A new entry can't take a used year (L-S1), so the overlap comes from editing a saved one.
+  const two = {
+    ...PLAN,
+    location_timeline: [
+      { location_id: MC.id, start_year: 2026 },
+      { location_id: MC.id, start_year: 2031 },
+    ],
+  };
   wrap(
-    <Editable initial={PLAN}>{(s, set) => <LocationPanel scenario={s} onChange={set} />}</Editable>,
+    <Editable initial={two}>{(s, set) => <LocationPanel scenario={s} onChange={set} />}</Editable>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
   expect(screen.queryByRole("alert")).toBeNull();
+  openDrawer("Segment 2, from 2031");
   fireEvent.change(screen.getByLabelText("Segment 2 start year"), { target: { value: "2026" } });
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Two entries start in 2026. Entries cannot overlap: change one start year or remove one.",

@@ -14,10 +14,23 @@ const UNDO_MS = 5000;
  * (a change event only fires for typing, not for add, delete, undo or closing a drawer). */
 export const RecountContext = createContext<() => void>(() => {});
 
+/** Add as a draft: Add opens the drawer on `make()`, which is not in the list; nothing is written
+ * until the footer's Add button, and Cancel, Esc or Close leave the list untouched. */
+export interface DraftAdd<T, D> {
+  /** The drawer title while drafting ("New segment"). */
+  title: string;
+  /** The footer's add button ("Add this segment"). */
+  addText: string;
+  make: () => D;
+  render: (draft: D, set: (next: D) => void) => ReactNode;
+  /** The item to add, or null while the draft is not complete (the add button is disabled). */
+  toItem: (draft: D) => T | null;
+}
+
 /** A compact table of summary rows for a repeating list (accounts, properties, ...). Each row has
  * Edit / Duplicate / Delete (with a 5 second Undo) and optional Move up/down; Edit opens a side
  * drawer holding the caller's editor, which changes the item live (no OK/Cancel). */
-export default function RepeatingList<T>({
+export default function RepeatingList<T, D = never>({
   label,
   noun,
   items,
@@ -35,6 +48,7 @@ export default function RepeatingList<T>({
   reorder = false,
   duplicate,
   sort,
+  draft,
 }: {
   /** Names the table ("Accounts"). */
   label: string;
@@ -45,8 +59,9 @@ export default function RepeatingList<T>({
   columns: ListColumn<T>[];
   /** The item's name for the row actions ("Edit Alex 401(k)") and the drawer title. */
   itemName: (item: T, index: number) => string;
-  /** A new item with the caller's defaults; `type` is the picked type when `types` is given. */
-  newItem: (type?: string) => T;
+  /** A new item with the caller's defaults; `type` is the picked type when `types` is given.
+   * Not needed with `draft`. */
+  newItem?: (type?: string) => T;
   /** The item's fields; `update` replaces the item (applied live). */
   renderEditor: (
     item: T,
@@ -71,8 +86,12 @@ export default function RepeatingList<T>({
   duplicate?: (item: T, items: readonly T[]) => T;
   /** Keep the list in a derived order (a timeline by start year); the open drawer follows its item. */
   sort?: (items: T[]) => T[];
+  /** Add through a draft instead of appending `newItem()` at once. */
+  draft?: DraftAdd<T, D>;
 }) {
   const [open, setOpen] = useState<number | null>(null);
+  const [drafting, setDrafting] = useState<{ value: D } | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [undo, setUndo] = useState<{ item: T; index: number } | null>(null);
   const table = useRef<HTMLTableElement>(null);
   const refocus = useRef<number | null>(null);
@@ -259,7 +278,7 @@ export default function RepeatingList<T>({
             disabled={addDisabled}
             value=""
             onChange={(e) => {
-              if (e.target.value) append(newItem(e.target.value));
+              if (e.target.value && newItem) append(newItem(e.target.value));
             }}
           >
             <option value="">Choose a type…</option>
@@ -274,11 +293,28 @@ export default function RepeatingList<T>({
         <button
           type="button"
           className="secondary"
+          ref={addButton}
           disabled={addDisabled}
-          onClick={() => append(newItem())}
+          onClick={() => {
+            if (!draft) return newItem && append(newItem());
+            setOpen(null);
+            setDrafting({ value: draft.make() });
+          }}
         >
           {add}
         </button>
+      )}
+      {draft && drafting && (
+        <DraftDrawer
+          draft={draft}
+          value={drafting.value}
+          onSet={(value) => setDrafting({ value })}
+          onClose={(item) => {
+            setDrafting(null);
+            if (item !== null) onChange(commit([...items, item]));
+            addButton.current?.focus();
+          }}
+        />
       )}
       {current !== null && (
         <Drawer title={itemName(items[current], current)} onClose={close}>
@@ -291,5 +327,33 @@ export default function RepeatingList<T>({
         </Drawer>
       )}
     </div>
+  );
+}
+
+function DraftDrawer<T, D>({
+  draft,
+  value,
+  onSet,
+  onClose,
+}: {
+  draft: DraftAdd<T, D>;
+  value: D;
+  onSet: (next: D) => void;
+  /** The item to add, or null to cancel. */
+  onClose: (item: T | null) => void;
+}) {
+  const item = draft.toItem(value);
+  return (
+    <Drawer title={draft.title} onClose={() => onClose(null)}>
+      {draft.render(value, onSet)}
+      <div className="drawer-foot">
+        <button type="button" className="secondary" onClick={() => onClose(null)}>
+          Cancel
+        </button>
+        <button type="button" disabled={item === null} onClick={() => onClose(item)}>
+          {draft.addText}
+        </button>
+      </div>
+    </Drawer>
   );
 }

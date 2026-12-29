@@ -65,13 +65,15 @@ test("renders N properties with their fields", () => {
 
 test("add, edit and remove round-trip through the scenario", () => {
   fakeServer();
-  let last: Scenario = plan();
-  wrap(<Harness start={plan()} onScenario={(s) => (last = s)} />);
+  // Stuttgart is listed first; the new property starts where you live now (L-S1).
+  const start = { ...plan(), location: MCCALL };
+  let last: Scenario = start;
+  wrap(<Harness start={start} onScenario={(s) => (last = s)} />);
   fireEvent.click(screen.getByRole("button", { name: "Add a property" }));
   expect(last.properties).toHaveLength(1);
   const added = last.properties![0];
   expect(added.rented).toBe(false);
-  expect(added.location_id).toBe(STUTTGART.id);
+  expect(added.location_id).toBe(MCCALL.id);
 
   fireEvent.change(screen.getByLabelText("Property 1 label"), { target: { value: "Lake lot" } });
   fireEvent.change(screen.getByLabelText("Property 1 located at"), {

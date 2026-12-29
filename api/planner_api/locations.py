@@ -59,7 +59,13 @@ class LocationEntry(BaseModel):
 
 def _entry(p: LocationProfile, builtin: bool, updated: datetime | None = None) -> LocationEntry:
     leaves = list(iter_leaves(p))
-    nulls = [Unverified(path=path, todo=leaf.todo or "") for path, leaf in leaves if leaf.is_null]
+    # US Medicaid expansion means nothing for a place abroad (the cliffs skip Medicaid when not
+    # US-resident), so its null is not a value to check there. Display only: the profile is kept.
+    nulls = [
+        Unverified(path=path, todo=leaf.todo or "")
+        for path, leaf in leaves
+        if leaf.is_null and (p.us_resident or path != "medicaid_expansion")
+    ]
     disputed = [
         Unverified(path=path, todo=leaf.todo)
         for path, leaf in leaves

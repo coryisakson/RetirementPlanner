@@ -24,8 +24,14 @@ const PLAN: Scenario = {
   assumptions: { ...SAMPLE.assumptions, fx: { EUR: "1.0957" } },
 };
 
-function Harness({ onScenario }: { onScenario: (s: Scenario) => void }) {
-  const [s, setS] = useState(PLAN);
+function Harness({
+  onScenario,
+  start = PLAN,
+}: {
+  onScenario: (s: Scenario) => void;
+  start?: Scenario;
+}) {
+  const [s, setS] = useState(start);
   return (
     <LocationPanel
       scenario={s}
@@ -43,16 +49,14 @@ test("timeline editor adds segments, ticks the regime checklist and sets the mor
   wrap(<Harness onScenario={(s) => (last = s)} />);
   // The fixture has no plan location: with no entry, federal tax only.
   expect(screen.getByText(/No timeline: US federal tax only/)).toBeTruthy();
+  // A new entry is a draft: written on "Add this segment" (the fixture's plan ends in 2027).
   fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  fireEvent.change(screen.getByLabelText("Segment 2 location"), {
+  fireEvent.change(screen.getByLabelText("New segment location"), {
     target: { value: "it-sulmona" },
   });
-  fireEvent.change(screen.getByLabelText("Segment 2 start year"), { target: { value: "2036" } });
-  expect(last.location_timeline).toEqual([
-    { location_id: "us-id-mccall", start_year: 2026 },
-    { location_id: "it-sulmona", start_year: 2036 },
-  ]);
+  fireEvent.change(screen.getByLabelText("New segment start year"), { target: { value: "2027" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add this segment" }));
+  expect(last.location_timeline).toEqual([{ location_id: "it-sulmona", start_year: 2027 }]);
   fireEvent.click(screen.getByLabelText("Town population not over 20,000"));
   expect(last.locations![1].special_regime!.checklist[0].ticked).toBe(true);
   expect(screen.getByDisplayValue("1.0957")).toBeTruthy(); // EUR FX assumption
@@ -74,10 +78,15 @@ test("location sub-headings are h3, not h4 (no skipped heading level)", () => {
 
 test("timeline segments are rows; editing a start year re-sorts and the drawer follows it", () => {
   fakeServer();
-  let last: Scenario = PLAN;
-  wrap(<Harness onScenario={(s) => (last = s)} />);
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
-  fireEvent.click(screen.getByRole("button", { name: "Add segment" }));
+  const start: Scenario = {
+    ...PLAN,
+    location_timeline: [
+      { location_id: "us-id-mccall", start_year: 2026 },
+      { location_id: "it-sulmona", start_year: 2027 },
+    ],
+  };
+  let last: Scenario = start;
+  wrap(<Harness start={start} onScenario={(s) => (last = s)} />);
   const table = screen.getByRole("table", { name: "Location timeline" });
   expect(within(table).getAllByRole("row")).toHaveLength(3); // header + 2 segments
   expect(within(table).getByRole("columnheader", { name: "Until year" })).toBeTruthy();

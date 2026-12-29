@@ -5,7 +5,8 @@ export const STEP_KEY = "rp.wizard.step";
 
 /** A scenario with nothing entered about the household, built from the sample so every required
  * field is valid: accounts, spouse, one-off items, properties, the location timeline, mortgage
- * and home are cleared; the sample's taxpayer, assumptions and strategy defaults are kept. */
+ * and home are cleared, and only the plan's own place is kept; the sample's taxpayer,
+ * assumptions and strategy defaults are kept. */
 export function blankDraft(sample: Scenario): Scenario {
   const clone = JSON.parse(JSON.stringify(sample)) as Scenario;
   return {
@@ -21,6 +22,9 @@ export function blankDraft(sample: Scenario): Scenario {
     accounts: [],
     spending: { ...clone.spending, one_off: [] },
     properties: [],
+    // Only the plan's own place: the sample's other places stay in the library, so a new plan
+    // never offers (or compares) places the user did not choose.
+    locations: (clone.locations ?? []).filter((p) => p.id === clone.location?.id),
     location_timeline: [],
     mortgage: null,
     home: null,

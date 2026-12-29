@@ -2593,6 +2593,14 @@ html {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* A draft's Cancel / Add: the add button last, on the right. */
+.drawer-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: var(--space-4);
+}
+
 /* Issues fly-out rows: full-width wrapping text, never truncated. */
 .issue-list {
   list-style: none;

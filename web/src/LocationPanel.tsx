@@ -97,10 +97,50 @@ export function mortgageSummary(m: MortgagePlan | null | undefined): string {
   return `${money(Number(m.balance))} at ${(Number(m.annual_rate) * 100).toFixed(2)}%, ${m.remaining_months} months left, ${policy}${m.policy === "payoff" && m.payoff_year ? ` in ${m.payoff_year}` : ""}`;
 }
 
+/** The places a home, a property or the domicile can be at: the plan's copies, plus the plan's
+ * own location when it is not one of them (the engine accepts it there too). */
+export function planPlaces(scenario: Scenario): LocationProfile[] {
+  const list = scenario.locations ?? [];
+  const own = scenario.location;
+  return own && !list.some((p) => p.id === own.id) ? [...list, own] : list;
+}
+
+/** Where the household lives in the start year: a saved entry from then, else the plan's
+ * location, else the first entry; "" when there is no place at all. */
+export function nowPlaceId(scenario: Scenario): string {
+  const t = scenario.location_timeline ?? [];
+  if (t.length && t[0].start_year <= scenario.start_year) return t[0].location_id;
+  return scenario.location?.id ?? t[0]?.location_id ?? "";
+}
+
+/** The place a new home or property starts at: where you live now, when it is one of `places`;
+ * else none (the user picks). Never whichever place happens to be listed first. */
+function newItemPlace(scenario: Scenario, places: LocationProfile[]): string {
+  const now = nowPlaceId(scenario);
+  return places.some((p) => p.id === now) ? now : "";
+}
+
+/** The year a suggested move starts: the first full year after the first retirement (a
+ * retirement on January 1 makes that year full), at least the year after the start year and at
+ * most the plan's last year. Never a fixed calendar year. */
+export function suggestedMoveYear(scenario: Scenario): number {
+  const people = [scenario.taxpayer, ...(scenario.spouse ? [scenario.spouse] : [])];
+  const retired = people.flatMap((p) => {
+    const d = p.retirement_date ?? "";
+    if (!/^\d{4}-\d{2}-\d{2}/.test(d)) return [];
+    const y = Number(d.slice(0, 4));
+    return [d.slice(5, 10) === "01-01" ? y : y + 1];
+  });
+  const first = scenario.start_year + 1;
+  const year = Math.max(first, retired.length ? Math.min(...retired) : first);
+  const end = planEnd(scenario);
+  return end === undefined ? year : Math.min(year, end);
+}
+
 function homeSummary(scenario: Scenario): string {
   const h = scenario.home;
   if (!h) return "No home entered";
-  const p = (scenario.locations ?? []).find((x) => x.id === h.location_id);
+  const p = planPlaces(scenario).find((x) => x.id === h.location_id);
   return `${money(Number(h.value))} at ${nameOf(p, h.location_id)}`;
 }
 
@@ -126,6 +166,16 @@ export function LocationsSection({
     new Set(profiles.map((p) => p.currency ?? "USD").filter((c) => c !== "USD")),
   );
   const fx = scenario.assumptions.fx ?? {};
+  const end = planEnd(scenario);
+  const yearRange = `${scenario.start_year + 1}${end === undefined ? "" : ` to ${end}`}`;
+  /** Why a new entry cannot start in `year`, or null. The start year is where you live now, so a
+   * new entry starts after it; one year holds one entry (two would overlap). */
+  const newYearProblem = (year: number): string | null =>
+    !Number.isInteger(year) || year <= scenario.start_year || (end !== undefined && year > end)
+      ? `Enter a year from ${yearRange}.`
+      : timeline.some((x) => x.start_year === year)
+        ? `An entry already starts in ${year}.`
+        : null;
 
   return (
     <Collapsible id="locations" title="Locations and timeline" summary={locationsSummary(scenario)}>
@@ -137,7 +187,7 @@ export function LocationsSection({
           onChange={(e) => onChange({ ...scenario, domicile_state_id: e.target.value || null })}
         >
           <option value="">None</option>
-          {profiles
+          {planPlaces(scenario)
             .filter((p) => p.us_resident)
             .map((p) => (
               <option key={p.id} value={p.id}>
@@ -242,7 +292,7 @@ export function LocationsSection({
       </div>
 
       <h3>Timeline</h3>
-      <RepeatingList<LocationSegment>
+      <RepeatingList<LocationSegment, { location_id: string; start_year: number | null }>
         label="Location timeline"
         noun="segment"
         addLabel="Add segment"
@@ -278,12 +328,51 @@ export function LocationsSection({
             ? `No entry saved: ${nameOf(scenario.location, scenario.location.id)} counts as where you live from ${scenario.start_year}, with no end date. Add a segment to say where you live from a given year.`
             : "No timeline: US federal tax only. Add a segment to say where you live from a given year."
         }
-        newItem={() => ({
-          location_id: profiles[0]?.id ?? "",
-          start_year: timeline.length
-            ? timeline[timeline.length - 1].start_year + 5
-            : scenario.start_year,
-        })}
+        draft={{
+          title: "New segment",
+          addText: "Add this segment",
+          // Empty until the user picks: a new entry never moves the household on its own.
+          make: () => ({ location_id: "", start_year: null }),
+          toItem: (d) =>
+            byId[d.location_id] && d.start_year !== null && !newYearProblem(d.start_year)
+              ? { location_id: d.location_id, start_year: d.start_year }
+              : null,
+          render: (d, set) => (
+            <div>
+              <div className="row">
+                <Field label="Live at" help="timeline.location">
+                  <select
+                    aria-label="New segment location"
+                    value={d.location_id}
+                    onChange={(e) => set({ ...d, location_id: e.target.value })}
+                  >
+                    <option value="">Choose a place…</option>
+                    {profiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {nameOf(p, p.id)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="From year" help="timeline.start_year">
+                  {/* No min/max on the box: a number under its min never reaches the draft, which
+                      would keep the last valid year while showing another. The draft checks. */}
+                  <NumberInput
+                    nullable
+                    aria-label="New segment start year"
+                    inputMode="numeric"
+                    value={d.start_year}
+                    onValue={(n) => set({ ...d, start_year: n })}
+                  />
+                </Field>
+              </div>
+              <p className="muted help" role="status">
+                {(d.start_year !== null && newYearProblem(d.start_year)) ||
+                  `Pick a place and a year from ${yearRange}. Nothing changes until you add it.`}
+              </p>
+            </div>
+          ),
+        }}
         duplicate={(seg) => ({ ...structuredClone(seg), start_year: seg.start_year + 5 })}
         renderEditor={(seg, update, i, remove) => (
           <div>
@@ -373,7 +462,7 @@ export function MortgageSection({
   scenario: Scenario;
   onChange: (s: Scenario) => void;
 }) {
-  const profiles = scenario.locations ?? [];
+  const places = planPlaces(scenario);
   const m = scenario.mortgage ?? null;
   const setM = (next: Partial<MortgagePlan>) =>
     onChange({ ...scenario, mortgage: { ...(m ?? NEW_MORTGAGE), ...next } });
@@ -500,7 +589,10 @@ export function MortgageSection({
                     })
                   }
                 >
-                  {profiles.map((p) => (
+                  {!places.some((p) => p.id === scenario.home!.location_id) && (
+                    <option value={scenario.home.location_id}>Choose a place…</option>
+                  )}
+                  {places.map((p) => (
                     <option key={p.id} value={p.id}>
                       {nameOf(p, p.id)}
                     </option>
@@ -528,9 +620,12 @@ export function MortgageSection({
           <button
             type="button"
             className="secondary"
-            disabled={profiles.length === 0}
+            disabled={places.length === 0}
             onClick={() =>
-              onChange({ ...scenario, home: { value: "500000.00", location_id: profiles[0].id } })
+              onChange({
+                ...scenario,
+                home: { value: "500000.00", location_id: newItemPlace(scenario, places) },
+              })
             }
           >
             Add a home
@@ -810,7 +905,7 @@ function PropertiesBlock({
   scenario: Scenario;
   onChange: (s: Scenario) => void;
 }) {
-  const profiles = scenario.locations ?? [];
+  const profiles = planPlaces(scenario);
   const list = scenario.properties ?? [];
   const setList = (properties: PropertyPlan[]) => onChange({ ...scenario, properties });
   const freshId = () => {
@@ -863,7 +958,7 @@ function PropertiesBlock({
           return {
             id: `property-${n}`,
             label: `Property ${n}`,
-            location_id: profiles[0].id,
+            location_id: newItemPlace(scenario, profiles),
             value: "400000.00",
             growth: null,
             sold_year: null,
@@ -895,6 +990,9 @@ function PropertiesBlock({
                     value={x.location_id}
                     onChange={(e) => set({ location_id: e.target.value })}
                   >
+                    {!profiles.some((p) => p.id === x.location_id) && (
+                      <option value={x.location_id}>Choose a place…</option>
+                    )}
                     {profiles.map((p) => (
                       <option key={p.id} value={p.id}>
                         {nameOf(p, p.id)}
@@ -1104,13 +1202,14 @@ export function TimelineComparePanel({
       timeline: [{ location_id: p.id, start_year: scenario.start_year }],
     });
   const us = profiles.find((p) => p.us_resident);
-  if (us)
+  const moveYear = suggestedMoveYear(scenario);
+  if (us && moveYear > scenario.start_year)
     for (const p of profiles.filter((x) => !x.us_resident))
       candidates.push({
-        label: `${nameOf(us, us.id)} to 2035, then ${nameOf(p, p.id)}`,
+        label: `${nameOf(us, us.id)} to ${moveYear - 1}, then ${nameOf(p, p.id)}`,
         timeline: [
           { location_id: us.id, start_year: scenario.start_year },
-          { location_id: p.id, start_year: 2036 },
+          { location_id: p.id, start_year: moveYear },
         ],
       });
   const run = useMutation({ mutationFn: () => compareTimelines(scenario, candidates) });
