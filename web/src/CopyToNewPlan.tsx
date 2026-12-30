@@ -83,9 +83,11 @@ export default function CopyToNewPlan({
           autoFocus
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && name.trim() && !blocked && !create.isPending) {
+            if (e.key === "Enter") {
+              // Always taken: the box can sit inside the Save form, where an Enter let through
+              // (empty name, copy already running) would save a version instead.
               e.preventDefault();
-              create.mutate(name.trim());
+              if (name.trim() && !blocked && !create.isPending) create.mutate(name.trim());
             }
             if (e.key === "Escape") setAsking(false);
           }}

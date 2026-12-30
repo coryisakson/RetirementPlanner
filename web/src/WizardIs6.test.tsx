@@ -105,6 +105,76 @@ test("the draft is written to the server after step 1, not before, and resumes f
   expect(screen.getByLabelText("Your first name")).toHaveValue("Robin");
 });
 
+test("a reopened old tab cannot overwrite newer progress saved on the server", async () => {
+  const server = fakeServer();
+  const first = renderWizard();
+  fireEvent.change(await screen.findByLabelText("Your first name"), {
+    target: { value: "Robin" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(server.wizardDraft?.step).toBe(1));
+  first.view.unmount();
+
+  // Meanwhile another tab took the same draft further.
+  const newer = {
+    ...server.wizardDraft!.scenario,
+    taxpayer: { ...server.wizardDraft!.scenario.taxpayer, name: "Newer tab" },
+  };
+  server.wizardDraft = {
+    scenario: newer,
+    step: 4,
+    created_at: server.wizardDraft!.created_at,
+    updated_at: "2026-12-29T13:00:00Z",
+  };
+
+  // This tab is reopened from its own stored copy and edited.
+  renderWizard();
+  await screen.findByRole("heading", { name: "Your savings" });
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  fireEvent.change(await screen.findByLabelText("Your first name"), {
+    target: { value: "Old tab" },
+  });
+  expect(await screen.findByText(/changed in another tab/i)).toBeInTheDocument();
+  expect(server.wizardDraft?.step).toBe(4);
+  expect(server.wizardDraft?.scenario.taxpayer.name).toBe("Newer tab");
+
+  // The newer copy can be taken, and then this tab follows it.
+  fireEvent.click(screen.getByRole("button", { name: "Use the saved copy" }));
+  expect(await screen.findByText("Step 5 of 6 · Markets")).toBeInTheDocument();
+  expect(screen.queryByText(/changed in another tab/i)).toBeNull();
+  expect(server.wizardDraft?.scenario.taxpayer.name).toBe("Newer tab");
+});
+
+test("typing while a draft write is still on its way is not taken for another tab", async () => {
+  const server = fakeServer();
+  const real = server.fetchMock.getMockImplementation()!;
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  let held = false;
+  server.fetchMock.mockImplementation(async (input, init) => {
+    if (String(input) === "/api/wizard-draft" && init?.method === "PUT" && !held) {
+      held = true;
+      await gate;
+    }
+    return real(input, init);
+  });
+  renderWizard();
+  fireEvent.change(await screen.findByLabelText("Your first name"), {
+    target: { value: "Robin" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(wizardPuts(server)).toHaveLength(1));
+  // The first write is slow; a later edit must wait for it and name the stamp it gets back.
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  fireEvent.change(await screen.findByLabelText("Your first name"), {
+    target: { value: "Robin Lee" },
+  });
+  await new Promise((r) => setTimeout(r, 400));
+  release();
+  await waitFor(() => expect(server.wizardDraft?.scenario.taxpayer.name).toBe("Robin Lee"));
+  expect(screen.queryByText(/changed in another tab/i)).toBeNull();
+});
+
 test("Save and finish later writes the draft now and returns home", async () => {
   const server = fakeServer();
   const { onCancel } = renderWizard();

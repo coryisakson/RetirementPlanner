@@ -109,6 +109,35 @@ test("a saved Roth IRA keeps its first year", () => {
   expect(latest).toBeNull();
 });
 
+test("a saved Roth IRA with no first year shows the box empty, as the engine reads it", () => {
+  // No year saved: the engine treats the Roth clock as not started (earnings not yet tax-free),
+  // so the box must not show the plan's first year in its place. Nothing is rewritten.
+  const saved: Scenario = {
+    ...SAMPLE,
+    accounts: [
+      ...SAMPLE.accounts,
+      {
+        account: {
+          kind: "roth_ira",
+          id: "no-year-roth",
+          name: "No-year Roth",
+          owner: "taxpayer",
+          contributions: "0",
+          earnings: "500",
+        },
+        asset_mix: null,
+      },
+    ],
+  };
+  open("Savings and accounts", saved);
+  openDrawer("No-year Roth");
+  const box = screen.getByLabelText("Year of first Roth contribution");
+  expect(box).toHaveValue(null);
+  expect(screen.queryByText(/More than 5 years ago/)).toBeNull();
+  expect(screen.getByText(/No year saved/)).toBeInTheDocument();
+  expect(latest).toBeNull();
+});
+
 test("a new brokerage account asks for its cost basis instead of assuming $0", () => {
   open("Savings and accounts");
   chooseAccountType("taxable");

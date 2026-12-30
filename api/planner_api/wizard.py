@@ -8,7 +8,7 @@ import json
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from planner_api.db.models import WizardDraft, utcnow
@@ -24,6 +24,9 @@ class WizardDraftIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scenario: dict[str, Any]
     step: Annotated[int, Field(ge=0, lt=STEPS)]
+    # The `updated_at` of the copy the browser last saw (null: it saw none). When the key is
+    # sent, a write over a different copy is refused, so an old tab cannot replace newer progress.
+    based_on: datetime | None = None
 
 
 class WizardDraftOut(BaseModel):
@@ -52,6 +55,13 @@ def get_wizard_draft(db: Db) -> WizardDraftOut | None:
 def put_wizard_draft(body: WizardDraftIn, db: Db) -> WizardDraftOut:
     with db.begin():
         row = db.get(WizardDraft, DRAFT_ID)
+        if "based_on" in body.model_fields_set:
+            seen = None if row is None else row.updated_at
+            if seen != body.based_on:
+                raise HTTPException(
+                    409,
+                    "The unfinished plan was changed in another tab or window; reload to see it.",
+                )
         if row is None:
             row = WizardDraft(id=DRAFT_ID, scenario_json="", step=0)
             db.add(row)

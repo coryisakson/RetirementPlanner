@@ -752,6 +752,11 @@ function AccountFields({
   const name = a.name || a.id;
   const rothYearField =
     a.kind === "employer_plan" ? "roth_first_contribution_year" : "first_contribution_year";
+  // Blank when none is saved: the engine then starts the Roth clock at the first contribution or
+  // conversion, so showing the plan's first year would claim a year it does not use.
+  const rothRaw = a[rothYearField];
+  const rothYear =
+    rothRaw === null || rothRaw === undefined || rothRaw === "" ? null : Number(rothRaw);
   return (
     <fieldset className="account">
       <legend>
@@ -794,17 +799,20 @@ function AccountFields({
           label="Year of first Roth contribution"
           help="account.roth_first_year"
           hint={
-            Number(a[rothYearField]) <= startYear - 5
-              ? "More than 5 years ago: earnings can come out tax-free once you are 59½"
-              : "Earnings are tax-free only 5 years after this year, and from age 59½"
+            rothYear === null
+              ? "No year saved: the projection treats earnings as not yet tax-free until a contribution or conversion sets one"
+              : rothYear <= startYear - 5
+                ? "More than 5 years ago: earnings can come out tax-free once you are 59½"
+                : "Earnings are tax-free only 5 years after this year, and from age 59½"
           }
         >
           <NumberInput
+            nullable
             min={1950}
             max={startYear}
             inputMode="numeric"
             data-path={`${a.id}.${rothYearField}`}
-            value={(a[rothYearField] as number | undefined) ?? startYear}
+            value={rothYear}
             onValue={(n) => setAccount({ [rothYearField]: n })}
           />
         </Field>
@@ -1406,14 +1414,16 @@ export function inputTabOf(path: string): InputTab | "assumptions" | null {
   const [head, next] = path.split(".");
   if (["name", "filing_status", "start_year", "end_year"].includes(head)) return "household";
   if (head === "taxpayer" || head === "spouse")
-    return next === "wages" || next === "social_security" ? "income" : "household";
+    return next === "wages" || next === "social_security" || next === "pension"
+      ? "income"
+      : "household";
   if (head === "accounts") return "accounts";
   if (head === "spending") return "spending";
   if (head === "health" || head === "law") return "health";
   if (head === "locations" || head === "location_timeline") return "locations";
   if (head === "assumptions") return next === "fx" ? "locations" : "assumptions";
   if (head === "mortgage" || head === "home" || head === "properties") return "mortgage";
-  if (head === "estate") return "estate";
+  if (head === "estate") return next === "pension_survivor_share" ? "income" : "estate";
   return null;
 }
 

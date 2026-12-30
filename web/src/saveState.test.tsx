@@ -190,6 +190,50 @@ test("Make a copy: a labelled name box, and what happens to the unsaved changes"
   expect(server.plans.get(1)!.detail.draft).toBeNull();
 });
 
+test("Enter in the Make a copy name box never saves a version", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  renderPage();
+  await edit("77000");
+  fireEvent.click(menuButton("Make a copy of these inputs as a new plan"));
+  const box = within(screen.getByRole("group", { name: "Make a copy" })).getByLabelText(
+    "Name of the new plan",
+  );
+  // The box sits inside the Save form, so an Enter the box lets through submits that form (and
+  // saves). It must be taken whether or not a copy can start: empty name, or one already running.
+  fireEvent.change(box, { target: { value: "  " } });
+  expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(false);
+  fireEvent.change(box, { target: { value: "Second" } });
+  expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(false);
+  expect(posted(server, "/versions")).toHaveLength(0);
+});
+
+test("edits typed while a Save is in flight are kept as the next unsaved changes", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  const real = server.fetchMock.getMockImplementation()!;
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  server.fetchMock.mockImplementation(async (input, init) => {
+    if (String(input).endsWith("/versions") && init?.method === "POST") await gate;
+    return real(input, init);
+  });
+  renderPage();
+  await edit("77000");
+  await waitFor(() => expect(server.plans.get(1)!.detail.draft).not.toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
+  await waitFor(() => expect(posted(server, "/versions")).toHaveLength(1));
+  fireEvent.change(screen.getByLabelText(SPENDING), { target: { value: "88000" } });
+  release();
+  await waitFor(() => expect(server.plans.get(1)!.detail.latest_version).toBe(2));
+  // Version 2 holds what was saved; what was typed afterwards is kept on top of it.
+  expect(server.plans.get(1)!.scenarios.get(2)!.spending.annual).toBe("77000");
+  await waitFor(() => expect(server.plans.get(1)!.detail.draft?.base_version).toBe(2));
+  expect(server.plans.get(1)!.detail.draft!.scenario.spending.annual).toBe("88000");
+  await waitFor(() => expect(screen.getByLabelText(SPENDING)).toHaveValue(88000));
+  expect(chip()).toHaveTextContent("Changes kept — not yet a version");
+});
+
 test("Export with unsaved changes asks to save first", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");

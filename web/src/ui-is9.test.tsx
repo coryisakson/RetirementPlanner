@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import EstateFields from "./EstateFields";
 import { LocationPanel, MortgageSection } from "./LocationPanel";
@@ -42,6 +42,39 @@ test("an heir is asked an age; it is stored as January 1 of the derived year", (
   fireEvent.change(within(draft).getByLabelText(/^Other income/), { target: { value: "50000" } });
   fireEvent.click(within(draft).getByRole("button", { name: "Add heir" }));
   expect(last.estate!.heirs.at(-1)!.birth_date).toBe(`${SAMPLE.start_year - 30}-01-01`);
+});
+
+test("Age today counts from the current year, not the plan's first year", () => {
+  // The plan starts in 2026; "today" is 2029 (a plan opened years after it was made).
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2029-06-01T12:00:00Z"));
+  try {
+    const start: Scenario = {
+      ...SAMPLE,
+      estate: {
+        ...(SAMPLE.estate ?? { heirs: [], designations: [] }),
+        heirs: [
+          {
+            id: "heir-1",
+            name: "Jo",
+            relationship: "child",
+            birth_date: "1990-06-15",
+            income: "40000",
+            filing_status: "single",
+          },
+        ],
+      } as Scenario["estate"],
+    };
+    let last: Scenario | null = null;
+    render(<EstateHarness start={start} onScenario={(s) => (last = s)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Jo" }));
+    const dialog = screen.getByRole("dialog", { name: "Jo" });
+    expect(within(dialog).getByLabelText("Age today")).toHaveValue(2029 - 1990);
+    fireEvent.change(within(dialog).getByLabelText("Age today"), { target: { value: "30" } });
+    expect(last!.estate!.heirs[0].birth_date).toBe("1999-01-01");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a saved heir keeps their exact birth date and is not rewritten by opening the editor", () => {

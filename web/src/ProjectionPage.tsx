@@ -653,12 +653,29 @@ function Editor({
     onSaved(n);
   };
   // A save or discard replaces the draft: a write still waiting must not bring it back.
+  // The inputs the save in flight was sent with; the editor remounts on the new version, so
+  // anything typed since then has to be written as a draft on that version first.
+  const sentToSave = useRef(scenario);
   const save = useMutation({
     mutationFn: () => {
       pendingDraft.current = null;
+      sentToSave.current = scenario;
       return saveVersion(plan.id, scenario, note);
     },
-    onSuccess: (v) => afterSave(v.number),
+    onSuccess: async (v) => {
+      const typed = latestScenario.current;
+      if (canonical(typed) !== canonical(sentToSave.current)) {
+        pendingDraft.current = null;
+        try {
+          await client.invalidateQueries({ queryKey: ["plan", plan.id] });
+          const rev = client.getQueryData<PlanDetail>(["plan", plan.id])?.draft_rev;
+          client.setQueryData(["plan", plan.id], await saveDraft(plan.id, typed, v.number, rev));
+        } catch {
+          // The version is saved; what was typed since falls back to the usual reopen path.
+        }
+      }
+      await afterSave(v.number);
+    },
   });
   const discard = useMutation({
     mutationFn: () => {

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useMemo, useRef, useState } from "react";
 import { barePath, plainError, serverIssue, validationErrors } from "./errors";
 import {
+  ApiError,
   createPlan,
   deleteWizardDraft,
   fetchSample,
@@ -12,6 +13,7 @@ import {
   type PersonPlan,
   type ProjectionResult,
   type Scenario,
+  type WizardDraft,
 } from "./api";
 import { Check, Field } from "./FormFields";
 import HealthCostsFields, { HEALTH_COSTS_ID } from "./HealthCosts";
@@ -36,8 +38,10 @@ import {
   blankDraft,
   clearDraft,
   loadDraft,
+  loadStamp,
   loadStep,
   saveDraft,
+  saveStamp,
 } from "./wizardDraft";
 import { shortfallLabel } from "./shortfall";
 import PhoneFold from "./PhoneFold";
@@ -838,25 +842,48 @@ export default function Wizard({
   // The server holds this draft (written once step 1 was passed, or it was resumed).
   const onServer = useRef(fromBrowser);
   const [serverError, setServerError] = useState<Error | null>(null);
+  // The `updated_at` of the server copy this draft continues; every write names it, so a tab
+  // reopened after another one moved the draft on is refused instead of overwriting it.
+  const stamp = useRef<string | null>(fromBrowser ? loadStamp() : null);
+  const [conflict, setConflict] = useState(false);
+  const remember = (d: WizardDraft | null) => {
+    stamp.current = d?.updated_at ?? null;
+    saveStamp(stamp.current);
+  };
+  // One write at a time, each naming the stamp the one before it got back: two in flight would
+  // both name the same stamp, and the second would be refused as if another tab had written.
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const putInTurn = (s: Scenario, at: number) => {
+    const next = writes.current
+      .then(() => putWizardDraft(s, at, stamp.current))
+      .then((d) => {
+        remember(d);
+        return d;
+      });
+    writes.current = next.catch(() => undefined);
+    return next;
+  };
+  const adoptServerCopy = (d: WizardDraft) => {
+    const s = Math.min(Math.max(d.step, 0), LAST);
+    setDraft(d.scenario);
+    setStep(s);
+    setReached(s);
+    setWorkingState({
+      taxpayer: workingOf(d.scenario.taxpayer),
+      spouse: workingOf(d.scenario.spouse),
+    });
+    setRestored(true);
+    onServer.current = true;
+    remember(d);
+  };
 
   useEffect(() => {
     if (adopted || stored.isPending) return;
-    const d = stored.data;
-    if (d) {
-      const s = Math.min(Math.max(d.step, 0), LAST);
-      /* eslint-disable react-hooks/set-state-in-effect -- adopt the server's copy once it arrives */
-      setDraft(d.scenario);
-      setStep(s);
-      setReached(s);
-      setWorkingState({
-        taxpayer: workingOf(d.scenario.taxpayer),
-        spouse: workingOf(d.scenario.spouse),
-      });
-      setRestored(true);
-      onServer.current = true;
-    }
+    /* eslint-disable react-hooks/set-state-in-effect -- adopt the server's copy once it arrives */
+    if (stored.data) adoptServerCopy(stored.data);
     setAdopted(true);
     /* eslint-enable react-hooks/set-state-in-effect */
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- adoptServerCopy only sets state
   }, [adopted, stored.isPending, stored.data]);
 
   useEffect(() => {
@@ -866,19 +893,24 @@ export default function Wizard({
   }, [draft, edited, step, adopted]);
   useEffect(() => {
     // The server copy starts once step 1 is passed; later edits follow it, a moment after typing.
-    if (!draft || !adopted || finished.current || !(step > 0 || onServer.current)) return;
+    if (!draft || !adopted || conflict || finished.current || !(step > 0 || onServer.current))
+      return;
     const t = setTimeout(() => {
       if (finished.current) return;
       onServer.current = true;
-      putWizardDraft(draft, step)
+      putInTurn(draft, step)
         .then(() => {
           setServerError(null);
           void client.invalidateQueries({ queryKey: ["wizard-draft"] });
         })
-        .catch((e: Error) => setServerError(e));
+        .catch((e: Error) => {
+          if (e instanceof ApiError && e.status === 409) setConflict(true);
+          else setServerError(e);
+        });
     }, 200);
     return () => clearTimeout(t);
-  }, [draft, step, adopted, client]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- putInTurn reads refs only
+  }, [draft, step, adopted, conflict, client]);
   useEffect(() => {
     if (moved.current) heading.current?.focus();
     moved.current = true;
@@ -905,8 +937,10 @@ export default function Wizard({
   });
 
   const forgetServerDraft = async () => {
+    await writes.current; // a write still queued must not bring the draft back after the delete
     await deleteWizardDraft().catch(() => undefined);
     onServer.current = false;
+    stamp.current = null;
     await client.invalidateQueries({ queryKey: ["wizard-draft"] });
   };
 
@@ -922,7 +956,7 @@ export default function Wizard({
   });
 
   const later = useMutation({
-    mutationFn: ({ s, at }: { s: Scenario; at: number }) => putWizardDraft(s, at),
+    mutationFn: ({ s, at }: { s: Scenario; at: number }) => putInTurn(s, at),
     onSuccess: async () => {
       finished.current = true;
       clearDraft(); // the server copy is the one home offers to finish
@@ -930,6 +964,18 @@ export default function Wizard({
       onCancel();
     },
   });
+
+  // Another tab or device moved the draft on: take its copy, or keep this one over it.
+  const takeSavedCopy = async () => {
+    const d = await getWizardDraft().catch(() => null);
+    if (d) adoptServerCopy(d);
+    else remember(null);
+    setConflict(false);
+  };
+  const keepThisCopy = async () => {
+    remember(await getWizardDraft().catch(() => null));
+    setConflict(false);
+  };
 
   const goTo = (i: number) => {
     setStep(i);
@@ -997,6 +1043,20 @@ export default function Wizard({
             Start over
           </button>
         </p>
+      )}
+      {conflict && (
+        <div className="notice" role="alert">
+          <p>
+            This unfinished plan was changed in another tab or window since this one was opened.
+            Nothing here has been saved over it.
+          </p>
+          <button type="button" onClick={() => void takeSavedCopy()}>
+            Use the saved copy
+          </button>{" "}
+          <button type="button" className="secondary" onClick={() => void keepThisCopy()}>
+            Keep this one instead
+          </button>
+        </div>
       )}
       {serverError && (
         <p className="notice" role="status">
