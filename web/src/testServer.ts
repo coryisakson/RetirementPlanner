@@ -219,6 +219,7 @@ export function fakeServer(): FakeServer {
   const plans = new Map<number, FakePlan>();
   let nextId = 1;
   let clock = 0;
+  let wizardStamp = 0;
   const now = () => new Date(Date.UTC(2026, 10, 30, 12, clock++)).toISOString();
 
   const saveVersion = (id: number, scenario: Scenario, note = "") => {
@@ -339,10 +340,15 @@ export function fakeServer(): FakeServer {
     if (path === "/api/health") return json({ status: "ok", engine_version: "0.0.1" });
     if (path === "/api/wizard-draft") {
       if (method === "PUT") {
-        const b = body as { scenario: Scenario; step: number };
-        const now = "2026-12-29T12:00:00Z";
+        const b = body as { scenario: Scenario; step: number; based_on?: string | null };
+        // Like the server: a write based on a copy other than the stored one is refused.
+        if ("based_on" in b && (server.wizardDraft?.updated_at ?? null) !== b.based_on)
+          return json({ detail: "The unfinished plan was changed in another tab." }, 409);
+        wizardStamp += 1;
+        const now = `2026-12-29T12:00:${String(wizardStamp % 60).padStart(2, "0")}Z`;
         server.wizardDraft = {
-          ...b,
+          scenario: b.scenario,
+          step: b.step,
           created_at: server.wizardDraft?.created_at ?? now,
           updated_at: now,
         };

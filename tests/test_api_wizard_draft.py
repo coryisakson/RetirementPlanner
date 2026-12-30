@@ -68,6 +68,38 @@ def test_delete_removes_the_draft_and_is_idempotent(client: TestClient) -> None:
     assert client.delete("/api/wizard-draft").status_code == 204
 
 
+def _put(client: TestClient, name: str, step: int, based_on: str | None) -> Any:
+    scenario = _half_filled()
+    scenario["name"] = name
+    return client.put(
+        "/api/wizard-draft", json={"scenario": scenario, "step": step, "based_on": based_on}
+    )
+
+
+def test_a_write_based_on_an_older_copy_is_refused(client: TestClient) -> None:
+    # A reopened old tab holds the stamp of the draft it last saw. Another tab has moved the
+    # server's copy on since, so the old tab's write must not replace it.
+    first = _put(client, "First", 1, None)
+    assert first.status_code == 200, first.text
+    stamp = first.json()["updated_at"]
+    newer = _put(client, "Newer tab", 4, stamp)
+    assert newer.status_code == 200, newer.text
+    assert _put(client, "Old tab", 1, stamp).status_code == 409
+    body = client.get("/api/wizard-draft").json()
+    assert body["step"] == 4
+    assert body["scenario"]["name"] == "Newer tab"
+    # A tab that saw no draft cannot overwrite one either.
+    assert _put(client, "Blank tab", 1, None).status_code == 409
+    # The newest stamp still writes.
+    assert _put(client, "Newest", 5, newer.json()["updated_at"]).status_code == 200
+
+
+def test_a_write_without_a_stamp_is_not_checked(client: TestClient) -> None:
+    assert _put(client, "A", 1, None).status_code == 200
+    r = client.put("/api/wizard-draft", json={"scenario": _half_filled(), "step": 2})
+    assert r.status_code == 200
+
+
 @pytest.mark.parametrize("step", [-1, 6])
 def test_step_out_of_range_is_rejected(client: TestClient, step: int) -> None:
     r = client.put("/api/wizard-draft", json={"scenario": _half_filled(), "step": step})

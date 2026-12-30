@@ -2,6 +2,7 @@ import type { Scenario } from "./api";
 
 export const DRAFT_KEY = "rp.wizard.draft";
 export const STEP_KEY = "rp.wizard.step";
+export const STAMP_KEY = "rp.wizard.stamp";
 
 /** The guided new plan's steps (the server keeps the step index of an unfinished one). */
 export const WIZARD_STEPS = [
@@ -85,10 +86,31 @@ export function loadStep(): number {
   }
 }
 
+/** The `updated_at` of the server copy this browser's draft was last in step with ("" when it saw
+ * none), so a reopened old tab writes over that copy only. */
+export function loadStamp(): string | null {
+  try {
+    const v = window.sessionStorage.getItem(STAMP_KEY);
+    return v ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStamp(stamp: string | null): void {
+  try {
+    if (stamp) window.sessionStorage.setItem(STAMP_KEY, stamp);
+    else window.sessionStorage.removeItem(STAMP_KEY);
+  } catch {
+    /* storage full or blocked */
+  }
+}
+
 export function clearDraft(): void {
   try {
     window.sessionStorage.removeItem(DRAFT_KEY);
     window.sessionStorage.removeItem(STEP_KEY);
+    window.sessionStorage.removeItem(STAMP_KEY);
   } catch {
     /* nothing stored */
   }

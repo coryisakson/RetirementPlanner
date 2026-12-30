@@ -1560,8 +1560,16 @@ export async function getWizardDraft(): Promise<WizardDraft | null> {
   return parse<WizardDraft | null>(await fetch("/api/wizard-draft"));
 }
 
-export async function putWizardDraft(scenario: Scenario, step: number): Promise<WizardDraft> {
-  return parse<WizardDraft>(await fetch("/api/wizard-draft", send("PUT", { scenario, step })));
+/** `basedOn` is the `updated_at` of the copy this write continues (null: none seen). The server
+ * answers 409 when its copy is a different one, so a stale tab cannot replace newer progress. */
+export async function putWizardDraft(
+  scenario: Scenario,
+  step: number,
+  basedOn: string | null,
+): Promise<WizardDraft> {
+  return parse<WizardDraft>(
+    await fetch("/api/wizard-draft", send("PUT", { scenario, step, based_on: basedOn })),
+  );
 }
 
 export async function deleteWizardDraft(): Promise<void> {

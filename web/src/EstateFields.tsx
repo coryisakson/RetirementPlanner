@@ -40,7 +40,8 @@ function choiceOf(estate: EstatePlan, accountId: string): string {
   return "heirs";
 }
 
-/** An heir's age in the plan's first year from a stored birth date ("" when none). */
+/** An heir's age in a year (the "Age today" box passes the current year, the Age column the
+ * plan's first) from a stored birth date ("" when none). */
 function heirAge(birth: string, startYear: number): string {
   const y = /^\d{4}-\d{2}-\d{2}$/.test(birth) ? Number(birth.slice(0, 4)) : NaN;
   return Number.isFinite(y) ? String(startYear - y) : "";
@@ -65,6 +66,7 @@ export default function EstateFields({
   scenario: Scenario;
   onChange: (patch: Partial<Scenario>) => void;
 }) {
+  const thisYear = new Date().getFullYear();
   const estate: EstatePlan = { ...DEFAULT_ESTATE, ...(scenario.estate ?? {}) };
   const setEstate = (patch: Partial<EstatePlan>) => onChange({ estate: { ...estate, ...patch } });
   const heirs = estate.heirs;
@@ -158,10 +160,8 @@ export default function EstateFields({
                 inputMode="numeric"
                 min={0}
                 max={120}
-                value={heirAge(h.birth_date, scenario.start_year)}
-                onValue={(n) =>
-                  update({ ...h, birth_date: birthDateForAge(n, scenario.start_year) })
-                }
+                value={heirAge(h.birth_date, thisYear)}
+                onValue={(n) => update({ ...h, birth_date: birthDateForAge(n, thisYear) })}
               />
             </Field>
             <MoneyInput

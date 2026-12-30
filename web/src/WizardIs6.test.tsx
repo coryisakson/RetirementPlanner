@@ -105,6 +105,46 @@ test("the draft is written to the server after step 1, not before, and resumes f
   expect(screen.getByLabelText("Your first name")).toHaveValue("Robin");
 });
 
+test("a reopened old tab cannot overwrite newer progress saved on the server", async () => {
+  const server = fakeServer();
+  const first = renderWizard();
+  fireEvent.change(await screen.findByLabelText("Your first name"), {
+    target: { value: "Robin" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(server.wizardDraft?.step).toBe(1));
+  first.view.unmount();
+
+  // Meanwhile another tab took the same draft further.
+  const newer = {
+    ...server.wizardDraft!.scenario,
+    taxpayer: { ...server.wizardDraft!.scenario.taxpayer, name: "Newer tab" },
+  };
+  server.wizardDraft = {
+    scenario: newer,
+    step: 4,
+    created_at: server.wizardDraft!.created_at,
+    updated_at: "2026-12-29T13:00:00Z",
+  };
+
+  // This tab is reopened from its own stored copy and edited.
+  renderWizard();
+  await screen.findByRole("heading", { name: "Your savings" });
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  fireEvent.change(await screen.findByLabelText("Your first name"), {
+    target: { value: "Old tab" },
+  });
+  expect(await screen.findByText(/changed in another tab/i)).toBeInTheDocument();
+  expect(server.wizardDraft?.step).toBe(4);
+  expect(server.wizardDraft?.scenario.taxpayer.name).toBe("Newer tab");
+
+  // The newer copy can be taken, and then this tab follows it.
+  fireEvent.click(screen.getByRole("button", { name: "Use the saved copy" }));
+  expect(await screen.findByText("Step 5 of 6 · Markets")).toBeInTheDocument();
+  expect(screen.queryByText(/changed in another tab/i)).toBeNull();
+  expect(server.wizardDraft?.scenario.taxpayer.name).toBe("Newer tab");
+});
+
 test("Save and finish later writes the draft now and returns home", async () => {
   const server = fakeServer();
   const { onCancel } = renderWizard();
