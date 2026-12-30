@@ -850,6 +850,19 @@ export default function Wizard({
     stamp.current = d?.updated_at ?? null;
     saveStamp(stamp.current);
   };
+  // One write at a time, each naming the stamp the one before it got back: two in flight would
+  // both name the same stamp, and the second would be refused as if another tab had written.
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const putInTurn = (s: Scenario, at: number) => {
+    const next = writes.current
+      .then(() => putWizardDraft(s, at, stamp.current))
+      .then((d) => {
+        remember(d);
+        return d;
+      });
+    writes.current = next.catch(() => undefined);
+    return next;
+  };
   const adoptServerCopy = (d: WizardDraft) => {
     const s = Math.min(Math.max(d.step, 0), LAST);
     setDraft(d.scenario);
@@ -885,9 +898,8 @@ export default function Wizard({
     const t = setTimeout(() => {
       if (finished.current) return;
       onServer.current = true;
-      putWizardDraft(draft, step, stamp.current)
-        .then((d) => {
-          remember(d);
+      putInTurn(draft, step)
+        .then(() => {
           setServerError(null);
           void client.invalidateQueries({ queryKey: ["wizard-draft"] });
         })
@@ -897,6 +909,7 @@ export default function Wizard({
         });
     }, 200);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- putInTurn reads refs only
   }, [draft, step, adopted, conflict, client]);
   useEffect(() => {
     if (moved.current) heading.current?.focus();
@@ -924,6 +937,7 @@ export default function Wizard({
   });
 
   const forgetServerDraft = async () => {
+    await writes.current; // a write still queued must not bring the draft back after the delete
     await deleteWizardDraft().catch(() => undefined);
     onServer.current = false;
     stamp.current = null;
@@ -942,7 +956,7 @@ export default function Wizard({
   });
 
   const later = useMutation({
-    mutationFn: ({ s, at }: { s: Scenario; at: number }) => putWizardDraft(s, at, stamp.current),
+    mutationFn: ({ s, at }: { s: Scenario; at: number }) => putInTurn(s, at),
     onSuccess: async () => {
       finished.current = true;
       clearDraft(); // the server copy is the one home offers to finish
