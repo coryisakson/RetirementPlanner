@@ -8,6 +8,16 @@ export function money(value: number): string {
   return usd.format(Math.round(value) === 0 ? 0 : value);
 }
 
+const compact = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** Chart axis money: $1.2M, $450K. */
+export const compactMoney = (value: number): string => compact.format(value);
+
 /** A typed dollar amount of $0 or more (a new item's required money field starts as ""). */
 export function isAmount(value: unknown): boolean {
   if (typeof value !== "string" && typeof value !== "number") return false;

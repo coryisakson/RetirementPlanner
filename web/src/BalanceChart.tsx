@@ -9,10 +9,11 @@ import {
   YAxis,
 } from "recharts";
 import type { AccountInfo, AccountPlan, YearRow } from "./api";
-import { money } from "./format";
+import { compactMoney, money } from "./format";
 import { KIND_LABELS } from "./labels";
 import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
 import { display } from "./YearTable";
+import { AXIS_STROKE, AXIS_TICK, GRID_STROKE } from "./chartStyle";
 
 // Reference categorical palette (dataviz skill), assigned in fixed order by account position so
 // an account keeps its color as long as it stays in the list.
@@ -31,13 +32,6 @@ const OTHER = "__other__";
 
 export { KIND_LABELS };
 const KIND_ORDER = Object.keys(KIND_LABELS);
-
-const compact = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 
 export type Grouping = "account" | "type";
 
@@ -308,18 +302,18 @@ export default function BalanceChart({
           }}
           onMouseLeave={() => setHover(null)}
         >
-          <CartesianGrid stroke="#e6e6e3" vertical={false} />
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
           <XAxis
             dataKey="year"
             ticks={ticks.length >= 2 ? ticks : undefined}
             interval={ticks.length >= 2 ? 0 : "preserveEnd"}
-            tick={{ fill: "#52514e", fontSize: 12 }}
-            stroke="#c3c2b7"
+            tick={AXIS_TICK}
+            stroke={AXIS_STROKE}
           />
           <YAxis
-            tickFormatter={(v: number) => compact.format(v)}
-            tick={{ fill: "#52514e", fontSize: 12 }}
-            stroke="#c3c2b7"
+            tickFormatter={compactMoney}
+            tick={AXIS_TICK}
+            stroke={AXIS_STROKE}
             width={phone ? 48 : 72}
           />
           <Tooltip

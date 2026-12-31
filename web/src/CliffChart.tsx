@@ -10,16 +10,10 @@ import {
 } from "recharts";
 import type { YearRow } from "./api";
 import { SERIES_COLORS } from "./BalanceChart";
-import { money } from "./format";
+import { compactMoney, money } from "./format";
 import { thresholdLabel } from "./labels";
 import { display } from "./YearTable";
-
-const compact = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
+import { AXIS_STROKE, AXIS_TICK, GRID_STROKE } from "./chartStyle";
 
 // Data series take the first two categorical hues; threshold lines are neutral ink, dashed, so
 // they read as reference lines rather than as more data. Bracket edges (taxable-income basis)
@@ -81,12 +75,12 @@ export default function CliffChart({ rows, real }: { rows: YearRow[]; real: bool
       </figcaption>
       <ResponsiveContainer width="100%" height={320}>
         <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
-          <CartesianGrid stroke="#e6e6e3" vertical={false} />
-          <XAxis dataKey="year" tick={{ fill: "#52514e", fontSize: 12 }} stroke="#c3c2b7" />
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis dataKey="year" tick={AXIS_TICK} stroke={AXIS_STROKE} />
           <YAxis
-            tickFormatter={(v: number) => compact.format(v)}
-            tick={{ fill: "#52514e", fontSize: 12 }}
-            stroke="#c3c2b7"
+            tickFormatter={compactMoney}
+            tick={AXIS_TICK}
+            stroke={AXIS_STROKE}
             width={72}
             domain={[0, Math.ceil(top * RANGE)]}
             allowDataOverflow
