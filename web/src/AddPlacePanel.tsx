@@ -9,7 +9,7 @@ import {
   type PlaceLevel,
   type PlaceRequest,
 } from "./api";
-import { show, sourcedLeaves } from "./LocationsPage";
+import { show, sourcedLeaves } from "./sourcedLeaves";
 import { countryName, placeTitle, valueLabel } from "./placeLabels";
 import { countries, currencyOf, regionName, regionsOf } from "./placeLists";
 import { addToPlanHref } from "./placesRoute";
