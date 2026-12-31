@@ -4,7 +4,6 @@ rules, the schema embedded, the place details at the end, under about 14k charac
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -25,16 +24,9 @@ from planner_api.location_schema import (
     location_schema,
 )
 from planner_api.locations import EXAMPLE_ID, seeds
-from planner_api.main import create_app
 
 SCHEMA_FILE = Path(__file__).resolve().parents[1] / "docs" / "location-profile.schema.json"
 MAX_CHARS = 14_000
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def _prompt(**kw: str) -> str:

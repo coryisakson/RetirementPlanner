@@ -4,23 +4,22 @@ from __future__ import annotations
 
 import copy
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from planner_api.projection import DEFAULT_RULES_DIR, verified_rules
 from planner_api.sample import MCCALL_IDAHO, sample_scenario
-from planner_engine.locations import LocationProfile, load_location_dir
+from planner_engine.locations import LocationProfile
 from planner_engine.projection import Scenario, project
 from planner_engine.projection.run import regime_state
 from planner_engine.rules.requirements import RulesBlockedError
 from planner_engine.strategies.mortgage import MortgagePlan, amortize
 from premium_off import premiums_excluded
+from shared import SEEDS
 
 D = Decimal
 RULES = verified_rules(DEFAULT_RULES_DIR)
-SEEDS = {p.id: p for p in load_location_dir(Path(__file__).parents[1] / "rules" / "locations")}
 
 # The step 9a sample result (baseline order), recorded before step 9b changed the engine.
 # Re-recorded when working-year leftover income became spent instead of deposited (was

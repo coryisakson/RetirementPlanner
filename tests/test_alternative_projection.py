@@ -10,8 +10,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from planner_engine.accounts import AlternativeAccount, CashAccount, TraditionalIra
 from planner_engine.markets.returns import FixedReturnPath, MixReturns, YearlyPath
 from planner_engine.projection import (
@@ -22,16 +20,11 @@ from planner_engine.projection import (
     SpendingPlan,
     project,
 )
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 
 D = Decimal
 ROOT = Path(__file__).resolve().parents[1]
 ZERO_RETURNS = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def _art(balance: str = "200000.00", basis: str = "50000.00", **kw: Any) -> AlternativeAccount:

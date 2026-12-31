@@ -52,11 +52,6 @@ START = 2028
 SS = "ss-reinvest"
 
 
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
-
-
 def household(
     *,
     on: bool = True,

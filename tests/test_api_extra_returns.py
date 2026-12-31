@@ -5,22 +5,12 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import upgrade_scenario
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def test_migration_from_24_leaves_existing_plans_byte_identical() -> None:

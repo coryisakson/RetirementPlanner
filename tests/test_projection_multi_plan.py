@@ -17,12 +17,9 @@ from datetime import date
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
-import pytest
-
 from planner_engine.accounts import CashAccount, EmployerPlan
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     ContributionPlan,
     PersonPlan,
     ProjectionResult,
@@ -30,18 +27,11 @@ from planner_engine.projection import (
     SpendingPlan,
     project,
 )
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
+from shared import ZERO_GROWTH
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
-ZERO_GROWTH = Assumptions(
-    inflation=D(0), returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-)
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def _withdrawn(res: ProjectionResult, year: int, account_id: str, purpose: str) -> Decimal:

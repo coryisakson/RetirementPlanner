@@ -28,11 +28,11 @@ from planner_engine.projection import (
 )
 from planner_engine.projection.models import HealthPlan, PersonHealthCosts, PhaseHealthCosts
 from planner_engine.projection.run import project_fixed
-from planner_engine.rules import FilingStatus, load_rules_file
+from planner_engine.rules import FilingStatus
+from shared import RULES
 
 D = Decimal
 ROOT = Path(__file__).resolve().parents[1]
-RULES = [load_rules_file(ROOT / "rules" / "2026.yaml")]
 HOUSEHOLD = D(10000)
 ZERO = D(0)
 

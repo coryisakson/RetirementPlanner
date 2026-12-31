@@ -3,23 +3,12 @@ endpoint. The checked-in file must equal the generated one, and every field need
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from pathlib import Path
 
-import pytest
-from fastapi.testclient import TestClient
-
 from planner_api.location_schema import location_schema, schema_text
-from planner_api.main import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_FILE = ROOT / "docs" / "location-profile.schema.json"
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def test_checked_in_schema_matches_generated() -> None:

@@ -9,21 +9,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from planner_engine.projection import Scenario
 from planner_engine.projection.models import SS_EARLY_LOCKED
 from planner_engine.recommend.levers import LeverRow
-from planner_engine.rules import TaxRules, load_rules_file
+from planner_engine.rules import TaxRules
 from test_ss_early_reinvest import household
 
 ROOT = Path(__file__).resolve().parents[1]
 REASON = "claim age is locked to 62 by the early-claim setting"
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def couple(on: bool) -> Scenario:

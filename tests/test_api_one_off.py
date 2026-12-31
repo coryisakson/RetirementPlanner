@@ -7,23 +7,12 @@ entry's `one_off` line)."""
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterator
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.sample import sample_scenario
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
-
 
 # Plan 8's real items: 30000.00 in 2027 growing 2.5% a year to 61392.22 in 2056, no labels.
 PLAN8_ONE_OFF = [

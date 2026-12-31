@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,10 +11,8 @@ from pydantic import ValidationError
 
 from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import upgrade_scenario
-from planner_engine.locations import load_location_dir
 from planner_engine.projection import PropertyPlan, Scenario
-
-SEEDS = {p.id: p for p in load_location_dir(Path(__file__).parents[1] / "rules" / "locations")}
+from shared import SEEDS
 
 
 def _scenario(**update: Any) -> dict[str, Any]:

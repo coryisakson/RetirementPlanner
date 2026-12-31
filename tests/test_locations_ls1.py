@@ -11,26 +11,16 @@ commit with the reason.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.projection import compute_projection
 from planner_api.sample import sample_scenario
 from planner_engine.projection import Scenario
 
 SAVED = "fa2abe11e194519ecd8fa94aced127658c32f6126ca80230e4d287231636ac0a"
 SAVED_WITH_MOVE = "5b2e2945cec9e4899f2fcb1b11565a61d0860827eaca6e609d95ed0bca380da6"
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def _fingerprint(data: dict[str, Any]) -> str:

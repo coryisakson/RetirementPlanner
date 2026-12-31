@@ -7,8 +7,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import threading
-import time
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -18,7 +16,6 @@ import anyio
 import httpx
 import httpx2
 import pytest
-import uvicorn
 from fastapi.testclient import TestClient
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
@@ -26,6 +23,7 @@ from mcp.client.streamable_http import streamable_http_client
 from planner_api.assistant import claude_desktop as cd
 from planner_api.assistant.secrets import read_token
 from planner_api.main import create_app
+from shared import live_server
 
 ENTRY = {"command": "C:/Apps/RetirementPlanner.exe", "args": ["--mcp-shim"]}
 T0 = datetime(2026, 12, 25, 10, 0, 0)
@@ -277,15 +275,8 @@ def test_non_desktop_installs_get_409(
 
 def test_a_token_made_while_the_server_runs_is_accepted_at_once(tmp_path: Path, env: Path) -> None:
     app = create_app(static_dir=tmp_path, db_path=tmp_path / "data" / "planner.db")
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.time() + 20
-    while not server.started and time.time() < deadline:
-        time.sleep(0.02)
-    assert server.started
-    base = f"http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}"
-    try:
+    with live_server(app) as port:
+        base = f"http://127.0.0.1:{port}"
         assert httpx.post(f"{base}/mcp", json={}).status_code == 503  # off: no token yet
         assert httpx.post(f"{base}/api/assistant/claude-desktop").status_code == 200
         token = read_token(tmp_path / "data")
@@ -297,9 +288,6 @@ def test_a_token_made_while_the_server_runs_is_accepted_at_once(tmp_path: Path, 
                 return len((await c.list_tools()).tools)
 
         assert anyio.run(tools) == 7
-    finally:
-        server.should_exit = True
-        thread.join(20)
 
 
 # --- the CI check script, run here against a live app --------------------------------------------
@@ -323,15 +311,7 @@ def test_check_connect_script_proves_the_written_config_works(tmp_path: Path, en
 
     data = tmp_path / "data"
     app = create_app(static_dir=tmp_path, db_path=data / "planner.db")
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.time() + 20
-    while not server.started and time.time() < deadline:
-        time.sleep(0.02)
-    assert server.started
-    port = server.servers[0].sockets[0].getsockname()[1]
-    try:
+    with live_server(app) as port:
         assert (
             httpx.post(f"http://127.0.0.1:{port}/api/assistant/claude-desktop").status_code == 200
         )
@@ -343,6 +323,3 @@ def test_check_connect_script_proves_the_written_config_works(tmp_path: Path, en
         closed = _check(env)
         assert closed.returncode != 0
         assert "Open Retirement Planner first" in closed.stdout + closed.stderr
-    finally:
-        server.should_exit = True
-        thread.join(20)

@@ -3,13 +3,9 @@ scenario and are served by the strategy catalog."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.projection import rules_dir, verified_rules
 from planner_api.sample import sample_scenario
 from planner_engine.projection import ProjectionResult, Scenario, project
@@ -18,12 +14,6 @@ from planner_engine.strategies.presets import ACA_BUFFER_USD, PRESETS, get_prese
 from premium_off import premiums_excluded
 
 KEYS = ["no_cap_baseline", "aca_400", "aca_250_csr", "convert_early_shift"]
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def run(key: str) -> ProjectionResult:

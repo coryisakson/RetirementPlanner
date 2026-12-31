@@ -9,14 +9,10 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
-
-import pytest
 
 from planner_engine.accounts import EmployerPlan, PlanFeatures, TaxableAccount
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     ContributionPlan,
     PersonPlan,
     ProjectionResult,
@@ -24,17 +20,10 @@ from planner_engine.projection import (
     SpendingPlan,
     project,
 )
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
+from shared import ZERO_GROWTH
 
 D = Decimal
-ZERO_GROWTH = Assumptions(
-    inflation=D(0), returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-)
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(Path(__file__).resolve().parents[1] / "rules" / "2026.yaml")]
 
 
 def _scenario(wages: Decimal, spending: Decimal, after_tax: Decimal) -> Scenario:

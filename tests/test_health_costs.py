@@ -26,7 +26,6 @@ from planner_engine.accounts import CashAccount, TraditionalIra
 from planner_engine.cliffs.premiums import HealthCharge
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     PersonPlan,
     Scenario,
     SpendingPlan,
@@ -39,15 +38,11 @@ from planner_engine.projection.models import (
     ProjectionResult,
 )
 from planner_engine.projection.run import project_fixed
-from planner_engine.rules import FilingStatus, load_rules_file
+from planner_engine.rules import FilingStatus
+from shared import RULES, ZERO_RETURNS
 
 D = Decimal
 ROOT = Path(__file__).resolve().parents[1]
-RULES = [load_rules_file(ROOT / "rules" / "2026.yaml")]
-ZERO_RETURNS = Assumptions(
-    inflation=D("0.025"),
-    returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)},
-)
 PART_B_YEAR = D("202.90") * 12
 
 

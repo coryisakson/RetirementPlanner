@@ -20,18 +20,13 @@ from planner_engine.accounts import RothIra
 from planner_engine.markets.returns import ASSET_CLASSES, AssetClass, YearlyPath
 from planner_engine.projection import AccountPlan, PersonPlan, Scenario, SpendingPlan, project
 from planner_engine.projection.models import Assumptions, ProjectionResult
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 from planner_engine.withdrawals.models import SpendingStrategy
 from planner_engine.withdrawals.policy import vpw_rate
 from premium_off import premiums_excluded
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def _scenario(

@@ -18,7 +18,7 @@ from planner_engine.markets.history import HistoricalSeries, parse_history_csv
 from planner_engine.markets.models import MarketSettings
 from planner_engine.projection import AccountPlan, PersonPlan, Scenario, SpendingPlan
 from planner_engine.projection.models import Assumptions
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 from planner_engine.simulate import SimulationRequest, simulate
 from planner_engine.simulate.run import (
     build_paths,
@@ -31,11 +31,6 @@ from planner_engine.withdrawals.models import SpendingStrategy
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 @pytest.fixture(scope="module")

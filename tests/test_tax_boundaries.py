@@ -6,16 +6,13 @@ amounts are worked out in the comments.
 
 from __future__ import annotations
 
-import copy
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from planner_engine.rules import FilingStatus, RulesBlockedError, TaxRules, load_rules_file
-from planner_engine.rules.loader import _DecimalLoader, parse_rules
 from planner_engine.rules.models import Bracket
 from planner_engine.tax import (
     Person,
@@ -30,6 +27,7 @@ from planner_engine.tax import (
     tax_table_tax,
     taxable_social_security,
 )
+from shared import with_null
 
 RULES_2026 = Path(__file__).resolve().parents[1] / "rules" / "2026.yaml"
 D = Decimal
@@ -39,13 +37,6 @@ S = FilingStatus
 @pytest.fixture(scope="module")
 def rules() -> TaxRules:
     return load_rules_file(RULES_2026)
-
-
-@pytest.fixture
-def raw() -> dict[str, Any]:
-    data = yaml.load(RULES_2026.read_text(), Loader=_DecimalLoader)
-    assert isinstance(data, dict)
-    return copy.deepcopy(data)
 
 
 def _brackets(rules: TaxRules, status: FilingStatus) -> list[Bracket]:
@@ -438,17 +429,8 @@ def test_rejects_inconsistent_input(bad: dict[str, Any]) -> None:
         TaxInput.model_validate(bad)
 
 
-def _null(raw: dict[str, Any], *path: str) -> TaxRules:
-    node = raw
-    for key in path:
-        node = node[key]
-    node.clear()
-    node.update({"value": None, "todo": "TODO(verify) test placeholder"})
-    return parse_rules(raw)
-
-
 def test_null_ss_rule_blocks_only_households_with_benefits(raw: dict[str, Any]) -> None:
-    rules = _null(raw, "federal", "ss_taxability", "base_amount")
+    rules = with_null(raw, "federal", "ss_taxability", "base_amount")
     plain = TaxInput(filing_status=S.SINGLE, taxpayer=Person(age=40), wages=D(50000))
     compute_federal_tax(plain, rules)
     with pytest.raises(RulesBlockedError, match=r"federal\.ss_taxability\.base_amount"):
@@ -456,14 +438,14 @@ def test_null_ss_rule_blocks_only_households_with_benefits(raw: dict[str, Any]) 
 
 
 def test_null_senior_rule_blocks_only_seniors(raw: dict[str, Any]) -> None:
-    rules = _null(raw, "federal", "senior_deduction", "phaseout_rate")
+    rules = with_null(raw, "federal", "senior_deduction", "phaseout_rate")
     compute_federal_tax(TaxInput(filing_status=S.SINGLE, taxpayer=Person(age=40)), rules)
     with pytest.raises(RulesBlockedError, match="phaseout_rate"):
         compute_federal_tax(TaxInput(filing_status=S.SINGLE, taxpayer=Person(age=70)), rules)
 
 
 def test_null_bracket_table_blocks(raw: dict[str, Any]) -> None:
-    rules = _null(raw, "federal", "tax_table")
+    rules = with_null(raw, "federal", "tax_table")
     with pytest.raises(RulesBlockedError, match=r"federal\.tax_table"):
         compute_federal_tax(TaxInput(filing_status=S.SINGLE, taxpayer=Person(age=40)), rules)
 

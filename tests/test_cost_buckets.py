@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import copy
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -26,7 +25,6 @@ import pytest
 from planner_api.projection import DEFAULT_RULES_DIR, verified_rules
 from planner_api.sample import sample_scenario
 from planner_engine.accounts.money import cents
-from planner_engine.locations import load_location_dir
 from planner_engine.projection import ProjectionResult, Scenario, project
 from planner_engine.projection.models import BudgetYear, ComparisonWeights, cost_buckets
 from planner_engine.recommend.compare import compare_scenarios
@@ -35,7 +33,6 @@ from planner_engine.recommend.timelines import TimelineCandidate, compare_timeli
 
 D = Decimal
 RULES = verified_rules(DEFAULT_RULES_DIR)
-SEEDS = {p.id: p for p in load_location_dir(Path(__file__).parents[1] / "rules" / "locations")}
 LINES = tuple(BudgetYear.model_fields)
 D1 = ("property_tax", "wealth_tax", "health_abroad", "escrow", "escrow_property_tax")
 

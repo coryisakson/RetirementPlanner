@@ -7,13 +7,11 @@ same sources as the seed YAML, see rules/locations/PROVENANCE.md).
 from __future__ import annotations
 
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from planner_engine.locations import load_location_dir
 from planner_engine.locations.models import INCOME_TYPES, IncomeType, LocationProfile
 from planner_engine.locations.tax import (
     IncomeByType,
@@ -24,9 +22,9 @@ from planner_engine.locations.tax import (
     tariff,
 )
 from planner_engine.rules.requirements import RulesBlockedError, iter_leaves
+from shared import SEEDS
 
 D = Decimal
-SEEDS = {p.id: p for p in load_location_dir(Path(__file__).parents[1] / "rules" / "locations")}
 MCCALL, SULMONA, STUTTGART = SEEDS["us-id-mccall"], SEEDS["it-sulmona"], SEEDS["de-stuttgart"]
 EUR = D("1.0957")  # ECB reference rate 2026-11-27, USD per EUR
 ZERO, ONE = D(0), D(1)

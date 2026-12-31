@@ -13,8 +13,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from planner_api.sample import sample_scenario
 from planner_engine.accounts import CashAccount, TaxableAccount, TraditionalIra
 from planner_engine.inheritance import EstatePlan, Heir
@@ -28,18 +26,13 @@ from planner_engine.projection import (
 )
 from planner_engine.projection.run import _to_survivor
 from planner_engine.projection.social_security import benefit_for_year
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 from planner_engine.rules.projection import project_rules
 from premium_off import premiums_excluded
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
 FLAT = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def couple(**estate: Any) -> Scenario:

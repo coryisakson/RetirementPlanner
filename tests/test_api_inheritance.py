@@ -5,15 +5,11 @@ net-to-heirs value measure."""
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterator
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.projection import rules_dir, verified_rules
 from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
@@ -23,12 +19,6 @@ from planner_engine.projection.models import ComparisonWeights
 from planner_engine.recommend.compare import compare_scenarios
 from planner_engine.recommend.levers import analyze_levers
 from premium_off import premiums_excluded
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def with_deaths(data: dict[str, Any] | None = None) -> dict[str, Any]:

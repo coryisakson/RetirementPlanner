@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
 from hypothesis import HealthCheck, event, given, settings
 from hypothesis import strategies as st
@@ -26,9 +25,9 @@ from planner_engine.projection import (
     SpendingPlan,
     project,
 )
-from planner_engine.rules import FilingStatus, load_rules_file
+from planner_engine.rules import FilingStatus
+from shared import RULES
 
-RULES = [load_rules_file(Path(__file__).resolve().parents[1] / "rules" / "2026.yaml")]
 D = Decimal
 
 money = st.integers(min_value=0, max_value=200_000_000).map(lambda c: D(c) / 100)

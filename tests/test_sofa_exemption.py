@@ -9,18 +9,16 @@ from __future__ import annotations
 import copy
 import json
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 from planner_api.projection import DEFAULT_RULES_DIR, verified_rules
 from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
-from planner_engine.locations import load_location_dir
 from planner_engine.projection import Scenario, project
+from shared import SEEDS
 
 D = Decimal
 RULES = verified_rules(DEFAULT_RULES_DIR)
-SEEDS = {p.id: p for p in load_location_dir(Path(__file__).parents[1] / "rules" / "locations")}
 EXEMPT_FROM = 2028
 
 

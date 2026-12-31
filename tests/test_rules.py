@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import copy
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from planner_engine.rules import (
     Feature,
@@ -26,7 +24,7 @@ from planner_engine.rules import (
     project_rules,
     rmd_applicable_age,
 )
-from planner_engine.rules.loader import _DecimalLoader
+from shared import with_null
 
 RULES_DIR = Path(__file__).resolve().parents[1] / "rules"
 RULES_2026 = RULES_DIR / "2026.yaml"
@@ -35,13 +33,6 @@ RULES_2026 = RULES_DIR / "2026.yaml"
 @pytest.fixture(scope="module")
 def rules() -> TaxRules:
     return load_rules_file(RULES_2026)
-
-
-@pytest.fixture
-def raw() -> dict[str, Any]:
-    data = yaml.load(RULES_2026.read_text(), Loader=_DecimalLoader)
-    assert isinstance(data, dict)
-    return copy.deepcopy(data)
 
 
 # --- the real file -------------------------------------------------------------------------------
@@ -174,17 +165,8 @@ def test_rejects_file_name_year_mismatch(tmp_path: Path) -> None:
 # --- nulls block only the runs that need them ----------------------------------------------------
 
 
-def _with_null(raw: dict[str, Any], *path: str) -> TaxRules:
-    node = raw
-    for key in path:
-        node = node[key]
-    node.clear()
-    node.update({"value": None, "todo": "TODO(verify) test placeholder"})
-    return parse_rules(raw)
-
-
 def test_null_blocks_run_that_needs_it(raw: dict[str, Any]) -> None:
-    rules = _with_null(raw, "irmaa", "tiers")
+    rules = with_null(raw, "irmaa", "tiers")
     with pytest.raises(RulesBlockedError) as exc:
         check_runnable(rules, [Feature.FEDERAL_INCOME_TAX, Feature.IRMAA])
     assert [b.path for b in exc.value.blocked] == ["irmaa.tiers"]
@@ -193,7 +175,7 @@ def test_null_blocks_run_that_needs_it(raw: dict[str, Any]) -> None:
 
 
 def test_null_does_not_block_other_runs(raw: dict[str, Any]) -> None:
-    rules = _with_null(raw, "irmaa", "tiers")
+    rules = with_null(raw, "irmaa", "tiers")
     check_runnable(rules, [Feature.FEDERAL_INCOME_TAX, Feature.ACA, Feature.NIIT])
 
 
@@ -226,8 +208,8 @@ def test_rmd_applicable_age_cohorts(rules: TaxRules, born: date, age: Decimal) -
 
 
 def test_blocked_error_lists_every_needed_null(raw: dict[str, Any]) -> None:
-    _with_null(raw, "federal", "niit", "rate")
-    rules = _with_null(raw, "federal", "senior_deduction", "phaseout_rate")
+    with_null(raw, "federal", "niit", "rate")
+    rules = with_null(raw, "federal", "senior_deduction", "phaseout_rate")
     with pytest.raises(RulesBlockedError) as exc:
         check_runnable(rules, [Feature.NIIT, Feature.SENIOR_DEDUCTION, Feature.FEIE])
     assert [b.path for b in exc.value.blocked] == [

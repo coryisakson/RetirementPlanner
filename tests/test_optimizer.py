@@ -24,7 +24,6 @@ from planner_engine.optimize.roth import lever_plans
 from planner_engine.optimize.verify import breaches, mark_unavoidable, year_limits
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     PersonPlan,
     RuleBook,
     Scenario,
@@ -39,13 +38,9 @@ from planner_engine.strategies.models import (
     RothConversionPlan,
     StrategyPlan,
 )
-from test_projection_properties import RULES
+from shared import RULES, ZERO_RETURNS
 
 D = Decimal
-ZERO_RETURNS = Assumptions(
-    inflation=D("0.025"),
-    returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)},
-)
 TIER_1 = ConversionLimits(irmaa_tier=1)
 NO_LIMITS = ConversionLimits()
 

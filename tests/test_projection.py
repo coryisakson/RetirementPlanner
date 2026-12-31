@@ -31,17 +31,12 @@ from planner_engine.projection import (
     project,
     real,
 )
-from planner_engine.rules import FilingStatus, RulesBlockedError, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, RulesBlockedError, TaxRules
 from premium_off import premiums_excluded
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
 ZERO_RETURNS = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def _returns(**kw: Decimal) -> dict[str, Decimal]:

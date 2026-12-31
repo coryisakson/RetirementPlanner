@@ -7,14 +7,12 @@ The household is the one in test_ss_early_reinvest.py: taxpayer born 1964-07-02 
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_engine.projection import Scenario, project
 from planner_engine.projection.run import project_fixed
 from planner_engine.recommend.early_claim import (
@@ -22,22 +20,11 @@ from planner_engine.recommend.early_claim import (
     compare_early_claim,
     overtaken,
 )
-from planner_engine.rules import TaxRules, load_rules_file
+from planner_engine.rules import TaxRules
 from test_ss_early_reinvest import household
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def long_household(**kw: object) -> Scenario:

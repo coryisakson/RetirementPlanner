@@ -25,8 +25,8 @@ from planner_engine.projection import ProjectionResult
 from planner_engine.projection.models import Assumptions, ComparisonWeights
 from planner_engine.projection.run import project_fixed
 from planner_engine.recommend.compare import compare_scenarios, comparison_rows
+from shared import RULES
 from test_optimizer import plain
-from test_projection_properties import RULES
 
 D = Decimal
 

@@ -16,27 +16,23 @@ exemption 50% capped at $125,000; Sulmona's IVIE 1.06% (rules/locations/it-sulmo
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterator
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.projection import DEFAULT_RULES_DIR, verified_rules
 from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import upgrade_scenario
-from planner_engine.locations import load_location_dir
 from planner_engine.projection import Scenario, project
 from planner_engine.projection.feie import _period
 from planner_engine.projection.run import regime_state
+from shared import SEEDS
 
 D = Decimal
 RULES = verified_rules(DEFAULT_RULES_DIR)
-SEEDS = {p.id: p for p in load_location_dir(Path(__file__).parents[1] / "rules" / "locations")}
 INFLATION = D("0.025")  # the sample's assumption
 
 
@@ -262,12 +258,6 @@ def test_home_sale_behaviour_is_unchanged() -> None:
 
 
 # API: overlaps are rejected with the plain message; a plan saved before timelines still loads.
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def test_api_rejects_overlapping_entries_plainly(client: TestClient) -> None:

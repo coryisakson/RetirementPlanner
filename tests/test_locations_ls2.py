@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
@@ -15,17 +14,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from planner_api.location_check import check_reply
-from planner_api.main import create_app
 from planner_engine.locations.labels import _TABLE, value_label
 
 ROOT = Path(__file__).resolve().parents[1]
 CODE = re.compile(r"[a-z_]+(\.[a-z_]+|\[\d+\])+")
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 @pytest.mark.parametrize(

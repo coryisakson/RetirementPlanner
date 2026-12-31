@@ -18,29 +18,16 @@ from pydantic import ValidationError
 from planner_engine.accounts import CashAccount, TraditionalIra
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     PersonPlan,
     Scenario,
     SpendingPlan,
 )
-from planner_engine.projection.models import CoveragePeriod, HealthPlan
 from planner_engine.projection.run import project_fixed
 from planner_engine.rules import FilingStatus
 from planner_engine.strategies.models import ConversionLimits, RothConversionPlan, StrategyPlan
-from test_projection_properties import RULES
+from shared import ACA_2026, RULES, ZERO_RETURNS
 
 D = Decimal
-ZERO_RETURNS = Assumptions(
-    inflation=D("0.025"),
-    returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)},
-)
-ACA_2026 = HealthPlan(
-    coverage=(
-        CoveragePeriod(
-            person="taxpayer", kind="aca", start_year=2026, end_year=2026, slcsp_annual=D(8000)
-        ),
-    )
-)
 
 
 def scenario(limits: ConversionLimits, *, wages: int = 0, amount: int = 500_000) -> Scenario:
