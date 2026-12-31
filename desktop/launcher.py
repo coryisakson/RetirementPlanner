@@ -38,6 +38,11 @@ log = logging.getLogger("rp.launcher")
 QUIT = threading.Event()
 
 
+def _wait_for_quit() -> None:
+    while not QUIT.wait(3600):
+        pass
+
+
 def pick_free_port() -> int:
     with socket.socket() as s:
         s.bind((HOST, 0))
@@ -45,7 +50,7 @@ def pick_free_port() -> int:
     return port
 
 
-def resolve_data_dir(env: MutableMapping[str, str] | dict[str, str], platform: str) -> Path:
+def resolve_data_dir(env: MutableMapping[str, str], platform: str) -> Path:
     """Per-user data folder. `RP_DATA_DIR` overrides; mac/Linux fallbacks exist for tests."""
     override = env.get("RP_DATA_DIR")
     if override:
@@ -188,8 +193,7 @@ def open_window(url: str, notify: Callable[[str], None], block: bool = True) -> 
     notify(f"{TITLE} is open in your web browser at {url}. Close this program to stop it.")
     webbrowser.open(url)
     if block:
-        while not QUIT.wait(3600):
-            pass
+        _wait_for_quit()
     return "browser"
 
 
@@ -262,8 +266,7 @@ def run(data_dir: Path, window: bool = True) -> int:
         if window:
             open_window(url, _notify)
         else:
-            while not QUIT.wait(3600):
-                pass
+            _wait_for_quit()
     finally:
         desktop_port.remove(data_dir)
         server.should_exit = True
