@@ -467,7 +467,7 @@ class Assistant:
         if balance < 0:
             raise F.BadValue("balance cannot be negative")
         label = F.KIND_LABELS[kind]
-        name = str(spec.get("name") or "").strip() or f"{label}"
+        name = str(spec.get("name") or "").strip() or label
         taken = {i["account"]["id"] for i in s.get("accounts", [])}
         base = _slug(name)
         account_id, n = base, 1
@@ -764,7 +764,7 @@ class Assistant:
             after_scenario = copy.deepcopy(after_scenario)
             rev, summary = plan.draft_rev, change.summary
             event = change_event(plan, change, None)
-            changed = [c for c in diff_json(before_scenario, after_scenario)][:20]
+            changed = diff_json(before_scenario, after_scenario)[:20]
         before, _ = self.headline(before_scenario)
         after, error = self.headline(after_scenario)
         deltas = deltas_between(before, after)

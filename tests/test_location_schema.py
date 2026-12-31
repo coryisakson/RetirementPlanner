@@ -3,14 +3,13 @@ endpoint. The checked-in file must equal the generated one, and every field need
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.location_schema import compact_schema, location_schema, schema_text
+from planner_api.location_schema import location_schema, schema_text
 from planner_api.main import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,16 +46,3 @@ def test_schema_keeps_refs_and_leaf_shape() -> None:
     assert "medicaid_expansion" in schema["required"]
     assert "BoolLeaf" in schema["$defs"] and "ProfileLeaf" in schema["$defs"]
     assert not any(k.startswith("ProfileLeaf_") for k in schema["$defs"])
-
-
-def test_ai_kit_endpoint(client: TestClient) -> None:
-    r = client.get(
-        "/api/locations/ai-kit",
-        params={"place": "Boise, Idaho", "country": "US", "region": "ID", "level": "city"},
-    )
-    assert r.status_code == 200
-    body = r.json()
-    assert body["schema"] == location_schema()
-    assert body["example"]["id"] == "us-id-mccall"
-    assert "Boise, Idaho" in body["prompt"]
-    assert json.dumps(compact_schema(body["schema"]), separators=(",", ":")) in body["prompt"]

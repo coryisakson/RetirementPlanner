@@ -148,10 +148,6 @@ def list_changes(db: Session, plan_id: int, limit: int = 50) -> list[DraftChange
     return list(db.scalars(q))
 
 
-def latest_change(db: Session, plan_id: int) -> DraftChange | None:
-    return next(iter(list_changes(db, plan_id, 1)), None)
-
-
 def drop_draft(db: Session, plan: Plan, source: Source) -> DraftChange | None:
     """Drop the draft and bump its revision. A draft that existed is logged with the version it
     was based on, so undo brings it back; with no draft nothing is logged (UX I-S5, I8)."""
@@ -170,7 +166,7 @@ def drop_draft(db: Session, plan: Plan, source: Source) -> DraftChange | None:
 def undo_draft(db: Session, plan: Plan, source: Source) -> DraftChange:
     """Restore the scenario from before the newest change and log the undo as its own change (so
     undoing again redoes it). Only valid while the draft is still the one that change produced."""
-    last = latest_change(db, plan.id)
+    last = next(iter(list_changes(db, plan.id, 1)), None)
     if last is None or last.rev != plan.draft_rev:
         raise NothingToUndo
     current, _ = effective_scenario(plan)

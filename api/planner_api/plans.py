@@ -379,10 +379,6 @@ def _result_json(db: Session, v: PlanVersion) -> str:
     return text
 
 
-def _headline(result_json: str) -> Headline:
-    return headline_of(ProjectionResult.model_validate_json(result_json))
-
-
 def headline_of(r: ProjectionResult) -> Headline:
     s = r.summary
     return Headline(
@@ -408,7 +404,7 @@ def headline_of(r: ProjectionResult) -> Headline:
 
 def headline_from_json(result_json: str) -> Headline:
     """The headline numbers of a serialized projection result."""
-    return _headline(result_json)
+    return headline_of(ProjectionResult.model_validate_json(result_json))
 
 
 def _error_text(err: HTTPException) -> str:
@@ -813,6 +809,6 @@ def diff_versions(
 
 def _headline_or_error(db: Session, v: PlanVersion) -> HeadlineOrError:
     try:
-        return HeadlineOrError(headline=_headline(_result_json(db, v)))
+        return HeadlineOrError(headline=headline_from_json(_result_json(db, v)))
     except HTTPException as err:
         return HeadlineOrError(error=_error_text(err))
