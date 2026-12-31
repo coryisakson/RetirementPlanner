@@ -36,6 +36,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
+from functools import cache
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
@@ -104,11 +105,11 @@ from planner_engine.strategies.ceilings import (
 from planner_engine.strategies.withdrawal_order import (
     BaselineOrder,
     MagiCapFill,
-    MagiSourcesOnly,
     PolicyContext,
-    PreTaxOnly,
+    TierProbe,
     WithdrawalPolicy,
     WithdrawalRequest,
+    tiered,
 )
 from planner_engine.tax.capital_gains import net_capital_gains
 from planner_engine.tax.common import Frozen, TraceEntry, show, whole_dollars
@@ -1016,26 +1017,23 @@ def step_year(
         if fill_ceiling is None:
             return None
         ceiling = fill_ceiling
-        probe: WithdrawalPolicy = MagiSourcesOnly() if cap_policy is not None else PreTaxOnly()
         room_tiers = MagiCapFill.MAGI_TIERS if cap_policy is not None else ("pre-tax",)
+        probe = TierProbe(room_tiers)
 
         def value(x: int) -> Decimal:
             a = run(Decimal(x), conversion, use=probe)
             return metric_value(ceiling.metric, a.tax_input, a.tax)
 
-        tiers = dict(BaselineOrder().tiers([a for a in ledger.list() if a.id not in pctx.excluded]))
+        tiers = tiered(ledger.list(), pctx)
         capacity = _sum([penalty_free_amount(a, s) for t in room_tiers for a, s in tiers[t]])
         # Search all of the free pre-tax money: income inside the deduction does not show in
         # ordinary taxable income, so limit - value(0) is no bound.
         return Decimal(largest_within(value, ceiling.limit, capacity))
 
-    solved: dict[Decimal, tuple[_Attempt, int, bool, Decimal]] = {}
-
+    @cache
     def solve(conversion: Decimal) -> tuple[_Attempt, int, bool, Decimal]:
         """Gross-up: policy withdrawals raised until they cover spending plus the tax they cause
         (returns the attempt, the rounds, whether the accounts ran out, and the gap)."""
-        if conversion in solved:
-            return solved[conversion]
         room = pretax_room(conversion)
         need_from_policy = max(inp.spending - base_cash, ZERO)
         if beyond and room:
@@ -1072,8 +1070,7 @@ def step_year(
             if gap <= 0 or ran_out or rounds >= MAX_GROSS_UP_ROUNDS:
                 break
             need_from_policy = cents_up(need_from_policy + gap)
-        solved[conversion] = (a, rounds, ran_out, gap)
-        return solved[conversion]
+        return a, rounds, ran_out, gap
 
     # Roth conversion (after the RMDs above): a fixed amount, or the largest amount that keeps the
     # year's return under the ceiling once the withdrawals paying its tax are counted too.
@@ -1243,13 +1240,7 @@ def step_year(
     if inp.harvest_gains:
         base = attempt
         base_cliffs = cliffs_of(base)
-        gains = _sum(
-            [
-                max(a.balance - a.cost_basis, ZERO)
-                for a in base.work.list()
-                if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)
-            ]
-        )
+        gains = _sum(_unrealized(base.work.list()))
         top = ltcg_zero_ceiling(rules, hh.filing_status)
 
         def no_worse(h: int) -> bool:
@@ -1299,7 +1290,7 @@ def step_year(
         else:
             # Income already counted before any withdrawal (wages, Social Security, RMDs, the
             # conversion): over the cap it is mandatory, so the year is flagged, not drawn against.
-            floor = run(ZERO, conversion, use=MagiSourcesOnly())
+            floor = run(ZERO, conversion, use=TierProbe(MagiCapFill.MAGI_TIERS))
             floor_magi = metric_value(fill_ceiling.metric, floor.tax_input, floor.tax)
             over = floor_magi > fill_ceiling.limit
             trace.append(
@@ -1744,6 +1735,15 @@ def _irmaa_state(c: CliffYear) -> list[tuple[str, bool]]:
     return [(r.label, r.over_by is None) for r in c.headroom if r.cliff == "irmaa"]
 
 
+def _unrealized(accounts: Sequence[Account]) -> list[Decimal]:
+    """Unrealized gain of each taxable account (not the ring-fenced reinvested-SS one)."""
+    return [
+        max(a.balance - a.cost_basis, ZERO)
+        for a in accounts
+        if isinstance(a, TaxableAccount) and not is_ss_reinvest(a)
+    ]
+
+
 def _harvest(work: _Ledger, amount: Decimal) -> Decimal:
     """Realize `amount` of long-term gain across taxable accounts pro rata to their unrealized
     gain (a sale and buy-back: balance unchanged, basis raised). Returns the gain realized."""
@@ -1753,7 +1753,7 @@ def _harvest(work: _Ledger, amount: Decimal) -> Decimal:
         if isinstance(work.accounts[i], TaxableAccount) and not is_ss_reinvest(work.accounts[i])
     ]
     accts = [work.accounts[i] for i in ids]
-    gains = [max(a.balance - a.cost_basis, ZERO) for a in accts if isinstance(a, TaxableAccount)]
+    gains = _unrealized(accts)
     want = min(amount, _sum(gains))
     if want <= 0:
         return ZERO

@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from planner_engine.accounts.models import SS_REINVEST_ID
-from planner_engine.accounts.money import ZERO, Cents, SignedCents
+from planner_engine.accounts.money import CENT, ZERO, Cents, SignedCents
 from planner_engine.projection.models import ProjectionResult, Scenario
 from planner_engine.projection.run import project_fixed
 from planner_engine.recommend.search import resolved
@@ -30,7 +30,6 @@ from planner_engine.rules.models import TaxRules
 from planner_engine.tax.common import Frozen
 
 MILESTONE_AGES = (75, 85, 95)
-CENT = Decimal("0.01")
 
 
 class BalanceAt(Frozen):

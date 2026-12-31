@@ -167,9 +167,7 @@ def _under(path: str, prefix: str) -> bool:
 
 def _cohort_for(rules: TaxRules, birth_date: date) -> tuple[int, RmdCohort]:
     for i, cohort in enumerate(rules.rmd.applicable_age_by_birth_date):
-        if (cohort.born_from is None or birth_date >= cohort.born_from) and (
-            cohort.born_before is None or birth_date < cohort.born_before
-        ):
+        if cohort.covers(birth_date):
             return i, cohort
     raise ValueError(f"rules {rules.tax_year}: no RMD cohort covers birth date {birth_date}")
 

@@ -41,6 +41,20 @@ def _d(x: Decimal) -> str:
     return f"${x:,.0f}"
 
 
+def _near(
+    key: str, label: str, measure: str, value: Decimal, threshold: Decimal, rule: str
+) -> NearbyThreshold:
+    return NearbyThreshold(
+        key=key,
+        label=label,
+        measure=measure,
+        value=value,
+        threshold=threshold,
+        distance=threshold - value,
+        rule=rule,
+    )
+
+
 def income_waterfall(res: YearResult, rules: TaxRules, status: FilingStatus) -> IncomeWaterfall:
     tax, ti = res.tax, res.tax_input
     rmd = whole_dollars(
@@ -60,14 +74,13 @@ def income_waterfall(res: YearResult, rules: TaxRules, status: FilingStatus) -> 
     over_zone = max(rmd - zone, ZERO)
 
     thresholds: list[NearbyThreshold] = [
-        NearbyThreshold(
-            key="deduction",
-            label="Tax-free zone: standard + senior deduction",
-            measure="AGI",
-            value=income_before,
-            threshold=zone,
-            distance=zone - income_before,
-            rule="federal.standard_deduction, federal.senior_deduction",
+        _near(
+            "deduction",
+            "Tax-free zone: standard + senior deduction",
+            "AGI",
+            income_before,
+            zone,
+            "federal.standard_deduction, federal.senior_deduction",
         )
     ]
     brackets = rules.federal.ordinary_brackets.value
@@ -76,14 +89,13 @@ def income_waterfall(res: YearResult, rules: TaxRules, status: FilingStatus) -> 
         for i, b in enumerate(table[:-1]):
             top = table[i + 1].over
             thresholds.append(
-                NearbyThreshold(
-                    key=f"bracket_{b.rate * 100:.0f}_top",
-                    label=f"Top of the {b.rate * 100:.0f}% bracket",
-                    measure="taxable income",
-                    value=tax.taxable_income,
-                    threshold=top,
-                    distance=top - tax.taxable_income,
-                    rule=f"federal.ordinary_brackets.{status.value}[{i + 1}].over",
+                _near(
+                    f"bracket_{b.rate * 100:.0f}_top",
+                    f"Top of the {b.rate * 100:.0f}% bracket",
+                    "taxable income",
+                    tax.taxable_income,
+                    top,
+                    f"federal.ordinary_brackets.{status.value}[{i + 1}].over",
                 )
             )
             if top > tax.taxable_income:
@@ -92,14 +104,13 @@ def income_waterfall(res: YearResult, rules: TaxRules, status: FilingStatus) -> 
     if gains is not None:
         top = gains.get(status)[1].over
         thresholds.append(
-            NearbyThreshold(
-                key="ltcg_0_top",
-                label="Top of the 0% gains bracket",
-                measure="taxable income",
-                value=tax.taxable_income,
-                threshold=top,
-                distance=top - tax.taxable_income,
-                rule=f"federal.ltcg_qd_brackets.{status.value}[1].over",
+            _near(
+                "ltcg_0_top",
+                "Top of the 0% gains bracket",
+                "taxable income",
+                tax.taxable_income,
+                top,
+                f"federal.ltcg_qd_brackets.{status.value}[1].over",
             )
         )
     ss = tax.social_security
@@ -113,14 +124,13 @@ def income_waterfall(res: YearResult, rules: TaxRules, status: FilingStatus) -> 
             ),
         ):
             thresholds.append(
-                NearbyThreshold(
-                    key=key,
-                    label=label,
-                    measure="provisional income",
-                    value=ss.provisional_income,
-                    threshold=amount,
-                    distance=amount - ss.provisional_income,
-                    rule="federal.ss_taxability",
+                _near(
+                    key,
+                    label,
+                    "provisional income",
+                    ss.provisional_income,
+                    amount,
+                    "federal.ss_taxability",
                 )
             )
     if res.cliffs is not None:
@@ -128,14 +138,13 @@ def income_waterfall(res: YearResult, rules: TaxRules, status: FilingStatus) -> 
             if h.threshold is None:
                 continue
             thresholds.append(
-                NearbyThreshold(
-                    key=h.cliff,
-                    label=h.label,
-                    measure=f"{_CLIFF_MEASURES.get(h.cliff, h.cliff.upper())} MAGI",
-                    value=h.magi,
-                    threshold=h.threshold,
-                    distance=h.threshold - h.magi,
-                    rule=f"cliffs.{h.cliff}",
+                _near(
+                    h.cliff,
+                    h.label,
+                    f"{_CLIFF_MEASURES.get(h.cliff, h.cliff.upper())} MAGI",
+                    h.magi,
+                    h.threshold,
+                    f"cliffs.{h.cliff}",
                 )
             )
     ahead = [t for t in thresholds if t.distance >= 0]

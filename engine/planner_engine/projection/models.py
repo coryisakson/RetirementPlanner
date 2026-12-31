@@ -727,6 +727,10 @@ class Scenario(Frozen):
                     )
         return self
 
+    def inflation_factor(self, year: int) -> Decimal:
+        """Start-year dollars to `year` dollars at the plan's inflation assumption."""
+        return (Decimal(1) + self.assumptions.inflation) ** (year - self.start_year)
+
     def segment_index(self, year: int) -> int | None:
         """Index of the timeline segment in force in `year` (None: before the first)."""
         return next(
@@ -806,33 +810,19 @@ class Scenario(Frozen):
 
     def location_for(self, year: int) -> LocationProfile | None:
         """The profile in force in `year`."""
-        seg = next((s for s in reversed(self.location_timeline) if s.start_year <= year), None)
-        if seg is None:
+        i = self.segment_index(year)
+        if i is None:
             return self.location
-        return next(p for p in self.locations if p.id == seg.location_id)
+        return next(p for p in self.locations if p.id == self.location_timeline[i].location_id)
+
+    def timeline_location(self, year: int) -> LocationProfile | None:
+        """The profile of the timeline segment in force in `year` (None: before the first)."""
+        return self.location_for(year) if self.segment_index(year) is not None else None
 
     def segment_start(self, year: int) -> int | None:
         """First year of the unbroken run of years at the profile in force in `year`."""
-        seg_i = next(
-            (
-                i
-                for i in range(len(self.location_timeline) - 1, -1, -1)
-                if self.location_timeline[i].start_year <= year
-            ),
-            None,
-        )
-        if seg_i is None:
-            return None
-        pid = self.location_timeline[seg_i].location_id
-        start = self.location_timeline[seg_i].start_year
-        while (
-            seg_i > 0
-            and self._joined(seg_i - 1)
-            and self.location_timeline[seg_i - 1].location_id == pid
-        ):
-            seg_i -= 1
-            start = self.location_timeline[seg_i].start_year
-        return start
+        run = self.segment_run(year)
+        return None if run is None else self.location_timeline[run[0]].start_year
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

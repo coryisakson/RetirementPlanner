@@ -13,7 +13,7 @@ is read from `rules/<year>.yaml` for each year (projected years are inflation-in
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import Field, model_validator
 
@@ -26,15 +26,7 @@ WithdrawalKind = Literal[
 BracketCeiling = Literal[
     "deduction", "bracket_10", "bracket_12", "bracket_22", "bracket_24", "bracket_32", "bracket_35"
 ]
-BRACKET_CEILINGS: tuple[BracketCeiling, ...] = (
-    "deduction",
-    "bracket_10",
-    "bracket_12",
-    "bracket_22",
-    "bracket_24",
-    "bracket_32",
-    "bracket_35",
-)
+BRACKET_CEILINGS: tuple[BracketCeiling, ...] = get_args(BracketCeiling)
 ConversionKind = Literal["none", "fixed", "fill_to_bracket", "fill_to_threshold", "schedule"]
 Threshold = Literal["irmaa_tier_1", "irmaa_tier_2", "aca_cliff", "aca_target", "medicaid"]
 # A schedule year's fill level: to a bracket top, or "max" (as much as the limits allow).

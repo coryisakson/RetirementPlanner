@@ -61,11 +61,9 @@ def grow(account: Account, rate: Decimal) -> tuple[Account, GrowthRecord]:
                 "cost_basis": account.cost_basis + dividends + realized,
             }
         )
-    elif isinstance(account, AlternativeAccount):
-        # No dividends, interest or realized gains: all of the return is unrealized appreciation.
-        g = max(cents(account.balance * rate), -account.balance)
-        updated = account.model_copy(update={"balance": account.balance + g})
-    elif isinstance(account, (TraditionalIra, Hsa)):
+    elif isinstance(account, (AlternativeAccount, TraditionalIra, Hsa)):
+        # Alternatives have no dividends, interest or realized gains: all of the return is
+        # unrealized appreciation.
         g = max(cents(account.balance * rate), -account.balance)
         updated = account.model_copy(update={"balance": account.balance + g})
     elif isinstance(account, RothIra):

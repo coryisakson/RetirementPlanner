@@ -38,6 +38,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
+from planner_engine.accounts.money import cents
 from planner_engine.rules.models import TaxRules
 from planner_engine.tax.common import ZERO, Frozen, TraceEntry, need, positive, show, whole_dollars
 
@@ -45,13 +46,8 @@ Amount = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 Days = Annotated[int, Field(ge=0, le=366)]
 
 ONE = Decimal(1)
-CENT = Decimal("0.01")
 THREE_PLACES = Decimal("0.001")
 NEEDED_BY = "feie"
-
-
-def _cents(amount: Decimal) -> Decimal:
-    return amount.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def _decimal_line(numerator: Decimal, denominator: Decimal) -> Decimal:
@@ -180,10 +176,10 @@ def _housing_limit(
             year,
             NEEDED_BY,
         )
-        annual = _cents(max_exclusion * rate)
-        daily = _cents(annual / (366 if calendar.isleap(year) else 365))
+        annual = cents(max_exclusion * rate)
+        daily = cents(annual / (366 if calendar.isleap(year) else 365))
         used["federal.feie.housing_max_pct_of_exclusion"] = show(rate)
-    limit = annual if full_year else _cents(daily * days)
+    limit = annual if full_year else cents(daily * days)
     return limit, used
 
 
@@ -265,9 +261,9 @@ def form_2555(facts: Form2555Input, rules: TaxRules) -> Form2555Result:
         ln["29b"], limit_rules = _housing_limit(facts, rules, days, full_year, max_exclusion)
         ln["30"] = min(ln["28"], ln["29b"])
         ln["31"] = Decimal(days)
-        base_annual = _cents(max_exclusion * base_rate)
-        base_daily = _cents(base_annual / days_in_year)
-        ln["32"] = base_annual if full_year else _cents(base_daily * days)
+        base_annual = cents(max_exclusion * base_rate)
+        base_daily = cents(base_annual / days_in_year)
+        ln["32"] = base_annual if full_year else cents(base_daily * days)
         ln["33"] = ln["30"] - ln["32"]
         housing_amount = positive(ln["33"])
         if housing_amount > 0:
@@ -279,7 +275,7 @@ def form_2555(facts: Form2555Input, rules: TaxRules) -> Form2555Result:
                 provided = facts.employer_provided_amounts
                 ln["34"] = w(provided if provided is not None else facts.foreign_wages)
                 ln["35"] = _decimal_line(ln["34"], ln["27"])
-                ln["36"] = min(_cents(housing_amount * ln["35"]), ln["34"])
+                ln["36"] = min(cents(housing_amount * ln["35"]), ln["34"])
             housing_exclusion = ln["36"]
         trace.append(
             TraceEntry(
@@ -309,7 +305,7 @@ def form_2555(facts: Form2555Input, rules: TaxRules) -> Form2555Result:
         ln["37"] = max_exclusion
         ln["38"] = Decimal(days)
         ln["39"] = ONE if full_year else _decimal_line(Decimal(days), Decimal(days_in_year))
-        ln["40"] = _cents(ln["37"] * ln["39"])
+        ln["40"] = cents(ln["37"] * ln["39"])
         ln["41"] = ln["27"] - housing_exclusion
         ln["42"] = positive(min(ln["40"], ln["41"]))
         exclusion = ln["42"]
@@ -329,7 +325,7 @@ def form_2555(facts: Form2555Input, rules: TaxRules) -> Form2555Result:
     ln["43"] = housing_exclusion + exclusion
     ln["44"] = min(w(facts.deductions_allocable_to_excluded_income), ln["43"])
     ln["45"] = ln["43"] - ln["44"]
-    niit_share = _cents(ln["44"] * exclusion / ln["43"]) if ln["43"] > 0 else ZERO
+    niit_share = cents(ln["44"] * exclusion / ln["43"]) if ln["43"] > 0 else ZERO
 
     # --- Part IX: housing deduction (lines 46-50) ------------------------------------------------
     deduction = carryforward = ZERO

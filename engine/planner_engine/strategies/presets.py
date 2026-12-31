@@ -9,6 +9,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from planner_engine.strategies.models import (
+    BracketCeiling,
     ConversionLimits,
     RothConversionPlan,
     StrategyPlan,
@@ -29,7 +30,7 @@ class StrategyPreset(Frozen):
     law: dict[str, bool] = Field(default_factory=dict)
 
 
-def _cap_strategy(fpl_pct: int) -> StrategyPlan:
+def _cap_strategy(fpl_pct: int, *, fallback_ceiling: BracketCeiling | None = None) -> StrategyPlan:
     return StrategyPlan(
         withdrawal=WithdrawalStrategy(
             kind="cap_fill", magi_cap_fpl_pct=fpl_pct, magi_buffer_usd=ACA_BUFFER_USD
@@ -38,6 +39,7 @@ def _cap_strategy(fpl_pct: int) -> StrategyPlan:
             kind="fill_to_threshold",
             threshold="aca_target",
             aca_target_fpl_pct=fpl_pct,
+            fallback_ceiling=fallback_ceiling,
             limits=ConversionLimits(aca_fpl_pct=fpl_pct, aca_buffer_usd=ACA_BUFFER_USD),
         ),
     )
@@ -78,18 +80,7 @@ PRESETS: tuple[StrategyPreset, ...] = (
             "plan, even where MAGI would pass the cap, then cap-fill withdrawals and conversions "
             "held under 400% of the poverty line less a $5,000 buffer in ACA years."
         ),
-        strategy=StrategyPlan(
-            withdrawal=WithdrawalStrategy(
-                kind="cap_fill", magi_cap_fpl_pct=400, magi_buffer_usd=ACA_BUFFER_USD
-            ),
-            roth_conversion=RothConversionPlan(
-                kind="fill_to_threshold",
-                threshold="aca_target",
-                aca_target_fpl_pct=400,
-                fallback_ceiling="bracket_24",
-                limits=ConversionLimits(aca_fpl_pct=400, aca_buffer_usd=ACA_BUFFER_USD),
-            ),
-        ),
+        strategy=_cap_strategy(400, fallback_ceiling="bracket_24"),
     ),
 )
 

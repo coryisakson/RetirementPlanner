@@ -192,7 +192,7 @@ class _Draws:
         return left
 
 
-def _tiered(accounts: Sequence[Account], ctx: PolicyContext) -> dict[str, list[Slot]]:
+def tiered(accounts: Sequence[Account], ctx: PolicyContext) -> dict[str, list[Slot]]:
     usable = [a for a in accounts if a.id not in ctx.excluded]
     return dict(BaselineOrder().tiers(usable))
 
@@ -211,7 +211,7 @@ class PreTaxFirst:
     def plan(
         self, amount: Decimal, accounts: Sequence[Account], ctx: PolicyContext
     ) -> list[WithdrawalRequest]:
-        tiers = _tiered(accounts, ctx)
+        tiers = tiered(accounts, ctx)
         d = _Draws(ctx, "pre-tax first")
         left = d.in_order(amount, _flat(tiers, ("pre-tax", "cash", "taxable", "Roth")), free=True)
         left = d.in_order(left, _flat(tiers, ("pre-tax", "Roth")), free=False)
@@ -225,7 +225,7 @@ class Proportional:
     def plan(
         self, amount: Decimal, accounts: Sequence[Account], ctx: PolicyContext
     ) -> list[WithdrawalRequest]:
-        slots = _flat(_tiered(accounts, ctx), ("cash", "taxable", "pre-tax", "Roth"))
+        slots = _flat(tiered(accounts, ctx), ("cash", "taxable", "pre-tax", "Roth"))
         d = _Draws(ctx, "proportional")
         left = amount
         for free in (True, False):
@@ -240,7 +240,7 @@ class Proportional:
                 left -= d.take(
                     slot, part, f"{tier} share" + ("" if free else " (early: penalized)")
                 )
-        d.in_order(left, _flat(_tiered(accounts, ctx), LAST_RESORT), free=True)
+        d.in_order(left, _flat(tiered(accounts, ctx), LAST_RESORT), free=True)
         return d.out
 
 
@@ -259,7 +259,7 @@ class BracketFill:
     def plan(
         self, amount: Decimal, accounts: Sequence[Account], ctx: PolicyContext
     ) -> list[WithdrawalRequest]:
-        tiers = _tiered(accounts, ctx)
+        tiers = tiered(accounts, ctx)
         d = _Draws(ctx, "bracket fill")
         room = max(ctx.pretax_room or ZERO, ZERO)
         left = amount
@@ -277,30 +277,21 @@ class BracketFill:
         return d.out
 
 
-class PreTaxOnly:
-    """Probe used by the step to size the bracket-fill room: penalty-free pre-tax money only."""
+class TierProbe:
+    """Probe used by the step to size a fill room: penalty-free money from `tiers` only, drawn in
+    that order (pre-tax for the bracket fill; taxable then pre-tax, the sources that add to MAGI,
+    for the cap fill, as `MagiCapFill` draws them)."""
 
-    name = "probe: penalty-free pre-tax only"
+    name = "probe"
 
-    def plan(
-        self, amount: Decimal, accounts: Sequence[Account], ctx: PolicyContext
-    ) -> list[WithdrawalRequest]:
-        d = _Draws(ctx, "probe")
-        d.in_order(amount, _flat(_tiered(accounts, ctx), ("pre-tax",)), free=True)
-        return d.out
-
-
-class MagiSourcesOnly:
-    """Probe used by the step to size the cap-fill room: penalty-free taxable then pre-tax money,
-    the two sources that add to MAGI, in the order `MagiCapFill` draws them."""
-
-    name = "probe: penalty-free taxable and pre-tax only"
+    def __init__(self, tiers: Sequence[str]) -> None:
+        self.tiers = tuple(tiers)
 
     def plan(
         self, amount: Decimal, accounts: Sequence[Account], ctx: PolicyContext
     ) -> list[WithdrawalRequest]:
         d = _Draws(ctx, "probe")
-        d.in_order(amount, _flat(_tiered(accounts, ctx), MagiCapFill.MAGI_TIERS), free=True)
+        d.in_order(amount, _flat(tiered(accounts, ctx), self.tiers), free=True)
         return d.out
 
 
@@ -324,7 +315,7 @@ class MagiCapFill:
     ) -> list[WithdrawalRequest]:
         if ctx.pretax_room is None:
             return BaselineOrder().plan(amount, accounts, ctx)
-        tiers = _tiered(accounts, ctx)
+        tiers = tiered(accounts, ctx)
         d = _Draws(ctx, "cap fill")
         left = d.in_order(amount, _flat(tiers, ("cash",)), free=True)
         room = max(ctx.pretax_room, ZERO)

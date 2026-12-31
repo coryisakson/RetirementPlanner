@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -76,16 +76,7 @@ IncomeType = Literal[
     "interest_dividends",
     "capital_gains",
 ]
-INCOME_TYPES: tuple[IncomeType, ...] = (
-    "wages",
-    "pensions",
-    "pretax_distributions",
-    "roth_distributions",
-    "roth_conversions",
-    "social_security",
-    "interest_dividends",
-    "capital_gains",
-)
+INCOME_TYPES: tuple[IncomeType, ...] = get_args(IncomeType)
 
 Money = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 RateValue = Annotated[Decimal, Field(ge=0, le=1, allow_inf_nan=False)]

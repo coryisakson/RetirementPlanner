@@ -53,7 +53,7 @@ def claim_in_force(scenario: Scenario, owner: OwnerId, year: int) -> FeieClaim |
 
 
 def _abroad(scenario: Scenario, year: int) -> bool:
-    p = scenario.location_for(year) if scenario.segment_index(year) is not None else None
+    p = scenario.timeline_location(year)
     return p is not None and not p.us_resident
 
 

@@ -61,12 +61,12 @@ from planner_engine.optimize.verify import (
 from planner_engine.projection.models import SS_EARLY_LOCKED, SS_OFF, ProjectionResult, Scenario
 from planner_engine.projection.run import RuleBook, project_fixed
 from planner_engine.projection.strategy import describe_limits, first_rmd_years
+from planner_engine.recommend.candidates import CONVERSION_LEVELS
 from planner_engine.recommend.levers import snapshot
 from planner_engine.recommend.search import candidate_withdrawals, resolved
 from planner_engine.rules.models import TaxRules
 from planner_engine.strategies.models import (
     CEILING_LABELS,
-    BracketCeiling,
     FillLevel,
     RothConversionPlan,
     WithdrawalStrategy,
@@ -188,9 +188,6 @@ def _action_label(a: Action) -> str:
     return a
 
 
-LEVER_CEILINGS: tuple[BracketCeiling, ...] = ("bracket_12", "bracket_22", "bracket_24")
-
-
 def lever_plans(
     req: OptimizerRequest, start: int, end: int
 ) -> list[tuple[str, RothConversionPlan]]:
@@ -203,7 +200,7 @@ def lever_plans(
         )
         for amount in (25000, 50000)
     ]
-    for c in LEVER_CEILINGS:
+    for c in CONVERSION_LEVELS:
         plans.append(
             (
                 f"9a: to the {CEILING_LABELS[c]}",
