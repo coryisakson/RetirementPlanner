@@ -59,59 +59,48 @@ export function blankDraft(sample: Scenario): Scenario {
   };
 }
 
-export function loadDraft(): Scenario | null {
+/** Run a sessionStorage action; when storage is full, blocked or missing, give `fallback`. */
+function safe<T>(action: () => T, fallback: T): T {
   try {
+    return action();
+  } catch {
+    return fallback;
+  }
+}
+
+export const loadDraft = (): Scenario | null =>
+  safe(() => {
     const raw = window.sessionStorage.getItem(DRAFT_KEY);
     return raw ? (JSON.parse(raw) as Scenario) : null;
-  } catch {
-    return null;
-  }
-}
+  }, null);
 
-export function saveDraft(draft: Scenario, step: number): void {
-  try {
+/** A failed save is dropped: the draft stays in memory only. */
+export const saveDraft = (draft: Scenario, step: number): void =>
+  safe(() => {
     window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     window.sessionStorage.setItem(STEP_KEY, String(step));
-  } catch {
-    /* storage full or blocked: the draft stays in memory only */
-  }
-}
+  }, undefined);
 
-export function loadStep(): number {
-  try {
+export const loadStep = (): number =>
+  safe(() => {
     const n = Number(window.sessionStorage.getItem(STEP_KEY));
     return Number.isInteger(n) && n >= 0 ? n : 0;
-  } catch {
-    return 0;
-  }
-}
+  }, 0);
 
 /** The `updated_at` of the server copy this browser's draft was last in step with ("" when it saw
  * none), so a reopened old tab writes over that copy only. */
-export function loadStamp(): string | null {
-  try {
-    const v = window.sessionStorage.getItem(STAMP_KEY);
-    return v ? v : null;
-  } catch {
-    return null;
-  }
-}
+export const loadStamp = (): string | null =>
+  safe(() => window.sessionStorage.getItem(STAMP_KEY) || null, null);
 
-export function saveStamp(stamp: string | null): void {
-  try {
+export const saveStamp = (stamp: string | null): void =>
+  safe(() => {
     if (stamp) window.sessionStorage.setItem(STAMP_KEY, stamp);
     else window.sessionStorage.removeItem(STAMP_KEY);
-  } catch {
-    /* storage full or blocked */
-  }
-}
+  }, undefined);
 
-export function clearDraft(): void {
-  try {
+export const clearDraft = (): void =>
+  safe(() => {
     window.sessionStorage.removeItem(DRAFT_KEY);
     window.sessionStorage.removeItem(STEP_KEY);
     window.sessionStorage.removeItem(STAMP_KEY);
-  } catch {
-    /* nothing stored */
-  }
-}
+  }, undefined);

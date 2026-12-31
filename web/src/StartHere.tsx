@@ -1,14 +1,4 @@
-import { useState } from "react";
-
-const key = (planId: number) => `rp.startHere.dismissed.${planId}`;
-
-function wasDismissed(planId: number): boolean {
-  try {
-    return localStorage.getItem(key(planId)) === "1";
-  } catch {
-    return false;
-  }
-}
+import { useStoredFlag } from "./Tabs";
 
 /** Orientation card for a plan's first minute: results, headline, make it yours. Shown only
  * while the plan has no saved versions of its own and the user has not dismissed it. The
@@ -23,17 +13,10 @@ export default function StartHere({
   hasVersions: boolean;
   onOpenTab: (tab: string) => void;
 }) {
-  const [dismissed, setDismissed] = useState(() => wasDismissed(planId));
+  const [dismissed, setDismissed] = useStoredFlag(`startHere.dismissed.${planId}`, false);
   if (hasVersions || dismissed) return null;
 
-  const dismiss = () => {
-    try {
-      localStorage.setItem(key(planId), "1");
-    } catch {
-      // Storage unavailable: the card just hides for this visit.
-    }
-    setDismissed(true);
-  };
+  const dismiss = () => setDismissed(true);
 
   return (
     <section className="start-here" aria-labelledby="start-here-heading">

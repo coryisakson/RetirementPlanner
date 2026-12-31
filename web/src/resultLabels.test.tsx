@@ -2,7 +2,6 @@
 // developer text on screen; the help keeps the technical names.
 import { render, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { money } from "./format";
 import { HELP } from "./help";
 import InheritancePanel from "./InheritancePanel";
 import {
@@ -110,9 +109,9 @@ test("engine threshold labels read in plain words; unknown labels pass through",
 });
 
 test("room under a line says left or over, never a minus sign", () => {
-  expect(roomText(39113, money)).toBe("$39,113 left");
-  expect(roomText(-76530, money)).toBe("$76,530 over");
-  expect(roomText(0, money)).toBe("$0 left");
+  expect(roomText(39113)).toBe("$39,113 left");
+  expect(roomText(-76530)).toBe("$76,530 over");
+  expect(roomText(0)).toBe("$0 left");
 });
 
 test("the waterfall thresholds show plain names and room; the technical names sit in the math", () => {

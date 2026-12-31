@@ -12,6 +12,7 @@ import NumberInput from "./NumberInput";
 import { placeTitle, valueLabel } from "./placeLabels";
 import { libraryHref, REVEAL_PLACE, takeReveal } from "./placesRoute";
 import { homeMultiplier, ProfileFacts } from "./ProfileFacts";
+import { readStored, writeStored } from "./storage";
 import { Collapsible } from "./Tabs";
 import { placeIdAt, sortedEntries, yearsText } from "./WhereYouLive";
 
@@ -182,13 +183,7 @@ const keepKey = (id: string) => `placeUpdate.keep.${id}`;
 const signature = (changes: LibraryChange[]) =>
   JSON.stringify(changes.map((c) => [c.path, norm(c.new)]));
 
-function readKept(id: string): string | null {
-  try {
-    return localStorage.getItem(keepKey(id));
-  } catch {
-    return null;
-  }
-}
+const readKept = (id: string) => readStored(keepKey(id));
 
 /** One empty value: the box its kind needs, labelled in words, with the source's note. */
 function FillIn({
@@ -336,11 +331,7 @@ export default function PlaceCard({
   const [review, setReview] = useState(false);
   const update = changes.length > 0 && kept !== sig;
   const keepMine = () => {
-    try {
-      localStorage.setItem(keepKey(p.id), sig);
-    } catch {
-      // Storage blocked: the banner hides for this visit only.
-    }
+    writeStored(keepKey(p.id), sig); // Blocked storage: the banner hides for this visit only.
     setKept(sig);
     setReview(false);
   };

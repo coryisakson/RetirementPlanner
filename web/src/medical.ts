@@ -14,7 +14,7 @@ export const PHASE_TITLE: Record<HealthPhase, string> = {
   age_65_plus: "65 and over",
 };
 
-const blank = (v: string | null | undefined) => v == null || v === "";
+export const blank = (v: string | null | undefined) => v == null || v === "";
 const num = (v: string | null | undefined) => (blank(v) ? 0 : Number(v));
 
 /** The people in the plan. A removed spouse's stored entries are kept but never read, as in the

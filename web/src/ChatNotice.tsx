@@ -25,7 +25,7 @@ export default function ChatNotice() {
   const notice = useChatNotice();
   const client = useQueryClient();
   const undo = useMutation({
-    mutationFn: (planId: number) => undoPlan(planId),
+    mutationFn: undoPlan,
     onSuccess: (r, planId) => {
       client.setQueryData(["plan", planId], r.plan);
       setChatNotice(null);

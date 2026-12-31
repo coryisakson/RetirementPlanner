@@ -1,5 +1,7 @@
 import type { ProjectionResult } from "./api";
+import { yearList as years } from "./format";
 import { overAcaText } from "./incomeCliff";
+import { words } from "./labels";
 import { shortfallLabel } from "./shortfall";
 
 /** A problem the browser reports on a field in the inputs (out of range, bad date) or on a list
@@ -45,11 +47,6 @@ export function parseServerErrors(text: string): ServerError[] {
     })
     .filter((e) => e.message !== "");
 }
-
-const words = (s: string) => {
-  const t = s.replace(/_/g, " ");
-  return t.charAt(0).toUpperCase() + t.slice(1);
-};
 
 /** "accounts.0.balance" -> "Accounts, item 1, Balance". */
 export function pathLabel(path: string): string {
@@ -155,9 +152,6 @@ export function collectInvalid(root: Element | null | undefined, tab: string): F
 /** A stable string for comparing two issue lists (the elements themselves are not compared). */
 export const issueSignature = (list: FieldIssue[]) =>
   JSON.stringify(list.map((i) => [i.key, i.label, i.message, !!i.blocking]));
-
-const years = (list: number[]) =>
-  list.length > 3 ? `${list.slice(0, 3).join(", ")}…` : list.join(", ");
 
 export interface Warning {
   key: string;

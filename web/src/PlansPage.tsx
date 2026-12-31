@@ -15,7 +15,7 @@ import { importErrorText, plainError } from "./errors";
 import CopyToNewPlan from "./CopyToNewPlan";
 import EmptyState from "./EmptyState";
 import FinishPlanCard from "./FinishPlanCard";
-import { relativeTime, when } from "./format";
+import { relativeTime, shortDate, when } from "./format";
 import WelcomeBand, { type BandState } from "./WelcomeBand";
 
 /** Beyond this many listed plans a name filter appears. */
@@ -40,10 +40,7 @@ function importFacts(text: string): string | null {
     const n = f.versions.length;
     parts.push(`${n} ${n === 1 ? "version" : "versions"}`);
     const at = f.exported_at ? new Date(f.exported_at) : null;
-    if (at && !Number.isNaN(at.getTime()))
-      parts.push(
-        `exported ${at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`,
-      );
+    if (at && !Number.isNaN(at.getTime())) parts.push(`exported ${shortDate(at)}`);
     return parts.join(" · ");
   } catch {
     return null;

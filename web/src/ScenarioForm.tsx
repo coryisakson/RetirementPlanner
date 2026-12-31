@@ -24,7 +24,7 @@ import HealthCostsFields, {
   NEAR_CLIFF_MARGIN_ID,
   OOP_MEDICAL_ID,
 } from "./HealthCosts";
-import { confirmRemoveSpouse, withoutSpouse, workingMedical } from "./medical";
+import { confirmRemoveSpouse, withoutSpouse, workingMedical, type Owner } from "./medical";
 import { ageInYearText, ageOnText, isAmount, money } from "./format";
 import { COVERAGE_LABELS, personName, personNames } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
@@ -38,8 +38,6 @@ import RepeatingList, { AddDrawer, RecountContext } from "./RepeatingList";
 import Sidebar from "./Sidebar";
 import { TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
-
-export type Owner = "taxpayer" | "spouse";
 
 const KIND_LABELS: Record<string, string> = {
   cash: "Cash",

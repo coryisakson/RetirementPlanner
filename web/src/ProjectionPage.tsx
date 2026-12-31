@@ -96,6 +96,7 @@ import BudgetMarketBar, { essentialsError } from "./BudgetMarketBar";
 import SaveMenu, { saveChip } from "./SaveMenu";
 import { suggestNote } from "./scenarioDiff";
 import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
+import { readStored, writeStored } from "./storage";
 import VersionHistory from "./VersionHistory";
 import WithdrawalSummary, { type AccountMeta } from "./WithdrawalSummary";
 import YearTable from "./YearTable";
@@ -196,18 +197,14 @@ function usePins(planId: number): [Pin[], (p: Pin[]) => void] {
   const key = `rp.pins.${planId}`;
   const [pins, setPins] = useState<Pin[]>(() => {
     try {
-      return JSON.parse(window.localStorage.getItem(key) ?? "[]") as Pin[];
+      return JSON.parse(readStored(key) ?? "[]") as Pin[];
     } catch {
       return [];
     }
   });
   const set = (p: Pin[]) => {
     setPins(p);
-    try {
-      window.localStorage.setItem(key, JSON.stringify(p));
-    } catch {
-      // Storage disabled: pins last for this page view.
-    }
+    writeStored(key, JSON.stringify(p)); // Storage disabled: pins last for this page view.
   };
   return [pins, set];
 }

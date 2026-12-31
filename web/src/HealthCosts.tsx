@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useStoredFlag } from "./Tabs";
 import {
   listLocations,
   type CoveragePeriod,
@@ -17,6 +18,7 @@ import { personNames } from "./labels";
 import {
   PHASE_ORDER,
   PHASE_TITLE,
+  blank,
   householdAmount,
   oopMode,
   oopToday,
@@ -44,7 +46,6 @@ export const HEALTH_COVERAGE_ID = "health-coverage";
 export const NEAR_CLIFF_MARGIN_ID = "near-cliff-margin";
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-const blank = (v: string | null | undefined) => v == null || v === "";
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** The premium row for each phase: its field label, and the hint under the field. */
@@ -554,16 +555,6 @@ export default function HealthCostsFields({
   );
 }
 
-const noticeKey = (planId: number) => `rp.healthPremiumsNotice.dismissed.${planId}`;
-
-function wasDismissed(planId: number): boolean {
-  try {
-    return localStorage.getItem(noticeKey(planId)) === "1";
-  } catch {
-    return false;
-  }
-}
-
 /** One dismissible notice for plans saved before premiums were charged separately. */
 export function HealthPremiumsNotice({
   planId,
@@ -574,17 +565,13 @@ export function HealthPremiumsNotice({
   versions: { schema_version: number }[];
   onOpen: () => void;
 }) {
-  const [dismissed, setDismissed] = useState(() => wasDismissed(planId));
+  const [dismissed, setDismissed] = useStoredFlag(
+    `healthPremiumsNotice.dismissed.${planId}`,
+    false,
+  );
   const existing = versions.some((v) => v.schema_version < HEALTH_PREMIUMS_SCHEMA);
   if (!existing || dismissed) return null;
-  const dismiss = () => {
-    try {
-      localStorage.setItem(noticeKey(planId), "1");
-    } catch {
-      // Storage unavailable: the notice just hides for this visit.
-    }
-    setDismissed(true);
-  };
+  const dismiss = () => setDismissed(true);
   return (
     <section className="notice health-premiums-notice" role="note" aria-label="Health premiums">
       <p>

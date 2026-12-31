@@ -30,7 +30,6 @@ export const SERIES_COLORS = [
 
 const OTHER = "__other__";
 
-export { KIND_LABELS };
 const KIND_ORDER = Object.keys(KIND_LABELS);
 
 export type Grouping = "account" | "type";

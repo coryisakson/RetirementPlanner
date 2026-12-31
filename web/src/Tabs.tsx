@@ -1,24 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { readStored, writeStored } from "./storage";
 
 /** UI view state (tabs, collapsed sections) is remembered in localStorage under this prefix. It
  * is not plan input: plan inputs persist on the server (versions and the draft). */
 const PREFIX = "rp.";
 
-function load(key: string): string | null {
-  try {
-    return window.localStorage.getItem(PREFIX + key);
-  } catch {
-    return null;
-  }
-}
-
-function store(key: string, value: string) {
-  try {
-    window.localStorage.setItem(PREFIX + key, value);
-  } catch {
-    // Storage full or disabled: the state still works for this page view.
-  }
-}
+const load = (key: string) => readStored(PREFIX + key);
+const store = (key: string, value: string) => writeStored(PREFIX + key, value);
 
 /** A remembered on/off switch (collapsed sections, the inputs area). */
 export function useStoredFlag(

@@ -1,4 +1,5 @@
 /** Plain-English labels for engine codes. Unknown values humanize instead of crashing. */
+import { money } from "./format";
 
 /** People by owner id ("taxpayer", "spouse"), by the names entered; "You" / "Your spouse" only
  * for a blank name. Results and inputs name people, never their roles. */
@@ -130,7 +131,7 @@ export function measureLabel(measure: string): string {
 
 /** "$39,113 left" or "$76,530 over": room under a line without a minus sign that reads as an
  * error. */
-export function roomText(distance: number, money: (v: number) => string): string {
+export function roomText(distance: number): string {
   return distance < 0 ? `${money(-distance)} over` : `${money(distance)} left`;
 }
 
@@ -143,5 +144,7 @@ export const arrows = (s: string) => s.replaceAll(" -> ", " → ");
 
 export const humanize = (s: string) => s.replaceAll("_", " ");
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "claim_age" -> "Claim age". */
+export const words = (s: string) => capitalize(humanize(s));
 export const treatmentLabel = (t: string) => lookup(TREATMENT_LABELS, t) ?? humanize(t);
 export const purposeLabel = (p: string) => lookup(PURPOSE_LABELS, p) ?? humanize(p);
