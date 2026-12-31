@@ -18,18 +18,19 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
 from planner_api.db.models import AnalysisRun
-from planner_api.plans import Db, _stored_scenario, _version
+from planner_api.plans import Db, ScenarioBody, _stored_scenario, _version
 from planner_api.pool import ProjectionPool
 from planner_api.projection import (
     cached_response,
     call_engine,
+    compute_projection,
     rules_dir,
     rules_hash,
     verified_rules,
 )
 from planner_api.projection_cache import ProjectionCache, rules_fingerprint
 from planner_engine import engine_version
-from planner_engine.projection import ProjectionResult, Scenario, project
+from planner_engine.projection import ProjectionResult, Scenario
 from planner_engine.projection.models import LawScenario, ProjectionSummary
 from planner_engine.recommend.compare import AcaMetrics, aca_metrics
 from planner_engine.recommend.early_claim import EarlyClaimComparison, compare_early_claim
@@ -106,11 +107,6 @@ class CompareOut(BaseModel):
     better: Literal["a", "b", "same"]
 
 
-class ScenarioBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    scenario: Scenario
-
-
 def _rules() -> Any:
     return verified_rules(rules_dir())
 
@@ -138,7 +134,7 @@ def run_strategy(body: RunBody) -> ProjectionResult:
     s = body.scenario
     if body.strategy is not None:
         s = s.model_copy(update={"strategy": body.strategy})
-    return call_engine(lambda: project(s, _rules()))
+    return compute_projection(s)
 
 
 @router.post("/compare", response_model=CompareOut)
@@ -155,7 +151,7 @@ def compare_strategies(body: CompareBody) -> CompareOut:
         if law is not None:
             fields = {k: v for k, v in law.model_dump().items() if v is not None}
             s = s.model_copy(update={"law": s.law.model_copy(update=fields)})
-        r = call_engine(lambda: project(s, _rules()))
+        r = compute_projection(s)
         return CompareSide(
             strategy=strategy,
             summary=r.summary,

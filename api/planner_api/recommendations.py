@@ -30,17 +30,16 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from planner_api.db.models import PlanVersion, RecommendationRun, utcnow
 from planner_api.plans import (
+    ApplyBody,
     Db,
-    Label,
     VersionDetail,
     _plan,
-    _scenario_json,
     _stored_scenario,
     _version,
     _version_detail,
@@ -48,6 +47,7 @@ from planner_api.plans import (
 )
 from planner_api.pool import PoolError, WorkerFailure, guarded, results_of, workers
 from planner_api.projection import rules_dir, rules_hash, verified_rules
+from planner_api.projection_cache import canonical_scenario_json
 from planner_api.simulation import history
 from planner_engine import engine_version
 from planner_engine.markets.returns import YearlyPath
@@ -173,12 +173,6 @@ class RunOut(BaseModel):
     request: dict[str, Any]
     changes: list[str] = []
     result: RecommendationResult | None = None
-
-
-class ApplyBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    label: Label = ""
-    note: str | None = None
 
 
 class SnapshotOut(BaseModel):
@@ -457,7 +451,11 @@ def apply_recommendation(run_id: int, db: Db, body: ApplyBody | None = None) -> 
             + ("; ".join(result.changes) if result.changes else "no setting changed")
         )
         nv = add_version(
-            db, _plan(db, v.plan_id), _scenario_json(scenario), note=note[:4000], label=body.label
+            db,
+            _plan(db, v.plan_id),
+            canonical_scenario_json(scenario),
+            note=note[:4000],
+            label=body.label,
         )
         run.applied_version = nv.number
         return _version_detail(nv)

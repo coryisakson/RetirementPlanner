@@ -14,7 +14,7 @@ from typing import Any, Literal
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from planner_api.db.models import DraftChange, Plan, utcnow
+from planner_api.db.models import DraftChange, Plan, PlanVersion, utcnow
 from planner_api.diff import diff_json
 from planner_api.scenario_schema import upgrade_scenario
 
@@ -32,21 +32,24 @@ def dump(data: Any) -> str:
     return json.dumps(data, sort_keys=True, separators=(",", ":"))
 
 
+def _upgraded(v: PlanVersion) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(v.scenario_json)
+    return upgrade_scenario(data, v.schema_version)
+
+
 def version_scenario(plan: Plan) -> tuple[dict[str, Any], int | None]:
     """The latest saved version's scenario (upgraded to the current schema) and its number."""
     if not plan.versions:
         return {}, None
     v = plan.versions[-1]
-    data: dict[str, Any] = json.loads(v.scenario_json)
-    return upgrade_scenario(data, v.schema_version), v.number
+    return _upgraded(v), v.number
 
 
 def _saved_scenario(plan: Plan, number: int | None) -> dict[str, Any] | None:
     """Version `number`'s scenario (upgraded to the current schema), or None if there is none."""
     for v in plan.versions:
         if v.number == number:
-            data: dict[str, Any] = json.loads(v.scenario_json)
-            return upgrade_scenario(data, v.schema_version)
+            return _upgraded(v)
     return None
 
 

@@ -33,6 +33,7 @@ from planner_api.projection import (
     rules_dir,
     rules_hash,
 )
+from planner_api.projection_cache import canonical_scenario_json
 from planner_api.scenario_schema import SCHEMA_VERSION, UnsupportedSchemaVersion, upgrade_scenario
 from planner_engine import engine_version
 from planner_engine.projection import ProjectionResult, Scenario
@@ -44,6 +45,17 @@ EXPORT_VERSION = 1
 
 Name = Annotated[str, Field(min_length=1, max_length=200)]
 Label = Annotated[str, Field(max_length=200)]
+
+
+class ApplyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Label = ""
+    note: str | None = None
+
+
+class ScenarioBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario: Scenario
 
 
 def get_db(request: Request) -> Iterator[Session]:
@@ -243,10 +255,6 @@ def _dump(data: Any) -> str:
     return json.dumps(data, sort_keys=True, separators=(",", ":"))
 
 
-def _scenario_json(scenario: Scenario) -> str:
-    return _dump(scenario.model_dump(mode="json"))
-
-
 def _version_info(v: PlanVersion) -> VersionInfo:
     return VersionInfo(
         number=v.number,
@@ -361,16 +369,20 @@ def add_version(
     return v
 
 
-def _result_json(db: Session, v: PlanVersion) -> str:
-    """Projection result for a saved version, from the cache when engine and rules match."""
-    ev, rh = engine_version(), rules_hash(rules_dir())
-    hit = db.scalar(
+def _cached_result(db: Session, v: PlanVersion, ev: str, rh: str) -> str | None:
+    return db.scalar(
         select(ResultCache.result_json).where(
             ResultCache.version_id == v.id,
             ResultCache.engine_version == ev,
             ResultCache.rules_hash == rh,
         )
     )
+
+
+def _result_json(db: Session, v: PlanVersion) -> str:
+    """Projection result for a saved version, from the cache when engine and rules match."""
+    ev, rh = engine_version(), rules_hash(rules_dir())
+    hit = _cached_result(db, v, ev, rh)
     if hit is not None:
         return hit
     scenario = Scenario.model_validate(_stored_scenario(v))
@@ -477,6 +489,17 @@ def _invalid(errors: list[dict[str, Any]]) -> HTTPException:
     return HTTPException(status_code=422, detail=errors)
 
 
+def _verr(loc: list[str | int], msg: str) -> dict[str, Any]:
+    return {"loc": loc, "msg": msg, "type": "value_error"}
+
+
+def _pyd_errors(prefix: list[str | int], err: ValidationError) -> list[dict[str, Any]]:
+    return [
+        {"loc": [*prefix, *e["loc"]], "msg": e["msg"], "type": e["type"]}
+        for e in err.errors(include_url=False, include_context=False)
+    ]
+
+
 # --- routes ---------------------------------------------------------------------------------------
 
 
@@ -496,7 +519,7 @@ def create_plan(body: PlanCreate, db: Db) -> PlanDetail:
             plan.copied_from_json = _dump(body.copied_from.model_dump())
         db.add(plan)
         db.flush()
-        add_version(db, plan, _scenario_json(body.scenario), note=body.note)
+        add_version(db, plan, canonical_scenario_json(body.scenario), note=body.note)
         out = _detail(plan)
     return out
 
@@ -505,45 +528,25 @@ def create_plan(body: PlanCreate, db: Db) -> PlanDetail:
 def import_plan(db: Db, payload: Annotated[Any, Body()]) -> PlanDetail:
     if not isinstance(payload, dict) or payload.get("format") != EXPORT_FORMAT:
         raise _invalid(
-            [
-                {
-                    "loc": ["body", "format"],
-                    "msg": f"not a plan export (expected format {EXPORT_FORMAT!r})",
-                    "type": "value_error",
-                }
-            ]
+            [_verr(["body", "format"], f"not a plan export (expected format {EXPORT_FORMAT!r})")]
         )
     if payload.get("export_version") != EXPORT_VERSION:
         raise _invalid(
             [
-                {
-                    "loc": ["body", "export_version"],
-                    "msg": f"unsupported export_version {payload.get('export_version')!r}; "
+                _verr(
+                    ["body", "export_version"],
+                    f"unsupported export_version {payload.get('export_version')!r}; "
                     f"this app reads {EXPORT_VERSION}",
-                    "type": "value_error",
-                }
+                )
             ]
         )
     try:
         file = ExportFile.model_validate(payload)
     except ValidationError as err:
-        raise _invalid(
-            [
-                {"loc": ["body", *e["loc"]], "msg": e["msg"], "type": e["type"]}
-                for e in err.errors(include_url=False, include_context=False)
-            ]
-        ) from None
+        raise _invalid(_pyd_errors(["body"], err)) from None
     numbers = [v.number for v in file.versions]
     if len(set(numbers)) != len(numbers):
-        raise _invalid(
-            [
-                {
-                    "loc": ["body", "versions"],
-                    "msg": "duplicate version numbers",
-                    "type": "value_error",
-                }
-            ]
-        )
+        raise _invalid([_verr(["body", "versions"], "duplicate version numbers")])
     errors: list[dict[str, Any]] = []
     scenarios: list[str] = []
     for i, v in enumerate(file.versions):
@@ -551,15 +554,12 @@ def import_plan(db: Db, payload: Annotated[Any, Body()]) -> PlanDetail:
         try:
             data = upgrade_scenario(v.scenario, v.schema_version)
         except UnsupportedSchemaVersion as err:
-            errors.append({"loc": [*loc, "schema_version"], "msg": str(err), "type": "value_error"})
+            errors.append(_verr([*loc, "schema_version"], str(err)))
             continue
         try:
-            scenarios.append(_scenario_json(Scenario.model_validate(data)))
+            scenarios.append(canonical_scenario_json(Scenario.model_validate(data)))
         except ValidationError as err:
-            errors.extend(
-                {"loc": [*loc, "scenario", *e["loc"]], "msg": e["msg"], "type": e["type"]}
-                for e in err.errors(include_url=False, include_context=False)
-            )
+            errors.extend(_pyd_errors([*loc, "scenario"], err))
     if errors:
         raise _invalid(errors)
     with db.begin():
@@ -705,7 +705,9 @@ def list_versions(plan_id: int, db: Db) -> list[VersionInfo]:
 def save_version(plan_id: int, body: VersionCreate, db: Db) -> VersionDetail:
     with db.begin():
         plan = _plan(db, plan_id)
-        v = add_version(db, plan, _scenario_json(body.scenario), note=body.note, label=body.label)
+        v = add_version(
+            db, plan, canonical_scenario_json(body.scenario), note=body.note, label=body.label
+        )
         out = _version_detail(v)
     return out
 
@@ -751,13 +753,7 @@ def run_version(plan_id: int, number: int, db: Db, request: Request) -> Response
     ev, rh = engine_version(), rules_hash(rules_dir())
     with db.begin():
         v = _version(db, plan_id, number)
-        hit = db.scalar(
-            select(ResultCache.result_json).where(
-                ResultCache.version_id == v.id,
-                ResultCache.engine_version == ev,
-                ResultCache.rules_hash == rh,
-            )
-        )
+        hit = _cached_result(db, v, ev, rh)
         scenario = None if hit is not None else Scenario.model_validate(_stored_scenario(v))
     if hit is not None:
         return cached_response(hit.encode(), True)
