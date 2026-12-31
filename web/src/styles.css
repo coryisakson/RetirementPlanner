@@ -169,9 +169,7 @@ header p {
 
 /* --- scenario form ------------------------------------------------------- */
 .scenario-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 0.75rem;
+  display: block;
 }
 
 fieldset {
@@ -227,10 +225,7 @@ legend {
 .affix > input {
   flex: 1 1 auto;
   width: 100%;
-}
-
-/* The unit sits where the browser's arrows would be. */
-.affix > input {
+  /* The unit sits where the browser's arrows would be. */
   appearance: textfield;
 }
 
@@ -1489,10 +1484,6 @@ td.winner {
   .spinner {
     animation: none;
   }
-}
-
-.scenario-form {
-  display: block;
 }
 
 .tab-grid {
