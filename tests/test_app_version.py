@@ -100,11 +100,9 @@ def test_dockerfile_bundles_version_txt() -> None:
 def _bump(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     (tmp_path / "scripts").mkdir(exist_ok=True)
     shutil.copy(ROOT / "scripts" / "bump-app-version.sh", tmp_path / "scripts")
-    (tmp_path / "desktop").mkdir(exist_ok=True)
     (tmp_path / "VERSION").write_text("0.1.0\n")
     (tmp_path / "api" / "planner_api").mkdir(parents=True, exist_ok=True)
     (tmp_path / "api" / "planner_api" / "version.py").write_text('RELEASE_DATE = "2000-01-01"\n')
-    (tmp_path / "desktop" / "version.txt").write_text("0.1.0\n")
     return subprocess.run(
         ["sh", str(tmp_path / "scripts" / "bump-app-version.sh"), *args],
         capture_output=True,
@@ -113,11 +111,10 @@ def _bump(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_bump_script_writes_version_and_desktop_copy(tmp_path: Path) -> None:
+def test_bump_script_writes_version(tmp_path: Path) -> None:
     r = _bump(tmp_path, "0.2.0")
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "VERSION").read_text() == "0.2.0\n"
-    assert (tmp_path / "desktop" / "version.txt").read_text() == "0.2.0\n"
     stamped = (tmp_path / "api" / "planner_api" / "version.py").read_text()
     assert re.fullmatch(r'RELEASE_DATE = "20\d\d-\d\d-\d\d"\n', stamped)
     assert "2000-01-01" not in stamped

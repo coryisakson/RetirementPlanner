@@ -138,8 +138,7 @@ def test_user_inputs_are_not_interpolated_into_scripts() -> None:
                 assert "github.event.inputs" not in run and "inputs.version" not in run
 
 
-def test_version_file_and_desktop_copy_agree() -> None:
-    assert (ROOT / "VERSION").read_text() == (ROOT / "desktop" / "version.txt").read_text()
+def test_version_file_is_semver() -> None:
     assert re.fullmatch(r"\d+\.\d+\.\d+\n", (ROOT / "VERSION").read_text())
 
 

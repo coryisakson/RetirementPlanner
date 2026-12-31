@@ -7,7 +7,7 @@ hardware.
 ## One version, one release
 
 - The app version is the number in the `VERSION` file (`x.y.z`). `scripts/bump-app-version.sh X.Y.Z`
-  writes it (and its copy `desktop/version.txt`). The Olares chart has its own version and is not
+  writes it. The Olares chart has its own version and is not
   touched by this script.
 - The running app reports it at `GET /api/version` (`{version, build, image_tag?}`). The Docker image
   and the Windows bundle carry `VERSION` as `version.txt`.
@@ -95,7 +95,7 @@ the Intel zip under Rosetta. A native Apple-silicon build waits for a usable run
 Every shipped update gets a release, and the Olares chart carries the same number as the app.
 
 1. Pick the number: `scripts/bump-app-version.sh 0.2.0` (the first release, 0.1.0, is already in
-   `VERSION`). Commit `VERSION` and `desktop/version.txt`; make sure `make check` is green.
+   `VERSION`). Commit `VERSION`; make sure `make check` is green.
 2. Merge to `main`. The `image` workflow publishes `latest`, the git sha tag and, because `VERSION`
    changed, the `0.2.0` tag (amd64 and arm64). Wait for it, then confirm:
    `docker buildx imagetools inspect ghcr.io/coryisakson/retirementplanner:0.2.0`.
