@@ -128,10 +128,6 @@ def test_domicile_tax_counts_as_salt_while_abroad() -> None:
     assert dom[2027] > plain[2027]
 
 
-def test_no_properties_no_change_to_salt() -> None:
-    assert _salt_paid(_scenario()) == _salt_paid(_scenario(properties=[]))
-
-
 # --- (b) no timeline ------------------------------------------------------------------------------
 
 

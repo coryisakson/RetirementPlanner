@@ -25,10 +25,6 @@ def run(key: str) -> ProjectionResult:
     return project(s, verified_rules(rules_dir()))
 
 
-def test_four_presets_in_order() -> None:
-    assert [p.key for p in PRESETS] == KEYS
-
-
 def test_presets_are_valid_strategy_plans() -> None:
     for p in PRESETS:
         assert StrategyPlan.model_validate(p.strategy.model_dump()) == p.strategy

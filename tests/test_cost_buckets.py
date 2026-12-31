@@ -34,7 +34,6 @@ from planner_engine.recommend.timelines import TimelineCandidate, compare_timeli
 D = Decimal
 RULES = verified_rules(DEFAULT_RULES_DIR)
 LINES = tuple(BudgetYear.model_fields)
-D1 = ("property_tax", "wealth_tax", "health_abroad", "escrow", "escrow_property_tax")
 
 
 def scenario(**update: Any) -> Scenario:

@@ -85,7 +85,7 @@ def test_trace_cites_rule_and_headroom(rules: TaxRules) -> None:
     assert trace.lines["headroom_aca_silver"] == room.headroom == 2300
 
 
-def _year(wages: int, aca_months: tuple[int, ...] | None) -> tuple[HealthYear, TaxInput, object]:
+def _year(wages: int, aca_months: tuple[int, ...] | None) -> tuple[HealthYear, TaxInput]:
     ti = TaxInput(
         filing_status=FilingStatus.MFJ,
         taxpayer=Person(age=58),
@@ -102,11 +102,11 @@ def _year(wages: int, aca_months: tuple[int, ...] | None) -> tuple[HealthYear, T
         )
         for o in ("taxpayer", "spouse")
     )
-    return HealthYear(household_size=2, people=people, near_cliff_margin=D(5000)), ti, None
+    return HealthYear(household_size=2, people=people, near_cliff_margin=D(5000)), ti
 
 
 def test_evaluate_cliffs_adds_silver_room_for_aca_household(rules: TaxRules) -> None:
-    health, ti, _ = _year(40000, tuple(range(1, 13)))
+    health, ti = _year(40000, tuple(range(1, 13)))
     tax = compute_federal_tax(ti, rules)
     cy = evaluate_cliffs(health, ti, tax, rules)
     assert cy.aca is not None
@@ -121,7 +121,7 @@ def test_evaluate_cliffs_adds_silver_room_for_aca_household(rules: TaxRules) -> 
 
 
 def test_evaluate_cliffs_no_silver_room_without_aca(rules: TaxRules) -> None:
-    health, ti, _ = _year(40000, None)
+    health, ti = _year(40000, None)
     tax = compute_federal_tax(ti, rules)
     cy = evaluate_cliffs(health, ti, tax, rules)
     assert cy.aca is None

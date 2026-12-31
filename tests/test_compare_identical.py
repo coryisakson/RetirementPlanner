@@ -27,15 +27,8 @@ def test_identical_configs_give_zero_heirs_change_and_zero_everywhere() -> None:
     assert a == b
     sa, sb = project(a, rules).summary, project(b, rules).summary
     assert sa.net_to_heirs is not None and sb.net_to_heirs is not None
-    assert sb.net_to_heirs - sa.net_to_heirs == 0
     assert sb.tax_on_heirs is not None and sa.tax_on_heirs is not None
-    assert sb.tax_on_heirs - sa.tax_on_heirs == 0
-    assert sb.score - sa.score == 0
-    assert sb.lifetime_federal_tax - sa.lifetime_federal_tax == 0
-    assert sb.lifetime_cliff_costs - sa.lifetime_cliff_costs == 0
-    assert sb.after_tax_ending_balance - sa.after_tax_ending_balance == 0
-    assert sb.ending_balance - sa.ending_balance == 0
-    assert sb.shortfall_years == sa.shortfall_years
+    assert sa == sb  # every summary field, including the differences that must be exactly zero
 
 
 def test_compare_scenarios_with_identical_sides_has_equal_values_and_no_winner_margin() -> None:

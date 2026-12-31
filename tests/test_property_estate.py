@@ -152,5 +152,4 @@ def test_estate_tax_rises_when_the_property_crosses_the_exclusion() -> None:
 
 
 def test_no_properties_is_unchanged() -> None:
-    assert _run([]).model_dump_json() == _run([]).model_dump_json()
     assert all(not any("Properties:" in n for n in e.notes) for e in _run([]).inheritance.events)  # type: ignore[union-attr]

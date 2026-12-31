@@ -21,6 +21,7 @@ import copy
 from decimal import Decimal
 from typing import Any
 
+import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
@@ -231,12 +232,8 @@ def test_feie_needs_a_location_abroad() -> None:
     data["location_timeline"] = [
         {"location_id": "us-id-mccall", "start_year": 2026, "feie": {"taxpayer": ON}}
     ]
-    try:
+    with pytest.raises(ValueError, match="location abroad"):
         Scenario.model_validate(data)
-    except ValueError as err:
-        assert "location abroad" in str(err)
-    else:
-        raise AssertionError("FEIE on a US location must not validate")
 
 
 def test_ira_compensation_excludes_excluded_wages() -> None:

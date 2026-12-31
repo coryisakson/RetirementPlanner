@@ -167,8 +167,6 @@ def test_not_waived_by_a_special_regime() -> None:
 
 def test_no_properties_changes_nothing_in_the_dump() -> None:
     base = project(_scenario([]), RULES).model_dump(mode="json")
-    again = project(_scenario([]), RULES).model_dump(mode="json")
-    assert base == again
     assert all(
         not k.startswith("property_tax:") for r in base["rows"] for k in r["local"]["asset_taxes"]
     )

@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from planner_api.sample import sample_scenario
-from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
+from planner_api.scenario_schema import upgrade_scenario
 from planner_engine.projection import Scenario
 from shared import SEEDS
 
@@ -19,11 +19,6 @@ def _scenario(*ids: str, **update: Any) -> dict[str, Any]:
     data["locations"] = [SEEDS[i].model_dump(mode="json") for i in ids]
     data.update(copy.deepcopy(update))
     return data
-
-
-def test_schema_version_is_at_least_14() -> None:
-    # Schema 14 added domicile_state_id; later versions (15: never_claim_social_security) keep it.
-    assert SCHEMA_VERSION >= 14
 
 
 def test_default_none_and_sample_unchanged() -> None:

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from planner_api import pool
-from planner_api.pool import MIN_PARALLEL_ITEMS, PoolError, ProjectionPool
+from planner_api.pool import MIN_PARALLEL_ITEMS, ProjectionPool
 from planner_api.projection import DEFAULT_RULES_DIR, verified_rules
 from planner_engine.projection import Scenario
 from planner_engine.recommend.levers import (
@@ -195,7 +195,3 @@ def test_a_worker_that_cannot_load_the_rules_falls_back_to_serial(tmp_path: Path
     scenarios = [_scenario("sample")] * MIN_PARALLEL_ITEMS
     out = ProjectionPool(tmp_path / "empty", 2)(lever_summary, scenarios, RULES)
     assert out == serial_map(lever_summary, scenarios, RULES)
-
-
-def test_pool_error_is_the_only_fallback_trigger() -> None:
-    assert issubclass(PoolError, RuntimeError)

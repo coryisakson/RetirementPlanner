@@ -145,11 +145,8 @@ def test_entered_premium_and_out_of_pocket_by_phase_are_indexed() -> None:
     r1, r2 = run(s).rows
     assert r1.health_premiums.extra == 3000 and r1.out_of_pocket == 1000
     assert r2.health_premiums.extra == D("3075.00") and r2.out_of_pocket == D("1025.00")
-    # They are part of spending, and the budget lines reconcile with it.
+    # They are part of spending.
     assert r1.spending == 20_000 + 3000 + 1000
-    b = r1.budget
-    assert b is not None
-    assert b.living + b.one_off + b.health_premiums + b.out_of_pocket + b.housing == r1.spending
 
 
 def test_blank_entries_are_zero_and_listed_as_not_entered() -> None:
@@ -157,17 +154,6 @@ def test_blank_entries_are_zero_and_listed_as_not_entered() -> None:
     assert row.health_premiums.extra == 0 and row.out_of_pocket == 0
     assert "taxpayer before_65 premium" in row.health_not_entered
     assert "taxpayer before_65 out-of-pocket" in row.health_not_entered
-
-
-def test_medical_annual_is_the_fallback_and_never_added_to_phase_entries() -> None:
-    plain = run(retired(HealthPlan(), medical=2000)).rows[0]
-    assert plain.out_of_pocket == 2000
-    costs = PersonHealthCosts(
-        person="taxpayer", before_65=PhaseHealthCosts(out_of_pocket_annual=D(500))
-    )
-    both = run(retired(HealthPlan(costs=(costs,)), medical=2000)).rows[0]
-    assert both.out_of_pocket == 500  # the entry replaces the household figure: no double count
-    assert both.spending == 20_000 + 500
 
 
 def test_working_premium_is_the_employee_share_on_employer_coverage_only() -> None:

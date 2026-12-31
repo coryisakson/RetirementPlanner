@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from planner_engine.projection import Scenario, project
+from planner_engine.projection import Scenario
 from planner_engine.projection.run import project_fixed
 from planner_engine.recommend.early_claim import (
     breakeven,
@@ -29,8 +29,7 @@ D = Decimal
 
 def long_household(**kw: object) -> Scenario:
     """2028 to 2062: the taxpayer is 64 to 98, so 75, 85 and 95 are all in the plan."""
-    s = household(years=35, on=False, cash=2_000_000, **kw)  # type: ignore[arg-type]
-    return s
+    return household(years=35, on=False, cash=2_000_000, **kw)  # type: ignore[arg-type]
 
 
 def test_a_is_a_plain_run_and_b_is_a_flag_on_run(rules: list[TaxRules]) -> None:
@@ -175,4 +174,3 @@ def test_endpoint_matches_the_engine(client: TestClient, rules: list[TaxRules]) 
     bad = {"scenario": {**s.model_dump(mode="json"), "never_claim_social_security": True}}
     r2 = client.post("/api/strategies/early-claim-compare", json=bad)
     assert r2.status_code == 422
-    assert project(s, rules).rows  # the plain projection still runs

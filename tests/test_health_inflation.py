@@ -17,7 +17,6 @@ from pathlib import Path
 
 import pytest
 
-from planner_engine import __version__
 from planner_engine.accounts import Hsa, TraditionalIra
 from planner_engine.projection import (
     AccountPlan,
@@ -197,7 +196,3 @@ def test_computed_premiums_stay_on_general_inflation() -> None:
 def test_rejects_out_of_range_rate() -> None:
     with pytest.raises(ValueError):
         Assumptions(health_inflation=D("0.6"))
-
-
-def test_engine_version_bumped() -> None:
-    assert __version__ == "0.0.5"

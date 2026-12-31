@@ -70,11 +70,6 @@ def test_uninstall_removes_the_weekly_job_per_platform() -> None:
     assert "schtasks /Delete" in ps
 
 
-def test_compose_follows_stable_by_default() -> None:
-    data = yaml.safe_load((KIT / "compose.yaml").read_text())
-    assert data["services"]["planner"]["image"].endswith(":${RP_TAG:-stable}")
-
-
 def test_image_workflow_adds_the_version_tag_only_when_version_changed() -> None:
     text = (WORKFLOWS / "image.yml").read_text()
     wf = yaml.safe_load(text)

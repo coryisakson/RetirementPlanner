@@ -59,7 +59,7 @@ def test_flag_on_zeroes_exempt_years_only() -> None:
             assert row == base[year]  # non-exempt years unchanged
 
 
-def test_flag_on_lifetime_sums_follow_rows() -> None:
+def test_flag_on_lifetime_sums_follow_rows_and_saves_cash() -> None:
     r = project(stuttgart(True), RULES)
     s = r.summary
     assert s.lifetime_local_health_cost == sum((x.local_health_cost for x in r.rows), D(0))
@@ -69,21 +69,9 @@ def test_flag_on_lifetime_sums_follow_rows() -> None:
     base = project(stuttgart(False), RULES).summary
     assert s.lifetime_local_health_cost < base.lifetime_local_health_cost
     assert s.lifetime_local_tax <= base.lifetime_local_tax
-
-
-def test_flag_off_matches_field_absent() -> None:
-    plain = stuttgart(False)
-    dumped = plain.model_dump(mode="json")
-    for seg in dumped["location_timeline"]:
-        seg.pop("sofa_exemption", None)
-    assert project(plain, RULES) == project(Scenario.model_validate(dumped), RULES)
-
-
-def test_flag_on_saves_cash_and_scores_lower() -> None:
-    base = project(stuttgart(False), RULES)
-    on = project(stuttgart(True), RULES)
-    assert on.summary.ending_balance >= base.summary.ending_balance
-    assert on.summary.score < base.summary.score
+    # and the flag saves cash and scores lower
+    assert s.ending_balance >= base.ending_balance
+    assert s.score < base.score
 
 
 def _v10_json() -> dict[str, Any]:

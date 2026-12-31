@@ -272,7 +272,6 @@ def test_happy_path_order_and_result(tmp_path: Path) -> None:
 def test_progress_is_reported(tmp_path: Path) -> None:
     rig = Rig(tmp_path)
     seen: list[dict[str, Any]] = []
-    up = rig.make()
     original = rig.download
 
     def spy(url: str, dest: Path, progress: Any) -> None:

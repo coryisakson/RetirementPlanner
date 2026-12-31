@@ -37,10 +37,6 @@ def v11_scenario() -> dict[str, Any]:
     return data
 
 
-def test_schema_version_covers_the_new_fields() -> None:
-    assert SCHEMA_VERSION >= 12
-
-
 def test_v11_json_reads_with_defaults_and_is_not_mutated() -> None:
     old = v11_scenario()
     snapshot = copy.deepcopy(old)

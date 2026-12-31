@@ -38,7 +38,7 @@ D = Decimal
 ZERO = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
 
 
-def _plan_401k(contributions: ContributionPlan, retire: date) -> AccountPlan:
+def _plan_401k(contributions: ContributionPlan) -> AccountPlan:
     return AccountPlan(
         account=EmployerPlan(
             id="k",
@@ -64,7 +64,7 @@ def _worker(
         filing_status=FilingStatus.SINGLE,
         taxpayer=PersonPlan(birth_date=date(1980, 1, 1), wages=D(200000), retirement_date=retire),
         accounts=(
-            _plan_401k(contributions, retire),
+            _plan_401k(contributions),
             AccountPlan(
                 account=TaxableAccount(id="brokerage", balance=D(100000), cost_basis=D(100000)),
                 asset_mix={"stocks": D(1)},
