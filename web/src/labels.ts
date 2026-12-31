@@ -65,7 +65,6 @@ export const CAP_PRESETS: [number, string][] = [
   [400, "400% of the poverty line (subsidy cliff)"],
   [250, "250% of the poverty line (cost-sharing line)"],
 ];
-export const capLabel = (fplPct: number) => `${fplPct}% cap`;
 
 /**
  * IRMAA tiers, numbered one way everywhere: tier 0 pays no surcharge, tier 1 is the first

@@ -52,9 +52,6 @@ const SHAPES: Record<string, ReactNode> = {
     </>
   ),
   sliders: <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />,
-  "sliders-horizontal": (
-    <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />
-  ),
   gift: (
     <>
       <rect x="3" y="8" width="18" height="4" rx="1" />
@@ -111,7 +108,6 @@ const SHAPES: Record<string, ReactNode> = {
       <path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" />
     </>
   ),
-  mountain: <path d="m8 3 4 8 5-5 5 15H2z" />,
   scale: (
     <>
       <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
@@ -119,7 +115,6 @@ const SHAPES: Record<string, ReactNode> = {
       <path d="M7 21h10M12 3v18M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
     </>
   ),
-  "trending-up": <path d="M22 7 13.5 15.5l-5-5L2 17M16 7h6v6" />,
   lightbulb: (
     <>
       <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
@@ -136,13 +131,6 @@ const SHAPES: Record<string, ReactNode> = {
     <>
       <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" />
       <path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
-    </>
-  ),
-  target: (
-    <>
-      <circle cx="12" cy="12" r="10" />
-      <circle cx="12" cy="12" r="6" />
-      <circle cx="12" cy="12" r="2" />
     </>
   ),
 };

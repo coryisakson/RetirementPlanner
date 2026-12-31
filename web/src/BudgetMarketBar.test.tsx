@@ -3,7 +3,7 @@ import { useState } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { ProjectionResult, Scenario } from "./api";
 import { RESULT, SAMPLE } from "./testFixtures";
-import BudgetMarketBar, { isPopulated, budgetMarketSummary } from "./BudgetMarketBar";
+import BudgetMarketBar, { budgetMarketSummary } from "./BudgetMarketBar";
 
 beforeEach(() => window.localStorage.clear());
 
@@ -63,8 +63,6 @@ test("collapsed with a one-line summary when the plan is populated", () => {
 });
 
 test("collapsed by default, even for an empty plan, and the choice is remembered", () => {
-  expect(isPopulated(SAMPLE)).toBe(true);
-  expect(isPopulated(EMPTY)).toBe(false);
   const { unmount } = render(<Harness initial={EMPTY} />);
   const toggle = screen.getByRole("button", { name: /Assumptions/ });
   expect(toggle).toHaveAttribute("aria-expanded", "false");

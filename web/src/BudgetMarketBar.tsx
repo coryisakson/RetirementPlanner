@@ -21,17 +21,6 @@ const PRIMARY_RETURNS: readonly string[] = ["stocks", "bonds"];
 
 const TITLE = "Assumptions";
 
-/** Spending and assumptions have values: the panel starts collapsed to its summary. A new or empty
- * plan (nothing to summarize) starts expanded so there is something to fill in. */
-export function isPopulated(s: Scenario): boolean {
-  const r = s.assumptions.returns;
-  return (
-    Number(s.spending.annual) > 0 &&
-    s.assumptions.inflation !== "" &&
-    RETURN_CLASSES.every(([k]) => r[k] != null && r[k] !== "")
-  );
-}
-
 /** "Inflation 2.5% · Stocks 6.0%, Bonds 3.5% ...": the market assumptions (spending has its own tab). */
 export function budgetMarketSummary(s: Scenario): string {
   const r = s.assumptions.returns;
