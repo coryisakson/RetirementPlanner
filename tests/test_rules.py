@@ -293,3 +293,23 @@ def test_projection_rejects_bad_arguments(rules: TaxRules, year: int, inflation:
 def test_projection_requires_verified_base(rules: TaxRules) -> None:
     with pytest.raises(ValueError, match="verified"):
         project_rules(project_rules(rules, 2027, Decimal("0.02")), 2028, Decimal("0.02"))
+
+
+# --- post-expiration ACA law (the enhanced 2021-2025 credit is gone) ----------------------------
+# A rules edit that brings ARP-era law back must fail here, not pass silently.
+
+
+def test_2026_aca_rules_have_no_enhanced_subsidy_bands(rules: TaxRules) -> None:
+    aca = rules.aca
+    bands = aca.applicable_percentage.value
+    assert max(b.fpl_to for b in bands) == Decimal("4.00")
+    assert bands[-1].to_inclusive is True
+    assert aca.upper_limit_fpl.value == Decimal("4.00")
+    assert aca.subsidy_cliff.value is True
+    assert aca.excess_aptc_repayment_capped.value is False
+
+
+def test_2026_csr_tiers_stop_at_250_percent(rules: TaxRules) -> None:
+    tiers = rules.aca.cost_sharing_reduction_tiers.value
+    assert [t.max_fpl_pct for t in tiers] == [Decimal("1.5"), Decimal("2.0"), Decimal("2.5")]
+    assert [t.av_pct for t in tiers] == [Decimal("0.94"), Decimal("0.87"), Decimal("0.73")]

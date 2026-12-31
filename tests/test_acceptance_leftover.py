@@ -28,12 +28,10 @@ from planner_engine.projection import (
 )
 from planner_engine.projection.models import YearRow
 from planner_engine.rules import FilingStatus, TaxRules
+from shared import ZERO_GROWTH
 
 D = Decimal
 YEARS = 3
-FLAT = Assumptions(
-    inflation=D(0), returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-)
 GROWING = Assumptions(
     inflation=D(0),
     returns={"stocks": D("0.05"), "bonds": D(0), "cash": D(0), "real_estate": D(0)},
@@ -45,15 +43,14 @@ def _run(
     wages: int,
     *,
     contribution: int = 0,
-    assumptions: Assumptions = FLAT,
+    assumptions: Assumptions = ZERO_GROWTH,
+    retire: date = date(2060, 1, 1),
 ) -> list[YearRow]:
     scenario = Scenario(
         start_year=2026,
         end_year=2026 + YEARS - 1,
         filing_status=FilingStatus.SINGLE,
-        taxpayer=PersonPlan(
-            birth_date=date(1980, 1, 1), wages=D(wages), retirement_date=date(2060, 1, 1)
-        ),
+        taxpayer=PersonPlan(birth_date=date(1980, 1, 1), wages=D(wages), retirement_date=retire),
         accounts=(
             AccountPlan(
                 account=TaxableAccount(id="brokerage", balance=D(100000), cost_basis=D(100000)),
@@ -84,7 +81,7 @@ def test_b_no_deposits_balance_only_compounds(rules: list[TaxRules]) -> None:
     rows = _run(rules, 60000, assumptions=GROWING)
     for i, r in enumerate(rows, start=1):
         assert r.surplus_deposited == 0 and r.reinvested == 0 and r.contributions == 0
-        assert r.withdrawals_total == 0
+        assert r.withdrawals_total == 0 and r.surplus == 0 and r.spending == D(50000)
         # Extra spending = income - tax - planned spending (the whole leftover).
         assert r.leftover_spent == r.income.wages - r.federal_tax - D(50000)
         assert r.leftover_spent > 0
@@ -105,3 +102,8 @@ def test_c_contribution_is_reported_and_reduces_extra_spending(rules: list[TaxRu
         assert rc.end_balances["brokerage"] == balance
         assert rc.leftover_spent == rb.leftover_spent - D(4000)
         assert rc.surplus_deposited == 0
+
+
+def test_a_retired_year_has_no_leftover_spent(rules: list[TaxRules]) -> None:
+    rows = _run(rules, 150000, retire=date(2020, 1, 1))
+    assert all(r.leftover_spent == 0 for r in rows)

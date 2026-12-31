@@ -1,11 +1,11 @@
-"""Regression for schema 26 (health premiums charged to cash).
+"""Regressions: fixed-return plans reproduce earlier results; schema 26 (health premiums).
 
 `fixtures/premiums26_sample.json` was written by `tests/regression_fixture.py` after the premium
 charge, for the same four sample variants as `pre12_sample.json`. Two facts hold the change to
 what the charge explains:
 
-* the older fixture (`pre12`) still reproduces exactly with the charge excluded
-  (`test_regression_pre12`), so no other behaviour moved;
+* the older fixture (`pre12_sample.json`, written at commit 5728d87 before the step 12 engine
+  changes) still reproduces exactly with the charge excluded, so no other behaviour moved;
 * with the charge on, every year before the first computed premium is identical to the year
   without it, and from then on the only difference is money the premiums took.
 """
@@ -27,11 +27,23 @@ from regression_fixture import fingerprints
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "premiums26_sample.json"
+PRE12_FIXTURE = ROOT / "tests" / "fixtures" / "pre12_sample.json"
 
 
 @pytest.fixture(scope="module")
 def rules() -> tuple[TaxRules, ...]:
     return verified_rules(ROOT / "rules")
+
+
+def test_fixed_plans_reproduce_pre_step_12_results(rules: tuple[TaxRules, ...]) -> None:
+    """A plan with the default spending strategy ("fixed") and market model ("fixed") gives the
+    pre-step-12 numbers row by row, for the sample, the sample with conversions to 22%, the sample
+    in Stuttgart from 2031 and the sample with death years."""
+    expected = json.loads(PRE12_FIXTURE.read_text())
+    # The fixture was written before health premiums were charged to cash (schema 26): the old
+    # numbers hold with the charge excluded (the new ones are pinned below).
+    with premiums_excluded():
+        assert fingerprints(rules) == expected
 
 
 def test_fixed_plans_reproduce_the_schema_26_numbers(rules: tuple[TaxRules, ...]) -> None:
