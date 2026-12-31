@@ -246,9 +246,11 @@ def _stability(outcomes: Sequence[PathOutcome]) -> SpendingStability:
         ),
         mean_cut_years=(Decimal(sum(o.cut_years for o in outcomes)) / n).quantize(Decimal("0.01")),
         deepest_cut=max(o.deepest_cut for o in outcomes),
-        deepest_cut_p90=percentiles([o.deepest_cut for o in outcomes], Q4).p90,
+        deepest_cut_p90=percentile(sorted(o.deepest_cut for o in outcomes), 90).quantize(Q4),
         lowest_spending_real=min(o.lowest_spending_real for o in outcomes),
-        lowest_spending_real_p10=percentiles([o.lowest_spending_real for o in outcomes]).p10,
+        lowest_spending_real_p10=percentile(
+            sorted(o.lowest_spending_real for o in outcomes), 10
+        ).quantize(Decimal("0.01")),
         yearly_change=percentiles(changes or [ZERO], Q4),
         explanation=(
             "Year-over-year change in real funded spending during the strategy years; a cut is a "

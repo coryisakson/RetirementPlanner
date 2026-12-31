@@ -349,11 +349,6 @@ def inherited_schedule(
     return best, {x.label: x.tax for x in runs}
 
 
-def heir_income_now(heir_tax: HeirTax, year: int, taxable: Decimal) -> tuple[Decimal, Decimal]:
-    """Tax on income the heir must include at once (an HSA, IRC 223(f)(8)(B))."""
-    return heir_tax.extra(year, taxable)
-
-
 def schedule_trace(
     account_id: str, heir: Heir, rule_text: str, run: _Run, growth: Decimal
 ) -> TraceEntry:
@@ -375,7 +370,6 @@ def schedule_trace(
 __all__ = [
     "HeirTax",
     "PayoutPlan",
-    "heir_income_now",
     "inherited_schedule",
     "payout_plan",
     "schedule_trace",

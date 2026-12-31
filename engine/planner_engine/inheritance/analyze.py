@@ -55,7 +55,6 @@ from planner_engine.inheritance.models import (
 )
 from planner_engine.inheritance.schedule import (
     HeirTax,
-    heir_income_now,
     inherited_schedule,
     payout_plan,
     schedule_trace,
@@ -457,7 +456,8 @@ def death_event(
             continue
         if kind == "hsa":
             try:
-                tax, _ = heir_income_now(heir_taxers[h], year, value)
+                # An HSA to a non-spouse is income the heir includes at once (IRC 223(f)(8)(B)).
+                tax, _ = heir_taxers[h].extra(year, value)
             except RulesBlockedError as err:
                 _add_blocked(blocked, err)
                 continue

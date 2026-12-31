@@ -25,11 +25,9 @@ def alt_return(
     inflation: Decimal,
     noise_key: str | None,
     year: int,
-    *,
-    noisy: bool,
 ) -> Decimal:
     mean = alt_rate(account, inflation)
-    if not noisy or noise_key is None or account.volatility == 0 or mean <= -1:
+    if noise_key is None or account.volatility == 0 or mean <= -1:
         return mean
     m, s = float(mean), float(account.volatility)
     var = math.log1p((s / (1 + m)) ** 2)
