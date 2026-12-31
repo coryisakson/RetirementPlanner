@@ -17,8 +17,6 @@ from planner_engine.projection.models import ProjectionResult
 from planner_engine.tax.common import Frozen
 from planner_engine.withdrawals.models import SpendingStrategy
 
-PERCENTILES = (10, 25, 50, 75, 90)
-
 
 class SimulationRequest(Frozen):
     """A run of the plan's market model. Unset fields come from the plan version."""

@@ -448,7 +448,6 @@ class YearResult(Frozen):
     contributions: tuple[ContributionRecord, ...]
     rmds: tuple[RmdRequirement, ...]
     rmd_groups: tuple[RmdGroup, ...]
-    sepp_payments: tuple[SeppPayment, ...]
     sepp_outcomes: tuple[SeppYearOutcome, ...]
     withdrawals: tuple[WithdrawalRecord, ...]
     growth: tuple[GrowthRecord, ...]
@@ -1588,7 +1587,6 @@ def step_year(
         contributions=tuple(contributions),
         rmds=tuple(rmds),
         rmd_groups=tuple(groups),
-        sepp_payments=tuple(sepp_payments),
         sepp_outcomes=tuple(outcomes),
         withdrawals=tuple(work.records),
         growth=tuple(growth),

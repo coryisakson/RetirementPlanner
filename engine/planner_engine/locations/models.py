@@ -86,16 +86,6 @@ INCOME_TYPES: tuple[IncomeType, ...] = (
     "interest_dividends",
     "capital_gains",
 )
-INCOME_LABELS: dict[IncomeType, str] = {
-    "wages": "Wages",
-    "pensions": "Pensions",
-    "pretax_distributions": "401(k)/IRA pre-tax distributions",
-    "roth_distributions": "Roth distributions",
-    "roth_conversions": "Roth conversions",
-    "social_security": "Social Security",
-    "interest_dividends": "Interest and dividends",
-    "capital_gains": "Capital gains",
-}
 
 Money = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 RateValue = Annotated[Decimal, Field(ge=0, le=1, allow_inf_nan=False)]
@@ -489,7 +479,6 @@ class LocationProfile(Frozen):
 
 
 __all__ = [
-    "INCOME_LABELS",
     "INCOME_TYPES",
     "RELATIONSHIPS",
     "USER_SOURCE_PREFIX",

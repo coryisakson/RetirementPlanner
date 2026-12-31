@@ -273,7 +273,6 @@ class CoveragePeriod(Frozen):
 
 
 HealthPhase = Literal["working", "before_65", "age_65_plus"]
-HEALTH_PHASES: tuple[HealthPhase, ...] = ("working", "before_65", "age_65_plus")
 
 
 class PhaseHealthCosts(Frozen):

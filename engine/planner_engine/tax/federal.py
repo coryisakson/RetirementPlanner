@@ -84,7 +84,6 @@ class TaxResult(Frozen):
     # The 28% rate (collectibles) gain taxed on top of the rest; None when there is none.
     collectibles: CollectiblesTax | None = None
     feie: FeieStacking | None
-    ordinary_tax: Decimal  # line 16 tax less the 15%/20% preferential part (cents kept)
     preferential_tax: Decimal  # QDCG lines 18 + 21 when the worksheet is used (cents kept)
     income_tax: Decimal  # line 16, whole dollars
     niit: NiitResult  # Schedule 2 line 12
@@ -491,7 +490,6 @@ def compute_federal_tax(
         qdcg=qdcg,
         collectibles=coll,
         feie=feie,
-        ordinary_tax=line_16 - preferential_tax,
         preferential_tax=preferential_tax,
         income_tax=income_tax,
         niit=niit,
