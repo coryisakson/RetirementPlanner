@@ -219,7 +219,7 @@ export interface AltPresets {
 }
 
 export async function fetchAltPresets(): Promise<AltPresets> {
-  return parse<AltPresets>(await fetch("/api/alt-presets"));
+  return apiCall<AltPresets>("/api/alt-presets");
 }
 
 /** Alternative holdings in one projected year (only on plans that have any). */
@@ -1280,10 +1280,13 @@ export class ApiError extends Error {
   }
 }
 
-interface ValidationItem {
+export interface ValidationItem {
   loc: (string | number)[];
   msg: string;
 }
+
+/** A validation item's location as a dotted path, without the request body prefix. */
+export const pathOf = (loc: ValidationItem["loc"]) => loc.filter((p) => p !== "body").join(".");
 
 export function describeError(status: number, body: unknown): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
@@ -1296,7 +1299,7 @@ export function describeError(status: number, body: unknown): string {
   }
   if (Array.isArray(detail)) {
     return (detail as ValidationItem[])
-      .map((d) => `${d.loc.filter((p) => p !== "body").join(".") || "input"}: ${d.msg}`)
+      .map((d) => `${pathOf(d.loc) || "input"}: ${d.msg}`)
       .join("; ");
   }
   if (typeof detail === "string") return detail;
@@ -1330,17 +1333,11 @@ async function parseRun(res: Response): Promise<ProjectionResult> {
 }
 
 export async function fetchSample(): Promise<Scenario> {
-  return parse<Scenario>(await fetch("/api/projection/sample"));
+  return apiCall<Scenario>("/api/projection/sample");
 }
 
 export async function runProjection(scenario: Scenario): Promise<ProjectionResult> {
-  return parseRun(
-    await fetch("/api/projection/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(scenario),
-    }),
-  );
+  return parseRun(await fetch("/api/projection/run", send("POST", scenario)));
 }
 
 // --- Plans and versions (persistence) -------------------------------------------------------------
@@ -1441,9 +1438,14 @@ function send(method: string, body?: unknown): RequestInit {
   };
 }
 
+/** One JSON call: GET when no method is given; `body` is sent as JSON. */
+async function apiCall<T>(url: string, method?: string, body?: unknown): Promise<T> {
+  return parse<T>(await (method ? fetch(url, send(method, body)) : fetch(url)));
+}
+
 export async function listPlans(includeArchived = false): Promise<PlanSummary[]> {
   const q = includeArchived ? "?include_archived=true" : "";
-  return parse<PlanSummary[]>(await fetch(`/api/plans${q}`));
+  return apiCall<PlanSummary[]>(`/api/plans${q}`);
 }
 
 export async function createPlan(
@@ -1451,18 +1453,18 @@ export async function createPlan(
   scenario: Scenario,
   extra: { note?: string; copied_from?: { plan_id: number; version: number } } = {},
 ): Promise<PlanDetail> {
-  return parse<PlanDetail>(await fetch("/api/plans", send("POST", { name, scenario, ...extra })));
+  return apiCall<PlanDetail>("/api/plans", "POST", { name, scenario, ...extra });
 }
 
 export async function getPlan(id: number): Promise<PlanDetail> {
-  return parse<PlanDetail>(await fetch(`/api/plans/${id}`));
+  return apiCall<PlanDetail>(`/api/plans/${id}`);
 }
 
 export async function updatePlan(
   id: number,
   changes: { name?: string; notes?: string; archived?: boolean },
 ): Promise<PlanDetail> {
-  return parse<PlanDetail>(await fetch(`/api/plans/${id}`, send("PATCH", changes)));
+  return apiCall<PlanDetail>(`/api/plans/${id}`, "PATCH", changes);
 }
 
 export async function deletePlan(id: number): Promise<void> {
@@ -1471,7 +1473,7 @@ export async function deletePlan(id: number): Promise<void> {
 }
 
 export async function getVersion(id: number, n: number): Promise<VersionDetail> {
-  return parse<VersionDetail>(await fetch(`/api/plans/${id}/versions/${n}`));
+  return apiCall<VersionDetail>(`/api/plans/${id}/versions/${n}`);
 }
 
 export async function saveVersion(
@@ -1479,9 +1481,7 @@ export async function saveVersion(
   scenario: Scenario,
   note: string,
 ): Promise<VersionDetail> {
-  return parse<VersionDetail>(
-    await fetch(`/api/plans/${id}/versions`, send("POST", { scenario, note })),
-  );
+  return apiCall<VersionDetail>(`/api/plans/${id}/versions`, "POST", { scenario, note });
 }
 
 /** Change a saved version's note or label (the inputs of a version never change). */
@@ -1490,13 +1490,11 @@ export async function updateVersion(
   n: number,
   changes: { note?: string; label?: string },
 ): Promise<VersionDetail> {
-  return parse<VersionDetail>(
-    await fetch(`/api/plans/${id}/versions/${n}`, send("PATCH", changes)),
-  );
+  return apiCall<VersionDetail>(`/api/plans/${id}/versions/${n}`, "PATCH", changes);
 }
 
 export async function restoreVersion(id: number, n: number): Promise<VersionDetail> {
-  return parse<VersionDetail>(await fetch(`/api/plans/${id}/versions/${n}/restore`, send("POST")));
+  return apiCall<VersionDetail>(`/api/plans/${id}/versions/${n}/restore`, "POST");
 }
 
 export async function runVersion(id: number, n: number): Promise<ProjectionResult> {
@@ -1504,7 +1502,7 @@ export async function runVersion(id: number, n: number): Promise<ProjectionResul
 }
 
 export async function diffVersions(id: number, a: number, b: number): Promise<VersionDiff> {
-  return parse<VersionDiff>(await fetch(`/api/plans/${id}/diff?a=${a}&b=${b}&results=true`));
+  return apiCall<VersionDiff>(`/api/plans/${id}/diff?a=${a}&b=${b}&results=true`);
 }
 
 /** The draft moved on (a chat edit, undo or another tab) since this editor last read it. */
@@ -1545,7 +1543,7 @@ export interface UndoResult {
 
 /** Undo the newest draft change (a chat edit, an autosave or an earlier undo). */
 export async function undoPlan(id: number): Promise<UndoResult> {
-  return parse<UndoResult>(await fetch(`/api/plans/${id}/undo`, send("POST")));
+  return apiCall<UndoResult>(`/api/plans/${id}/undo`, "POST");
 }
 
 /** The unfinished guided new plan, kept on the server (UX I-S6, owner decision D2). */
@@ -1557,7 +1555,7 @@ export interface WizardDraft {
 }
 
 export async function getWizardDraft(): Promise<WizardDraft | null> {
-  return parse<WizardDraft | null>(await fetch("/api/wizard-draft"));
+  return apiCall<WizardDraft | null>("/api/wizard-draft");
 }
 
 /** `basedOn` is the `updated_at` of the copy this write continues (null: none seen). The server
@@ -1567,9 +1565,7 @@ export async function putWizardDraft(
   step: number,
   basedOn: string | null,
 ): Promise<WizardDraft> {
-  return parse<WizardDraft>(
-    await fetch("/api/wizard-draft", send("PUT", { scenario, step, based_on: basedOn })),
-  );
+  return apiCall<WizardDraft>("/api/wizard-draft", "PUT", { scenario, step, based_on: basedOn });
 }
 
 export async function deleteWizardDraft(): Promise<void> {
@@ -1578,7 +1574,7 @@ export async function deleteWizardDraft(): Promise<void> {
 }
 
 export async function discardDraft(id: number): Promise<PlanDetail> {
-  return parse<PlanDetail>(await fetch(`/api/plans/${id}/draft`, send("DELETE")));
+  return apiCall<PlanDetail>(`/api/plans/${id}/draft`, "DELETE");
 }
 
 export async function importPlan(fileText: string): Promise<PlanDetail> {
@@ -1588,7 +1584,7 @@ export async function importPlan(fileText: string): Promise<PlanDetail> {
   } catch {
     throw new ApiError("That file is not valid JSON.", 400);
   }
-  return parse<PlanDetail>(await fetch("/api/plans/import", send("POST", data)));
+  return apiCall<PlanDetail>("/api/plans/import", "POST", data);
 }
 
 export const planExportUrl = (id: number) => `/api/plans/${id}/export`;
@@ -1610,7 +1606,7 @@ export interface StrategyCatalog {
 }
 
 export async function getStrategyCatalog(): Promise<StrategyCatalog> {
-  return parse<StrategyCatalog>(await fetch("/api/strategies"));
+  return apiCall<StrategyCatalog>("/api/strategies");
 }
 
 /** The scenario with a preset applied: its strategy, and its law flags merged into `law`. */
@@ -1636,23 +1632,21 @@ export async function compareStrategies(
     ...(lawA ? { law_a: lawA } : {}),
     ...(lawB ? { law_b: lawB } : {}),
   };
-  return parse<StrategyComparison>(await fetch("/api/strategies/compare", send("POST", body)));
+  return apiCall<StrategyComparison>("/api/strategies/compare", "POST", body);
 }
 
 /** Lever analysis of unsaved inputs (nothing stored). */
 export async function runLevers(scenario: Scenario): Promise<LeverAnalysis> {
-  return parse<LeverAnalysis>(await fetch("/api/strategies/levers", send("POST", { scenario })));
+  return apiCall<LeverAnalysis>("/api/strategies/levers", "POST", { scenario });
 }
 
 /** Lever analysis of a saved version, stored on the server with its input snapshot. */
 export async function storeLevers(id: number, n: number): Promise<LeverAnalysis> {
-  return parse<LeverAnalysis>(await fetch(`/api/plans/${id}/versions/${n}/levers`, send("POST")));
+  return apiCall<LeverAnalysis>(`/api/plans/${id}/versions/${n}/levers`, "POST");
 }
 
 export async function runClaiming(scenario: Scenario): Promise<ClaimingComparison> {
-  return parse<ClaimingComparison>(
-    await fetch("/api/strategies/social-security", send("POST", { scenario })),
-  );
+  return apiCall<ClaimingComparison>("/api/strategies/social-security", "POST", { scenario });
 }
 
 export interface BalanceAt {
@@ -1695,43 +1689,35 @@ export interface EarlyClaimComparison {
 }
 
 export async function runEarlyClaimCompare(scenario: Scenario): Promise<EarlyClaimComparison> {
-  return parse<EarlyClaimComparison>(
-    await fetch("/api/strategies/early-claim-compare", send("POST", { scenario })),
-  );
+  return apiCall<EarlyClaimComparison>("/api/strategies/early-claim-compare", "POST", { scenario });
 }
 
 /** The early-claim comparison of a saved version, stored on the server with its input snapshot. */
 export async function storeEarlyClaim(id: number, n: number): Promise<EarlyClaimComparison> {
-  return parse<EarlyClaimComparison>(
-    await fetch(`/api/plans/${id}/versions/${n}/early-claim`, send("POST")),
-  );
+  return apiCall<EarlyClaimComparison>(`/api/plans/${id}/versions/${n}/early-claim`, "POST");
 }
 
 export async function storeClaiming(id: number, n: number): Promise<ClaimingComparison> {
-  return parse<ClaimingComparison>(
-    await fetch(`/api/plans/${id}/versions/${n}/social-security`, send("POST")),
-  );
+  return apiCall<ClaimingComparison>(`/api/plans/${id}/versions/${n}/social-security`, "POST");
 }
 
 // --- Locations (step 9b) -------------------------------------------------------------------------
 
 export async function listLocations(): Promise<LocationEntry[]> {
-  return parse<LocationEntry[]>(await fetch("/api/locations"));
+  return apiCall<LocationEntry[]>("/api/locations");
 }
 
 export async function createLocation(profile: LocationProfile): Promise<LocationEntry> {
-  return parse<LocationEntry>(await fetch("/api/locations", send("POST", profile)));
+  return apiCall<LocationEntry>("/api/locations", "POST", profile);
 }
 
 export async function updateLocation(profile: LocationProfile): Promise<LocationEntry> {
-  return parse<LocationEntry>(
-    await fetch(`/api/locations/${encodeURIComponent(profile.id)}`, send("PUT", profile)),
-  );
+  return apiCall<LocationEntry>(`/api/locations/${encodeURIComponent(profile.id)}`, "PUT", profile);
 }
 
 /** Check a plan's copy of a place (its empty and disputed values, labelled); nothing is saved. */
 export async function inspectLocation(profile: LocationProfile): Promise<LocationEntry> {
-  return parse<LocationEntry>(await fetch("/api/locations/inspect", send("POST", profile)));
+  return apiCall<LocationEntry>("/api/locations/inspect", "POST", profile);
 }
 
 export async function deleteLocation(id: string): Promise<void> {
@@ -1769,12 +1755,12 @@ export async function fetchAiKit(req: PlaceRequest): Promise<AiKit> {
   const q = new URLSearchParams({ place: req.place, country: req.country, level: req.level });
   if (req.region) q.set("region", req.region);
   if (req.currency) q.set("currency", req.currency);
-  return parse<AiKit>(await fetch(`/api/locations/ai-kit?${q.toString()}`));
+  return apiCall<AiKit>(`/api/locations/ai-kit?${q.toString()}`);
 }
 
 /** Check and repair a pasted AI reply; nothing is saved. */
 export async function checkLocationReply(text: string): Promise<CheckReport> {
-  return parse<CheckReport>(await fetch("/api/locations/check", send("POST", { text })));
+  return apiCall<CheckReport>("/api/locations/check", "POST", { text });
 }
 
 export interface TimelineCandidate {
@@ -1787,9 +1773,7 @@ export async function compareTimelines(
   scenario: Scenario,
   candidates: TimelineCandidate[] | null = null,
 ): Promise<TimelineComparison> {
-  return parse<TimelineComparison>(
-    await fetch("/api/strategies/timelines", send("POST", { scenario, candidates })),
-  );
+  return apiCall<TimelineComparison>("/api/strategies/timelines", "POST", { scenario, candidates });
 }
 
 // --- Optimizer, scenario comparison, Social Security cumulative (step 10) ------------------------
@@ -1900,20 +1884,16 @@ export async function startOptimizer(
   n: number,
   request: OptimizerRequest,
 ): Promise<OptimizerJob> {
-  return parse<OptimizerJob>(
-    await fetch(`/api/plans/${id}/versions/${n}/optimize`, send("POST", request)),
-  );
+  return apiCall<OptimizerJob>(`/api/plans/${id}/versions/${n}/optimize`, "POST", request);
 }
 
 export async function getOptimizerJob(jobId: number): Promise<OptimizerJob> {
-  return parse<OptimizerJob>(await fetch(`/api/optimizer/jobs/${jobId}`));
+  return apiCall<OptimizerJob>(`/api/optimizer/jobs/${jobId}`);
 }
 
 /** Save the optimized schedule as a new version of the plan (the old one is untouched). */
 export async function applyOptimizerJob(jobId: number, label = ""): Promise<VersionDetail> {
-  return parse<VersionDetail>(
-    await fetch(`/api/optimizer/jobs/${jobId}/apply`, send("POST", { label })),
-  );
+  return apiCall<VersionDetail>(`/api/optimizer/jobs/${jobId}/apply`, "POST", { label });
 }
 
 export interface CompareItem {
@@ -1968,7 +1948,7 @@ export async function compareVersions(
   items: CompareItem[],
   weights: ComparisonWeights | null,
 ): Promise<VersionComparison> {
-  return parse<VersionComparison>(await fetch("/api/compare", send("POST", { items, weights })));
+  return apiCall<VersionComparison>("/api/compare", "POST", { items, weights });
 }
 
 export async function exportComparison(
@@ -2000,9 +1980,9 @@ export interface CumulativeBenefits {
 export async function fetchCumulativeSocialSecurity(
   scenario: Scenario,
 ): Promise<CumulativeBenefits> {
-  return parse<CumulativeBenefits>(
-    await fetch("/api/strategies/social-security/cumulative", send("POST", { scenario })),
-  );
+  return apiCall<CumulativeBenefits>("/api/strategies/social-security/cumulative", "POST", {
+    scenario,
+  });
 }
 
 // --- Step 12: Monte Carlo, historical replay, stress tests, spending strategies --------------------
@@ -2197,7 +2177,7 @@ export interface SimulationDefaults {
 }
 
 export async function fetchSimulationDefaults(): Promise<SimulationDefaults> {
-  return parse<SimulationDefaults>(await fetch("/api/simulation/defaults"));
+  return apiCall<SimulationDefaults>("/api/simulation/defaults");
 }
 
 export async function startSimulation(
@@ -2205,13 +2185,11 @@ export async function startSimulation(
   n: number,
   request: SimulationRequest,
 ): Promise<SimulationJob> {
-  return parse<SimulationJob>(
-    await fetch(`/api/plans/${id}/versions/${n}/simulate`, send("POST", request)),
-  );
+  return apiCall<SimulationJob>(`/api/plans/${id}/versions/${n}/simulate`, "POST", request);
 }
 
 export async function getSimulationJob(jobId: number): Promise<SimulationJob> {
-  return parse<SimulationJob>(await fetch(`/api/simulation/jobs/${jobId}`));
+  return apiCall<SimulationJob>(`/api/simulation/jobs/${jobId}`);
 }
 
 // --- Recommendations (step 12b) -------------------------------------------------------------------
@@ -2409,7 +2387,7 @@ export interface RecommendationPresets {
 }
 
 export async function fetchRecommendationPresets(): Promise<RecommendationPresets> {
-  return parse<RecommendationPresets>(await fetch("/api/recommend/presets"));
+  return apiCall<RecommendationPresets>("/api/recommend/presets");
 }
 
 export async function startRecommendation(
@@ -2417,17 +2395,15 @@ export async function startRecommendation(
   n: number,
   request: RecommendRequest,
 ): Promise<RecommendationRun> {
-  return parse<RecommendationRun>(
-    await fetch(`/api/plans/${id}/versions/${n}/recommend`, send("POST", request)),
-  );
+  return apiCall<RecommendationRun>(`/api/plans/${id}/versions/${n}/recommend`, "POST", request);
 }
 
 export async function getRecommendation(runId: number): Promise<RecommendationRun> {
-  return parse<RecommendationRun>(await fetch(`/api/recommend/jobs/${runId}`));
+  return apiCall<RecommendationRun>(`/api/recommend/jobs/${runId}`);
 }
 
 export async function listRecommendations(planId: number): Promise<RecommendationRun[]> {
-  return parse<RecommendationRun[]>(await fetch(`/api/plans/${planId}/recommendations`));
+  return apiCall<RecommendationRun[]>(`/api/plans/${planId}/recommendations`);
 }
 
 export async function diffRecommendation(
@@ -2435,11 +2411,9 @@ export async function diffRecommendation(
   against?: number,
 ): Promise<RecommendationDiff> {
   const q = against === undefined ? "" : `?against=${against}`;
-  return parse<RecommendationDiff>(await fetch(`/api/recommend/jobs/${runId}/diff${q}`));
+  return apiCall<RecommendationDiff>(`/api/recommend/jobs/${runId}/diff${q}`);
 }
 
 export async function applyRecommendation(runId: number, label = ""): Promise<VersionDetail> {
-  return parse<VersionDetail>(
-    await fetch(`/api/recommend/jobs/${runId}/apply`, send("POST", { label })),
-  );
+  return apiCall<VersionDetail>(`/api/recommend/jobs/${runId}/apply`, "POST", { label });
 }
