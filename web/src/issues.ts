@@ -28,7 +28,7 @@ export interface IssueRow {
   goLabel?: string;
 }
 
-export interface ServerError {
+interface ServerError {
   path: string;
   message: string;
 }

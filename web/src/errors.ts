@@ -103,7 +103,7 @@ export function coverageOverlaps(coverage: CoveragePeriod[]): (number | null)[] 
 }
 
 /** The first overlap of one person's coverages (any person when not given); null when none. */
-export function coverageOverlap(
+function coverageOverlap(
   scenario: Scenario | undefined,
   person?: string,
 ): { person: string; year: number; index: number } | null {

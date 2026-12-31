@@ -125,7 +125,7 @@ function middleMarket(s: Scenario, blank: Scenario | null): boolean {
 
 /** What a wizard draft still lacks: `needed` stops Create (the server needs it), `check` are
  * warnings, including every value still at the sample's starting value (criterion 1). */
-export function draftChecks(
+function draftChecks(
   scenario: Scenario,
   blank: Scenario | null,
 ): { needed: { text: string; step: number }[]; check: { text: string; step: number }[] } {

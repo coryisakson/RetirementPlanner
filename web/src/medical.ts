@@ -2,7 +2,7 @@ import type { HealthPhase, PersonHealthCosts, PersonPlan, Scenario } from "./api
 
 /** Out-of-pocket medical is entered one of two ways. The mode is derived from the saved data, never
  * stored: any out-of-pocket entry for a person in the plan means "person", else "household". */
-export type OopMode = "household" | "person";
+type OopMode = "household" | "person";
 
 export type Owner = "taxpayer" | "spouse";
 
@@ -136,7 +136,7 @@ export function proposedSplit(s: Scenario): PersonHealthCosts[] {
 
 /** The health patch for a plan that loses its spouse. The engine rejects coverage or costs for a
  * person who is not in the household, so the spouse's are dropped with them (as their accounts are). */
-export function healthWithoutSpouse(s: Scenario): Partial<Scenario> {
+function healthWithoutSpouse(s: Scenario): Partial<Scenario> {
   if (!s.health) return {};
   return {
     health: {

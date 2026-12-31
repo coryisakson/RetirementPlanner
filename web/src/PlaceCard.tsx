@@ -19,7 +19,7 @@ type Key = string | number;
 type Item = LocationEntry["unverified"][number];
 
 /** "inheritance.exemptions[0].exemption" -> ["inheritance", "exemptions", 0, "exemption"]. */
-export function pathKeys(path: string): Key[] {
+function pathKeys(path: string): Key[] {
   return path
     .replace(/\[(\d+)\]/g, ".$1")
     .split(".")

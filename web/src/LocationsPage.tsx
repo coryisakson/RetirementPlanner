@@ -30,7 +30,7 @@ interface SourcedLeaf {
 }
 
 /** A value the user supplied ("Provided by …") rather than one read from an official page. */
-export function isUserProvided(l: { source?: string | null }): boolean {
+function isUserProvided(l: { source?: string | null }): boolean {
   return Boolean(l.source && !l.source.startsWith("https://"));
 }
 

@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { changeClaudeDesktop, fetchClaudeDesktop } from "./api";
 import HelpTip from "./HelpTip";
 
-export const CONNECTED_NOTE =
+const CONNECTED_NOTE =
   "Connected. Close Claude Desktop completely (right-click its tray icon, Quit) and open it again. Then ask: Add a Roth IRA with $40,000 to my plan.";
-export const NOT_INSTALLED_NOTE =
+const NOT_INSTALLED_NOTE =
   "Claude Desktop does not seem to be installed; you can connect now and install it later.";
 
 /** Footer card: connect Claude Desktop to the planner in one click. Desktop app only; nothing is

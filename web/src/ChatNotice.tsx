@@ -86,7 +86,7 @@ export default function ChatNotice() {
   );
 }
 
-export const CHAT_AUTOSAVE_NOTE =
+const CHAT_AUTOSAVE_NOTE =
   "Only matters when an AI assistant edits your plan through chat; it has no effect otherwise.";
 
 /** Footer switch: also save a version after each applied chat edit (off by default). Hidden when

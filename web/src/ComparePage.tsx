@@ -167,7 +167,7 @@ export function ComparisonTable({ data }: { data: VersionComparison }) {
 }
 
 /** Years in which a compared scenario claims FEIE: tax per column (nominal $). */
-export function FeieYearsTable({ data }: { data: VersionComparison }) {
+function FeieYearsTable({ data }: { data: VersionComparison }) {
   const c = data.comparison;
   const years = c.feie_years ?? [];
   if (!years.length) return null;
