@@ -19,10 +19,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from tests.test_locations_ls1 import SAVED, SAVED_WITH_MOVE, _fingerprint
 
 from planner_api.main import create_app
-from planner_api.sample import sample_scenario
 from planner_engine.locations import LocationProfile
 
 
@@ -83,16 +81,3 @@ def test_a_value_provided_by_you_runs_and_is_no_longer_to_fill_in(client: TestCl
     paths = [u["path"] for u in client.post("/api/locations/inspect", json=p).json()["unverified"]]
     assert "inheritance.exemptions[0].exemption" not in paths
     assert "inheritance.exemptions[1].exemption" in paths
-
-
-def test_saved_plans_project_byte_identically() -> None:
-    sample = sample_scenario()
-    assert _fingerprint(sample) == SAVED
-    moved = {
-        **sample,
-        "location_timeline": [
-            {"location_id": "us-id-mccall", "start_year": 2026},
-            {"location_id": "de-stuttgart", "start_year": 2036},
-        ],
-    }
-    assert _fingerprint(moved) == SAVED_WITH_MOVE

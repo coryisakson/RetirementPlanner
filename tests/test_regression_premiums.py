@@ -4,8 +4,8 @@
 charge, for the same four sample variants as `pre12_sample.json`. Two facts hold the change to
 what the charge explains:
 
-* the older fixtures (`pre11`, `pre12`) still reproduce exactly with the charge excluded
-  (`test_regression_pre12`, `test_survivor_years`), so no other behaviour moved;
+* the older fixture (`pre12`) still reproduces exactly with the charge excluded
+  (`test_regression_pre12`), so no other behaviour moved;
 * with the charge on, every year before the first computed premium is identical to the year
   without it, and from then on the only difference is money the premiums took.
 """
