@@ -409,15 +409,6 @@ class LivingCost(Frozen):
 Relationship = Literal[
     "spouse", "child", "grandchild", "parent", "sibling", "niece_nephew", "other"
 ]
-RELATIONSHIPS: tuple[Relationship, ...] = (
-    "spouse",
-    "child",
-    "grandchild",
-    "parent",
-    "sibling",
-    "niece_nephew",
-    "other",
-)
 
 
 class InheritanceClass(Frozen):
@@ -426,7 +417,7 @@ class InheritanceClass(Frozen):
     `extra_exemption` is a second allowance on top (e.g. the German Versorgungsfreibetrag for a
     surviving spouse, 17(1) ErbStG)."""
 
-    relationship: str  # one of RELATIONSHIPS (older copies may hold free text)
+    relationship: str  # one of `Relationship` (older copies may hold free text)
     exemption: ProfileLeaf[Money]
     tax_class: str | None = None  # key into each band's `rates`
     extra_exemption: ProfileLeaf[Money] | None = None
@@ -480,7 +471,6 @@ class LocationProfile(Frozen):
 
 __all__ = [
     "INCOME_TYPES",
-    "RELATIONSHIPS",
     "USER_SOURCE_PREFIX",
     "AgePremium",
     "AssetTaxes",

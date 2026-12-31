@@ -39,9 +39,6 @@ REVOCATION_RULE = (
 class FeiePersonYear(Frozen):
     facts: Form2555Input  # foreign wages 0: the step fills them in
     wage_share: Decimal  # qualifying days / days in the year
-    claim: FeieClaim
-    period_start: date
-    period_end: date
     notes: list[str]
     trace: TraceEntry
 
@@ -208,9 +205,6 @@ def feie_person_year(
     return FeiePersonYear(
         facts=facts,
         wage_share=share,
-        claim=claim,
-        period_start=start,
-        period_end=end,
         notes=notes,
         trace=trace,
     )

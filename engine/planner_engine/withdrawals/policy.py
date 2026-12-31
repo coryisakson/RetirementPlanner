@@ -71,7 +71,6 @@ class SpendYear:
 @dataclass(frozen=True)
 class SpendDecision:
     spending: Decimal  # the spending need from the strategy (before one-offs, housing, ...)
-    draw: Decimal  # portfolio-funded part (spending - guaranteed income, for portfolio rules)
     rule: str  # which rule fired
     trace: TraceEntry
     mix: Mapping[AssetClass, Decimal] | None = None  # buckets: every account's mix this year
@@ -164,7 +163,6 @@ class SpendingPolicy:
             lines.update(discretionary=disc, spending=spending)
             return SpendDecision(
                 spending=spending,
-                draw=max(spending - y.guaranteed, ZERO),
                 rule=rule,
                 trace=self._trace(rule, lines, rules),
             )
@@ -176,7 +174,7 @@ class SpendingPolicy:
         spending = draw + y.guaranteed
         lines.update(draw=draw, spending=spending)
         return SpendDecision(
-            spending=spending, draw=draw, rule=rule, trace=self._trace(rule, lines, rules), mix=mix
+            spending=spending, rule=rule, trace=self._trace(rule, lines, rules), mix=mix
         )
 
     def _trace(self, rule: str, lines: dict[str, Decimal], rules: dict[str, str]) -> TraceEntry:

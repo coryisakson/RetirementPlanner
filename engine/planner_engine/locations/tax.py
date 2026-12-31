@@ -41,7 +41,6 @@ from planner_engine.tax.federal import TaxResult
 from planner_engine.tax.inputs import TaxInput
 
 ONE = Decimal(1)
-UNIT = Decimal(1)
 
 
 def need[T](leaf: Leaf[T] | None, profile: LocationProfile, path: str, year: int, why: str) -> T:
@@ -57,7 +56,7 @@ def need[T](leaf: Leaf[T] | None, profile: LocationProfile, path: str, year: int
 
 
 def _floor(x: Decimal) -> Decimal:
-    return x.quantize(UNIT, rounding=ROUND_FLOOR)
+    return x.quantize(ONE, rounding=ROUND_FLOOR)
 
 
 def _index(inflation: Decimal, years: int) -> Decimal:
@@ -423,7 +422,6 @@ def home_tax_away(
 
 
 class DomicileTaxResult(Frozen):
-    profile_id: str
     tax: Decimal  # USD
     trace: TraceEntry
     unknown: str | None = None
@@ -452,7 +450,6 @@ def domicile_tax_year(
             "and not counted (not treated as zero tax)"
         )
         return DomicileTaxResult(
-            profile_id=profile.id,
             tax=ZERO,
             trace=TraceEntry(step=step, description=msg),
             unknown=msg,
@@ -467,7 +464,6 @@ def domicile_tax_year(
         "income_tax": r.income_tax,
     }
     return DomicileTaxResult(
-        profile_id=profile.id,
         tax=r.income_tax,
         trace=TraceEntry(
             step=step,
@@ -965,14 +961,14 @@ def local_year(
     )
 
 
-def none_result(profile: LocationProfile | None) -> LocalYearResult:
-    """A year with no local tax or costs (no profile, or a step 8 profile)."""
+def none_result() -> LocalYearResult:
+    """A year with no local tax or costs (no profile)."""
     return LocalYearResult(
-        profile_id=profile.id if profile else "",
-        profile_name=(profile.name or profile.id) if profile else "",
-        currency=profile.currency if profile else "USD",
+        profile_id="",
+        profile_name="",
+        currency="USD",
         usd_per_unit=ONE,
-        us_resident=profile.us_resident if profile else True,
+        us_resident=True,
         regime=None,
         table_year=None,
         table_status="none",

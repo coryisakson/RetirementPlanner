@@ -66,16 +66,11 @@ class WithdrawalRequest(Frozen):
 class PolicyContext:
     # True when a withdrawal from (account, sources) now would not get the 10% additional tax.
     penalty_free: Callable[[Account, tuple[PlanSource, ...] | None], bool]
+    # How much of (account, sources) comes out free of the 10% tax.
+    penalty_free_amount: Callable[[Account, tuple[PlanSource, ...] | None], Decimal]
     excluded: frozenset[str] = frozenset()  # account ids the policy must not use
-    # How much of (account, sources) comes out free of the 10% tax (default: all or nothing).
-    penalty_free_amount: Callable[[Account, tuple[PlanSource, ...] | None], Decimal] | None = None
     # Bracket fill: pre-tax dollars that keep ordinary taxable income at the ceiling this year.
     pretax_room: Decimal | None = None
-
-    def free_amount(self, account: Account, sources: tuple[PlanSource, ...] | None) -> Decimal:
-        if self.penalty_free_amount is not None:
-            return self.penalty_free_amount(account, sources)
-        return available(account, sources) if self.penalty_free(account, sources) else ZERO
 
 
 class WithdrawalPolicy(Protocol):
@@ -164,7 +159,9 @@ class _Draws:
 
     def left(self, slot: Slot, *, free: bool) -> Decimal:
         account, sources = slot
-        cap = self.ctx.free_amount(account, sources) if free else available(account, sources)
+        cap = (
+            self.ctx.penalty_free_amount(account, sources) if free else available(account, sources)
+        )
         return max(cap - self.used.get(_key(slot), ZERO), ZERO)
 
     def take(self, slot: Slot, want: Decimal, why: str) -> Decimal:

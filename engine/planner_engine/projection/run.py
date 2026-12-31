@@ -120,7 +120,6 @@ from planner_engine.projection.models import (
 from planner_engine.projection.outlook import (
     income_waterfall,
     rmd_outlook,
-    rmd_subject_balance,
     tax_outlook,
 )
 from planner_engine.projection.property_sale import home_sale_exclusion, sale_of
@@ -615,7 +614,7 @@ def _extras_hook(
         records: Sequence[WithdrawalRecord],
         growth: Sequence[GrowthRecord],
     ) -> LocalYearResult:
-        result = _with_property_taxes(none_result(None), property_taxes)
+        result = _with_property_taxes(none_result(), property_taxes)
         if domicile is not None:
             income = income_by_type(
                 tax_input, tax, records, growth, pensions=pensions, social_security=social_security
@@ -1077,30 +1076,23 @@ def _owners_back(accounts: Sequence[Account], survivor: str | None) -> list[Acco
 
 
 def _indexed_value(
-    scenario: Scenario,
-    value: Decimal,
-    growth: Decimal | None,
-    years_in: int,
-    infl: InflationIndex | None,
+    value: Decimal, growth: Decimal | None, years_in: int, infl: InflationIndex
 ) -> Decimal:
     """A start-year market value indexed to `years_in` years on (inflation unless `growth`)."""
-    if growth is None and infl is not None:
+    if growth is None:
         return cents(value * infl(years_in))
-    g = growth if growth is not None else scenario.assumptions.inflation
-    return cents(value * _index(g, years_in))
+    return cents(value * _index(growth, years_in))
 
 
-def _home_value(
-    scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None = None
-) -> Decimal:
+def _home_value(scenario: Scenario, year: int, years_in: int, infl: InflationIndex) -> Decimal:
     home = scenario.home
     if home is None or (home.sold_year is not None and year >= home.sold_year):
         return ZERO
-    return _indexed_value(scenario, home.value, home.growth, years_in, infl)
+    return _indexed_value(home.value, home.growth, years_in, infl)
 
 
 def _property_values(
-    scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None
+    scenario: Scenario, year: int, years_in: int, infl: InflationIndex
 ) -> tuple[tuple[PropertyPlan, Decimal], ...]:
     """Each owned property with its indexed value this year (zero from `sold_year`); same growth
     pattern as `_home_value`."""
@@ -1109,7 +1101,7 @@ def _property_values(
         if prop.sold_year is not None and year >= prop.sold_year:
             value = ZERO
         else:
-            value = _indexed_value(scenario, prop.value, prop.growth, years_in, infl)
+            value = _indexed_value(prop.value, prop.growth, years_in, infl)
         out.append((prop, value))
     return tuple(out)
 
@@ -1128,7 +1120,7 @@ def _property_sales(
     scenario: Scenario,
     year: int,
     years_in: int,
-    infl: InflationIndex | None,
+    infl: InflationIndex,
     rules: TaxRules,
     status: FilingStatus,
     accounts: Sequence[Account],
@@ -1152,7 +1144,7 @@ def _property_sales(
                 label="the home",
                 account_id=dest,
                 reinvest_pct=home.sale_reinvest_pct,
-                price=_indexed_value(scenario, home.value, home.growth, years_in, infl),
+                price=_indexed_value(home.value, home.growth, years_in, infl),
                 selling_cost_pct=home.selling_cost_pct,
                 basis=home.purchase_basis if home.purchase_basis is not None else home.value,
                 exclusion_cap=home_sale_exclusion(rules, status)
@@ -1175,7 +1167,7 @@ def _property_sales(
                 label=prop.label,
                 account_id=dest,
                 reinvest_pct=prop.sale_reinvest_pct,
-                price=_indexed_value(scenario, prop.value, prop.growth, years_in, infl),
+                price=_indexed_value(prop.value, prop.growth, years_in, infl),
                 selling_cost_pct=prop.selling_cost_pct,
                 basis=prop.purchase_basis if prop.purchase_basis is not None else prop.value,
                 exclusion_cap=ZERO,
@@ -1287,7 +1279,7 @@ def _rental_year(
 
 
 def _estate_properties(
-    scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None, half: bool = False
+    scenario: Scenario, year: int, years_in: int, infl: InflationIndex, half: bool = False
 ) -> tuple[tuple[str, str, Decimal], ...]:
     """Properties in the estate at a death (id, label, indexed MARKET value; the decedents' half
     at a first death). Sold properties have zero value and are left out; rented ones count."""
@@ -2582,4 +2574,4 @@ def real(amount: Decimal, row: YearRow) -> Decimal:
     return cents(amount / row.deflator)
 
 
-__all__ = ["RuleBook", "project", "project_fixed", "real", "rmd_subject_balance"]
+__all__ = ["RuleBook", "project", "project_fixed", "real"]
