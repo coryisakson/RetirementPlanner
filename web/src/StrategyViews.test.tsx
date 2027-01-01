@@ -1,16 +1,14 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { AccountPlan, Scenario } from "./api";
 import { accountLabel, seriesFor, SERIES_COLORS } from "./BalanceChart";
 import ProjectionPage from "./ProjectionPage";
 import StrategyPanel from "./StrategyPanel";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openTab, renderWithClient } from "./testServer";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 const k401 = (id: string, name: string, employer: string, owner = "taxpayer"): AccountPlan => ({
   account: { kind: "employer_plan", id, name, owner, employer },
@@ -102,12 +100,7 @@ test("strategy picker edits the scenario's strategy section", () => {
 });
 
 function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<ProjectionPage planId={1} />);
 }
 
 test("results show the waterfall, RMD threshold, legend; levers run and store", async () => {

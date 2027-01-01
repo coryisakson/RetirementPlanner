@@ -1,20 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import PlansPage from "./PlansPage";
 import css from "./styles.css?raw";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
-
-afterEach(() => vi.restoreAllMocks());
+import { fakeServer, renderWithClient } from "./testServer";
 
 function renderPage(onOpen = vi.fn()) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <PlansPage onOpen={onOpen} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<PlansPage onOpen={onOpen} />);
   return onOpen;
 }
 

@@ -5,13 +5,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer, openHistory, openTab } from "./testServer";
 
 beforeEach(() => window.localStorage.setItem("rp.navInputs", "0"));
-afterEach(() => vi.restoreAllMocks());
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const wrap = (n: ReactNode) =>

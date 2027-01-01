@@ -1,6 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
 import PlansPage from "./PlansPage";
 import ProjectionPage from "./ProjectionPage";
 import { SAMPLE } from "./testFixtures";
@@ -10,11 +9,11 @@ import {
   openHistory,
   saveMenuButton,
   type FakeServer,
+  renderWithClient,
 } from "./testServer";
 import type { Scenario } from "./api";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 // Fields the form does not render (yet) must ride along untouched: the copy is the raw JSON.
 const HIDDEN = {
@@ -29,8 +28,7 @@ const withHidden = (name: string, annual = "80000"): Scenario =>
   }) as Scenario;
 
 function wrap(ui: React.ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return renderWithClient(ui);
 }
 
 function posts(server: FakeServer) {

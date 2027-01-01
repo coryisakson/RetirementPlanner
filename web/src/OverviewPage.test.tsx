@@ -1,13 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import type { ProjectionResult } from "./api";
 import OverviewPage, { type OverviewPageProps } from "./OverviewPage";
 import ProjectionPage from "./ProjectionPage";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
-
-afterEach(() => vi.restoreAllMocks());
+import { fakeServer, renderWithClient } from "./testServer";
 
 /** A synthetic funded plan: heirs, RMDs and Social Security present, no shortfall. */
 const FUNDED: ProjectionResult = {
@@ -51,12 +48,7 @@ function props(over: Partial<OverviewPageProps> = {}): OverviewPageProps {
 }
 
 function view(p: OverviewPageProps) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <OverviewPage {...p} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<OverviewPage {...p} />);
 }
 
 test("renders the KPI numbers from the result summary, each with a full name and units", () => {
@@ -285,12 +277,7 @@ function calls(server: ReturnType<typeof fakeServer>, re: RegExp) {
 }
 
 function openPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<ProjectionPage planId={1} />);
 }
 
 test("a plan opens on the Overview, and it reuses the one projection run", async () => {

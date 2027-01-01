@@ -1,6 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { UpdateCheck, UpdateSettings } from "./api";
 import UpdateBanner, { UpdateSettingsToggle } from "./UpdateBanner";
 import {
@@ -10,6 +9,7 @@ import {
   shouldShowBanner,
   type UpdatePrefs,
 } from "./updateLogic";
+import { renderWithClient } from "./testServer";
 
 // Synthetic release data only. Built at run time: the "no external origins" test scans web/src.
 const HOST = ["https", "releases.invalid"].join("://");
@@ -58,14 +58,12 @@ function mockApi(
 }
 
 function renderWith(ui: React.ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return renderWithClient(ui);
 }
 
 beforeEach(() => {
   vi.spyOn(Date, "now").mockReturnValue(NOW);
 });
-afterEach(() => vi.restoreAllMocks());
 
 // --- pure rules -----------------------------------------------------------------------------
 

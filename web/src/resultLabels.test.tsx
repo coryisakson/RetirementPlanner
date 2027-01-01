@@ -16,13 +16,7 @@ import { SourceText } from "./MonteCarloPanel";
 import { WaterfallView } from "./StrategyViews";
 import { RESULT } from "./testFixtures";
 import type { ProjectionResult } from "./api";
-
-/** Every non-test source file under src, as text. */
-const SOURCES = import.meta.glob(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./test*.ts"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+import { SOURCES } from "./testSources";
 
 test.each([
   "Minimize it: lever analysis",

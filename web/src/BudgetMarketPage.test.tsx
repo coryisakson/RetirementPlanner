@@ -1,24 +1,17 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, test } from "vitest";
 import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
 import { INPUT_TABS } from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, openResultsTab, openTab } from "./testServer";
+import { fakeServer, openResultsTab, openTab, renderWithClient } from "./testServer";
 
 beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, "", "/#/plans/1");
 });
-afterEach(() => vi.restoreAllMocks());
 
 function openPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<ProjectionPage planId={1} />);
 }
 
 const panel = () => screen.getByRole("region", { name: "Assumptions" });

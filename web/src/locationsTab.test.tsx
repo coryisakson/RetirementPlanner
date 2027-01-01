@@ -2,22 +2,20 @@
 // results change: only what the user does writes to the plan, and a saved plan is never
 // rewritten by opening the tab (the engine is untouched; tests/test_locations_ls1.py pins the
 // sample's projection).
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import { LocationPanel } from "./LocationPanel";
 import src from "./WhereYouLive.tsx?raw";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient } from "./testServer";
 import { moveYearProblem, nowPosition, samePlaceProblem, sortedEntries } from "./WhereYouLive";
 
 afterEach(() => vi.useRealTimers());
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 const PLAN: Scenario = {

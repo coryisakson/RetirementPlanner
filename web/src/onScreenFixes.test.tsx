@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement, useState } from "react";
 import { expect, test } from "vitest";
@@ -10,7 +9,7 @@ import { stableText } from "./sameStrategy";
 import StrategyPanel from "./StrategyPanel";
 import { ComparePanel, WaterfallView } from "./StrategyViews";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient } from "./testServer";
 import YearTable from "./YearTable";
 
 const cap = (pct: number): StrategyPlan => ({
@@ -64,12 +63,7 @@ test("the year table opens on the main columns and can show all of them", () => 
 
 test("cap compare starts with side B different from the current strategy, and blocks equal sides", () => {
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <CapStrategyCompare scenario={SAMPLE} presets={PRESETS} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<CapStrategyCompare scenario={SAMPLE} presets={PRESETS} />);
   expect(screen.getByLabelText("Strategy B")).toHaveValue("aca_400");
   expect(screen.getByRole("button", { name: "Compare ACA income limits" })).toBeEnabled();
   fireEvent.change(screen.getByLabelText("Strategy B"), { target: { value: "no_cap_baseline" } });
@@ -79,12 +73,7 @@ test("cap compare starts with side B different from the current strategy, and bl
 
 test("two-strategy compare does not start on the current strategy", () => {
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ComparePanel scenario={SAMPLE} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ComparePanel scenario={SAMPLE} />);
   expect(screen.getByRole("button", { name: "Compare strategies" })).toBeEnabled();
   expect(screen.queryByText(/nothing to compare/)).toBeNull();
 });

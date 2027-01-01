@@ -1,9 +1,8 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { relativeTime } from "./format";
 import PlansPage from "./PlansPage";
-import { fakeServer, type FakeServer } from "./testServer";
+import { fakeServer, type FakeServer, renderWithClient } from "./testServer";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -11,12 +10,7 @@ afterEach(() => {
 });
 
 function renderPage(onOpen = vi.fn()) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <PlansPage onOpen={onOpen} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<PlansPage onOpen={onOpen} />);
   return onOpen;
 }
 

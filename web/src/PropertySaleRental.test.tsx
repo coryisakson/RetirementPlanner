@@ -1,15 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { expect, test } from "vitest";
 import type { PropertyPlan, Scenario } from "./api";
 import { LocationPanel } from "./LocationPanel";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer, openDrawer, showHelp } from "./testServer";
+import { fakeServer, openDrawer, showHelp, renderWithClient } from "./testServer";
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 const LOT: PropertyPlan = {

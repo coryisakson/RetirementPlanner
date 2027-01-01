@@ -1,20 +1,16 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { LocationProfile, Scenario } from "./api";
 import { LocationPanel } from "./LocationPanel";
 import OverviewPage, { type OverviewPageProps } from "./OverviewPage";
 import PlanSummary from "./PlanSummary";
 import ScenarioForm from "./ScenarioForm";
 import { MCCALL, RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
-
-afterEach(() => vi.restoreAllMocks());
+import { fakeServer, openTab, renderWithClient } from "./testServer";
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 const RATE = { value: "0.0047", source: "official-source-rate", verified: "2026-11-30" };

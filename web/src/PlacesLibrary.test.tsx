@@ -1,14 +1,13 @@
 // L-S6 (locations-ui.md §2.5–2.7): the Places library page, its JSON editor route and the
 // "Use in my plan" round trip.
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { LocationEntry } from "./api";
 import App from "./App";
 import LocationsPage, { copyOf, freeId, libraryStatus } from "./LocationsPage";
 import { parsePlacesHash } from "./placesRoute";
 import { LOCATIONS, MCCALL, STUTTGART } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient } from "./testServer";
 
 beforeEach(() => {
   window.location.hash = "#/";
@@ -52,12 +51,7 @@ function stub(extra: LocationEntry[] = []) {
 }
 
 function page(route: { plan: number | null; edit: string | null }) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <LocationsPage route={route} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<LocationsPage route={route} />);
 }
 
 test("routes: #/places, ?plan= and the editor; the old #/locations is the same page", () => {
@@ -217,12 +211,7 @@ test("Make my copy picks a free id and never collides with an earlier copy", asy
 test("the JSON editor has its own route; leaving with unsaved text asks first", async () => {
   fakeServer();
   window.location.hash = "#/locations";
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<App />);
   // The old address opens the library at its new one.
   expect(await screen.findByRole("heading", { name: "Places library" })).toBeTruthy();
   expect(window.location.hash).toBe("#/places");
@@ -257,12 +246,7 @@ test("Use in my plan adds the place to the plan and offers a move there", async 
   const server = fakeServer();
   server.addPlan("Baseline");
   window.location.hash = "#/places?plan=1";
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<App />);
   expect(await screen.findByRole("link", { name: "← Back to “Baseline”" })).toBeTruthy();
   const card = await screen.findByRole("region", { name: "Sulmona, Italy" });
   const use = within(card).getByRole("link", { name: "Use in my plan" });

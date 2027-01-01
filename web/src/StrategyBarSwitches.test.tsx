@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import ProjectionPage from "./ProjectionPage";
@@ -7,7 +6,13 @@ import { STRATEGY_GLOSSARY } from "./strategyGlossaryData";
 import { strategyLabel } from "./StrategyBar";
 import { StrategyHarness } from "./StrategyHarness";
 import { MCCALL, SAMPLE } from "./testFixtures";
-import { expandStrategyBar, fakeServer, legacyLanding, showHelp } from "./testServer";
+import {
+  expandStrategyBar,
+  fakeServer,
+  legacyLanding,
+  showHelp,
+  renderWithClient,
+} from "./testServer";
 
 // Synthetic household only.
 let latest: Scenario = SAMPLE;
@@ -15,12 +20,7 @@ let latest: Scenario = SAMPLE;
 async function open(initial: Scenario = { ...SAMPLE, locations: [MCCALL] }) {
   fakeServer();
   window.localStorage.clear();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <StrategyHarness initial={initial} onChange={(s) => (latest = s)} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<StrategyHarness initial={initial} onChange={(s) => (latest = s)} />);
   await expandStrategyBar();
   return {
     ss: screen.getByRole("group", { name: "Social Security" }),
@@ -120,12 +120,7 @@ test("changing a switch re-runs the projection with the scenario field", async (
   server.addPlan("Our plan");
   window.localStorage.clear();
   window.history.replaceState(null, "", "/#/plans/1");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} />);
   await expandStrategyBar();
   const surplus = await screen.findByRole("group", { name: "Surplus" });
   fireEvent.click(within(surplus).getByLabelText(SURPLUS));

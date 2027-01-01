@@ -1,12 +1,12 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import { setChatNotice, type DraftChanged } from "./chatNoticeStore";
 import { navigateHash, onDraftChanged, startEventStream } from "./events";
 import { CHANGED_CLASS, markChanged, snapshotFields } from "./highlightChanged";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding } from "./testServer";
+import { fakeServer, legacyLanding, renderWithClient } from "./testServer";
 
 class FakeEventSource {
   static last: FakeEventSource | null = null;
@@ -98,12 +98,7 @@ test("the notice says what chat changed with the headline deltas, and Undo calls
     }
     return undo(input, init);
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<App />);
   act(() => setChatNotice(change()));
   expect(await screen.findByText("From chat: added a Roth IRA, $40,000")).toBeInTheDocument();
   expect(screen.getByText(/Net to heirs \$100,000 → \$140,000/)).toBeInTheDocument();
@@ -138,12 +133,7 @@ test("a chat edit that arrives while the plan is open updates the form and highl
   const server = fakeServer();
   server.addPlan("Our plan");
   window.location.hash = "#/plans/1?in=household";
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<App />);
   await screen.findByRole("form", { name: "Scenario", hidden: true });
   const d = server.plans.get(1)!.detail;
   d.draft = {

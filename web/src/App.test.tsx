@@ -1,22 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
 import App, { DISCLAIMER } from "./App";
-import { fakeServer, legacyLanding } from "./testServer";
+import { fakeServer, legacyLanding, renderWithClient } from "./testServer";
 
 beforeEach(() => {
   legacyLanding();
   window.location.hash = "";
 });
-afterEach(() => vi.restoreAllMocks());
 
 function renderApp() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<App />);
 }
 
 test("shows health status, the disclaimer footer and the plans list", async () => {

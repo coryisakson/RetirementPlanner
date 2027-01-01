@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ClaudeDesktopStatus } from "./api";
 import ClaudeConnect from "./ClaudeConnect";
 import { HELP } from "./help";
+import { renderWithClient } from "./testServer";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,12 +36,7 @@ function mockApi(initial: ClaudeDesktopStatus | number, after?: ClaudeDesktopSta
 }
 
 function renderCard() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ClaudeConnect />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ClaudeConnect />);
 }
 
 test("the card is hidden when the install does not support it", async () => {

@@ -1,13 +1,19 @@
 // UX I-S8 (input-screens.md §6, §7): pensions on Income, first Roth year and required cost basis
 // on new accounts. Saved plans keep every value they have. Synthetic values only.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
-import { chooseAccountType, fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
+import {
+  chooseAccountType,
+  fakeServer,
+  legacyLanding,
+  openDrawer,
+  openTab,
+  renderWithClient,
+} from "./testServer";
 
 let latest: Scenario | null = null;
 
@@ -27,17 +33,11 @@ function Harness({ initial }: { initial: Scenario }) {
 function open(tab: string, initial: Scenario = SAMPLE) {
   latest = null;
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} />);
   openTab(tab);
 }
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 const INCOME_TAB = "Income";
 

@@ -4,16 +4,13 @@
 // and Create plan at the top of Review.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import PlansPage from "./PlansPage";
 import Wizard from "./Wizard";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer } from "./testServer";
 import css from "./styles.css?raw";
 import { DRAFT_KEY, blankDraft } from "./wizardDraft";
-
-beforeEach(() => window.sessionStorage.clear());
-afterEach(() => vi.restoreAllMocks());
 
 function client() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });

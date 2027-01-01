@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { Scenario } from "./api";
 import { accountLabel } from "./BalanceChart";
 import { StrategyHarness } from "./StrategyHarness";
@@ -13,8 +13,6 @@ let latest: Scenario | null = null;
 function Harness({ initial }: { initial: Scenario }) {
   return <StrategyHarness initial={initial} onChange={(s) => (latest = s)} />;
 }
-
-afterEach(() => vi.restoreAllMocks());
 
 const wrap = (node: React.ReactNode) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

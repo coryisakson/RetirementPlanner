@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { EXPLAINERS, HELP, SPENDING_NOTE } from "./help";
 import ProjectionPage from "./ProjectionPage";
 import Wizard from "./Wizard";
@@ -11,7 +11,6 @@ beforeEach(() => {
   window.sessionStorage.clear();
   window.history.replaceState(null, "", "/#/plans/1");
 });
-afterEach(() => vi.restoreAllMocks());
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 

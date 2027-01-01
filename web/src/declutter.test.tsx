@@ -1,22 +1,19 @@
 // Results-pages review slice P-S4: de-duplicate and declutter. Withdrawals by account shows on
 // one tab, the Social Security claim-age charts sit on Ideas, the Projection tiles are one closed
 // Totals fold, the Withdrawals settings are folded, and each section has one primary button.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import ProjectionPage, { Summary } from "./ProjectionPage";
 import StrategyPanel from "./StrategyPanel";
 import { EarlyClaimPanel, LeverPanel } from "./StrategyViews";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openTab, renderWithClient } from "./testServer";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 /** Solid (primary) buttons: the ones without a secondary, link or help style. */

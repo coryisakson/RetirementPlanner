@@ -1,21 +1,17 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { LocationProfile, Scenario, YearRow } from "./api";
 import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
 import LocationsPage from "./LocationsPage";
 import { sourcedLeaves } from "./sourcedLeaves";
 import { MCCALL, RESULT, SAMPLE, STUTTGART, SULMONA, TIMELINES } from "./testFixtures";
 import ScenarioForm from "./ScenarioForm";
-import { fakeServer, openTab, showHelp } from "./testServer";
+import { fakeServer, openTab, showHelp, renderWithClient } from "./testServer";
 import YearTable from "./YearTable";
 
-afterEach(() => vi.restoreAllMocks());
-
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 /** Compare where to live: one more option, a move to `placeId` in the suggested year. */

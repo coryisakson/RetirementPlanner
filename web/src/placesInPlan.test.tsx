@@ -4,21 +4,19 @@
 // removed with undo. Library updates are shown for review and change the plan only on Apply
 // (D-L7). Opening a saved plan writes nothing (the engine is untouched;
 // tests/test_locations_ls5.py pins the sample's projection).
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { LocationProfile, Scenario } from "./api";
 import { LocationPanel } from "./LocationPanel";
 import { applyChanges, libraryChanges } from "./PlaceCard";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient } from "./testServer";
 
 afterEach(() => vi.useRealTimers());
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 const SULMONA_GAPS: LocationProfile = {
@@ -79,7 +77,7 @@ function Harness({ start, calls }: { start: Scenario; calls: Scenario[] }) {
 }
 
 const status = (id: string) => screen.getByTestId(`place-status-${id}`);
-const today = new Date().toISOString().slice(0, 10);
+const today = "2026-12-31"; // the date setupTests pins
 
 test("each card says Ready or N to fill in, what it covers and what uses it; opening writes nothing", async () => {
   fakeServer();

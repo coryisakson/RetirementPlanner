@@ -1,5 +1,7 @@
 // Test-only: an in-memory stand-in for the /api routes, installed as the fetch mock.
-import { fireEvent, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { vi, type MockInstance } from "vitest";
 import type {
   AcaMetrics,
@@ -668,4 +670,20 @@ export function openHistory() {
 export async function expandStrategyBar() {
   const toggle = await screen.findByRole("button", { name: "Change strategy", hidden: true });
   if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+}
+
+/** Render `ui` inside a fresh QueryClient that does not retry. (A .ts file: source scans skip test*.ts.) */
+export function renderWithClient(ui: ReactNode, client?: QueryClient) {
+  const c = client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(createElement(QueryClientProvider, { client: c }, ui));
+}
+
+/** jsdom has no matchMedia: stub every query as matching (phone width) or not. setupTests removes it. */
+export function setPhone(matches: boolean) {
+  window.matchMedia = ((query: string) => ({
+    matches,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
 }

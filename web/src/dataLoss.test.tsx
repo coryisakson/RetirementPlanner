@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { AccountPlan, Scenario } from "./api";
 import { DRAFT_DELAY_MS } from "./ProjectionPage";
 import ProjectionPage from "./ProjectionPage";
@@ -23,9 +23,6 @@ import { DRAFT_KEY } from "./wizardDraft";
 
 // UX input-screens slice I-S0: no input is lost without a confirm, drafts are complete.
 // Synthetic scenarios only.
-
-beforeEach(() => window.sessionStorage.clear());
-afterEach(() => vi.restoreAllMocks());
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 

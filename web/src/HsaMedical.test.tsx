@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { AccountPlan, Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
@@ -31,8 +31,6 @@ function Harness({ initial }: { initial: Scenario }) {
     />
   );
 }
-
-afterEach(() => vi.restoreAllMocks());
 
 function open(medical: string, accounts: AccountPlan[], name = "First HSA") {
   latest = null;

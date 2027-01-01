@@ -1,23 +1,26 @@
 // Results-pages review slice P-S5: inputs move out of results pages. The spending strategy is
 // edited in the Spending tab only (not the Active strategy bar, not Monte Carlo); the near-cliff
 // warning margin is edited on the Health tab only (the Taxes and cliffs tab shows it).
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import BudgetMarketBar from "./BudgetMarketBar";
 import ProjectionPage from "./ProjectionPage";
 import SpendingTab from "./SpendingTab";
 import { SAMPLE } from "./testFixtures";
-import { expandStrategyBar, fakeServer, legacyLanding, openTab } from "./testServer";
+import {
+  expandStrategyBar,
+  fakeServer,
+  legacyLanding,
+  openTab,
+  renderWithClient,
+} from "./testServer";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 function Bar({ initial }: { initial: Scenario }) {

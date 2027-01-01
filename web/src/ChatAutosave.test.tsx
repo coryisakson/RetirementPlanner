@@ -1,10 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import { setChatNotice, type DraftChanged } from "./chatNoticeStore";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding } from "./testServer";
+import { fakeServer, legacyLanding, renderWithClient } from "./testServer";
 
 class FakeEventSource {
   static last: FakeEventSource | null = null;
@@ -45,12 +44,7 @@ const change = (over: Partial<DraftChanged> = {}): DraftChanged => ({
 });
 
 function renderApp() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<App />);
 }
 
 test("the chat autosave switch is off by default and saves the choice", async () => {

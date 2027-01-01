@@ -1,7 +1,6 @@
 // UX I-S4 (input-screens.md §20, criteria 9 and 10): money and percent boxes, inputMode, the wheel
 // guard, ages next to dates, and names instead of roles. Synthetic values only.
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { expect, test } from "vitest";
 import type { MortgagePlan, PropertyPlan, Scenario } from "./api";
@@ -14,11 +13,10 @@ import { groupDigits } from "./NumberInput";
 import OneOffSpendingFields from "./OneOffSpending";
 import { PersonFields, PersonIncomeFields } from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer, openDrawer } from "./testServer";
+import { fakeServer, openDrawer, renderWithClient } from "./testServer";
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 function Money({ start = "11000.00" }: { start?: string }) {

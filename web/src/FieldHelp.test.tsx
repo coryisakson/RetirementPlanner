@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, expect, test } from "vitest";
@@ -8,7 +7,14 @@ import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
 import BudgetMarketBar from "./BudgetMarketBar";
 import SpendingTab from "./SpendingTab";
-import { chooseAccountType, fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
+import {
+  chooseAccountType,
+  fakeServer,
+  legacyLanding,
+  openTab,
+  showHelp,
+  renderWithClient,
+} from "./testServer";
 
 // Synthetic household only.
 function Harness({ initial }: { initial: Scenario }) {
@@ -18,12 +24,7 @@ function Harness({ initial }: { initial: Scenario }) {
 
 function open(initial: Scenario = SAMPLE) {
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} />);
 }
 
 beforeEach(legacyLanding);

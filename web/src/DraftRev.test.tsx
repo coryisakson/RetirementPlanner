@@ -1,21 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, test } from "vitest";
 import ProjectionPage from "./ProjectionPage";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, type FakeServer } from "./testServer";
+import { fakeServer, legacyLanding, type FakeServer, renderWithClient } from "./testServer";
 import type { Scenario } from "./api";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<ProjectionPage planId={1} />);
 }
 
 function puts(server: FakeServer) {

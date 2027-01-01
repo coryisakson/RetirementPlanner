@@ -3,19 +3,17 @@
 // sale year and the proceeds are spent unless "Put the money into" is ticked. "Rent it out" waits
 // on D-L4 and is absent. User actions only: opening a saved plan writes nothing, and the engine is
 // untouched (tests/test_locations_ls1.py pins the sample's projection).
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { expect, test } from "vitest";
 import type { HomePlan, Scenario } from "./api";
 import { LocationPanel } from "./LocationPanel";
 import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, openTab, renderWithClient } from "./testServer";
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 const HOME: HomePlan = { value: "500000.00", location_id: MCCALL.id };

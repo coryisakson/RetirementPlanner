@@ -1,10 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { CheckReport, LocationProfile } from "./api";
 import { placeRequest } from "./AddPlacePanel";
 import LocationsPage from "./LocationsPage";
 import { LOCATIONS } from "./testFixtures";
+import { renderWithClient } from "./testServer";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -84,12 +84,7 @@ function stubServer(report: CheckReport = REPORT) {
 }
 
 async function open(plan: number | null = null) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <LocationsPage route={{ plan, edit: null }} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<LocationsPage route={{ plan, edit: null }} />);
   fireEvent.click(await screen.findByRole("button", { name: "Ask an AI chat to draft it" }));
   return screen.getByRole("dialog", { name: "Ask an AI chat" });
 }

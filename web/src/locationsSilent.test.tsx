@@ -1,20 +1,18 @@
 // Locations slice L-S1 (locations-ui.md): no silent moves, no invented places. New items and new
 // plans only; a saved plan's inputs are never rewritten (the engine side is pinned by
 // tests/test_locations_ls1.py).
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { expect, test } from "vitest";
 import type { Scenario } from "./api";
 import { LocationPanel, suggestedMoveYear, TimelineComparePanel } from "./LocationPanel";
 import src from "./LocationPanel.tsx?raw";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient } from "./testServer";
 import { blankDraft } from "./wizardDraft";
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 // Stuttgart is listed first, as in the sample: it must never be picked for the user.

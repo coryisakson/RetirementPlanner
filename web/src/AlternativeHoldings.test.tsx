@@ -1,14 +1,19 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import PlanSummary from "./PlanSummary";
 import ScenarioForm from "./ScenarioForm";
 import { HELP } from "./help";
 import { RESULT, SAMPLE } from "./testFixtures";
 import YearTable from "./YearTable";
-import { chooseAccountType, fakeServer, legacyLanding, openTab } from "./testServer";
+import {
+  chooseAccountType,
+  fakeServer,
+  legacyLanding,
+  openTab,
+  renderWithClient,
+} from "./testServer";
 
 // Synthetic holdings only; presets come from the mocked /api/alt-presets.
 let latest: Scenario | null = null;
@@ -30,17 +35,11 @@ function Harness({ initial }: { initial: Scenario }) {
 function open(initial: Scenario = { ...SAMPLE, accounts: [] }) {
   latest = null;
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} />);
   openTab("Savings and accounts");
 }
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 /** Adds a holding through its draft (the value is required), then opens it to edit live. */
 async function addHolding() {

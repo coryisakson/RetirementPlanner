@@ -1,13 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "./api";
 import ProjectionPage from "./ProjectionPage";
 import { retryUnlessNotFound } from "./queryRetry";
-import { fakeServer, legacyLanding } from "./testServer";
+import { fakeServer, legacyLanding, renderWithClient } from "./testServer";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 test("retry rule: a 404 is not retried, other errors get three tries", () => {
   const notFound = new ApiError("plan not found", 404);
@@ -39,11 +38,6 @@ test("a deleted plan says so at once, with a way back, and asks the server once"
 
 test("loading the plan is announced as a status", () => {
   fakeServer().addPlan("Synthetic plan");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} onOpenPlan={vi.fn()} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} onOpenPlan={vi.fn()} />);
   expect(screen.getByRole("status")).toHaveTextContent("Loading the plan…");
 });

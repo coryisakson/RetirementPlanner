@@ -2,8 +2,7 @@
 // the plan's own Now and moves exactly as saved; the other options are built by the user (one
 // suggested at most); a comparison never changes the plan; "Use option X in my plan" writes the
 // moves with an undo; a blocked option links to its place's "To fill in".
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { BudgetYear, LocationProfile, Scenario, TimelineComparison, TimelineRow } from "./api";
@@ -16,7 +15,7 @@ import {
 } from "./LocationPanel";
 import { revealPlace } from "./placesRoute";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA, TIMELINES } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient } from "./testServer";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -25,8 +24,7 @@ afterEach(() => {
 });
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 // McCall now, Stuttgart from 2040 (with its own tax settings), two other places: no suggestion.

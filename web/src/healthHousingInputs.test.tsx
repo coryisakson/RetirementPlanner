@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import HealthCostsFields from "./HealthCosts";
 import { MortgageSection } from "./LocationPanel";
@@ -14,7 +14,6 @@ import { MCCALL, SAMPLE } from "./testFixtures";
 import { fakeServer, legacyLanding, openTab } from "./testServer";
 
 beforeEach(() => window.localStorage.clear());
-afterEach(() => vi.restoreAllMocks());
 
 function wrap(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

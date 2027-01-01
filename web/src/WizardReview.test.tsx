@@ -1,25 +1,17 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import Wizard from "./Wizard";
 import { RESULT } from "./testFixtures";
-import { addAccount, fakeServer } from "./testServer";
+import { addAccount, fakeServer, renderWithClient } from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
 
 // Synthetic scenarios only.
-beforeEach(() => window.sessionStorage.clear());
-afterEach(() => vi.restoreAllMocks());
 
 function setup() {
   const server = fakeServer();
   const onCreated = vi.fn();
   const onCancel = vi.fn();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Wizard onCancel={onCancel} onCreated={onCreated} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Wizard onCancel={onCancel} onCreated={onCreated} />);
   return { server, onCreated };
 }
 

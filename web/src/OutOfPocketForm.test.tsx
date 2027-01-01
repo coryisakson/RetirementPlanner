@@ -1,16 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import css from "./styles.css?raw";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, openTab, renderWithClient } from "./testServer";
 
 let latest: Scenario | null = null;
-
-afterEach(() => vi.restoreAllMocks());
 
 function Harness({ initial }: { initial: Scenario }) {
   const [scenario, setScenario] = useState(initial);
@@ -28,12 +25,7 @@ function Harness({ initial }: { initial: Scenario }) {
 function open(initial: Scenario) {
   latest = null;
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} />);
 }
 
 const COUPLE: Scenario = {

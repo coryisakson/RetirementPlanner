@@ -1,16 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import Wizard from "./Wizard";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient } from "./testServer";
 import { blankDraft } from "./wizardDraft";
 
 // UX I-S2 (input-screens.md §0 I1/I2, criterion 1): a new plan holds no sample data the user
 // never typed. Synthetic scenarios only.
-beforeEach(() => window.sessionStorage.clear());
-afterEach(() => vi.restoreAllMocks());
 
 /** The sample as the server sends it: a person, heirs, coverage and three places. */
 const FULL: Scenario = {
@@ -47,12 +44,7 @@ function setup() {
       : real(input, init),
   );
   const onCreated = vi.fn();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Wizard onCancel={vi.fn()} onCreated={onCreated} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Wizard onCancel={vi.fn()} onCreated={onCreated} />);
   return { server, onCreated };
 }
 
