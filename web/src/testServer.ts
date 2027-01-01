@@ -594,7 +594,7 @@ export function openDrawer(name: string) {
 
 /** The box a new account cannot be added without (its balance), by kind. */
 const MAIN_BALANCE: Record<string, RegExp> = {
-  employer_plan: /^Pre-tax/,
+  employer_plan: /^Employee pre-tax/,
   roth_ira: /^Contributions \(basis\)/,
   alternative: /^Current value/,
 };

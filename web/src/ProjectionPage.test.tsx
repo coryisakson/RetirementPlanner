@@ -178,7 +178,8 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
       /the rest goes in pre-tax/,
     ),
   ).toBeInTheDocument();
-  expect(within(second).getByLabelText("Pre-tax")).toBeInTheDocument();
+  expect(within(second).getByLabelText("Employee pre-tax")).toBeInTheDocument();
+  expect(within(second).getByLabelText(/^Employer match \(already/)).toBeInTheDocument();
   expect(within(second).getByLabelText("Roth contributions")).toBeInTheDocument();
 
   fireEvent.change(within(second).getByLabelText("Employer name"), {

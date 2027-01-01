@@ -367,7 +367,7 @@ export const HELP: Record<string, HelpEntry> = {
   },
   "account.pre_tax": {
     short:
-      "Traditional (pre-tax) money in the plan, in dollars. Taxed as ordinary income when withdrawn.",
+      "Your own pre-tax deferrals in the plan, in dollars, not counting the employer match. Taxed as ordinary income when withdrawn.",
     sourceKey: "retirement_plans",
   },
   "account.roth_contributions": {
@@ -411,6 +411,11 @@ export const HELP: Record<string, HelpEntry> = {
   "account.contribution": {
     short:
       "Added each year while working, in dollars (today's), up to the legal limit. This is the only way money from your pay is invested. Anything not contributed here or to another account is spent.",
+    sourceKey: "retirement_plans",
+  },
+  "account.employer_match_balance": {
+    short:
+      "Employer match already in the account, in dollars. It is part of the pre-tax balance and is projected with it. The yearly match going forward is entered under contributions.",
     sourceKey: "retirement_plans",
   },
   "account.employer_match": {

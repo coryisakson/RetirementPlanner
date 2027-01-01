@@ -78,7 +78,6 @@ const BALANCE_FIELDS: Record<string, [string, string, string][]> = {
     ["earnings", "Earnings", "account.roth_ira_earnings"],
   ],
   employer_plan: [
-    ["pre_tax", "Pre-tax", "account.pre_tax"],
     ["roth_contributions", "Roth contributions", "account.roth_contributions"],
     ["roth_earnings", "Roth earnings", "account.roth_earnings"],
     ["after_tax_basis", "After-tax basis", "account.after_tax_basis"],
@@ -426,6 +425,7 @@ function newAccount(kind: string, scenario: Scenario): AccountPlan {
                 plan_type: "401k",
                 employer: "",
                 pre_tax: "0",
+                employer_match: "0",
                 roth_contributions: "0",
                 roth_earnings: "0",
                 roth_percentage: "0",
@@ -476,10 +476,53 @@ export const accountBalance = (p: AccountPlan) => buckets(p.account).reduce((s, 
 /** The row warning for an account: a negative balance or contribution (the form rejects both). */
 function accountWarning(p: AccountPlan): string | null {
   const bad = (v: unknown) => Number(v ?? 0) < 0;
-  if ((BALANCE_FIELDS[p.account.kind] ?? []).some(([f]) => bad(p.account[f])))
+  if (
+    (BALANCE_FIELDS[p.account.kind] ?? []).some(([f]) => bad(p.account[f])) ||
+    bad(p.account.pre_tax) ||
+    bad(p.account.employer_match)
+  )
     return "A balance is below $0";
   if (Object.values(p.contributions ?? {}).some(bad)) return "A contribution is below $0";
   return null;
+}
+
+const toCents = (v: unknown) => Math.round(Number(v || 0) * 100);
+const fromCents = (c: number) => String(c / 100);
+
+/** The plan's pre-tax balance as two boxes. `pre_tax` stays the total the engine reads; the
+ * deferrals box is derived (total - match), so one quantity has one input. */
+function PreTaxFields({
+  account: a,
+  setAccount,
+}: {
+  account: AccountPlan["account"];
+  setAccount: (patch: Record<string, unknown>) => void;
+}) {
+  const total = toCents(a.pre_tax);
+  const match = toCents(a.employer_match);
+  return (
+    <>
+      <MoneyInput
+        label="Employee pre-tax"
+        help="account.pre_tax"
+        // A new account's blank total stays blank until typed.
+        value={a.pre_tax === "" || a.pre_tax == null ? "" : fromCents(total - match)}
+        onChange={(v) => setAccount({ pre_tax: fromCents(toCents(v) + match) })}
+      />
+      <MoneyInput
+        label="Employer match (already in the account)"
+        help="account.employer_match_balance"
+        value={a.employer_match ?? "0"}
+        onChange={(v) =>
+          setAccount({ pre_tax: fromCents(total - match + toCents(v)), employer_match: v })
+        }
+      />
+      <p className="muted small">
+        Your pre-tax balance is your deferrals plus your employer&apos;s match. Older plans show the
+        full balance under Employee pre-tax until you split it. Total pre-tax: {fromCents(total)}
+      </p>
+    </>
+  );
 }
 
 function EmployerPlanFields({
@@ -781,6 +824,7 @@ function AccountFields({
       {a.kind === "employer_plan" && (
         <EmployerPlanFields plan={plan} setAccount={setAccount} onChange={onChange} />
       )}
+      {a.kind === "employer_plan" && <PreTaxFields account={a} setAccount={setAccount} />}
       {(BALANCE_FIELDS[a.kind] ?? []).map(([field, label, help]) => (
         <MoneyInput
           key={field}
