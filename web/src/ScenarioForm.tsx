@@ -482,6 +482,8 @@ function accountWarning(p: AccountPlan): string | null {
     bad(p.account.employer_match)
   )
     return "A balance is below $0";
+  if (toCents(p.account.employer_match) > toCents(p.account.pre_tax))
+    return "Employer match exceeds the pre-tax balance";
   if (Object.values(p.contributions ?? {}).some(bad)) return "A contribution is below $0";
   return null;
 }
@@ -513,13 +515,14 @@ function PreTaxFields({
         label="Employer match (already in the account)"
         help="account.employer_match_balance"
         value={a.employer_match ?? "0"}
-        onChange={(v) =>
-          setAccount({ pre_tax: fromCents(total - match + toCents(v)), employer_match: v })
-        }
+        // The match is part of the pre-tax balance, not extra: typing it splits it OUT of the
+        // existing total (the total stays put), so an older plan's full balance is never inflated.
+        onChange={(v) => setAccount({ employer_match: v })}
       />
       <p className="muted small">
         Your pre-tax balance is your deferrals plus your employer&apos;s match. Older plans show the
-        full balance under Employee pre-tax until you split it. Total pre-tax: {fromCents(total)}
+        full balance under Employee pre-tax; typing a match splits it out of that total, which stays
+        the same. Total pre-tax: {fromCents(total)}
       </p>
     </>
   );
