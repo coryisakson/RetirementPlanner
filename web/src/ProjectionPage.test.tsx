@@ -178,7 +178,8 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
       /the rest goes in pre-tax/,
     ),
   ).toBeInTheDocument();
-  expect(within(second).getByLabelText("Pre-tax")).toBeInTheDocument();
+  expect(within(second).getByLabelText("Employee pre-tax")).toBeInTheDocument();
+  expect(within(second).getByLabelText(/^Employer match \(already/)).toBeInTheDocument();
   expect(within(second).getByLabelText("Roth contributions")).toBeInTheDocument();
 
   fireEvent.change(within(second).getByLabelText("Employer name"), {
@@ -220,6 +221,34 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
   expect(plans[0].current_employer).toBe(false);
   expect(plans[1].current_employer).toBe(true);
   expect(plans[1].asset_mix).toEqual({ stocks: "0.60", bonds: "0.40" });
+});
+
+test("typing the employer match splits it out of the pre-tax total, not added to it", async () => {
+  const server = setup();
+  renderPage();
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Savings and accounts");
+  addAccount("employer_plan"); // "401(k) 1"; its balance is typed in the drawer below
+  openDrawer("401(k) 1");
+  const plan = screen.getByRole("group", { name: /^401\(k\) 1/ });
+  // The deferrals first, then the match already sitting in the account.
+  fireEvent.change(within(plan).getByLabelText("Employee pre-tax"), {
+    target: { value: "620000" },
+  });
+  fireEvent.change(within(plan).getByLabelText(/^Employer match \(already/), {
+    target: { value: "100000" },
+  });
+  // The match is part of the total, not extra: the total stays 620000 and the deferrals box
+  // drops to the remainder. (The behaviour this replaces inflated the total to 720000.)
+  await waitFor(() => expect(within(plan).getByLabelText("Employee pre-tax")).toHaveValue(520000));
+  expect(plan.textContent).toContain("Total pre-tax: 620000");
+  // The run request keeps pre_tax as the TOTAL and records the employer portion.
+  await waitFor(() => expect(callsTo(server, "/api/projection/run", "POST")).toHaveLength(1));
+  const [call] = callsTo(server, "/api/projection/run", "POST");
+  const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
+  const k = sent.accounts.find((p) => p.account.kind === "employer_plan")!;
+  expect(Number(k.account.pre_tax)).toBe(620000);
+  expect(Number(k.account.employer_match)).toBe(100000);
 });
 
 test("asset mix sits in a collapsed advanced section and saved mixes are kept", async () => {

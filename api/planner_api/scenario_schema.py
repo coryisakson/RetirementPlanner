@@ -12,7 +12,7 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 28
 
 ScenarioJson = dict[str, Any]
 Migration = Callable[[ScenarioJson], ScenarioJson]
@@ -419,6 +419,13 @@ def _v26_to_v27(data: ScenarioJson) -> ScenarioJson:
     return data
 
 
+def _v27_to_v28(data: ScenarioJson) -> ScenarioJson:
+    """`employer_plan.employer_match` is a new optional field: the employer-match part of the
+    `pre_tax` total (entry convenience; the engine reads `pre_tax`).
+    The JSON is returned untouched: the model defaults it to 0 and saved totals are unchanged."""
+    return data
+
+
 # from_version -> function producing from_version + 1
 MIGRATIONS: dict[int, Migration] = {
     1: _v1_to_v2,
@@ -447,6 +454,7 @@ MIGRATIONS: dict[int, Migration] = {
     24: _v24_to_v25,
     25: _v25_to_v26,
     26: _v26_to_v27,
+    27: _v27_to_v28,
 }
 
 

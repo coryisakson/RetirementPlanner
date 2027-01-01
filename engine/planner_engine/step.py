@@ -476,7 +476,13 @@ class _Ledger:
     def __init__(
         self, accounts: Sequence[Account], on: date, births: dict[str, date], rules: TaxRules
     ) -> None:
-        self.accounts: dict[str, Account] = {a.id: a for a in accounts}
+        # `employer_match` is an entry-time split of `pre_tax`; balances move on, so drop it here.
+        self.accounts: dict[str, Account] = {
+            a.id: a.model_copy(update={"employer_match": ZERO})
+            if isinstance(a, EmployerPlan) and a.employer_match
+            else a
+            for a in accounts
+        }
         self.order = [a.id for a in accounts]
         self.records: list[WithdrawalRecord] = []
         self.on = on

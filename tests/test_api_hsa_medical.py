@@ -38,8 +38,8 @@ def _hsa_medical(rows: list[dict[str, Any]], year: int) -> str:
     return w["amount"]
 
 
-def test_schema_version_is_27() -> None:
-    assert SCHEMA_VERSION == 27  # 27: health inflation (26: health costs by phase)
+def test_schema_version_is_28() -> None:
+    assert SCHEMA_VERSION == 28  # 28: employer match balance; 27: health inflation
 
 
 def test_v26_json_upgrades_to_27_with_assumptions_untouched() -> None:
