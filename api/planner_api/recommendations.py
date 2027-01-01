@@ -34,6 +34,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from planner_api.candidate_store import DbCandidateStore
 from planner_api.db.models import PlanVersion, RecommendationRun, utcnow
 from planner_api.plans import (
     ApplyBody,
@@ -244,6 +245,7 @@ def _execute(
             evaluate=evaluator,
             should_stop=lambda: time.monotonic() > deadline,
             progress=progress,
+            store=DbCandidateStore(sessions, engine_version(), rules_hash(rules_dir()), run_id),
         )
         elapsed = Decimal(f"{time.monotonic() - started:.2f}")
         result = result.model_copy(update={"runtime_seconds": elapsed})
