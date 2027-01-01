@@ -1,5 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+// The "This year" button and budget column labels read the real clock; ROWS below is dated
+// 2026-2028, so pin "now" there rather than letting the suite drift as calendar years pass.
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-01T12:00:00Z") }));
+afterEach(() => vi.useRealTimers());
 import type { BudgetYear, ProjectionResult, Scenario, YearRow } from "./api";
 import { sumCosts, yearCosts } from "./costBuckets";
 import WhereMoneyGoes from "./WhereMoneyGoes";

@@ -2,6 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+// Budget column labelling ("This year") reads the real clock; these fixtures are all dated
+// 2026, so pin "now" there rather than letting the suite drift as calendar years pass.
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-01T12:00:00Z") }));
+afterEach(() => vi.useRealTimers());
 import type { LocationEntry, LocationProfile, ProjectionResult, Scenario, YearRow } from "./api";
 import BudgetMarketBar from "./BudgetMarketBar";
 import BudgetTotals, { budgetTotalSummary } from "./BudgetTotals";
