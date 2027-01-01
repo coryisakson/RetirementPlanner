@@ -104,6 +104,7 @@ export interface FakeServer {
   compareBodies: unknown[];
   recRuns: Map<number, RecommendationRun>;
   recRequests: unknown[];
+  recStops: number[];
   /** The unfinished guided new plan (`/api/wizard-draft`). */
   wizardDraft: WizardDraft | null;
 }
@@ -329,6 +330,7 @@ export function fakeServer(): FakeServer {
     compareBodies: [],
     recRuns: new Map(),
     recRequests: [],
+    recStops: [],
     wizardDraft: null,
   };
 
@@ -543,6 +545,13 @@ export function fakeServer(): FakeServer {
     if ((m = /^\/api\/recommend\/jobs\/(\d+)$/.exec(path))) {
       const run = server.recRuns.get(Number(m[1]));
       return run ? json(run) : json({ detail: "not found" }, 404);
+    }
+    if ((m = /^\/api\/recommend\/jobs\/(\d+)\/stop$/.exec(path)) && method === "POST") {
+      const run = server.recRuns.get(Number(m[1]))!;
+      server.recStops.push(run.id);
+      run.status = "done";
+      run.truncated = true;
+      return json(run, 202);
     }
     if ((m = /^\/api\/recommend\/jobs\/(\d+)\/diff$/.exec(path))) {
       return Number(m[1]) > 1

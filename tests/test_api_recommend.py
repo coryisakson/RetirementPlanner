@@ -168,3 +168,74 @@ def test_schema_v8_plan_loads_and_projects_unchanged() -> None:
     b = project(Scenario.model_validate(v9), rules)
     assert a.rows == b.rows and a.summary == b.summary
     assert Scenario.model_validate(v9).recommendation == Scenario.model_validate(v8).recommendation
+
+
+def _slow_evaluator(
+    monkeypatch: pytest.MonkeyPatch, on_call: Any = None, clock_step: float = 100.0
+) -> list[float]:
+    """Every candidate evaluation costs `clock_step` fake seconds on the run's clock."""
+    from planner_api import recommendations as rec
+
+    now = [1000.0]
+    calls = [0]
+    monkeypatch.setattr(rec.time, "monotonic", lambda: now[0])
+    real = rec.serial_evaluator
+
+    def slow(rules: Any) -> Any:
+        inner = real(rules)
+
+        def evaluate(scenario: Any, paths: Any) -> Any:
+            calls[0] += 1
+            now[0] += clock_step
+            if on_call:
+                on_call(calls[0])
+            return inner(scenario, paths)
+
+        return evaluate
+
+    monkeypatch.setattr(rec, "serial_evaluator", slow)
+    return now
+
+
+def test_long_search_is_not_cut_by_the_old_300_s(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = _slow_evaluator(monkeypatch)
+    pid = make_plan(client, _moving(), "Long")
+    run = _run(client, pid, 1, {"paths": 2, "seed": 4})
+    assert clock[0] - 1000.0 > 300  # well past the old limit
+    assert run["truncated"] is False and run["result"]["truncated"] is False
+
+
+def test_stop_ends_run_with_partial_result_and_duplicate_start_returns_it(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    reached, gate = threading.Event(), threading.Event()
+
+    def on_call(n: int) -> None:
+        if n == 3:
+            reached.set()
+            assert gate.wait(60)
+
+    _slow_evaluator(monkeypatch, on_call, clock_step=1.0)
+    pid = make_plan(client, _moving(), "Stop")
+    body = {"paths": 2, "seed": 4}
+    first = client.post(f"/api/plans/{pid}/versions/1/recommend", json=body).json()
+    assert reached.wait(60)
+    again = client.post(f"/api/plans/{pid}/versions/1/recommend", json=body).json()
+    assert again["id"] == first["id"]
+    assert len(client.get(f"/api/plans/{pid}/recommendations").json()) == 1
+    assert client.post(f"/api/recommend/jobs/{first['id']}/stop").status_code == 202
+    gate.set()
+    run = client.get(f"/api/recommend/jobs/{first['id']}").json()
+    for _ in range(600):
+        if run["status"] in ("done", "failed"):
+            break
+        time.sleep(0.1)
+        run = client.get(f"/api/recommend/jobs/{run['id']}").json()
+    assert run["status"] == "done" and run["truncated"] is True
+    assert run["result"]["truncated_reason"] == "you stopped the search"
+    # Stopping a finished run changes nothing.
+    assert client.post(f"/api/recommend/jobs/{run['id']}/stop").json()["status"] == "done"

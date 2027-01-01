@@ -2402,6 +2402,10 @@ export async function getRecommendation(runId: number): Promise<RecommendationRu
   return apiCall<RecommendationRun>(`/api/recommend/jobs/${runId}`);
 }
 
+export async function stopRecommendation(runId: number): Promise<RecommendationRun> {
+  return apiCall<RecommendationRun>(`/api/recommend/jobs/${runId}/stop`, "POST");
+}
+
 export async function listRecommendations(planId: number): Promise<RecommendationRun[]> {
   return apiCall<RecommendationRun[]>(`/api/plans/${planId}/recommendations`);
 }

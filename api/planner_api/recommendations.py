@@ -3,9 +3,12 @@
 `POST /api/plans/{id}/versions/{n}/recommend` stores a run and executes the engine's
 `recommend` in a background thread, like the optimizer and Monte Carlo jobs. Candidates are
 evaluated on one shared path set in a process pool kept for the whole run
-(`SIMULATION_WORKERS`; 1 = in the thread). The search stops at `RECOMMEND_MAX_SECONDS`
-(default 300), which sets the result's `truncated` flag. Poll `GET /api/recommend/jobs/{id}`
-(or pass `?wait=<seconds>`). A run left going by a restart reads as failed ("interrupted").
+(`SIMULATION_WORKERS`; 1 = in the thread). `RECOMMEND_MAX_SECONDS` (default 3600) is a runaway
+safety net, not a budget: a default search (at most 400 candidates) finishes well inside it. The
+search also stops on `POST /api/recommend/jobs/{id}/stop`; either way the partial result is
+stored with the `truncated` flag. Starting a run for a version that already has one going returns
+that run. Poll `GET /api/recommend/jobs/{id}` (or pass `?wait=<seconds>`). A run left going by a
+restart reads as failed ("interrupted").
 
 Every run is a new row, so after any input or weight change the earlier runs stay listed with
 their snapshots (`GET /api/plans/{id}/recommendations`, newest first, across the plan's
@@ -68,8 +71,12 @@ from planner_engine.simulate.run import evaluate_path
 
 router = APIRouter(prefix="/api", tags=["recommendations"])
 
-DEFAULT_MAX_SECONDS = 300
+# 400 candidates (the `max_candidates` default) at the ~8 s per candidate measured on 2 workers and
+# 100 paths is ~3300 s; the net sits just above that.
+DEFAULT_MAX_SECONDS = 3600
+STOPPED_REASON = "you stopped the search"
 _active: set[int] = set()
+_stops: dict[int, threading.Event] = {}
 _done: dict[int, threading.Event] = {}
 _lock = threading.Lock()
 
@@ -217,6 +224,7 @@ def _execute(
     started = time.monotonic()
     deadline = started + max_seconds()
     last = [0.0]
+    stop = _stops.setdefault(run_id, threading.Event())
 
     def update(**values: Any) -> None:
         with sessions() as db, db.begin():
@@ -243,12 +251,14 @@ def _execute(
             history(),
             req,
             evaluate=evaluator,
-            should_stop=lambda: time.monotonic() > deadline,
+            should_stop=lambda: stop.is_set() or time.monotonic() > deadline,
             progress=progress,
             store=DbCandidateStore(sessions, engine_version(), rules_hash(rules_dir()), run_id),
         )
         elapsed = Decimal(f"{time.monotonic() - started:.2f}")
         result = result.model_copy(update={"runtime_seconds": elapsed})
+        if result.truncated and stop.is_set():
+            result = result.model_copy(update={"truncated_reason": STOPPED_REASON})
         update(
             status="done",
             evaluations=result.evaluations,
@@ -266,6 +276,7 @@ def _execute(
             evaluator.close()
         with _lock:
             _active.discard(run_id)
+            _stops.pop(run_id, None)
             event = _done.pop(run_id, None)
         if event is not None:
             event.set()
@@ -280,7 +291,7 @@ def _load(db: Session, run_id: int) -> tuple[RecommendationRun, PlanVersion]:
             alive = run_id in _active
         if not alive:
             run.status = "failed"
-            run.error = "interrupted: the server stopped before the run finished; run it again"
+            run.error = "interrupted: the server stopped before the run finished; start a new run"
             run.finished_at = utcnow()
     v = db.get(PlanVersion, run.version_id)
     assert v is not None
@@ -299,6 +310,19 @@ def start_recommendation(
     body = body or RecommendRequest()
     with db.begin():
         v = _version(db, plan_id, number)
+        with _lock:
+            going = [
+                r
+                for r in db.scalars(
+                    select(RecommendationRun).where(
+                        RecommendationRun.version_id == v.id,
+                        RecommendationRun.status.in_(("queued", "running")),
+                    )
+                )
+                if r.id in _active
+            ]
+        if going:
+            return _run_out(going[-1], v, with_result=True)
         scenario = Scenario.model_validate(_stored_scenario(v))
         market = body.market or scenario.market
         weights = body.weights or scenario.recommendation.weights
@@ -322,6 +346,7 @@ def start_recommendation(
     with _lock:
         _active.add(run_id)
         _done[run_id] = event
+        _stops[run_id] = threading.Event()
     threading.Thread(
         target=_execute,
         args=(request.app.state.sessions, run_id, scenario, body),
@@ -337,6 +362,18 @@ def start_recommendation(
 
 @router.get("/recommend/jobs/{run_id}", response_model=RunOut)
 def get_recommendation(run_id: int, db: Db) -> RunOut:
+    with db.begin():
+        run, v = _load(db, run_id)
+        return _run_out(run, v, with_result=True)
+
+
+@router.post("/recommend/jobs/{run_id}/stop", response_model=RunOut, status_code=202)
+def stop_recommendation(run_id: int, db: Db) -> RunOut:
+    """End a running search with the partial result (as the time limit does); a no-op otherwise."""
+    with _lock:
+        stop = _stops.get(run_id)
+    if stop is not None:
+        stop.set()
     with db.begin():
         run, v = _load(db, run_id)
         return _run_out(run, v, with_result=True)
