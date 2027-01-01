@@ -521,9 +521,6 @@ function History({
   );
 }
 
-/** Recommendations for a saved version: weights (saved with the plan), run with progress, the
- * working-years and per-location retirement recommendations with reason, runner-up, score gap
- * and the math, the history of earlier runs with a diff, and "apply as new version". */
 /** "m:ss" since a server timestamp (no zone suffix means UTC). */
 function elapsed(createdAt: string, now: number): string {
   const t = Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(createdAt) ? createdAt : `${createdAt}Z`);
@@ -531,6 +528,9 @@ function elapsed(createdAt: string, now: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** Recommendations for a saved version: weights (saved with the plan), run with progress, the
+ * working-years and per-location retirement recommendations with reason, runner-up, score gap
+ * and the math, the history of earlier runs with a diff, and "apply as new version". */
 export default function RecommendationsPanel({
   scenario,
   onChange,
