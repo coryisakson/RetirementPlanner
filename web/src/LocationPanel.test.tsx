@@ -230,19 +230,7 @@ test("plan profile copy edits the Messbetrag", () => {
   fakeServer();
   let last: Scenario = PLAN;
   const plan: Scenario = { ...PLAN, locations: [...PLAN.locations!, STUTTGART] };
-  function H() {
-    const [s, setS] = useState(plan);
-    return (
-      <LocationPanel
-        scenario={s}
-        onChange={(n) => {
-          setS(n);
-          last = n;
-        }}
-      />
-    );
-  }
-  wrap(<H />);
+  wrap(<Harness start={plan} onScenario={(n) => (last = n)} />);
   fireEvent.change(screen.getByLabelText("Stuttgart (copy): Grundsteuermessbetrag"), {
     target: { value: "400" },
   });
@@ -299,19 +287,7 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
     ],
   };
   let last: Scenario = plan;
-  function Own() {
-    const [s, setS] = useState(plan);
-    return (
-      <LocationPanel
-        scenario={s}
-        onChange={(next) => {
-          setS(next);
-          last = next;
-        }}
-      />
-    );
-  }
-  wrap(<Own />);
+  wrap(<Harness start={plan} onScenario={(n) => (last = n)} />);
   // The move's fields are in its sheet: open each row in turn.
   const open = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
   open(/^Now: McCall/);

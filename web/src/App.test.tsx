@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import App, { DISCLAIMER } from "./App";
-import { fakeServer, legacyLanding, renderWithClient } from "./testServer";
+import { fakeServer, legacyLanding, renderWithClient, intercept } from "./testServer";
 
 beforeEach(() => {
   legacyLanding();
@@ -120,14 +120,13 @@ test("reports an unreachable server", async () => {
 
 test("a server that is not ok is flagged in the header, where it is actionable", async () => {
   const server = fakeServer();
-  const handler = server.fetchMock.getMockImplementation()!;
-  server.fetchMock.mockImplementation(async (input, init) =>
+  intercept(server, (input) =>
     new URL(String(input), "http://test").pathname === "/api/health"
       ? new Response(JSON.stringify({ status: "degraded", engine_version: "0.0.1" }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         })
-      : handler(input, init),
+      : undefined,
   );
   renderApp();
   const alert = await screen.findByTestId("health-alert");

@@ -1,8 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import type { AccountPlan, ProjectionResult, Scenario, YearRow } from "./api";
-import ScenarioForm from "./ScenarioForm";
 import { RESULT, SAMPLE } from "./testFixtures";
 import {
   chooseAccountType,
@@ -13,6 +11,7 @@ import {
   renderWithClient,
 } from "./testServer";
 import YearTable from "./YearTable";
+import { FormHarness } from "./FormHarness";
 
 // Shaped like plan 4's "Empower 401(k)" (after-tax + in-plan conversion on, Roth employer off).
 const EMPOWER: AccountPlan = {
@@ -64,14 +63,9 @@ function withAccounts(...accounts: AccountPlan[]): Scenario {
 
 let latest: Scenario | null = null;
 
-function Harness({ initial, result }: { initial: Scenario; result?: ProjectionResult }) {
-  const [scenario, setScenario] = useState(initial);
-  const onChange = (s: Scenario) => {
-    latest = s;
-    setScenario(s);
-  };
-  return <ScenarioForm scenario={scenario} onChange={onChange} result={result} />;
-}
+const Harness = (props: { initial: Scenario; result?: ProjectionResult }) => (
+  <FormHarness {...props} onChange={(s) => (latest = s)} />
+);
 
 function openCard(initial: Scenario, name: string, result?: ProjectionResult) {
   latest = null;

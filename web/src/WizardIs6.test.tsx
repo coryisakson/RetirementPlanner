@@ -8,7 +8,7 @@ import { expect, test, vi } from "vitest";
 import PlansPage from "./PlansPage";
 import Wizard from "./Wizard";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, callsTo, type FakeServer } from "./testServer";
 import css from "./styles.css?raw";
 import { DRAFT_KEY, blankDraft } from "./wizardDraft";
 
@@ -26,10 +26,7 @@ function renderWizard(onCancel = vi.fn(), onCreated = vi.fn()) {
 }
 
 const steps = () => within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
-const wizardPuts = (server: ReturnType<typeof fakeServer>) =>
-  server.fetchMock.mock.calls.filter(
-    ([url, init]) => String(url) === "/api/wizard-draft" && init?.method === "PUT",
-  );
+const wizardPuts = (server: FakeServer) => callsTo(server, "/api/wizard-draft", "PUT");
 
 test("three-button frame: Continue, Back from step 2 on, then Save and finish later · Cancel", async () => {
   fakeServer();

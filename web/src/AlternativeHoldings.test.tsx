@@ -1,9 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
 import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import PlanSummary from "./PlanSummary";
-import ScenarioForm from "./ScenarioForm";
 import { HELP } from "./help";
 import { RESULT, SAMPLE } from "./testFixtures";
 import YearTable from "./YearTable";
@@ -14,23 +12,14 @@ import {
   openTab,
   renderWithClient,
 } from "./testServer";
+import { FormHarness } from "./FormHarness";
 
 // Synthetic holdings only; presets come from the mocked /api/alt-presets.
 let latest: Scenario | null = null;
 
-function Harness({ initial }: { initial: Scenario }) {
-  const [scenario, setScenario] = useState(initial);
-  return (
-    <ScenarioForm
-      scenario={scenario}
-      onChange={(s) => {
-        latest = s;
-        setScenario(s);
-      }}
-      onIssues={() => {}}
-    />
-  );
-}
+const Harness = (props: { initial: Scenario }) => (
+  <FormHarness {...props} onChange={(s) => (latest = s)} />
+);
 
 function open(initial: Scenario = { ...SAMPLE, accounts: [] }) {
   latest = null;

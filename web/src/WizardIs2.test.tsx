@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import Wizard from "./Wizard";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
-import { fakeServer, renderWithClient } from "./testServer";
+import { fakeServer, renderWithClient, callsTo, type FakeServer, intercept } from "./testServer";
 import { blankDraft } from "./wizardDraft";
 
 // UX I-S2 (input-screens.md §0 I1/I2, criterion 1): a new plan holds no sample data the user
@@ -37,11 +37,8 @@ const FULL: Scenario = {
 
 function setup() {
   const server = fakeServer();
-  const real = server.fetchMock.getMockImplementation()!;
-  server.fetchMock.mockImplementation(async (input, init) =>
-    String(input) === "/api/projection/sample"
-      ? new Response(JSON.stringify(FULL))
-      : real(input, init),
+  intercept(server, (input) =>
+    String(input) === "/api/projection/sample" ? new Response(JSON.stringify(FULL)) : undefined,
   );
   const onCreated = vi.fn();
   renderWithClient(<Wizard onCancel={vi.fn()} onCreated={onCreated} />);
@@ -56,10 +53,7 @@ const toReview = () =>
     }),
   );
 
-const posts = (server: ReturnType<typeof fakeServer>) =>
-  server.fetchMock.mock.calls.filter(
-    ([url, init]) => String(url) === "/api/plans" && init?.method === "POST",
-  );
+const posts = (server: FakeServer) => callsTo(server, "/api/plans", "POST");
 
 test("the blank draft drops the sample person, heirs, coverage and places", () => {
   const d = blankDraft(FULL);

@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import Wizard from "./Wizard";
 import { RESULT } from "./testFixtures";
-import { addAccount, fakeServer, renderWithClient } from "./testServer";
+import { addAccount, fakeServer, renderWithClient, callsTo, type FakeServer } from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
 
 // Synthetic scenarios only.
@@ -15,10 +15,7 @@ function setup() {
   return { server, onCreated };
 }
 
-const posts = (server: ReturnType<typeof fakeServer>) =>
-  server.fetchMock.mock.calls.filter(
-    ([url, init]) => String(url) === "/api/plans" && init?.method === "POST",
-  );
+const posts = (server: FakeServer) => callsTo(server, "/api/plans", "POST");
 
 /** I-S2: the birth date starts empty and Create waits for it. */
 function typeBirthDate() {

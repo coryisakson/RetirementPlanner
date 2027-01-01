@@ -1,26 +1,16 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
-import ScenarioForm from "./ScenarioForm";
 import css from "./styles.css?raw";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer, openTab, renderWithClient } from "./testServer";
+import { FormHarness } from "./FormHarness";
 
 let latest: Scenario | null = null;
 
-function Harness({ initial }: { initial: Scenario }) {
-  const [scenario, setScenario] = useState(initial);
-  return (
-    <ScenarioForm
-      scenario={scenario}
-      onChange={(s) => {
-        latest = s;
-        setScenario(s);
-      }}
-    />
-  );
-}
+const Harness = (props: { initial: Scenario }) => (
+  <FormHarness {...props} onChange={(s) => (latest = s)} />
+);
 
 function open(initial: Scenario) {
   latest = null;

@@ -7,10 +7,10 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { expect, test } from "vitest";
 import type { HomePlan, Scenario } from "./api";
-import { LocationPanel } from "./LocationPanel";
 import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
 import { fakeServer, openTab, renderWithClient } from "./testServer";
+import { LocationHarness as Harness } from "./FormHarness";
 
 function wrap(node: ReactNode) {
   return renderWithClient(node);
@@ -37,19 +37,6 @@ const MOVED: Scenario = {
     { location_id: MCCALL.id, start_year: 2040 },
   ],
 };
-
-function Harness({ start, calls }: { start: Scenario; calls: Scenario[] }) {
-  const [s, setS] = useState(start);
-  return (
-    <LocationPanel
-      scenario={s}
-      onChange={(next) => {
-        calls.push(next);
-        setS(next);
-      }}
-    />
-  );
-}
 
 const rows = () => screen.getByRole("list", { name: "Where you live, year by year" });
 

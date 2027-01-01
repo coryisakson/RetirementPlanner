@@ -16,6 +16,7 @@ import {
   openTab,
   type FakeServer,
   renderWithClient,
+  callsTo,
 } from "./testServer";
 
 beforeEach(legacyLanding);
@@ -28,13 +29,6 @@ function setup(): FakeServer {
   const server = fakeServer();
   server.addPlan("Our plan");
   return server;
-}
-
-function calls(server: FakeServer, url: string, method = "GET") {
-  return server.fetchMock.mock.calls.filter(
-    ([u, init]) =>
-      String(u) === url && ((init as RequestInit | undefined)?.method ?? "GET") === method,
-  );
 }
 
 /** `hidden`: the inputs may be in the hidden group (the sidebar shows one group at a time). */
@@ -69,7 +63,7 @@ test("Save names the version, Export sits in its menu, and a save makes a versio
   expect(save).toHaveClass("dirty");
   fireEvent.click(save);
   expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
-  expect(calls(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
+  expect(callsTo(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Save as version 3" })).toBeDisabled();
 });
 
@@ -87,11 +81,11 @@ test("Ctrl/Cmd+S saves, and leaving with unsaved edits asks first", async () => 
 
   fireEvent.keyDown(window, { key: "s", ctrlKey: true });
   expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
-  expect(calls(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
+  expect(callsTo(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
   expect(leave()).toBe(false);
   // Clean: the shortcut does nothing.
   fireEvent.keyDown(window, { key: "s", metaKey: true });
-  expect(calls(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
+  expect(callsTo(server, "/api/plans/1/versions", "POST")).toHaveLength(1);
 });
 
 // --- input tabs -----------------------------------------------------------------------------------
@@ -631,7 +625,9 @@ test("no results panel repeats the page heading", async () => {
 test("switching tabs keeps results and does not run anything again", async () => {
   const server = setup();
   await openPage();
-  await waitFor(() => expect(calls(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1));
+  await waitFor(() =>
+    expect(callsTo(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1),
+  );
   openTab("Ideas");
   fireEvent.click(screen.getByRole("button", { name: "Analyze levers" }));
   expect(await screen.findByTestId("lever-recommendation")).toBeInTheDocument();
@@ -643,8 +639,8 @@ test("switching tabs keeps results and does not run anything again", async () =>
   expect(screen.getByTestId("lever-recommendation")).toBeVisible();
   openTab("Taxes and cliffs");
   openTab("Year by year");
-  expect(calls(server, "/api/plans/1/versions/1/levers", "POST")).toHaveLength(1);
-  expect(calls(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1);
+  expect(callsTo(server, "/api/plans/1/versions/1/levers", "POST")).toHaveLength(1);
+  expect(callsTo(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1);
 });
 
 test("a running job shows a spinner on its tab and keeps going while another tab is shown", async () => {
@@ -745,9 +741,9 @@ test("the strategy bar changes the strategy and the headline follows it", async 
   expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("Pre-tax first");
   expect(within(bar).getByTestId("active-strategy")).toHaveTextContent("SS 70");
   // A strategy change reruns the projection (as unsaved inputs).
-  await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
+  await waitFor(() => expect(callsTo(server, "/api/projection/run", "POST")).toHaveLength(1));
   const sent = JSON.parse(
-    String((calls(server, "/api/projection/run", "POST")[0][1] as RequestInit).body),
+    String((callsTo(server, "/api/projection/run", "POST")[0][1] as RequestInit).body),
   ) as Scenario;
   expect(sent.strategy?.withdrawal.kind).toBe("pretax_first");
   expect(sent.taxpayer.social_security?.claim_age_years).toBe(70);
@@ -809,7 +805,7 @@ test("a save keeps the projection that was run on the same inputs", async () => 
   const { form } = await openPage();
   setSpending(form, "93000");
   // The edit reruns the projection by itself (debounced); wait for that run.
-  await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
+  await waitFor(() => expect(callsTo(server, "/api/projection/run", "POST")).toHaveLength(1));
   openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   fireEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
@@ -817,7 +813,7 @@ test("a save keeps the projection that was run on the same inputs", async () => 
   // The editor reopened on version 2 with the result still shown, without running again.
   expect(screen.getByRole("table", { name: /Year-by-year projection/ })).toBeInTheDocument();
   expect(screen.getByLabelText("Headline metrics")).not.toHaveTextContent("Lifetime federal tax—");
-  expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1);
+  expect(callsTo(server, "/api/projection/run", "POST")).toHaveLength(1);
 });
 
 test("switching a tab scrolls back to the top, under the fixed header", async () => {

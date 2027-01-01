@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest";
 import { relativeTime } from "./format";
 import PlansPage from "./PlansPage";
-import { fakeServer, type FakeServer, renderWithClient } from "./testServer";
+import { fakeServer, type FakeServer, renderWithClient, intercept } from "./testServer";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -213,11 +213,10 @@ test("AC-15: a failed list shows a retryable alert and no create or import contr
   const server = fakeServer();
   server.addPlan("Baseline");
   let fail = true;
-  const real = server.fetchMock.getMockImplementation()!;
-  server.fetchMock.mockImplementation(async (input, init) =>
+  intercept(server, (input) =>
     fail && String(input).startsWith("/api/plans")
       ? new Response(JSON.stringify({ detail: "database is locked" }), { status: 500 })
-      : real(input, init),
+      : undefined,
   );
   renderPage();
   const alert = await screen.findByRole("alert");

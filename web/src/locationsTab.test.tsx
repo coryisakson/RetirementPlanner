@@ -3,14 +3,14 @@
 // rewritten by opening the tab (the engine is untouched; tests/test_locations_ls1.py pins the
 // sample's projection).
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
-import { LocationPanel } from "./LocationPanel";
 import src from "./WhereYouLive.tsx?raw";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
 import { fakeServer, renderWithClient } from "./testServer";
 import { moveYearProblem, nowPosition, samePlaceProblem, sortedEntries } from "./WhereYouLive";
+import { LocationHarness as Harness } from "./FormHarness";
 
 afterEach(() => vi.useRealTimers());
 
@@ -31,19 +31,6 @@ const PLAN: Scenario = {
   assumptions: { ...SAMPLE.assumptions, fx: { EUR: "1.08" } },
   domicile_state_id: null,
 };
-
-function Harness({ start, calls }: { start: Scenario; calls: Scenario[] }) {
-  const [s, setS] = useState(start);
-  return (
-    <LocationPanel
-      scenario={s}
-      onChange={(next) => {
-        calls.push(next);
-        setS(next);
-      }}
-    />
-  );
-}
 
 const rows = () => screen.getByRole("list", { name: "Where you live, year by year" });
 

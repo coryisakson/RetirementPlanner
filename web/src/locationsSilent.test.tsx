@@ -2,14 +2,15 @@
 // plans only; a saved plan's inputs are never rewritten (the engine side is pinned by
 // tests/test_locations_ls1.py).
 import { fireEvent, screen, within } from "@testing-library/react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { expect, test } from "vitest";
 import type { Scenario } from "./api";
-import { LocationPanel, suggestedMoveYear, TimelineComparePanel } from "./LocationPanel";
+import { suggestedMoveYear, TimelineComparePanel } from "./LocationPanel";
 import src from "./LocationPanel.tsx?raw";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
 import { fakeServer, renderWithClient } from "./testServer";
 import { blankDraft } from "./wizardDraft";
+import { LocationHarness as Harness } from "./FormHarness";
 
 function wrap(node: ReactNode) {
   return renderWithClient(node);
@@ -26,19 +27,6 @@ const PLAN: Scenario = {
   properties: [],
   domicile_state_id: null,
 };
-
-function Harness({ start, calls }: { start: Scenario; calls: Scenario[] }) {
-  const [s, setS] = useState(start);
-  return (
-    <LocationPanel
-      scenario={s}
-      onChange={(next) => {
-        calls.push(next);
-        setS(next);
-      }}
-    />
-  );
-}
 
 test("Add a move opens an empty draft; Cancel and Esc leave the scenario untouched", () => {
   fakeServer();

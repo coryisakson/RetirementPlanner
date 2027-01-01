@@ -1,10 +1,9 @@
 import { fireEvent, screen, within } from "@testing-library/react";
-import { useState } from "react";
 import { expect, test } from "vitest";
 import type { AccountPlan, ProjectionResult, Scenario } from "./api";
-import ScenarioForm from "./ScenarioForm";
 import { RESULT, SAMPLE } from "./testFixtures";
 import { fakeServer, openDrawer, openTab, renderWithClient } from "./testServer";
+import { FormHarness } from "./FormHarness";
 
 const HSA: AccountPlan = {
   account: { kind: "hsa", id: "hsa", name: "Family HSA", owner: "taxpayer", balance: "5000" },
@@ -31,19 +30,9 @@ const WITH_LIMIT: ProjectionResult = {
 
 let latest: Scenario | null = null;
 
-function Harness({ initial, result }: { initial: Scenario; result?: ProjectionResult }) {
-  const [scenario, setScenario] = useState(initial);
-  return (
-    <ScenarioForm
-      scenario={scenario}
-      onChange={(s) => {
-        latest = s;
-        setScenario(s);
-      }}
-      result={result}
-    />
-  );
-}
+const Harness = (props: { initial: Scenario; result?: ProjectionResult }) => (
+  <FormHarness {...props} onChange={(s) => (latest = s)} />
+);
 
 function open(result?: ProjectionResult) {
   latest = null;

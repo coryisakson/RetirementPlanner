@@ -6,26 +6,13 @@ import { setChatNotice, type DraftChanged } from "./chatNoticeStore";
 import { navigateHash, onDraftChanged, startEventStream } from "./events";
 import { CHANGED_CLASS, markChanged, snapshotFields } from "./highlightChanged";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, renderWithClient } from "./testServer";
-
-class FakeEventSource {
-  static last: FakeEventSource | null = null;
-  listeners = new Map<string, ((m: MessageEvent<string>) => void)[]>();
-  closed = false;
-  constructor(public url: string) {
-    FakeEventSource.last = this;
-  }
-  addEventListener(type: string, fn: (m: MessageEvent<string>) => void) {
-    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
-  }
-  close() {
-    this.closed = true;
-  }
-  emit(type: string, data: unknown) {
-    const m = { data: JSON.stringify(data) } as MessageEvent<string>;
-    this.listeners.get(type)?.forEach((fn) => fn(m));
-  }
-}
+import {
+  FakeEventSource,
+  fakeServer,
+  legacyLanding,
+  renderWithClient,
+  intercept,
+} from "./testServer";
 
 beforeEach(() => {
   legacyLanding();
@@ -87,16 +74,13 @@ test("the stream applies draft.changed and ui.navigate and closes on cleanup", (
 test("the notice says what chat changed with the headline deltas, and Undo calls the server", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");
-  const undo = server.fetchMock.getMockImplementation()!;
-  server.fetchMock.mockImplementation(async (input, init) => {
-    if (String(input) === "/api/plans/1/undo") {
-      const plan = server.plans.get(1)!.detail;
-      return new Response(
-        JSON.stringify({ change: { rev: 4, source: "ui", summary: "Undid: x" }, plan }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
-    }
-    return undo(input, init);
+  intercept(server, (input) => {
+    if (String(input) !== "/api/plans/1/undo") return undefined;
+    const plan = server.plans.get(1)!.detail;
+    return new Response(
+      JSON.stringify({ change: { rev: 4, source: "ui", summary: "Undid: x" }, plan }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
   });
   renderWithClient(<App />);
   act(() => setChatNotice(change()));

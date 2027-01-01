@@ -4,7 +4,7 @@ import type { ProjectionResult } from "./api";
 import OverviewPage, { type OverviewPageProps } from "./OverviewPage";
 import ProjectionPage from "./ProjectionPage";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer, renderWithClient } from "./testServer";
+import { fakeServer, renderWithClient, intercept } from "./testServer";
 
 /** A synthetic funded plan: heirs, RMDs and Social Security present, no shortfall. */
 const FUNDED: ProjectionResult = {
@@ -344,11 +344,10 @@ function serve() {
   const server = fakeServer();
   server.addPlan("Our plan");
   server.run = () => new Response(JSON.stringify(FUNDED), { status: 200 });
-  const base = server.fetchMock.getMockImplementation()!;
-  server.fetchMock.mockImplementation(async (input, init) =>
+  intercept(server, (input) =>
     String(input) === "/api/projection/run"
       ? new Response(JSON.stringify(EDITED), { status: 200 })
-      : base(input, init),
+      : undefined,
   );
   return server;
 }

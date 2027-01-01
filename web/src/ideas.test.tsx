@@ -10,7 +10,7 @@ import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
 import { weightWord } from "./RecommendationsPanel";
 import { EarlyClaimPanel, LeverPanel, saveRuleText } from "./StrategyViews";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, callsTo, type FakeServer } from "./testServer";
 
 let scrolled: string[] = [];
 beforeEach(() => {
@@ -40,10 +40,7 @@ const selected = () =>
     .filter((t) => t.getAttribute("aria-selected") === "true")
     .map((t) => t.getAttribute("aria-controls"));
 
-const posts = (server: ReturnType<typeof fakeServer>, url: string) =>
-  server.fetchMock.mock.calls.filter(
-    ([u, init]) => String(u) === url && (init as RequestInit | undefined)?.method === "POST",
-  );
+const posts = (server: FakeServer, url: string) => callsTo(server, url, "POST");
 
 test("one Ideas tab replaces Levers and Recommendations, first in Improve", () => {
   const ids = OUTPUT_TABS.map((t) => t.id as string);

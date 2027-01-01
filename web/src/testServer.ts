@@ -687,3 +687,45 @@ export function setPhone(matches: boolean) {
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia;
 }
+
+/** A stand-in for EventSource (install with vi.stubGlobal): records the last one and lets a test emit events. */
+export class FakeEventSource {
+  static last: FakeEventSource | null = null;
+  listeners = new Map<string, ((m: MessageEvent<string>) => void)[]>();
+  closed = false;
+  constructor(public url: string) {
+    FakeEventSource.last = this;
+  }
+  addEventListener(type: string, fn: (m: MessageEvent<string>) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
+  }
+  close() {
+    this.closed = true;
+  }
+  emit(type: string, data: unknown) {
+    const m = { data: JSON.stringify(data) } as MessageEvent<string>;
+    this.listeners.get(type)?.forEach((fn) => fn(m));
+  }
+}
+
+/** Recorded fetch calls to `url` (exact path) with `method`; a call with no method counts as GET. */
+export function callsTo(server: FakeServer, url: string, method = "GET") {
+  return server.fetchMock.mock.calls.filter(
+    ([u, init]) =>
+      String(u) === url && ((init as RequestInit | undefined)?.method ?? "GET") === method,
+  );
+}
+
+/** Answer some requests yourself: `handler` returns a Response, or undefined to fall through to the fake server. */
+export function intercept(
+  server: FakeServer,
+  handler: (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => Response | Promise<Response> | undefined,
+) {
+  const real = server.fetchMock.getMockImplementation()!;
+  server.fetchMock.mockImplementation(
+    async (input, init) => (await handler(input, init)) ?? real(input, init),
+  );
+}

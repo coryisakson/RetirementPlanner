@@ -5,13 +5,13 @@
 // (D-L7). Opening a saved plan writes nothing (the engine is untouched;
 // tests/test_locations_ls5.py pins the sample's projection).
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { LocationProfile, Scenario } from "./api";
-import { LocationPanel } from "./LocationPanel";
 import { applyChanges, libraryChanges } from "./PlaceCard";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
 import { fakeServer, renderWithClient } from "./testServer";
+import { LocationHarness as Harness } from "./FormHarness";
 
 afterEach(() => vi.useRealTimers());
 
@@ -62,19 +62,6 @@ const PLAN: Scenario = {
   domicile_state_id: null,
   home: { value: "500000.00", location_id: MCCALL.id },
 };
-
-function Harness({ start, calls }: { start: Scenario; calls: Scenario[] }) {
-  const [s, setS] = useState(start);
-  return (
-    <LocationPanel
-      scenario={s}
-      onChange={(next) => {
-        calls.push(next);
-        setS(next);
-      }}
-    />
-  );
-}
 
 const status = (id: string) => screen.getByTestId(`place-status-${id}`);
 const today = "2026-12-31"; // the date setupTests pins
