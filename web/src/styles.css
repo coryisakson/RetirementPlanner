@@ -208,6 +208,18 @@ legend {
   margin-bottom: 0;
 }
 
+/* Tax inside the escrow: indented only where the fields stack in one column. */
+@media (max-width: 640px) {
+  .field-part {
+    padding-left: 0.75rem;
+    border-left: 2px solid var(--border);
+  }
+}
+.drawer-body .field-part {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border);
+}
+
 .field-hint {
   display: block;
   margin-bottom: 0.35rem;

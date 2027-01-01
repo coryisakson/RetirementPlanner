@@ -117,7 +117,7 @@ export function housingNotices(s: Scenario): CostNotice[] {
       level: "warn",
       text: `Property tax on your home is not calculated: ${placeName(homeProfile, s.home.location_id)} has no property tax rate.`,
       detail:
-        "Enter the rate in that place, or enter your yearly bill as the escrow’s property tax.",
+        "Enter the rate in that place, or enter your yearly bill as “Yearly property tax in the escrow” on the mortgage.",
       tab: "mortgage",
     });
 
