@@ -170,6 +170,8 @@ class EmployerPlan(_Account):
     plan_type: PlanType = "401k"
     employer: str = ""
     pre_tax: Cents = ZERO
+    # Employer-match part of `pre_tax` (a component, not an extra balance): entry convenience.
+    employer_match: Cents = ZERO
     roth_contributions: Cents = ZERO
     roth_earnings: SignedCents = ZERO
     roth_first_contribution_year: int | None = None
@@ -194,6 +196,8 @@ class EmployerPlan(_Account):
     def _consistent(self) -> Self:
         if self.roth_total < 0 or self.after_tax_total < 0:
             raise ValueError(f"{self.id}: a plan sub-balance cannot be negative")
+        if self.employer_match > self.pre_tax:
+            raise ValueError(f"{self.id}: employer match cannot exceed the pre-tax balance")
         if (
             self.roth_employer_contributions
             and not self.features.allows_roth_employer_contributions
