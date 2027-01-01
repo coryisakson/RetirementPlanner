@@ -111,7 +111,7 @@ test("a saved heir keeps their exact birth date and is not rewritten by opening 
     render(<EstateHarness start={start} onScenario={(s) => (last = s)} />);
     fireEvent.click(screen.getByRole("button", { name: "Edit Jo" }));
     const dialog = screen.getByRole("dialog", { name: "Jo" });
-      expect(within(dialog).getByLabelText("Age today")).toHaveValue(SAMPLE.start_year - 1990);
+    expect(within(dialog).getByLabelText("Age today")).toHaveValue(SAMPLE.start_year - 1990);
     expect(within(dialog).getByLabelText("Birth date")).toHaveValue("1990-06-15");
     expect(last).toBeNull();
     expect(screen.queryByRole("button", { name: "Duplicate Jo" })).toBeNull();
