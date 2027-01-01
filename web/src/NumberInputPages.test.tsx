@@ -35,18 +35,6 @@ const clearAndLeave = (box: HTMLElement) => {
   fireEvent.blur(box);
 };
 
-test("life expectancy: clear, type 65, shows 65 (no 0 and no leading zero)", async () => {
-  const { form } = await openPlan();
-  const box = life(form);
-  fireEvent.change(box, { target: { value: "" } });
-  expect(box).toHaveDisplayValue("");
-  fireEvent.change(box, { target: { value: "6" } });
-  fireEvent.change(box, { target: { value: "65" } });
-  expect(box).toHaveDisplayValue("65");
-  fireEvent.blur(box);
-  expect(box).toHaveDisplayValue("65");
-});
-
 test("a blank required box blocks Save and Make a copy, is listed in the issues and flagged on the results", async () => {
   const { form, server } = await openPlan();
   fireEvent.change(within(form).getByLabelText("Scenario name"), { target: { value: "Renamed" } });

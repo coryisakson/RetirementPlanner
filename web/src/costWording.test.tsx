@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { expect, test, vi } from "vitest";
 import type { BudgetYear, ProjectionResult, Scenario, YearRow } from "./api";
 import BudgetTotals, { budgetTotalSummary, YEARLY_COSTS_NOTE } from "./BudgetTotals";
-import { EXPLAINERS, HELP, SPENDING_NOTE } from "./help";
+import { EXPLAINERS, HELP } from "./help";
 import { lifetimeIncomeTax } from "./incomeTax";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
@@ -181,13 +181,6 @@ test("the Budget bar's table is Yearly costs in the five buckets, adding up to t
   expect(within(table).getByRole("rowheader", { name: "Yearly costs" })).toBeInTheDocument();
   expect(budgetTotalSummary(BUDGETED, false)).toMatch(/^Yearly costs \$92,500\/yr in 2026$/);
   expect(box).toHaveTextContent(YEARLY_COSTS_NOTE);
-});
-
-test("one note says what spending leaves out, and it has no by-phase or rising-with-spending text", () => {
-  expect(SPENDING_NOTE).toMatch(/health premiums/);
-  expect(SPENDING_NOTE).toMatch(/out-of-pocket medical/);
-  expect(SPENDING_NOTE).toMatch(/Medicare Part B/);
-  expect(SPENDING_NOTE).not.toMatch(/by phase/);
 });
 
 test("the early-withdrawal tax column says it is already inside Federal tax", () => {

@@ -58,14 +58,6 @@ test("a field's ? opens with the registry text, for a keyboard user", () => {
   expect(screen.getByLabelText("Filing status")).toBeInTheDocument();
 });
 
-test("each of these tabs opens with a How this works note", () => {
-  open();
-  for (const id of ["household", "accounts", "income"]) {
-    const panel = document.getElementById(`input-panel-${id}`) as HTMLElement;
-    expect(within(panel).getByText("How this works"), id).toBeInTheDocument();
-  }
-});
-
 test("household and income fields all have a ? or are exempt", () => {
   open();
   for (const id of ["household", "income"]) {

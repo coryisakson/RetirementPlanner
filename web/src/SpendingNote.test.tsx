@@ -25,6 +25,8 @@ test("the note says what the plan already calculates and what to enter", () => {
   // Premiums are now charged by the engine (schema 26), so the note says to leave them out.
   expect(SPENDING_NOTE).not.toMatch(/include what you pay in everyday spending/);
   expect(SPENDING_NOTE).toContain("Health costs");
+  expect(SPENDING_NOTE).toMatch(/Medicare Part B/);
+  expect(SPENDING_NOTE).not.toMatch(/by phase/);
 });
 
 test("the note shows in the Spending tab", async () => {

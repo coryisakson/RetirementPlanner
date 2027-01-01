@@ -118,6 +118,8 @@ test("the waterfall thresholds show plain names and room; the technical names si
   expect(table).toHaveTextContent("$2,600 left");
   expect(table).not.toHaveTextContent("FPL");
   expect(table).not.toHaveTextContent("−");
+  const ruleIds = RESULT.rows.flatMap((r) => r.waterfall.thresholds.map((t) => t.rule));
+  for (const rule of new Set(ruleIds)) expect(within(table).queryByText(rule)).toBeNull();
   expect(screen.getByText("Income you can have tax-free (your deductions)")).toBeInTheDocument();
   expect(screen.getByText("Tax-free room left")).toBeInTheDocument();
   expect(screen.getByText("RMD above the tax-free amount")).toBeInTheDocument();

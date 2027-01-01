@@ -196,6 +196,7 @@ test("an open item's footer: Delete on the left, Done, and undo back to how it o
   expect(latest).toEqual(ITEMS);
   expect(screen.getByRole("dialog", { name: "Alpha" })).toBeInTheDocument();
 
+  expect(screen.getByRole("button", { name: "Done" })).not.toHaveClass("secondary");
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("button", { name: "Edit Alpha" })).toHaveFocus();

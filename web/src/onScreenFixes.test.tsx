@@ -7,7 +7,7 @@ import { CapStrategyCompare } from "./ComparePage";
 import { describeReturnPath } from "./format";
 import { stableText } from "./sameStrategy";
 import StrategyPanel from "./StrategyPanel";
-import { ComparePanel, WaterfallView } from "./StrategyViews";
+import { ComparePanel } from "./StrategyViews";
 import { RESULT, SAMPLE } from "./testFixtures";
 import { fakeServer, renderWithClient } from "./testServer";
 import YearTable from "./YearTable";
@@ -90,12 +90,4 @@ test("exactly the preset in force is marked pressed", () => {
   expect(pressed()).toHaveLength(1);
   fireEvent.click(group.getByRole("button", { name: "Stay under the ACA 400% line" }));
   expect(pressed().map((b) => b.textContent)).toEqual(["Stay under the ACA 400% line ✓"]);
-});
-
-test("rule ids sit in the waterfall's math fold, not in the thresholds table", () => {
-  render(<WaterfallView rows={RESULT.rows} />);
-  const table = screen.getByRole("table", { name: "Thresholds near the household" });
-  const rules = RESULT.rows.flatMap((r) => r.waterfall.thresholds.map((t) => t.rule));
-  for (const rule of new Set(rules)) expect(within(table).queryByText(rule)).toBeNull();
-  expect(screen.getByText(/Show the math: rules behind these thresholds/)).toBeInTheDocument();
 });

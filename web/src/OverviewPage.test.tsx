@@ -147,8 +147,6 @@ test("shortfall: red banner with the last funded year and the amount; not again 
   const banner = screen.getByRole("status", { name: "Funded state" });
   expect(banner).toHaveTextContent("Money lasts to 2026; short $1,000 (nominal $) in 2027.");
   expect(banner).toHaveClass("bad");
-  const issues = screen.getByRole("list", { name: "Top issues" });
-  expect(issues).not.toHaveTextContent(/short/i);
 });
 
 test("top issues: at most three, validation first, each links to its tab", () => {

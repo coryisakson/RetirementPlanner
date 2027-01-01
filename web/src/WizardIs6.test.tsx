@@ -273,20 +273,6 @@ test("step 1: Already retired clears the stop date and wages", async () => {
   expect(server.wizardDraft?.scenario.taxpayer.wages).toBe("0.00");
 });
 
-test("step 3 leaves out the Social Security strategy switches", async () => {
-  fakeServer();
-  renderWizard();
-  await screen.findByRole("heading", { name: "About you" });
-  fireEvent.click(
-    within(screen.getByRole("list", { name: "Steps" })).getByRole("button", {
-      name: "Income and Social Security",
-    }),
-  );
-  expect(screen.getByRole("heading", { name: "Income and Social Security" })).toBeInTheDocument();
-  expect(screen.queryByText(/never claim/i)).toBeNull();
-  expect(screen.queryByText(/claim as early as possible/i)).toBeNull();
-});
-
 test("step 2 says which statement to use and keeps a running total", async () => {
   fakeServer();
   renderWizard();
@@ -362,18 +348,6 @@ test("review: Create plan comes first, a checklist names each step, details are 
   // "Go to step" names its step.
   expect(screen.getAllByRole("button", { name: "Go to Your savings" }).length).toBeGreaterThan(0);
   expect(screen.queryByRole("button", { name: "Print" })).toBeNull();
-});
-
-test("the projection strip says what is left at the end, not 'Net to heirs'", async () => {
-  fakeServer();
-  window.sessionStorage.setItem(
-    DRAFT_KEY,
-    JSON.stringify({ ...SAMPLE, spouse: null, filing_status: "single" }),
-  );
-  renderWizard();
-  const strip = await screen.findByRole("region", { name: "Projection so far" }, { timeout: 3000 });
-  expect(strip).toHaveTextContent(/Left at the end/);
-  expect(strip).not.toHaveTextContent(/heirs/i);
 });
 
 // --- home ------------------------------------------------------------------------------------

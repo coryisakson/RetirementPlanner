@@ -125,6 +125,8 @@ const COMPARE = "Compare: claim at 62 and reinvest vs spend directly";
 test("the comparison renders the table rows, breakeven text, and n/a past the plan", async () => {
   fakeServer();
   render(wrap(<EarlyClaimPanel scenario={SAMPLE} />));
+  expect(screen.getByRole("button", { name: COMPARE })).toBeEnabled();
+  expect(screen.queryByTestId("early-claim-blocker")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: COMPARE }));
   const table = await screen.findByRole("table", { name: "Claim at 62 and reinvest vs baseline" });
   const rows = within(table).getAllByRole("row");
@@ -195,11 +197,4 @@ test("the comparison is disabled, with a reason, without a PIA or with never-cla
   expect(screen.getByTestId("early-claim-blocker")).toHaveTextContent(
     /Never claim Social Security/,
   );
-});
-
-test("the comparison is enabled for a plan with a PIA", () => {
-  fakeServer();
-  render(wrap(<EarlyClaimPanel scenario={SAMPLE} />));
-  expect(screen.getByRole("button", { name: COMPARE })).toBeEnabled();
-  expect(screen.queryByTestId("early-claim-blocker")).toBeNull();
 });

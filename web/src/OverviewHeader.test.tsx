@@ -100,6 +100,8 @@ test("has no collapse button: metrics are at the left, issues and run status sit
   const end = banner().querySelector(".ov-end")!;
   expect(within(end as HTMLElement).getByRole("button", { name: /2 issues/ })).toBeVisible();
   expect(within(end as HTMLElement).getByText("Updated")).toBeVisible();
+  expect(metrics.nextElementSibling?.classList.contains("ov-funded")).toBe(true);
+  expect(metrics.nextElementSibling?.nextElementSibling?.classList.contains("ov-end")).toBe(true);
   // Order in the bar: metrics, then the right-hand group.
   expect(metrics.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
@@ -117,18 +119,6 @@ test("Re-run shows only when the last run errored or the result is stale", () =>
   // While the rerun is in flight the button is still there but cannot be pressed twice.
   rerender(<OverviewHeader {...props({ onRerun, stale: true, status: "calculating" })} />);
   expect(within(end()).getByRole("button", { name: "Re-run" })).toBeDisabled();
-});
-
-// jsdom does no layout, so the layout contract is checked on the class structure and the base rules.
-test("the three metrics come first, then the funded block, then the status group", () => {
-  const { container } = render(<OverviewHeader {...props()} />);
-  const metrics = container.querySelector(".ov-metrics")!;
-  const blocks = Array.from(metrics.children);
-  expect(blocks).toHaveLength(3);
-  expect(blocks.every((b) => b.classList.contains("ov-metric"))).toBe(true);
-  const funded = metrics.nextElementSibling;
-  expect(funded?.classList.contains("ov-funded")).toBe(true);
-  expect(funded?.nextElementSibling?.classList.contains("ov-end")).toBe(true);
 });
 
 test("metrics sit flush left, the funded text takes and centers the middle, and never clips", () => {

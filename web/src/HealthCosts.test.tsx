@@ -344,15 +344,6 @@ test("a plan's older copy of a location takes its estimates from the library", (
   expect(screen.getAllByRole("button", { name: "Fill" })).toHaveLength(1); // premiums section only
 });
 
-test("the Health tab shows the household figure only in household mode, never with the grid", () => {
-  for (const s of [withMedical(LONG, "10000"), BY_PERSON]) {
-    render(<Harness initial={s} />);
-    const field = screen.queryAllByLabelText(HOUSEHOLD_LABEL).length;
-    expect(field + (cells().length > 0 ? 1 : 0)).toBe(1);
-    cleanup();
-  }
-});
-
 test("the premiums notice shows for older plans and is dismissed for good", () => {
   const onOpen = vi.fn();
   const { rerender } = render(

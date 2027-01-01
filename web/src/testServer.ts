@@ -32,7 +32,7 @@ import { valueLabel } from "./placeLabels";
 
 /** The server's place check, simplified: every empty value (Medicaid only for a US place), an
  * amount unless it is the Medicaid yes/no or a list of bands (a table). */
-export function inspectPlace(p: LocationProfile): LocationEntry {
+function inspectPlace(p: LocationProfile): LocationEntry {
   const unverified: LocationEntry["unverified"] = [];
   const walk = (node: unknown, path: string) => {
     if (node === null || typeof node !== "object") return;
@@ -55,7 +55,7 @@ export function inspectPlace(p: LocationProfile): LocationEntry {
 }
 
 /** Synthetic ACA metrics for the two sides of the fake strategy comparison. */
-export const ACA_A: AcaMetrics = {
+const ACA_A: AcaMetrics = {
   lifetime_aca_credit: "10000",
   lifetime_aca_cliff_loss: "12036",
   over_aca_cliff_years: [2027],
@@ -66,7 +66,7 @@ export const ACA_A: AcaMetrics = {
   working_year_conversions: "0",
   retired_year_conversions: "0",
 };
-export const ACA_B: AcaMetrics = {
+const ACA_B: AcaMetrics = {
   lifetime_aca_credit: "25000",
   lifetime_aca_cliff_loss: "0",
   over_aca_cliff_years: [],

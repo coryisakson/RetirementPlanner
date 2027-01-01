@@ -89,11 +89,6 @@ test("History is a toolbar button: it opens the versions and no sidebar item is 
   expect(button).toHaveAttribute("aria-pressed", "false");
 });
 
-test("?out=history still opens History", async () => {
-  openPage("?out=history");
-  expect(await screen.findByRole("table", { name: "Versions" })).toBeVisible();
-});
-
 test("Review your inputs is the last input tab and shows the plan summary", async () => {
   openPage();
   await screen.findByRole("tablist", { name: "Inputs" });

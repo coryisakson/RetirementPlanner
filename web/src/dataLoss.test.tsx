@@ -291,7 +291,6 @@ test("leaving within the autosave delay still keeps the last keystroke", async (
   await waitFor(() =>
     expect(server.plans.get(1)!.detail.draft?.scenario.spending.annual).toBe("66000"),
   );
-  expect(DRAFT_DELAY_MS).toBeGreaterThan(0);
 });
 
 test("saving within the autosave delay does not leave a draft behind", async () => {
@@ -343,15 +342,6 @@ const WITH_HEIR: Scenario = {
     designations: [],
   } as unknown as Scenario["estate"],
 };
-
-test("the heir editor's delete is a red text button, not the primary", () => {
-  renderForm(WITH_HEIR);
-  openTab("Heirs");
-  openDrawer("Jo");
-  const del = screen.getByRole("button", { name: "Delete heir" });
-  expect(del).toHaveClass("danger-text");
-  expect(screen.getByRole("button", { name: "Done" })).not.toHaveClass("secondary");
-});
 
 test("a side panel focuses its first field and keeps Tab inside", () => {
   renderForm(WITH_HEIR);

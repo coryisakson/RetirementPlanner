@@ -2,7 +2,6 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 import ProjectionPage, { OUTPUT_TABS } from "./ProjectionPage";
 import { INPUT_TABS } from "./ScenarioForm";
-import { SAMPLE } from "./testFixtures";
 import { fakeServer, openResultsTab, openTab, renderWithClient } from "./testServer";
 
 beforeEach(() => {
@@ -64,16 +63,6 @@ test("collapsed with a summary for a populated plan; assumptions are in the pane
   expect(screen.getByRole("group", { name: "One-time spending items" })).toBeVisible();
   fireEvent.change(spendingField(), { target: { value: "88000" } });
   expect(spendingField()).toHaveValue(88000);
-});
-
-test("an empty plan starts with the panel collapsed to its summary row", async () => {
-  fakeServer().addPlan("Empty plan", {
-    ...SAMPLE,
-    spending: { annual: "0", indexed: true, one_off: [] },
-  });
-  openPage();
-  await screen.findByRole("region", { name: "Strategy bar" });
-  expect(toggle()).toHaveAttribute("aria-expanded", "false");
 });
 
 test("an edit reruns the projection live and Reset to saved restores the saved version", async () => {

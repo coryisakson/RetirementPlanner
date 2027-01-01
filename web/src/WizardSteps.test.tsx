@@ -76,6 +76,8 @@ test("Income: wages and Social Security; the strategy switches are not asked her
   });
   expect(screen.queryByLabelText(/Never claim Social Security/)).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/Claim as early as possible/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/never claim/i)).toBeNull();
+  expect(screen.queryByText(/claim as early as possible/i)).toBeNull();
   expect(
     screen.queryByLabelText("A state that still taxes you after you leave"),
   ).not.toBeInTheDocument();

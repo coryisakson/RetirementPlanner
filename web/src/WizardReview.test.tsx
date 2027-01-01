@@ -128,5 +128,6 @@ test("Projection so far is hidden until accounts exist, then follows the draft",
   const strip = await screen.findByRole("region", { name: "Projection so far" }, { timeout: 3000 });
   await waitFor(() => expect(strip).toHaveTextContent("Funded through 2027"), { timeout: 3000 });
   expect(strip).toHaveTextContent("Left at the end");
+  expect(strip).not.toHaveTextContent(/heirs/i);
   expect(strip).toHaveTextContent("$395,000");
 });
