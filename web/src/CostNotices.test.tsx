@@ -76,9 +76,39 @@ test("Housing tab: the escrow and ownership notes follow the inputs", () => {
   );
 
   // Escrow property tax to 0: the planner's own calculation is used, so the escrow note goes.
-  fireEvent.change(screen.getByLabelText(/of which property tax/), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Yearly property tax in the escrow"), {
+    target: { value: "0" },
+  });
   expect(screen.queryByRole("note", { name: ESCROW })).toBeNull();
   expect(screen.queryByRole("note", { name: HOME_TAX })).toBeNull();
+});
+
+test("Housing tab: the escrow tax box is labelled, ordered and described as part of the escrow", () => {
+  fakeServer();
+  wrap(<LocationPanel scenario={WITH_HOME} onChange={() => {}} />);
+  const tax = screen.getByLabelText("Yearly property tax in the escrow");
+  expect(screen.getByLabelText("Yearly escrow total (tax + insurance)")).toBeTruthy();
+  expect(screen.getByLabelText(/^Monthly payment/)).toBeTruthy();
+  // The hint is visible, outside the label, and describes the box.
+  expect(screen.getByText(/Part of the escrow total, not extra/)).toBeVisible();
+  expect(tax).toHaveAccessibleDescription(/Part of the escrow total, not extra/);
+  // DOM order of the first six boxes.
+  const names = screen
+    .getAllByRole("spinbutton")
+    .map((el) => (el as HTMLInputElement).labels?.[0]?.firstChild?.textContent);
+  const first = names.indexOf("Balance owed");
+  expect(names.slice(first, first + 6)).toEqual([
+    "Balance owed",
+    "Annual rate (%)",
+    "Monthly payment (P&I)",
+    "Months left",
+    "Yearly escrow total (tax + insurance)",
+    "Yearly property tax in the escrow",
+  ]);
+  // Blank is an error, by the new name.
+  fireEvent.change(tax, { target: { value: "" } });
+  fireEvent.blur(tax);
+  expect(screen.getByText("Yearly property tax in the escrow is required")).toBeTruthy();
 });
 
 test("Housing tab: a home at a location with no rate and no escrow tax warns", () => {

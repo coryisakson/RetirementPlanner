@@ -31,12 +31,15 @@ export function Field({
   help,
   inline,
   hint,
+  hintId,
   children,
 }: {
   label: string;
   /** Id of the field's entry in the help registry. */
   help?: string;
   inline?: boolean;
+  /** Id for the hint span, so the box can point `aria-describedby` at it. */
+  hintId?: string;
   /** A short grey line under the box ("age 62"), outside the label so the field's name stays
    * its label. */
   hint?: ReactNode;
@@ -53,7 +56,11 @@ export function Field({
   return (
     <div className="field-with-hint">
       {field}
-      {hint !== null && hint !== "" && <span className="field-hint">{hint}</span>}
+      {hint !== null && hint !== "" && (
+        <span id={hintId} className="field-hint">
+          {hint}
+        </span>
+      )}
     </div>
   );
 }
@@ -183,6 +190,7 @@ export function MoneyBox({
   placeholder?: string;
   "data-path"?: string;
   "aria-label"?: string;
+  "aria-describedby"?: string;
 }) {
   return (
     <NumberInput
@@ -206,6 +214,7 @@ export function MoneyBox({
 export function MoneyInput({
   label,
   help,
+  hint,
   ...box
 }: {
   label: string;
@@ -216,11 +225,14 @@ export function MoneyInput({
   /** Blank is allowed and passed on as "" (default: a blank box is an error). */
   nullable?: boolean;
   help?: string;
+  /** A visible line under the box; the box is described by it. */
+  hint?: ReactNode;
   placeholder?: string;
 }) {
+  const hintId = useId();
   return (
-    <Field label={label} help={help}>
-      <MoneyBox {...box} />
+    <Field label={label} help={help} hint={hint} hintId={hintId}>
+      <MoneyBox {...box} aria-describedby={hint ? hintId : undefined} />
     </Field>
   );
 }

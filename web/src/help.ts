@@ -638,8 +638,9 @@ export const HELP: Record<string, HelpEntry> = {
     short: "Property tax and insurance paid through the lender, per year in dollars.",
   },
   "mortgage.escrow_property_tax": {
-    short: "The part of the escrow that is property tax, per year in dollars.",
-    long: "With a home entered, this is its real property-tax bill: it replaces the planner's own calculation, so the tax is counted once. 0: the planner calculates it from the home's location.",
+    short:
+      "Your yearly property-tax bill, if your lender pays it from the escrow. It is part of the escrow total, not added to it. 0: the planner works out the tax from the home's location.",
+    long: "What you enter replaces the planner's own calculation, so the tax is counted once. Pay the tax yourself, not through the lender? Leave 0. It cannot be more than the escrow total.",
   },
   "mortgage.remaining_months": { short: "Months of payments left on the loan." },
   "mortgage.policy": {

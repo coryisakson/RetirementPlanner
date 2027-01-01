@@ -17,7 +17,7 @@ import { BUCKET_LABEL, BUCKETS, budgetBuckets, type Bucket } from "./costBuckets
 import CostNotices from "./CostNotices";
 import { effectiveTimeline, housingNotices, planEnd } from "./costWarnings";
 import Explainer from "./Explainer";
-import { Check, Field, MoneyBox, MoneyInput, PercentBox, type MoneyPer } from "./FormFields";
+import { Check, Field, MoneyBox, MoneyInput, PercentBox } from "./FormFields";
 import { isAmount, money } from "./format";
 import HelpTip from "./HelpTip";
 import { calcPayment, paymentMismatch } from "./mortgageMath";
@@ -561,22 +561,13 @@ function MortgageFields({
         <Field label="Annual rate (%)" help="mortgage.annual_rate">
           <PercentBox min={0} value={m.annual_rate} onChange={(v) => setM({ annual_rate: v })} />
         </Field>
-        {(
-          [
-            ["monthly_payment", "Monthly payment (P&I)", "mortgage.monthly_payment", "mo"],
-            ["escrow_annual", "Escrow a year (tax + insurance)", "mortgage.escrow_annual", "yr"],
-            ["escrow_property_tax", "of which property tax", "mortgage.escrow_property_tax", "yr"],
-          ] as [keyof MortgageDraft, string, string, MoneyPer][]
-        ).map(([k, label, help, per]) => (
-          <MoneyInput
-            key={k}
-            label={label}
-            help={help}
-            per={per}
-            value={m[k] ?? ""}
-            onChange={(v) => setM({ [k]: v })}
-          />
-        ))}
+        <MoneyInput
+          label="Monthly payment (P&I)"
+          help="mortgage.monthly_payment"
+          per="mo"
+          value={m.monthly_payment ?? ""}
+          onChange={(v) => setM({ monthly_payment: v })}
+        />
         <Field label="Months left" help="mortgage.remaining_months">
           <NumberInput
             inputMode="numeric"
@@ -584,6 +575,23 @@ function MortgageFields({
             onValue={(n) => setM({ remaining_months: n })}
           />
         </Field>
+        <MoneyInput
+          label="Yearly escrow total (tax + insurance)"
+          help="mortgage.escrow_annual"
+          per="yr"
+          value={m.escrow_annual ?? ""}
+          onChange={(v) => setM({ escrow_annual: v })}
+        />
+        <div className="field-part">
+          <MoneyInput
+            label="Yearly property tax in the escrow"
+            help="mortgage.escrow_property_tax"
+            per="yr"
+            hint="Part of the escrow total, not extra. 0: the planner works it out from the home's location."
+            value={m.escrow_property_tax ?? ""}
+            onChange={(v) => setM({ escrow_property_tax: v })}
+          />
+        </div>
       </div>
       <PaymentHint m={m} setM={setM} />
       <div className="row">
