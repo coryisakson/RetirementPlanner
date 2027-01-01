@@ -235,8 +235,9 @@ paths (seed stored; a "fixed" market model runs the lognormal Monte Carlo), so c
 Scores weigh lifetime after-tax spending, success rate, spending stability, value to heirs and the
 10th-percentile ending balance; dollar metrics are divided by the plan's own lifetime spending so the
 weights are comparable. The search is coordinate-wise (one decision at a time in a fixed order, not a
-full cross product) and stops at `RECOMMEND_MAX_SECONDS` (default 300) with a "search truncated"
-flag. Each card shows the chosen setting, the reason, the runner-up, the score gap (absolute and
+full cross product) and runs to the end in one go (a large plan can take many minutes; it keeps
+running if you leave the page, and reopening the panel picks it up). *Stop* ends it with the partial
+result and a "search truncated" flag, as does the runaway limit `RECOMMEND_MAX_SECONDS` (default 3600). Each card shows the chosen setting, the reason, the runner-up, the score gap (absolute and
 relative), a close-call badge when the gap is under 0.005, and the ranked candidates. Derived figures
 (brokerage needed for the bridge to 59½, cliff targets per location, spending settings in the
 location's currency) come from the fixed-return projection of the recommended plan.

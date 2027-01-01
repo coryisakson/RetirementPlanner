@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { RecommendRequest } from "./api";
 import ProjectionPage from "./ProjectionPage";
-import { PRESETS } from "./testRecommend";
+import { PRESETS, recommendationRun } from "./testRecommend";
 import {
   SAVE_BUTTON,
   fakeServer,
@@ -129,4 +129,28 @@ test("editing the recommendation weights does not rerun the projection", async (
   expect(runs()).toBe(before);
   // The edit is still an unsaved plan change.
   expect(screen.getByRole("button", SAVE_BUTTON)).toBeEnabled();
+});
+
+test("recommendations: a run still going is picked up on load and can be stopped", async () => {
+  const server = fakeServer();
+  server.addPlan("Our plan");
+  const run = recommendationRun(1, 1, 1, PRESETS.balanced);
+  run.status = "running";
+  run.result = null;
+  run.evaluations = 7;
+  server.recRuns.set(1, run);
+  wrap(<ProjectionPage planId={1} />);
+  await screen.findByRole("form", { name: "Scenario" });
+  openTab("Ideas");
+  const panel = await screen.findByRole("region", { name: "Recommendations panel" });
+  expect(
+    await within(panel).findByText(/7 of up to .* candidates · elapsed \d+:\d\d/),
+  ).toBeVisible();
+  expect(within(panel).getByText(/keeps running on the server if you leave/)).toBeVisible();
+  expect(within(panel).getByRole("button", { name: "Searching…" })).toBeDisabled();
+  fireEvent.click(within(panel).getByRole("button", { name: /Stop and use what is found/ }));
+  await waitFor(() => expect(server.recStops).toEqual([1]));
+  await waitFor(() =>
+    expect(within(panel).getByRole("button", { name: "Run recommendations" })).toBeEnabled(),
+  );
 });

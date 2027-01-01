@@ -7,6 +7,7 @@ import {
   getRecommendation,
   listRecommendations,
   startRecommendation,
+  stopRecommendation,
   type LocationRecommendation,
   type RecDecision,
   type RecMetrics,
@@ -520,6 +521,13 @@ function History({
   );
 }
 
+/** "m:ss" since a server timestamp (no zone suffix means UTC). */
+function elapsed(createdAt: string, now: number): string {
+  const t = Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(createdAt) ? createdAt : `${createdAt}Z`);
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 /** Recommendations for a saved version: weights (saved with the plan), run with progress, the
  * working-years and per-location retirement recommendations with reason, runner-up, score gap
  * and the math, the history of earlier runs with a diff, and "apply as new version". */
@@ -544,7 +552,18 @@ export default function RecommendationsPanel({
     staleTime: Infinity,
   });
   const client = useQueryClient();
-  const [runId, setRunId] = useState<number | null>(null);
+  // The same list (and cache entry) as the History fold below.
+  const stored = useQuery({
+    queryKey: ["recommendations", saved?.planId],
+    queryFn: () => listRecommendations(saved!.planId),
+    enabled: saved !== null,
+  });
+  // Reloading the page: pick up this version's run that is still going.
+  const going = stored.data?.find(
+    (x) => x.version === saved?.version && (x.status === "queued" || x.status === "running"),
+  );
+  const [picked, setRunId] = useState<number | null>(null);
+  const runId = picked ?? going?.id ?? null;
   const start = useMutation({
     mutationFn: () =>
       startRecommendation(saved!.planId, saved!.version, {
@@ -568,6 +587,10 @@ export default function RecommendationsPanel({
     },
   });
   const r = run.data;
+  const stop = useMutation({
+    mutationFn: () => stopRecommendation(runId!),
+    onSuccess: (x) => client.setQueryData(["recommendation", runId], x),
+  });
   const blocked = useNumberBlocked();
   const running =
     start.isPending || (r !== undefined && (r.status === "queued" || r.status === "running"));
@@ -575,12 +598,12 @@ export default function RecommendationsPanel({
     onRunning?.(running);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- report changes only
   }, [running]);
-  // The same list (and cache entry) as the History fold below.
-  const stored = useQuery({
-    queryKey: ["recommendations", saved?.planId],
-    queryFn: () => listRecommendations(saved!.planId),
-    enabled: saved !== null,
-  });
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [running]);
   const changes = r?.status === "done" ? r.result?.changes.length : undefined;
   const earlier = stored.data?.length ?? 0;
   const answer = running
@@ -592,7 +615,7 @@ export default function RecommendationsPanel({
           ? "Every setting as entered is already the best candidate."
           : `The best-ranked plan changes ${changes} setting${changes === 1 ? "" : "s"} from what you entered (listed below); you can apply it as a new version.`
         : earlier > 0
-          ? `${earlier} earlier run${earlier === 1 ? " is" : "s are"} stored: open one from History below, or run again.`
+          ? `${earlier} earlier run${earlier === 1 ? " is" : "s are"} stored: open one from History below, or start a new run.`
           : `Not run yet: ranks whole candidate plans, for the working years and each place you retire, by what matters to you.`;
   return (
     <section className="panel" aria-label="Recommendations panel">
@@ -622,14 +645,26 @@ export default function RecommendationsPanel({
           </button>
           <BlockedNote what="Running" />
           {r && running && (
-            <label className="field">
-              <span>
-                Progress: {r.evaluations} of up to {r.max_evaluations} candidates
-              </span>
-              <progress value={r.evaluations} max={r.max_evaluations} />
-            </label>
+            <>
+              <label className="field">
+                <span>
+                  Progress: {r.evaluations} of up to {r.max_evaluations} candidates · elapsed{" "}
+                  {elapsed(r.created_at, now)}
+                </span>
+                <progress value={r.evaluations} max={r.max_evaluations} />
+              </label>
+              <button type="button" onClick={() => stop.mutate()} disabled={stop.isPending}>
+                Stop and use what is found so far
+              </button>
+            </>
           )}
         </div>
+      )}
+      {running && (
+        <p className="muted">
+          A large plan can take many minutes. The search keeps running on the server if you leave
+          this page; come back and it picks up where it is.
+        </p>
       )}
       {(start.error ?? run.error) && (
         <p role="alert" className="error">
