@@ -257,6 +257,23 @@ class RecommendationRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
+class RecommendCandidate(Base):
+    """The metrics of one evaluated recommendation candidate. A pure function of the primary key
+    (candidate scenario hash, path-set hash, engine version, rules hash), so a later run reuses it
+    and a version or rules change is a clean miss. `metrics_json` holds exact decimal strings.
+    `run_id` only says which run wrote it (informational, no foreign key: it outlives the run)."""
+
+    __tablename__ = "recommend_candidate"
+
+    scenario_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    paths_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    engine_version: Mapped[str] = mapped_column(String(50), primary_key=True)
+    rules_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    metrics_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class AppSetting(Base):
     """Small per-install switches (key to text value), e.g. `update_check`."""
 

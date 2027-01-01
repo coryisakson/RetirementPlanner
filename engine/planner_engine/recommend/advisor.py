@@ -74,6 +74,7 @@ from planner_engine.recommend.score import (
     scale_of,
     score,
 )
+from planner_engine.recommend.store import CandidateStore, NoStore
 from planner_engine.rules.models import TaxRules
 from planner_engine.simulate.models import PathOutcome
 from planner_engine.simulate.run import build_paths, evaluate_serial, fixed_search
@@ -162,6 +163,7 @@ class SearchStats:
 
     memo_hits: int = 0
     evaluated: int = 0
+    store_hits: int = 0  # answered from the candidate store: a logical run, not a physical one
 
 
 class _Search:
@@ -175,7 +177,9 @@ class _Search:
         should_stop: ShouldStop,
         progress: Progress,
         upper: int,
+        store: CandidateStore,
     ) -> None:
+        self.store = store
         self.paths = paths
         self.phash = phash
         self.evaluate = evaluate
@@ -194,19 +198,26 @@ class _Search:
         if h in self.evaluated:
             self.stats.memo_hits += 1
             return h, self.evaluated[h]
-        if self.runs and self.should_stop():
+        m = self.store.get(h, self.phash)
+        # A stored candidate costs no evaluation, so the clock does not stop it; it still counts
+        # as a run, so a resumed search walks the same path and ends where a cold one would.
+        if m is None and self.runs and self.should_stop():
             self.stopped = "the time limit was reached"
             return h, None
         if self.runs >= self.request.max_candidates:
             self.stopped = f"the limit of {self.request.max_candidates} candidate runs was reached"
             return h, None
-        outs = self.evaluate(scenario, self.paths)
-        if len(outs) != len(self.paths):
-            raise RuntimeError("a candidate did not run on every path of the shared set")
-        m = metrics(outs)
+        if m is None:
+            outs = self.evaluate(scenario, self.paths)
+            if len(outs) != len(self.paths):
+                raise RuntimeError("a candidate did not run on every path of the shared set")
+            m = metrics(outs)
+            self.store.put(h, self.phash, m)
+            self.stats.evaluated += 1
+        else:
+            self.stats.store_hits += 1
         self.evaluated[h] = m
         self.runs += 1
-        self.stats.evaluated += 1
         self.progress(self.runs, self.upper)
         return h, m
 
@@ -221,6 +232,7 @@ def recommend(
     should_stop: ShouldStop = lambda: False,
     progress: Progress = lambda done, total: None,
     stats: SearchStats | None = None,
+    store: CandidateStore | None = None,
 ) -> RecommendationResult:
     request = request or RecommendRequest()
     settings = scenario.recommendation
@@ -246,7 +258,17 @@ def recommend(
         request.max_candidates,
         1 + request.passes * sum(1 + len(s.options(base)) for s in specs if not s.not_applicable),
     )
-    search = _Search(paths, phash, evaluate, request, min_success, should_stop, progress, upper)
+    search = _Search(
+        paths,
+        phash,
+        evaluate,
+        request,
+        min_success,
+        should_stop,
+        progress,
+        upper,
+        store or NoStore(),
+    )
     base_hash, ref = search.run(base)
     assert ref is not None
     scale = scale_of(ref, _start_portfolio(base))
@@ -276,6 +298,7 @@ def recommend(
             )
     if stats is not None:
         stats.memo_hits, stats.evaluated = search.stats.memo_hits, search.stats.evaluated
+        stats.store_hits = search.stats.store_hits
     final_hash = snapshot(incumbent)[1]
     assert final_hash in search.evaluated, "the recommended plan was not run"
     for d in records.values():
