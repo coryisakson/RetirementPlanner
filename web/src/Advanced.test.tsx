@@ -1,11 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE, SULMONA } from "./testFixtures";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openTab, renderWithClient } from "./testServer";
 
 // Synthetic household only.
 let counts: Record<string, number> = {};
@@ -20,12 +19,7 @@ function Harness({ initial }: { initial: Scenario }) {
 function open(initial: Scenario = SAMPLE) {
   counts = {};
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} />);
 }
 
 beforeEach(legacyLanding);

@@ -23,7 +23,6 @@ import pytest
 from planner_engine.accounts import CashAccount
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     PersonPlan,
     Scenario,
     SpendingPlan,
@@ -38,14 +37,10 @@ from planner_engine.projection.models import (
 from planner_engine.projection.run import project_fixed
 from planner_engine.rules import FilingStatus, load_rules_file
 from premium_off import premiums_excluded
-from test_projection_properties import RULES
+from shared import RULES, ZERO_RETURNS
 
 D = Decimal
 ROOT = Path(__file__).resolve().parents[1]
-ZERO_RETURNS = Assumptions(
-    inflation=D("0.025"),
-    returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)},
-)
 ACA = HealthPlan(
     coverage=(
         CoveragePeriod(

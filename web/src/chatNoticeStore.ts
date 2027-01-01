@@ -9,7 +9,7 @@ export interface DeltaValue {
 export type DeltaKey =
   "net_to_heirs" | "ending_balance" | "lifetime_federal_tax" | "first_shortfall_year";
 
-export type HeadlineDeltas = Partial<Record<DeltaKey, DeltaValue>>;
+type HeadlineDeltas = Partial<Record<DeltaKey, DeltaValue>>;
 
 /** What the server said about a draft write (the `draft.changed` event). */
 export interface DraftChanged {

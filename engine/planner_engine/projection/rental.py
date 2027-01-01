@@ -41,7 +41,6 @@ BUILDING_SHARE = Decimal("0.8")
 
 class RentalLine(Frozen):
     id: str
-    label: str
     gross_rent: Decimal
     vacancy: Decimal
     expenses: Decimal
@@ -108,7 +107,6 @@ def rental_line(
     cash = gross - vacancy - expenses
     return RentalLine(
         id=prop.id,
-        label=prop.label,
         gross_rent=gross,
         vacancy=vacancy,
         expenses=expenses,

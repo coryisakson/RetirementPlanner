@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.sample import sample_scenario
 from planner_engine.strategies.presets import get_preset
 
@@ -21,12 +17,6 @@ def base_scenario() -> dict[str, Any]:
     s = sample_scenario()
     s["spending"] = {**s["spending"], "medical_annual": "10000"}
     return s
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def compare(client: TestClient, scenario: dict[str, Any] | None = None, **extra: Any) -> Any:

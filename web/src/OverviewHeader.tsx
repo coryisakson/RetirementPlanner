@@ -4,7 +4,7 @@ import { money } from "./format";
 import { INCOME_TAX_LABEL, incomeTaxParts, lifetimeIncomeTax } from "./incomeTax";
 import { shortfallLabel } from "./shortfall";
 
-export type RunStatus = "calculating" | "updated" | "error";
+type RunStatus = "calculating" | "updated" | "error";
 
 export interface OverviewHeaderProps {
   /** The editor's live projection result; null until one has run. */

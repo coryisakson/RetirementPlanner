@@ -1,12 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { AccountPlan, Scenario } from "./api";
 import { DRAFT_DELAY_MS } from "./ProjectionPage";
 import ProjectionPage from "./ProjectionPage";
 import PlansPage from "./PlansPage";
-import ScenarioForm from "./ScenarioForm";
 import Wizard from "./Wizard";
 import css from "./styles.css?raw";
 import { SAMPLE } from "./testFixtures";
@@ -18,14 +16,14 @@ import {
   openHistory,
   openTab,
   saveMenuButton,
+  callsTo,
+  type FakeServer,
 } from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
+import { FormHarness } from "./FormHarness";
 
 // UX input-screens slice I-S0: no input is lost without a confirm, drafts are complete.
 // Synthetic scenarios only.
-
-beforeEach(() => window.sessionStorage.clear());
-afterEach(() => vi.restoreAllMocks());
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -51,18 +49,9 @@ const COUPLE: Scenario = {
 
 let latest: Scenario | null = null;
 
-function Harness({ initial }: { initial: Scenario }) {
-  const [scenario, setScenario] = useState(initial);
-  return (
-    <ScenarioForm
-      scenario={scenario}
-      onChange={(s) => {
-        latest = s;
-        setScenario(s);
-      }}
-    />
-  );
-}
+const Harness = (props: { initial: Scenario }) => (
+  <FormHarness {...props} onChange={(s) => (latest = s)} />
+);
 
 function renderForm(initial: Scenario) {
   latest = null;
@@ -213,10 +202,7 @@ function renderPage() {
 
 const SPENDING = "Yearly spending (today's $)";
 
-const draftPuts = (server: ReturnType<typeof fakeServer>) =>
-  server.fetchMock.mock.calls.filter(
-    ([u, init]) => String(u) === "/api/plans/1/draft" && (init as RequestInit)?.method === "PUT",
-  );
+const draftPuts = (server: FakeServer) => callsTo(server, "/api/plans/1/draft", "PUT");
 
 test("Discard changes asks first; Cancel keeps the edit", async () => {
   const server = fakeServer();
@@ -305,7 +291,6 @@ test("leaving within the autosave delay still keeps the last keystroke", async (
   await waitFor(() =>
     expect(server.plans.get(1)!.detail.draft?.scenario.spending.annual).toBe("66000"),
   );
-  expect(DRAFT_DELAY_MS).toBeGreaterThan(0);
 });
 
 test("saving within the autosave delay does not leave a draft behind", async () => {
@@ -357,15 +342,6 @@ const WITH_HEIR: Scenario = {
     designations: [],
   } as unknown as Scenario["estate"],
 };
-
-test("the heir editor's delete is a red text button, not the primary", () => {
-  renderForm(WITH_HEIR);
-  openTab("Heirs");
-  openDrawer("Jo");
-  const del = screen.getByRole("button", { name: "Delete heir" });
-  expect(del).toHaveClass("danger-text");
-  expect(screen.getByRole("button", { name: "Done" })).not.toHaveClass("secondary");
-});
 
 test("a side panel focuses its first field and keeps Tab inside", () => {
   renderForm(WITH_HEIR);

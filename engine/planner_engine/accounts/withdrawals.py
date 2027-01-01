@@ -40,6 +40,7 @@ from typing import Any, Literal
 
 from planner_engine.accounts.ages import has_reached, year_reaching
 from planner_engine.accounts.models import (
+    RETIREMENT_KINDS,
     Account,
     AlternativeAccount,
     CashAccount,
@@ -205,7 +206,7 @@ def penalty_free_available(
     money come out pro rata with earnings, so none of it counts as free.
     """
     have = available(account, sources)
-    if account.kind not in {"traditional_ira", "roth_ira", "employer_plan"}:
+    if account.kind not in RETIREMENT_KINDS:
         return have
     if early_exception(account, ctx) is not None:
         return have

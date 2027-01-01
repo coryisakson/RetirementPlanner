@@ -10,8 +10,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from planner_engine.accounts import AlternativeAccount, CashAccount, TraditionalIra
 from planner_engine.markets.returns import FixedReturnPath, MixReturns, YearlyPath
 from planner_engine.projection import (
@@ -22,16 +20,11 @@ from planner_engine.projection import (
     SpendingPlan,
     project,
 )
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 
 D = Decimal
 ROOT = Path(__file__).resolve().parents[1]
 ZERO_RETURNS = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def _art(balance: str = "200000.00", basis: str = "50000.00", **kw: Any) -> AlternativeAccount:
@@ -147,8 +140,8 @@ def test_monte_carlo_noise_is_reproducible_and_mean_preserving() -> None:
     from planner_engine.markets.alt_returns import alt_return
 
     a = _art()
-    draws = [alt_return(a, D("0.02"), f"seed7:{i}", 2030, noisy=True) for i in range(4000)]
-    again = [alt_return(a, D("0.02"), f"seed7:{i}", 2030, noisy=True) for i in range(4000)]
+    draws = [alt_return(a, D("0.02"), f"seed7:{i}", 2030) for i in range(4000)]
+    again = [alt_return(a, D("0.02"), f"seed7:{i}", 2030) for i in range(4000)]
     assert draws == again  # same seed, same draws
     assert len(set(draws)) > 3000  # independent noise
     mean = sum(draws, D(0)) / len(draws)
@@ -156,7 +149,7 @@ def test_monte_carlo_noise_is_reproducible_and_mean_preserving() -> None:
     assert abs(mean - assumed) < D("0.012")  # 20% vol / sqrt(4000) = 0.32% standard error
     assert min(draws) > D(-1)
     # With no noise the assumption return is used exactly (replay, bootstrap, stress, fixed).
-    assert alt_return(a, D("0.02"), None, 2030, noisy=False) == assumed
+    assert alt_return(a, D("0.02"), None, 2030) == assumed
 
 
 def test_mix_returns_gives_alternatives_their_assumption_return_in_a_history_path() -> None:

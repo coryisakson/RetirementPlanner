@@ -5,8 +5,6 @@ from __future__ import annotations
 import json
 import socket
 import sys
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -81,32 +79,12 @@ def test_selftest_fails_nonzero_when_rules_missing(
     assert "FAIL" in capsys.readouterr().err
 
 
-class _Health(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"{}")
-
-    def log_message(self, *args: Any) -> None:
-        pass
-
-
-def _serve() -> tuple[HTTPServer, int]:
-    srv = HTTPServer(("127.0.0.1", 0), _Health)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return srv, srv.server_address[1]
-
-
-def test_instance_lock_first_wins_second_gets_existing_url(tmp_path: Path) -> None:
+def test_instance_lock_first_wins_second_gets_existing_url(tmp_path: Path, health: int) -> None:
     first = launcher.acquire_instance(tmp_path, port=4321)
     assert first is None  # we own it; nothing existing
-    srv, port = _serve()
-    try:
-        (tmp_path / launcher.INSTANCE_FILE).write_text(json.dumps({"port": port, "pid": 1}))
-        existing = launcher.acquire_instance(tmp_path, port=9999)
-        assert existing == f"http://127.0.0.1:{port}"
-    finally:
-        srv.shutdown()
+    (tmp_path / launcher.INSTANCE_FILE).write_text(json.dumps({"port": health, "pid": 1}))
+    existing = launcher.acquire_instance(tmp_path, port=9999)
+    assert existing == f"http://127.0.0.1:{health}"
 
 
 def test_instance_lock_stale_file_is_taken_over(tmp_path: Path) -> None:

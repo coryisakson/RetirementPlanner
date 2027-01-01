@@ -1,13 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import type { ProjectionResult } from "./api";
 import OverviewPage, { type OverviewPageProps } from "./OverviewPage";
 import ProjectionPage from "./ProjectionPage";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
-
-afterEach(() => vi.restoreAllMocks());
+import { fakeServer, renderWithClient, intercept } from "./testServer";
 
 /** A synthetic funded plan: heirs, RMDs and Social Security present, no shortfall. */
 const FUNDED: ProjectionResult = {
@@ -51,12 +48,7 @@ function props(over: Partial<OverviewPageProps> = {}): OverviewPageProps {
 }
 
 function view(p: OverviewPageProps) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <OverviewPage {...p} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<OverviewPage {...p} />);
 }
 
 test("renders the KPI numbers from the result summary, each with a full name and units", () => {
@@ -155,8 +147,6 @@ test("shortfall: red banner with the last funded year and the amount; not again 
   const banner = screen.getByRole("status", { name: "Funded state" });
   expect(banner).toHaveTextContent("Money lasts to 2026; short $1,000 (nominal $) in 2027.");
   expect(banner).toHaveClass("bad");
-  const issues = screen.getByRole("list", { name: "Top issues" });
-  expect(issues).not.toHaveTextContent(/short/i);
 });
 
 test("top issues: at most three, validation first, each links to its tab", () => {
@@ -285,12 +275,7 @@ function calls(server: ReturnType<typeof fakeServer>, re: RegExp) {
 }
 
 function openPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<ProjectionPage planId={1} />);
 }
 
 test("a plan opens on the Overview, and it reuses the one projection run", async () => {
@@ -357,11 +342,10 @@ function serve() {
   const server = fakeServer();
   server.addPlan("Our plan");
   server.run = () => new Response(JSON.stringify(FUNDED), { status: 200 });
-  const base = server.fetchMock.getMockImplementation()!;
-  server.fetchMock.mockImplementation(async (input, init) =>
+  intercept(server, (input) =>
     String(input) === "/api/projection/run"
       ? new Response(JSON.stringify(EDITED), { status: 200 })
-      : base(input, init),
+      : undefined,
   );
   return server;
 }

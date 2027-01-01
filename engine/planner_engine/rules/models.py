@@ -18,7 +18,6 @@ from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION = 1
 TODO_MARKER = "TODO(verify)"
 
 
@@ -433,11 +432,21 @@ class Irmaa(Strict):
 # --- RMDs ----------------------------------------------------------------------------------------
 
 
-class RmdCohort(Strict):
-    """Applicable age for owners born in [born_from, born_before)."""
+class _BirthCohort(Strict):
+    """Birth dates in [born_from, born_before); None is open-ended."""
 
     born_from: date | None
     born_before: date | None
+
+    def covers(self, birth_date: date) -> bool:
+        return (self.born_from is None or birth_date >= self.born_from) and (
+            self.born_before is None or birth_date < self.born_before
+        )
+
+
+class RmdCohort(_BirthCohort):
+    """Applicable age for owners born in [born_from, born_before)."""
+
     applicable_age: Leaf[Decimal]
 
 
@@ -563,18 +572,6 @@ class PercentFraction(Strict):
     def rate(self) -> Decimal:
         """The rate as a fraction (5/9 of 1% -> 0.00555...). Exact to 28 significant digits."""
         return Decimal(self.numerator) / (Decimal(self.denominator) * 100)
-
-
-class _BirthCohort(Strict):
-    """Birth dates in [born_from, born_before); None is open-ended."""
-
-    born_from: date | None
-    born_before: date | None
-
-    def covers(self, birth_date: date) -> bool:
-        return (self.born_from is None or birth_date >= self.born_from) and (
-            self.born_before is None or birth_date < self.born_before
-        )
 
 
 class FullRetirementAgeCohort(_BirthCohort):

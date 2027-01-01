@@ -22,21 +22,6 @@ function zeroLossRow(): YearRow {
   };
 }
 
-/** Every non-test source file under src, as text (as in costWording.test.tsx). */
-const SOURCES = import.meta.glob(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./test*.ts"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
-
-test("no source outside tests says 'cliff cost'", () => {
-  expect(Object.keys(SOURCES).length).toBeGreaterThan(50);
-  const hits = Object.entries(SOURCES)
-    .filter(([, text]) => /cliff costs?\b/i.test(text))
-    .map(([file]) => file);
-  expect(hits).toEqual([]);
-});
-
 test("an over-the-cliff year that lost nothing says it cost $0 and why", () => {
   expect(overAcaText([2035], "0")).toBe(
     "Over the ACA subsidy cliff in 2035: crossing it cost $0, because at this income the credit would be $0 even without the cliff",

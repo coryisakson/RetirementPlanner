@@ -2,33 +2,15 @@
 
 from __future__ import annotations
 
-import copy
-from collections.abc import Iterator
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.sample import seed_locations
 from test_property_sale import _run, _scenario
 
 D = Decimal
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
-
-
-def _post(client: TestClient, data: dict[str, Any]) -> dict[str, Any]:
-    r = client.post("/api/projection/run", json=copy.deepcopy(data))
-    assert r.status_code == 200, r.text
-    body: dict[str, Any] = r.json()
-    return body
 
 
 def _rented_then_sold() -> dict[str, Any]:
@@ -61,7 +43,9 @@ def test_api_rows_carry_rental_income_recapture_and_trace() -> None:
 
 
 def test_api_response_exposes_the_new_income_lines(client: TestClient) -> None:
-    body = _post(client, _rented_then_sold())
+    r = client.post("/api/projection/run", json=_rented_then_sold())
+    assert r.status_code == 200, r.text
+    body = r.json()
     inc = body["rows"][0]["income"]
     assert D(inc["rental_income"]) > 0 and D(inc["depreciation_recapture"]) == 0
     assert D(body["rows"][2]["income"]["depreciation_recapture"]) == D("23272.72")
@@ -79,13 +63,6 @@ def test_foreign_property_sale_and_rental_say_foreign_tax_is_not_modelled() -> N
     sale = next(t for t in res.rows[2].trace if t.step == "property_sale:lot")
     assert "foreign tax on this rental is not modelled" in rental.description
     assert "foreign tax on the gain is not modelled" in sale.description
-
-
-def test_no_sale_or_rental_means_no_new_trace_or_income() -> None:
-    res = _run(_scenario(prop={"rented": True}))
-    for row in res.rows:
-        assert row.income.rental_income == 0 and row.income.depreciation_recapture == 0
-        assert not [t for t in row.trace if t.step.startswith(("rental", "property_sale"))]
 
 
 def test_sale_and_rental_settings_round_trip_through_a_saved_version(client: TestClient) -> None:

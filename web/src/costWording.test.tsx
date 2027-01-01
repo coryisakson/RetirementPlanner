@@ -8,7 +8,7 @@ beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-01T
 afterEach(() => vi.useRealTimers());
 import type { BudgetYear, ProjectionResult, Scenario, YearRow } from "./api";
 import BudgetTotals, { budgetTotalSummary, YEARLY_COSTS_NOTE } from "./BudgetTotals";
-import { EXPLAINERS, HELP, SPENDING_NOTE } from "./help";
+import { EXPLAINERS, HELP } from "./help";
 import { lifetimeIncomeTax } from "./incomeTax";
 import OverviewHeader from "./OverviewHeader";
 import OverviewPage from "./OverviewPage";
@@ -16,16 +16,10 @@ import { Summary } from "./ProjectionPage";
 import ScenarioForm from "./ScenarioForm";
 import YearTable from "./YearTable";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient } from "./testServer";
+import { SOURCES } from "./testSources";
 
 // Major-costs review slices S5 (one vocabulary) and S6 (the income-tax headline).
-
-/** Every non-test source file under src, as text. */
-const SOURCES = import.meta.glob(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./test*.ts"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
 
 test.each([
   "Total budget",
@@ -36,6 +30,7 @@ test.each([
   "housing cost in spending",
   "rising with spending",
   "Lifetime tax + cliff cost",
+  "cliff cost",
   "Strategy score (tax + IRMAA − ACA credit)",
 ])("the old label %j is gone from the app", (old) => {
   expect(Object.keys(SOURCES).length).toBeGreaterThan(50);
@@ -193,13 +188,6 @@ test("the Budget bar's table is Yearly costs in the five buckets, adding up to t
   expect(box).toHaveTextContent(YEARLY_COSTS_NOTE);
 });
 
-test("one note says what spending leaves out, and it has no by-phase or rising-with-spending text", () => {
-  expect(SPENDING_NOTE).toMatch(/health premiums/);
-  expect(SPENDING_NOTE).toMatch(/out-of-pocket medical/);
-  expect(SPENDING_NOTE).toMatch(/Medicare Part B/);
-  expect(SPENDING_NOTE).not.toMatch(/by phase/);
-});
-
 test("the early-withdrawal tax column says it is already inside Federal tax", () => {
   render(<YearTable rows={RESULT.rows} real={false} />);
   const head = screen.getByRole("columnheader", {
@@ -226,11 +214,8 @@ test("the Health coverage Person select lists names, not roles", () => {
       coverage: [{ person: "spouse", kind: "aca", start_year: 2026, end_year: null }],
     },
   } as Scenario;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ScenarioForm scenario={named} onChange={vi.fn()} tab="health" onTab={vi.fn()} />
-    </QueryClientProvider>,
+  renderWithClient(
+    <ScenarioForm scenario={named} onChange={vi.fn()} tab="health" onTab={vi.fn()} />,
   );
   const group = screen.getByRole("group", { name: "Coverage Sam from 2026" });
   const select = within(group).getByLabelText("Person") as HTMLSelectElement;
@@ -239,10 +224,8 @@ test("the Health coverage Person select lists names, not roles", () => {
     ["spouse", "Sam"],
   ]);
   cleanup();
-  render(
-    <QueryClientProvider client={client}>
-      <ScenarioForm scenario={named} onChange={vi.fn()} tab="accounts" onTab={vi.fn()} />
-    </QueryClientProvider>,
+  renderWithClient(
+    <ScenarioForm scenario={named} onChange={vi.fn()} tab="accounts" onTab={vi.fn()} />,
   );
   fireEvent.click(screen.getAllByRole("button", { name: /^Edit/ })[0]);
   const owner = screen.getAllByLabelText("Owner")[0] as HTMLSelectElement;

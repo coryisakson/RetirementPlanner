@@ -36,21 +36,28 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from planner_api.db.models import OptimizerJob, PlanVersion, utcnow
 from planner_api.plans import (
+    ApplyBody,
     Db,
-    Label,
+    ScenarioBody,
     VersionDetail,
     _plan,
     _result_json,
-    _scenario_json,
     _stored_scenario,
     _version,
     _version_detail,
     add_version,
 )
-from planner_api.projection import call_engine, rules_dir, rules_hash, verified_rules
+from planner_api.projection import (
+    call_engine,
+    compute_projection,
+    rules_dir,
+    rules_hash,
+    verified_rules,
+)
+from planner_api.projection_cache import canonical_scenario_json
 from planner_engine import engine_version
 from planner_engine.optimize import OptimizerRequest, OptimizerResult, optimize_roth
-from planner_engine.projection import ProjectionResult, Scenario, project
+from planner_engine.projection import ProjectionResult, Scenario
 from planner_engine.projection.models import ComparisonWeights
 from planner_engine.recommend.compare import (
     ScenarioComparison,
@@ -86,12 +93,6 @@ class JobOut(BaseModel):
     applied_version: int | None
     request: dict[str, Any]
     result: OptimizerResult | None = None
-
-
-class ApplyBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    label: Label = ""
-    note: str | None = None
 
 
 def _job_out(job: OptimizerJob, v: PlanVersion, *, with_result: bool) -> JobOut:
@@ -266,7 +267,9 @@ def apply_optimizer_job(job_id: int, db: Db, body: ApplyBody | None = None) -> V
             + f"({result.limits_text}); lifetime cost {result.before_objective:,.0f} -> "
             f"{result.after_objective:,.0f}"
         )
-        nv = add_version(db, _plan(db, v.plan_id), _scenario_json(new), note=note, label=body.label)
+        nv = add_version(
+            db, _plan(db, v.plan_id), canonical_scenario_json(new), note=note, label=body.label
+        )
         job.applied_version = nv.number
         return _version_detail(nv)
 
@@ -320,7 +323,7 @@ def _compare(db: Session, body: CompareRequest) -> CompareOut:
             if it.without_feie:
                 rates.append(None)
                 plain = scenario.without_feie()
-                r = call_engine(lambda s=plain: project(s, verified_rules(rules_dir())))
+                r = compute_projection(plain)
                 label += " without FEIE"
             else:
                 rates.append(latest_success_rate(db, v.id))
@@ -371,11 +374,6 @@ def export_comparison(
 
 
 # --- Social Security cumulative benefits ---------------------------------------------------------
-
-
-class ScenarioBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    scenario: Scenario
 
 
 @router.post("/strategies/social-security/cumulative", response_model=CumulativeBenefits)

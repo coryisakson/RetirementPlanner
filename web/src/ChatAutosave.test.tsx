@@ -1,26 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import { setChatNotice, type DraftChanged } from "./chatNoticeStore";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding } from "./testServer";
-
-class FakeEventSource {
-  static last: FakeEventSource | null = null;
-  listeners = new Map<string, ((m: MessageEvent<string>) => void)[]>();
-  constructor(public url: string) {
-    FakeEventSource.last = this;
-  }
-  addEventListener(type: string, fn: (m: MessageEvent<string>) => void) {
-    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
-  }
-  close() {}
-  emit(type: string, data: unknown) {
-    const m = { data: JSON.stringify(data) } as MessageEvent<string>;
-    this.listeners.get(type)?.forEach((fn) => fn(m));
-  }
-}
+import { FakeEventSource, fakeServer, legacyLanding, renderWithClient } from "./testServer";
 
 beforeEach(() => {
   legacyLanding();
@@ -45,12 +28,7 @@ const change = (over: Partial<DraftChanged> = {}): DraftChanged => ({
 });
 
 function renderApp() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<App />);
 }
 
 test("the chat autosave switch is off by default and saves the choice", async () => {

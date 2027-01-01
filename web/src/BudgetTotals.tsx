@@ -1,8 +1,9 @@
 import { Fragment } from "react";
-import type { ProjectionResult, YearRow } from "./api";
+import type { ProjectionResult } from "./api";
 import {
   BUCKET_LABEL,
   BUCKETS,
+  budgetColumns,
   subLines,
   sumCosts,
   type Bucket,
@@ -46,34 +47,6 @@ export function notEnteredByPerson(
     who,
     text: [...phases].map(([phase, what]) => `${phase}: ${what.join(", ")}`).join("; "),
   }));
-}
-
-export interface BudgetColumn {
-  label: string;
-  row: YearRow;
-}
-
-/** The years the Yearly costs table shows, from the result's own rows: this year, the first
- * retired year (nobody working) and the first year everyone is 65 or older. A year that does
- * not exist is left out, and a year that is two of these shows once, under both names. */
-export function budgetColumns(
-  result: ProjectionResult,
-  today = new Date().getFullYear(),
-): BudgetColumn[] {
-  const rows = result.rows.filter((r) => r.budget);
-  const named: [string, YearRow | undefined][] = [
-    ["This year", rows.find((r) => r.year === today) ?? rows[0]],
-    ["First retired year", rows.find((r) => Object.values(r.working).every((w) => !w))],
-    ["First year all 65+", rows.find((r) => Object.values(r.ages).every((a) => a >= 65))],
-  ];
-  const out: BudgetColumn[] = [];
-  for (const [label, row] of named) {
-    if (!row) continue;
-    const same = out.find((c) => c.row.year === row.year);
-    if (same) same.label += ` / ${label.toLowerCase()}`;
-    else out.push({ label, row });
-  }
-  return out;
 }
 
 const dollars = (cents: number) => money(cents / 100);

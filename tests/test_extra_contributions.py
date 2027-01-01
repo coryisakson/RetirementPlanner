@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -33,18 +32,13 @@ from planner_engine.projection import (
     SpendingPlan,
     project,
 )
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 
 D = Decimal
 ZERO = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
 
 
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(Path(__file__).resolve().parents[1] / "rules" / "2026.yaml")]
-
-
-def _plan_401k(contributions: ContributionPlan, retire: date) -> AccountPlan:
+def _plan_401k(contributions: ContributionPlan) -> AccountPlan:
     return AccountPlan(
         account=EmployerPlan(
             id="k",
@@ -70,7 +64,7 @@ def _worker(
         filing_status=FilingStatus.SINGLE,
         taxpayer=PersonPlan(birth_date=date(1980, 1, 1), wages=D(200000), retirement_date=retire),
         accounts=(
-            _plan_401k(contributions, retire),
+            _plan_401k(contributions),
             AccountPlan(
                 account=TaxableAccount(id="brokerage", balance=D(100000), cost_basis=D(100000)),
                 asset_mix={"stocks": D(1)},

@@ -8,7 +8,7 @@ a user assumption; the defaults are the usual published versions of each rule wh
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import Field, model_validator
 
@@ -26,17 +26,7 @@ SpendingKind = Literal[
     "rmd",
     "essentials",
 ]
-SPENDING_KINDS: tuple[SpendingKind, ...] = (
-    "fixed",
-    "fixed_real",
-    "constant_percent",
-    "buckets",
-    "guardrails",
-    "floor_ceiling",
-    "vpw",
-    "rmd",
-    "essentials",
-)
+SPENDING_KINDS: tuple[SpendingKind, ...] = get_args(SpendingKind)
 
 Pct = Annotated[Decimal, Field(ge=0, le=1)]
 

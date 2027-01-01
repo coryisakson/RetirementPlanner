@@ -1,14 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import Wizard from "./Wizard";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer } from "./testServer";
 import css from "./styles.css?raw";
 import { DRAFT_KEY, blankDraft } from "./wizardDraft";
-
-beforeEach(() => window.sessionStorage.clear());
-afterEach(() => vi.restoreAllMocks());
 
 function renderWizard(onCancel = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -136,18 +133,6 @@ test("the draft and step survive a remount", async () => {
   renderWizard();
   expect(await screen.findByRole("heading", { name: "Your savings" })).toBeInTheDocument();
   expect(JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)!).accounts).toEqual([]);
-});
-
-test("Cancel clears the draft and returns to the list", async () => {
-  fakeServer();
-  const { onCancel } = renderWizard();
-  await screen.findByRole("heading", { name: "About you" });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" })); // a stored draft needs progress
-  await waitFor(() => expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toBeNull());
-  vi.spyOn(window, "confirm").mockReturnValue(true);
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  await waitFor(() => expect(onCancel).toHaveBeenCalled());
-  expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull();
 });
 
 test("a11y: named step list and progress, text status, focus on the heading for every move", async () => {

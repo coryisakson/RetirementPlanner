@@ -9,8 +9,6 @@ import copy
 import json
 import threading
 import time
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,7 +16,6 @@ from fastapi.testclient import TestClient
 
 from planner_api import events
 from planner_api.events import EventBus, format_event
-from planner_api.main import create_app
 from planner_api.sample import sample_scenario
 
 
@@ -57,12 +54,6 @@ def test_a_slow_subscriber_gets_a_resync_not_a_backlog(monkeypatch: pytest.Monke
         assert (await sub.get(1))["type"] == "resync"
 
     asyncio.run(run())
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def _read_stream(client: TestClient, limit: int, out: list[dict[str, Any]]) -> None:

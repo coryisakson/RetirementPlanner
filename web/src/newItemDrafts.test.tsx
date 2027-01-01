@@ -3,15 +3,20 @@
 // then pressing Cancel or Esc leaves the scenario byte-identical; required money fields start
 // empty. Existing items keep live editing, with Delete / Done and an undo for the item. Saved plans
 // are never rewritten (the engine side is pinned by tests/test_new_items_is3.py).
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import ScenarioForm from "./ScenarioForm";
 import SpendingTab from "./SpendingTab";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { chooseAccountType, fakeServer, legacyLanding, openTab } from "./testServer";
+import {
+  chooseAccountType,
+  fakeServer,
+  legacyLanding,
+  openTab,
+  renderWithClient,
+} from "./testServer";
 
 const PLAN: Scenario = {
   ...SAMPLE,
@@ -81,15 +86,13 @@ function SpendingHarness() {
 
 function wrap(node: React.ReactNode) {
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  renderWithClient(node);
 }
 
 beforeEach(() => {
   legacyLanding();
   calls = [];
 });
-afterEach(() => vi.restoreAllMocks());
 
 /** Each new item: the tab, how to open its draft, the draft's title, and a required money field
  * that must start empty (null when the draft has none). */

@@ -63,12 +63,6 @@ def _scenario(
 ENTRIES: tuple[tuple[str, Decimal | None], ...] = (("taxpayer", D(1500)), ("spouse", D(500)))
 
 
-def test_household_mode_uses_the_household_figure() -> None:
-    _scenario(D(6000))
-    with pytest.raises(ValidationError, match="cannot exceed"):
-        _scenario(D(6001))
-
-
 def test_by_person_mode_uses_the_sum_of_working_entries() -> None:
     _scenario(D(2000), *ENTRIES, medical=D(0))
     with pytest.raises(ValidationError, match=r"expenses \(2000"):

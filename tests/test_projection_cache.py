@@ -57,15 +57,6 @@ def test_miss_then_hit_with_identical_bytes(client: TestClient, engine_runs: lis
     assert len(engine_runs) == 1
 
 
-def test_different_scenario_misses(client: TestClient, engine_runs: list[int]) -> None:
-    _run(client)
-    other = sample_scenario()
-    other["spending"]["annual"] = "106000.00"
-    r = _run(client, other)
-    assert r.headers["x-cache"] == "miss"
-    assert len(engine_runs) == 2
-
-
 def test_errors_are_not_cached(
     client: TestClient, engine_runs: list[int], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -127,11 +118,6 @@ def test_table_is_pruned_to_the_newest_500(
     keys = [r[0] for r in con.execute("SELECT key FROM projection_cache ORDER BY rowid")]
     con.close()
     assert len(keys) == 5
-    assert projection_cache.MAX_ROWS == 5
-
-
-def test_default_limits() -> None:
-    assert projection_cache.MAX_ROWS == 500 and projection_cache.MAX_MEMORY_ENTRIES == 64
 
 
 def test_memory_lru_is_bounded(

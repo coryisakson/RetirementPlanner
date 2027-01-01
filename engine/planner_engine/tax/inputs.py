@@ -9,9 +9,8 @@ from pydantic import Field, model_validator
 
 from planner_engine.rules.models import FilingStatus
 from planner_engine.tax.common import Frozen
-from planner_engine.tax.feie.form2555 import Form2555Input
+from planner_engine.tax.feie.form2555 import Amount, Form2555Input
 
-Amount = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 SignedAmount = Annotated[Decimal, Field(allow_inf_nan=False)]
 
 

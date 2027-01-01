@@ -1,6 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
 import YearTable from "./YearTable";
 import { RESULT, SAMPLE } from "./testFixtures";
@@ -16,32 +15,21 @@ import {
   type FakeServer,
   addAccount,
   confirmAdd,
+  renderWithClient,
+  callsTo,
 } from "./testServer";
 import type { Scenario } from "./api";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 function renderPage(planId = 1) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={planId} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<ProjectionPage planId={planId} />);
 }
 
 function setup(): FakeServer {
   const server = fakeServer();
   server.addPlan("Our plan");
   return server;
-}
-
-function calls(server: FakeServer, url: string, method = "GET") {
-  return server.fetchMock.mock.calls.filter(
-    ([u, init]) =>
-      String(u) === url && ((init as RequestInit | undefined)?.method ?? "GET") === method,
-  );
 }
 
 test("form loads the saved version and edits go into the run request", async () => {
@@ -59,13 +47,13 @@ test("form loads the saved version and edits go into the run request", async () 
     target: { value: "90000" },
   });
   fireEvent.change(screen.getByLabelText("Stocks yearly return (%)"), { target: { value: "7" } });
-  await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
+  await waitFor(() => expect(callsTo(server, "/api/projection/run", "POST")).toHaveLength(1));
 
   await screen.findByRole("tab", { name: "Year by year" });
   openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
   // Unsaved edits run directly; nothing is saved by running.
-  const [call] = calls(server, "/api/projection/run", "POST");
+  const [call] = callsTo(server, "/api/projection/run", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
   expect(sent.spending.annual).toBe("90000");
   expect(sent.assumptions.returns.stocks).toBe("0.07");
@@ -76,8 +64,8 @@ test("an unchanged saved version runs through the plan endpoint", async () => {
   const server = setup();
   renderPage(); // the projection runs once when the editor opens (the inputs group is shown)
   await screen.findByRole("table", { name: /Year-by-year projection/, hidden: true });
-  expect(calls(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1);
-  expect(calls(server, "/api/projection/run", "POST")).toHaveLength(0);
+  expect(callsTo(server, "/api/plans/1/versions/1/run", "POST")).toHaveLength(1);
+  expect(callsTo(server, "/api/projection/run", "POST")).toHaveLength(0);
 });
 
 test("results show summary, chart and the nominal/real toggle", async () => {
@@ -214,11 +202,11 @@ test("several 401(k)s: add, edit employer, separation and Roth share, remove", a
   add(); // numbering skips the name and id still in use
   expect(screen.getByRole("button", { name: "Edit 401(k) 3" })).toBeInTheDocument();
 
-  await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
+  await waitFor(() => expect(callsTo(server, "/api/projection/run", "POST")).toHaveLength(1));
   await screen.findByRole("tab", { name: "Year by year" });
   openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
-  const [call] = calls(server, "/api/projection/run", "POST");
+  const [call] = callsTo(server, "/api/projection/run", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
   const plans = sent.accounts.filter((p) => p.account.kind === "employer_plan");
   expect(plans.map((p) => p.account.id)).toEqual(["employer-plan-2", "employer-plan-3"]);
@@ -253,11 +241,11 @@ test("asset mix sits in a collapsed advanced section and saved mixes are kept", 
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "90000" },
   });
-  await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
+  await waitFor(() => expect(callsTo(server, "/api/projection/run", "POST")).toHaveLength(1));
   await screen.findByRole("tab", { name: "Year by year" });
   openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
-  const [call] = calls(server, "/api/projection/run", "POST");
+  const [call] = callsTo(server, "/api/projection/run", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
   expect(sent.accounts).toEqual(SAMPLE.accounts);
 });
@@ -298,8 +286,8 @@ test("cliff columns, near-cliff badges follow the margin, and the cliff chart", 
   const again = screen.getByRole("table", { name: /nominal dollars/ });
   const again2026 = within(again).getByRole("rowheader", { name: "2026" }).closest("tr")!;
   expect(within(again2026).queryByText("Near ACA cliff")).toBeNull();
-  await waitFor(() => expect(calls(server, "/api/plans/1/draft", "PUT")).toHaveLength(1));
-  const [draft] = calls(server, "/api/plans/1/draft", "PUT");
+  await waitFor(() => expect(callsTo(server, "/api/plans/1/draft", "PUT")).toHaveLength(1));
+  const [draft] = callsTo(server, "/api/plans/1/draft", "PUT");
   const body = JSON.parse(String((draft[1] as RequestInit).body)) as { scenario: Scenario };
   expect(body.scenario.health?.near_cliff_margin).toBe("2000");
 });
@@ -336,11 +324,11 @@ test("health coverage inputs go into the run request", async () => {
   fireEvent.change(screen.getByLabelText("ACA 400% FPL subsidy cliff (law scenario)"), {
     target: { value: "off" },
   });
-  await waitFor(() => expect(calls(server, "/api/projection/run", "POST")).toHaveLength(1));
+  await waitFor(() => expect(callsTo(server, "/api/projection/run", "POST")).toHaveLength(1));
   await screen.findByRole("tab", { name: "Year by year" });
   openTab("Year by year");
   await screen.findByRole("table", { name: /Year-by-year projection/ });
-  const [call] = calls(server, "/api/projection/run", "POST");
+  const [call] = callsTo(server, "/api/projection/run", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as Scenario;
   expect(sent.health?.coverage).toEqual([
     {
@@ -371,7 +359,7 @@ test("save creates a new version with the note and shows it in the history", asy
   fireEvent.click(save);
 
   expect(await screen.findByText(/All saved · version 2/)).toBeInTheDocument();
-  const [call] = calls(server, "/api/plans/1/versions", "POST");
+  const [call] = callsTo(server, "/api/plans/1/versions", "POST");
   const sent = JSON.parse(String((call[1] as RequestInit).body)) as {
     scenario: Scenario;
     note: string;
@@ -393,7 +381,7 @@ test("edits are autosaved to the server as a draft and reopened after a reload",
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {
     target: { value: "77000" },
   });
-  await waitFor(() => expect(calls(server, "/api/plans/1/draft", "PUT")).toHaveLength(1));
+  await waitFor(() => expect(callsTo(server, "/api/plans/1/draft", "PUT")).toHaveLength(1));
   expect(server.plans.get(1)!.detail.draft?.scenario.spending.annual).toBe("77000");
   expect(await screen.findByTestId("save-chip")).toHaveTextContent(
     "Changes kept — not yet a version",
@@ -490,7 +478,7 @@ test("compare two versions shows field changes and headline results side by side
     .getByRole("rowheader", { name: "Lifetime income-cliff effect" })
     .closest("tr")!;
   expect(cliffRow).toHaveTextContent("$1,200 (lost subsidy $1,000, Medicare surcharge $200)");
-  expect(calls(server, "/api/plans/1/diff?a=1&b=2&results=true")).toHaveLength(1);
+  expect(callsTo(server, "/api/plans/1/diff?a=1&b=2&results=true")).toHaveLength(1);
 });
 
 test("with an ACA cap the Taxes and cliffs tab and year detail say where MAGI stands in plain English", async () => {

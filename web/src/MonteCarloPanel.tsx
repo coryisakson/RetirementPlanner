@@ -55,7 +55,7 @@ const pct = (v: string) => percent(v, 1);
 
 /** The dataset's volatility and correlation with the plan's fixed returns and inflation as the
  * means, so random paths centre on the plan's own assumptions (saved as `market.parameters`). */
-export function planAverages(scenario: Scenario, defaults: MonteCarloParameters) {
+function planAverages(scenario: Scenario, defaults: MonteCarloParameters) {
   const { returns, inflation } = scenario.assumptions;
   return {
     ...defaults,
@@ -200,7 +200,7 @@ function MoneyField({
 
 /** Essentials vs discretionary amounts, the share of the starting portfolio below which the
  * discretionary part is cut, and the size of the cut. */
-export function EssentialsFields({
+function EssentialsFields({
   value,
   onChange,
 }: {

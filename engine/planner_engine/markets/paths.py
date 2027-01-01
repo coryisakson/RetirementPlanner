@@ -36,8 +36,6 @@ from planner_engine.markets.returns import ASSET_CLASSES, AssetClass, YearlyPath
 PARAMETER_FIRST_YEAR = 1928
 FX_FIRST_YEAR = 1972  # floating exchange rates (Bretton Woods ended 1971-73)
 
-Q6 = Decimal("0.000001")
-
 
 def _d(x: float) -> Decimal:
     return Decimal(f"{x:.6f}")

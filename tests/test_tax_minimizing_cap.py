@@ -14,7 +14,7 @@ from planner_engine.projection.run import project
 from planner_engine.recommend.levers import analyze_levers
 from planner_engine.recommend.search import candidate_withdrawals, rank
 from planner_engine.strategies.models import StrategyPlan, WithdrawalStrategy
-from test_projection_properties import RULES
+from shared import RULES
 from test_withdrawal_cap_fill import build
 
 D = Decimal

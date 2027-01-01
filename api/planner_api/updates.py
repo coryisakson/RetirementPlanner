@@ -23,12 +23,13 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Annotated, Any, Protocol
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, StrictBool
 from sqlalchemy.orm import Session, sessionmaker
 
 from planner_api.db.engine import data_dir
-from planner_api.db.models import AppSetting
+from planner_api.db.models import get_flag, set_flag
+from planner_api.plans import Db
 from planner_api.version import app_version, environment, image_tag
 
 GITHUB_REPO = "coryisakson/RetirementPlanner"
@@ -303,17 +304,8 @@ def update_check_enabled(env: Mapping[str, str], stored: bool | None) -> bool:
 router = APIRouter(prefix="/api/update", tags=["update"])
 
 
-def _get_db(request: Request) -> Any:
-    with request.app.state.sessions() as session:
-        yield session
-
-
-Db = Annotated[Session, Depends(_get_db)]
-
-
 def _stored(db: Session) -> bool | None:
-    row = db.get(AppSetting, SETTING_KEY)
-    return None if row is None else row.value == "1"
+    return get_flag(db, SETTING_KEY)
 
 
 class UpdateSettings(BaseModel):
@@ -339,11 +331,7 @@ def get_settings(db: Db) -> dict[str, Any]:
 @router.put("/settings")
 def put_settings(body: UpdateSettings, request: Request, db: Db) -> dict[str, Any]:
     was_enabled = update_check_enabled(os.environ, _stored(db))
-    row = db.get(AppSetting, SETTING_KEY)
-    if row is None:
-        db.add(AppSetting(key=SETTING_KEY, value="1" if body.enabled else "0"))
-    else:
-        row.value = "1" if body.enabled else "0"
+    set_flag(db, SETTING_KEY, body.enabled)
     db.commit()
     if body.enabled and not was_enabled:
         reset_cache()  # switched on: ask now, not when the old result or backoff runs out

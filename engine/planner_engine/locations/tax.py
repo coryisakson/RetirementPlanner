@@ -41,7 +41,6 @@ from planner_engine.tax.federal import TaxResult
 from planner_engine.tax.inputs import TaxInput
 
 ONE = Decimal(1)
-UNIT = Decimal(1)
 
 
 def need[T](leaf: Leaf[T] | None, profile: LocationProfile, path: str, year: int, why: str) -> T:
@@ -57,7 +56,7 @@ def need[T](leaf: Leaf[T] | None, profile: LocationProfile, path: str, year: int
 
 
 def _floor(x: Decimal) -> Decimal:
-    return x.quantize(UNIT, rounding=ROUND_FLOOR)
+    return x.quantize(ONE, rounding=ROUND_FLOOR)
 
 
 def _index(inflation: Decimal, years: int) -> Decimal:
@@ -287,6 +286,16 @@ class PropertyTaxResult(Frozen):
     note: TraceEntry | None = None  # extra trace line (e.g. a possible duplicate of the home)
 
 
+def _unknown_property_tax(property_id: str, step: str, msg: str) -> PropertyTaxResult:
+    """A property tax that cannot be computed: flagged UNKNOWN, never counted as zero."""
+    return PropertyTaxResult(
+        property_id=property_id,
+        tax=ZERO,
+        trace=TraceEntry(step=step, description=msg),
+        unknown=msg,
+    )
+
+
 def property_tax_year(
     profile: LocationProfile,
     property_id: str,
@@ -323,12 +332,7 @@ def property_tax_year(
             f"{step}: {label} is in {profile.id}, which has no asset_taxes.home_property_rate; "
             "its property tax is UNKNOWN and not counted (not treated as zero tax)"
         )
-        return PropertyTaxResult(
-            property_id=property_id,
-            tax=ZERO,
-            trace=TraceEntry(step=step, description=msg),
-            unknown=msg,
-        )
+        return _unknown_property_tax(property_id, step, msg)
     r = need(at.home_property_rate, profile, "asset_taxes.home_property_rate", year, "property tax")
     assessed = cents(value * assessed_ratio)
     tax = cents(assessed * r)
@@ -417,13 +421,10 @@ def home_tax_away(
         f"home_property: the home is in {profile.id}, and {blank}; its property tax while you "
         "live elsewhere is UNKNOWN and not counted (not treated as zero tax)"
     )
-    return PropertyTaxResult(
-        property_id="home", tax=ZERO, trace=TraceEntry(step=step, description=msg), unknown=msg
-    )
+    return _unknown_property_tax("home", step, msg)
 
 
 class DomicileTaxResult(Frozen):
-    profile_id: str
     tax: Decimal  # USD
     trace: TraceEntry
     unknown: str | None = None
@@ -452,7 +453,6 @@ def domicile_tax_year(
             "and not counted (not treated as zero tax)"
         )
         return DomicileTaxResult(
-            profile_id=profile.id,
             tax=ZERO,
             trace=TraceEntry(step=step, description=msg),
             unknown=msg,
@@ -467,7 +467,6 @@ def domicile_tax_year(
         "income_tax": r.income_tax,
     }
     return DomicileTaxResult(
-        profile_id=profile.id,
         tax=r.income_tax,
         trace=TraceEntry(
             step=step,
@@ -482,6 +481,18 @@ def domicile_tax_year(
 
 def _allowance(v: PerHousehold, joint: bool) -> Decimal:
     return v.joint if joint else v.single
+
+
+def _optional_allowance(
+    leaf: Leaf[PerHousehold] | None,
+    p: LocationProfile,
+    path: str,
+    year: int,
+    why: str,
+    joint: bool,
+) -> Decimal:
+    """The allowance for the filing status; ZERO when the profile has none (a null value blocks)."""
+    return ZERO if leaf is None else _allowance(need(leaf, p, path, year, why), joint)
 
 
 def local_year(
@@ -622,13 +633,8 @@ def local_year(
         for g, amount in by_group.items():
             grp = lt.flat_groups[g]
             rate = need(grp.rate, p, f"local_tax.flat_groups.{g}.rate", year, grp.label)
-            allow = (
-                _allowance(
-                    need(grp.allowance, p, f"local_tax.flat_groups.{g}.allowance", year, grp.label),
-                    inp.joint,
-                )
-                if grp.allowance is not None
-                else ZERO
+            allow = _optional_allowance(
+                grp.allowance, p, f"local_tax.flat_groups.{g}.allowance", year, grp.label, inp.joint
             )
             taxed = max(amount - allow, ZERO)
             flat[g] = cents(taxed * rate)
@@ -650,15 +656,13 @@ def local_year(
                 amt = cents(base * rate)
             else:
                 t_tax = targets.get(s.applies_to, ZERO)
-                ex = (
-                    _allowance(
-                        need(
-                            s.exemption, p, f"local_tax.surcharges.{s.key}.exemption", year, s.label
-                        ),
-                        inp.joint,
-                    )
-                    if s.exemption is not None
-                    else ZERO
+                ex = _optional_allowance(
+                    s.exemption,
+                    p,
+                    f"local_tax.surcharges.{s.key}.exemption",
+                    year,
+                    s.label,
+                    inp.joint,
                 )
                 if t_tax <= ex:
                     amt = ZERO
@@ -965,14 +969,14 @@ def local_year(
     )
 
 
-def none_result(profile: LocationProfile | None) -> LocalYearResult:
-    """A year with no local tax or costs (no profile, or a step 8 profile)."""
+def none_result() -> LocalYearResult:
+    """A year with no local tax or costs (no profile)."""
     return LocalYearResult(
-        profile_id=profile.id if profile else "",
-        profile_name=(profile.name or profile.id) if profile else "",
-        currency=profile.currency if profile else "USD",
+        profile_id="",
+        profile_name="",
+        currency="USD",
         usd_per_unit=ONE,
-        us_resident=profile.us_resident if profile else True,
+        us_resident=True,
         regime=None,
         table_year=None,
         table_status="none",

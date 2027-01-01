@@ -1,39 +1,20 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import Wizard from "./Wizard";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient, setPhone } from "./testServer";
 
-// jsdom has no matchMedia: stub a phone-width match.
-function phone(matches: boolean) {
-  window.matchMedia = ((query: string) => ({
-    matches,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  })) as unknown as typeof window.matchMedia;
-}
-
-beforeEach(() => window.sessionStorage.clear());
 afterEach(() => {
   vi.restoreAllMocks();
-  // @ts-expect-error -- remove the stub again
-  delete window.matchMedia;
 });
 
 function renderWizard() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Wizard onCancel={vi.fn()} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Wizard onCancel={vi.fn()} />);
 }
 
 const INTRO = /About 5 minutes/;
 
 test("on a phone the intro shows on step 1 only and the stepper is one line", async () => {
-  phone(true);
+  setPhone(true);
   fakeServer();
   renderWizard();
   expect(await screen.findByRole("heading", { name: "About you" })).toBeInTheDocument();
@@ -49,7 +30,7 @@ test("on a phone the intro shows on step 1 only and the stepper is one line", as
 });
 
 test("on a phone the Spending warning sits behind a short summary", async () => {
-  phone(true);
+  setPhone(true);
   fakeServer();
   renderWizard();
   await screen.findByRole("heading", { name: "About you" });
@@ -62,7 +43,7 @@ test("on a phone the Spending warning sits behind a short summary", async () => 
 });
 
 test("wider screens show the intro on step 1 only, the step list open and the warning open", async () => {
-  phone(false);
+  setPhone(false);
   fakeServer();
   renderWizard();
   await screen.findByRole("heading", { name: "About you" });

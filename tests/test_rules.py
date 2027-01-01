@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import copy
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from planner_engine.rules import (
     Feature,
@@ -26,7 +24,7 @@ from planner_engine.rules import (
     project_rules,
     rmd_applicable_age,
 )
-from planner_engine.rules.loader import _DecimalLoader
+from shared import with_null
 
 RULES_DIR = Path(__file__).resolve().parents[1] / "rules"
 RULES_2026 = RULES_DIR / "2026.yaml"
@@ -35,13 +33,6 @@ RULES_2026 = RULES_DIR / "2026.yaml"
 @pytest.fixture(scope="module")
 def rules() -> TaxRules:
     return load_rules_file(RULES_2026)
-
-
-@pytest.fixture
-def raw() -> dict[str, Any]:
-    data = yaml.load(RULES_2026.read_text(), Loader=_DecimalLoader)
-    assert isinstance(data, dict)
-    return copy.deepcopy(data)
 
 
 # --- the real file -------------------------------------------------------------------------------
@@ -174,17 +165,8 @@ def test_rejects_file_name_year_mismatch(tmp_path: Path) -> None:
 # --- nulls block only the runs that need them ----------------------------------------------------
 
 
-def _with_null(raw: dict[str, Any], *path: str) -> TaxRules:
-    node = raw
-    for key in path:
-        node = node[key]
-    node.clear()
-    node.update({"value": None, "todo": "TODO(verify) test placeholder"})
-    return parse_rules(raw)
-
-
 def test_null_blocks_run_that_needs_it(raw: dict[str, Any]) -> None:
-    rules = _with_null(raw, "irmaa", "tiers")
+    rules = with_null(raw, "irmaa", "tiers")
     with pytest.raises(RulesBlockedError) as exc:
         check_runnable(rules, [Feature.FEDERAL_INCOME_TAX, Feature.IRMAA])
     assert [b.path for b in exc.value.blocked] == ["irmaa.tiers"]
@@ -193,7 +175,7 @@ def test_null_blocks_run_that_needs_it(raw: dict[str, Any]) -> None:
 
 
 def test_null_does_not_block_other_runs(raw: dict[str, Any]) -> None:
-    rules = _with_null(raw, "irmaa", "tiers")
+    rules = with_null(raw, "irmaa", "tiers")
     check_runnable(rules, [Feature.FEDERAL_INCOME_TAX, Feature.ACA, Feature.NIIT])
 
 
@@ -226,8 +208,8 @@ def test_rmd_applicable_age_cohorts(rules: TaxRules, born: date, age: Decimal) -
 
 
 def test_blocked_error_lists_every_needed_null(raw: dict[str, Any]) -> None:
-    _with_null(raw, "federal", "niit", "rate")
-    rules = _with_null(raw, "federal", "senior_deduction", "phaseout_rate")
+    with_null(raw, "federal", "niit", "rate")
+    rules = with_null(raw, "federal", "senior_deduction", "phaseout_rate")
     with pytest.raises(RulesBlockedError) as exc:
         check_runnable(rules, [Feature.NIIT, Feature.SENIOR_DEDUCTION, Feature.FEIE])
     assert [b.path for b in exc.value.blocked] == [
@@ -311,3 +293,23 @@ def test_projection_rejects_bad_arguments(rules: TaxRules, year: int, inflation:
 def test_projection_requires_verified_base(rules: TaxRules) -> None:
     with pytest.raises(ValueError, match="verified"):
         project_rules(project_rules(rules, 2027, Decimal("0.02")), 2028, Decimal("0.02"))
+
+
+# --- post-expiration ACA law (the enhanced 2021-2025 credit is gone) ----------------------------
+# A rules edit that brings ARP-era law back must fail here, not pass silently.
+
+
+def test_2026_aca_rules_have_no_enhanced_subsidy_bands(rules: TaxRules) -> None:
+    aca = rules.aca
+    bands = aca.applicable_percentage.value
+    assert max(b.fpl_to for b in bands) == Decimal("4.00")
+    assert bands[-1].to_inclusive is True
+    assert aca.upper_limit_fpl.value == Decimal("4.00")
+    assert aca.subsidy_cliff.value is True
+    assert aca.excess_aptc_repayment_capped.value is False
+
+
+def test_2026_csr_tiers_stop_at_250_percent(rules: TaxRules) -> None:
+    tiers = rules.aca.cost_sharing_reduction_tiers.value
+    assert [t.max_fpl_pct for t in tiers] == [Decimal("1.5"), Decimal("2.0"), Decimal("2.5")]
+    assert [t.av_pct for t in tiers] == [Decimal("0.94"), Decimal("0.87"), Decimal("0.73")]

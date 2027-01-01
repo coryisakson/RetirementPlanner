@@ -4,7 +4,6 @@ rules, the schema embedded, the place details at the end, under about 14k charac
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -22,18 +21,12 @@ from planner_api.location_schema import (
     PROMPT_HIDDEN_FIELDS,
     PROMPT_HIDDEN_OBJECTS,
     compact_schema,
+    location_schema,
 )
 from planner_api.locations import EXAMPLE_ID, seeds
-from planner_api.main import create_app
 
 SCHEMA_FILE = Path(__file__).resolve().parents[1] / "docs" / "location-profile.schema.json"
 MAX_CHARS = 14_000
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def _prompt(**kw: str) -> str:
@@ -124,6 +117,8 @@ def test_ai_kit_prompt_and_validation(client: TestClient) -> None:
     body = ok.json()
     assert "Sulmona" in body["prompt"] and "Currency: EUR" in body["prompt"]
     assert compact_json(compact_schema(body["schema"])) in body["prompt"]
+    assert body["schema"] == location_schema()
+    assert body["example"]["id"] == "us-id-mccall"
     for bad in (
         {"place": "X", "country": "US", "level": "county"},
         {"place": "X", "country": "ZZ", "level": "city"},
@@ -148,11 +143,3 @@ def test_country_codes_are_whole_codes_and_match_the_web_list() -> None:
         assert currency is None or (len(currency) == 3 and currency.isupper()), code
     for code in web["regions"]:
         assert code in ISO_COUNTRIES
-
-
-def test_ai_kit_accepts_andorra(client: TestClient) -> None:
-    ok = client.get(
-        "/api/locations/ai-kit",
-        params={"place": "Andorra", "country": "AD", "level": "country", "currency": "EUR"},
-    )
-    assert ok.status_code == 200

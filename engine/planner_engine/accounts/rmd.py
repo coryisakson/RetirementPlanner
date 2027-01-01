@@ -55,7 +55,8 @@ class RmdGroup(Frozen):
     required: Cents
 
 
-def _divisor(rules: TaxRules, age: int) -> Decimal:
+def uniform_divisor(rules: TaxRules, age: int) -> Decimal:
+    """Uniform Lifetime Table divisor for the age on the birthday in the year."""
     table = need(
         rules.rmd.uniform_lifetime_table,
         "rmd.uniform_lifetime_table",
@@ -70,9 +71,29 @@ def _divisor(rules: TaxRules, age: int) -> Decimal:
     return table[age]
 
 
-def uniform_divisor(rules: TaxRules, age: int) -> Decimal:
-    """Uniform Lifetime Table divisor for the age on the birthday in the year."""
-    return _divisor(rules, age)
+def _requirement(
+    account: TraditionalIra | EmployerPlan,
+    group: str,
+    applicable: Decimal,
+    first_year: int,
+    age: int,
+    divisor: Decimal,
+    prior: Decimal,
+    amount: Decimal,
+    trace: TraceEntry,
+) -> RmdRequirement:
+    return RmdRequirement(
+        account_id=account.id,
+        owner=account.owner,
+        group=group,
+        applicable_age=applicable,
+        first_year=first_year,
+        age=age,
+        divisor=divisor,
+        prior_balance=prior,
+        amount=amount,
+        trace=trace,
+    )
 
 
 def account_rmd(
@@ -111,7 +132,7 @@ def account_rmd(
     if year < first_year:
         return None
     age = age_on_birthday_in(birth_date, year)
-    divisor = _divisor(rules, age)
+    divisor = uniform_divisor(rules, age)
     amount = cents_up(prior / divisor)
     if spouse_birth_date is not None and spouse_birth_date.year - birth_date.year > 10:
         notes.append(
@@ -128,18 +149,7 @@ def account_rmd(
         },
         lines={"prior_balance": prior, "divisor": divisor, "rmd": amount},
     )
-    return RmdRequirement(
-        account_id=account.id,
-        owner=account.owner,
-        group=group,
-        applicable_age=applicable,
-        first_year=first_year,
-        age=age,
-        divisor=divisor,
-        prior_balance=prior,
-        amount=amount,
-        trace=trace,
-    )
+    return _requirement(account, group, applicable, first_year, age, divisor, prior, amount, trace)
 
 
 def _spouse_beneficiary_rmd(
@@ -179,18 +189,7 @@ def _spouse_beneficiary_rmd(
         },
         lines={"prior_balance": prior, "divisor": divisor, "rmd": amount},
     )
-    return RmdRequirement(
-        account_id=account.id,
-        owner=account.owner,
-        group=group,
-        applicable_age=applicable,
-        first_year=first_year,
-        age=age,
-        divisor=divisor,
-        prior_balance=prior,
-        amount=amount,
-        trace=trace,
-    )
+    return _requirement(account, group, applicable, first_year, age, divisor, prior, amount, trace)
 
 
 def rmd_requirements(

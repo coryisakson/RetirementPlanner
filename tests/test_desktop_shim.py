@@ -9,20 +9,17 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Any
 
 import anyio
 import pytest
-import uvicorn
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
 from planner_api.assistant import desktop_port, stdio_shim
 from planner_api.assistant.secrets import make_token
 from planner_api.main import create_app
+from shared import live_server
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "desktop"))
@@ -34,24 +31,6 @@ REQUESTS = [
     {"jsonrpc": "2.0", "method": "notifications/initialized"},
     {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "get_summary"}},
 ]
-
-
-class _Health(BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"{}")
-
-    def log_message(self, *args: Any) -> None:
-        pass
-
-
-@pytest.fixture
-def health() -> Iterator[int]:
-    srv = HTTPServer(("127.0.0.1", 0), _Health)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    yield int(srv.server_address[1])
-    srv.shutdown()
 
 
 # --- the port file -------------------------------------------------------------------------------
@@ -189,15 +168,8 @@ def test_the_desktop_shim_reaches_a_running_app_with_no_url_or_token(tmp_path: P
     token = make_token(data)
     assert token
     app = create_app(static_dir=tmp_path, db_path=data / "planner.db")
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.time() + 20
-    while not server.started and time.time() < deadline:
-        time.sleep(0.02)
-    assert server.started
-    try:
-        desktop_port.write(data, server.servers[0].sockets[0].getsockname()[1])
+    with live_server(app) as port:
+        desktop_port.write(data, port)
         params = StdioServerParameters(
             command=sys.executable,
             args=["-m", "planner_api.assistant.stdio_shim", "--desktop", "--data-dir", str(data)],
@@ -209,6 +181,3 @@ def test_the_desktop_shim_reaches_a_running_app_with_no_url_or_token(tmp_path: P
                 return len((await c.list_tools()).tools)
 
         assert anyio.run(go) == 7
-    finally:
-        server.should_exit = True
-        thread.join(20)

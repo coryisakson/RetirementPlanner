@@ -2,7 +2,6 @@
 // developer text on screen; the help keeps the technical names.
 import { render, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { money } from "./format";
 import { HELP } from "./help";
 import InheritancePanel from "./InheritancePanel";
 import {
@@ -17,13 +16,7 @@ import { SourceText } from "./MonteCarloPanel";
 import { WaterfallView } from "./StrategyViews";
 import { RESULT } from "./testFixtures";
 import type { ProjectionResult } from "./api";
-
-/** Every non-test source file under src, as text. */
-const SOURCES = import.meta.glob(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./test*.ts"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+import { SOURCES } from "./testSources";
 
 test.each([
   "Minimize it: lever analysis",
@@ -110,9 +103,9 @@ test("engine threshold labels read in plain words; unknown labels pass through",
 });
 
 test("room under a line says left or over, never a minus sign", () => {
-  expect(roomText(39113, money)).toBe("$39,113 left");
-  expect(roomText(-76530, money)).toBe("$76,530 over");
-  expect(roomText(0, money)).toBe("$0 left");
+  expect(roomText(39113)).toBe("$39,113 left");
+  expect(roomText(-76530)).toBe("$76,530 over");
+  expect(roomText(0)).toBe("$0 left");
 });
 
 test("the waterfall thresholds show plain names and room; the technical names sit in the math", () => {
@@ -125,6 +118,8 @@ test("the waterfall thresholds show plain names and room; the technical names si
   expect(table).toHaveTextContent("$2,600 left");
   expect(table).not.toHaveTextContent("FPL");
   expect(table).not.toHaveTextContent("−");
+  const ruleIds = RESULT.rows.flatMap((r) => r.waterfall.thresholds.map((t) => t.rule));
+  for (const rule of new Set(ruleIds)) expect(within(table).queryByText(rule)).toBeNull();
   expect(screen.getByText("Income you can have tax-free (your deductions)")).toBeInTheDocument();
   expect(screen.getByText("Tax-free room left")).toBeInTheDocument();
   expect(screen.getByText("RMD above the tax-free amount")).toBeInTheDocument();

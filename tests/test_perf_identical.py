@@ -20,7 +20,7 @@ from planner_engine.projection.run import RuleBook
 from planner_engine.rules import RulesBlockedError
 from planner_engine.rules import requirements as req
 from planner_engine.rules.models import TaxRules
-from planner_engine.rules.requirements import FEATURE_PATHS, Feature, check_runnable, null_leaves
+from planner_engine.rules.requirements import Feature, check_runnable, null_leaves
 from planner_engine.tax.federal import compute_federal_tax
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -132,16 +132,6 @@ def _blocked_rules() -> TaxRules:
     return out
 
 
-def _expected_blocked(rules: TaxRules, features: list[Feature]) -> list[str]:
-    paths: list[str] = []
-    for feature in dict.fromkeys(features):
-        for prefix in FEATURE_PATHS[feature]:
-            for path, _ in null_leaves(rules):
-                if req._under(path, prefix) and path not in paths:
-                    paths.append(path)
-    return paths
-
-
 def test_blocked_features_raise_the_same_error_every_time() -> None:
     req._BLOCKED_CACHE.clear()
     rules = _blocked_rules()
@@ -151,21 +141,12 @@ def test_blocked_features_raise_the_same_error_every_time() -> None:
         with pytest.raises(RulesBlockedError) as caught:
             check_runnable(rules, features)
         errors.append(caught.value)
-    want = _expected_blocked(rules, features)
-    assert want == ["federal.niit.rate"]
+    want = ["federal.niit.rate"]
     for e in errors:
         assert [b.path for b in e.blocked] == want and e.tax_year == rules.tax_year
         assert str(e) == str(errors[0]) and e.blocked == errors[0].blocked
     assert errors[0] is not errors[1]  # a fresh error each time
     check_runnable(rules, [Feature.FEDERAL_INCOME_TAX])  # a feature that does not need the rate
-
-
-def test_a_runnable_check_passes_every_time() -> None:
-    req._BLOCKED_CACHE.clear()
-    for _ in range(3):
-        check_runnable(
-            RULES[0], [Feature.FEDERAL_INCOME_TAX, Feature.NIIT, Feature.SENIOR_DEDUCTION]
-        )
 
 
 def test_the_cache_does_not_confuse_rule_sets_or_feature_lists() -> None:

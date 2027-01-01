@@ -8,6 +8,20 @@ export function money(value: number): string {
   return usd.format(Math.round(value) === 0 ? 0 : value);
 }
 
+const compact = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+/** Chart axis money: $1.2M, $450K. */
+export const compactMoney = (value: number): string => compact.format(value);
+
+/** The first three years of a list, then an ellipsis: "2031, 2032, 2033…". */
+export const yearList = (list: number[]) =>
+  list.length > 3 ? `${list.slice(0, 3).join(", ")}…` : list.join(", ");
+
 /** A typed dollar amount of $0 or more (a new item's required money field starts as ""). */
 export function isAmount(value: unknown): boolean {
   if (typeof value !== "string" && typeof value !== "number") return false;
@@ -40,6 +54,10 @@ export function ageInYearText(birth: string | null | undefined, year: number | n
   return age >= 0 && age <= 130 ? `age ${age} in ${year}` : "";
 }
 
+/** "Mar 5, 2031". */
+export const shortDate = (d: Date) =>
+  d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+
 /** A stored UTC timestamp in the browser's local time, minutes precision. */
 export function when(iso: string): string {
   return new Date(iso).toLocaleString("en-US", {
@@ -65,11 +83,7 @@ export function relativeTime(iso: string, now: number = Date.now()): string {
   if (days < 7) return ago(days, "day");
   const weeks = Math.floor(days / 7);
   if (weeks < 8) return ago(weeks, "week");
-  return new Date(then).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return shortDate(new Date(then));
 }
 
 export function percent(fraction: string | number, digits = 1): string {

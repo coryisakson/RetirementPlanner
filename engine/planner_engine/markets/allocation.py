@@ -86,10 +86,15 @@ def household_stock_share(
     return stocks / (stocks + bonds) if stocks + bonds > 0 else ZERO
 
 
+def _sb(mix: Mapping[AssetClass, Decimal]) -> Decimal:
+    """The stocks-plus-bonds weight of a mix."""
+    return mix.get("stocks", ZERO) + mix.get("bonds", ZERO)
+
+
 def _with_share(
     mix: Mapping[AssetClass, Decimal], stocks_weight: Decimal
 ) -> dict[AssetClass, Decimal]:
-    sb = mix.get("stocks", ZERO) + mix.get("bonds", ZERO)
+    sb = _sb(mix)
     out: dict[AssetClass, Decimal] = {c: w for c, w in mix.items() if c not in ("stocks", "bonds")}
     out["stocks"] = stocks_weight
     out["bonds"] = sb - stocks_weight
@@ -109,19 +114,15 @@ def year_mixes(
     if placement == "uniform":
         for a in invested:
             mix = mixes[a.id]
-            sb = mix.get("stocks", ZERO) + mix.get("bonds", ZERO)
+            sb = _sb(mix)
             out[a.id] = _with_share(mix, sb * share)
         return out
-    sb_dollars = {
-        a.id: max(a.total, ZERO)
-        * (mixes[a.id].get("stocks", ZERO) + mixes[a.id].get("bonds", ZERO))
-        for a in invested
-    }
+    sb_dollars = {a.id: max(a.total, ZERO) * _sb(mixes[a.id]) for a in invested}
     left = share * sum(sb_dollars.values(), ZERO)
     order = sorted(enumerate(invested), key=lambda t: (_STOCK_ORDER.get(t[1].kind, 2), t[0]))
     for _, a in order:
         mix = mixes[a.id]
-        sb = mix.get("stocks", ZERO) + mix.get("bonds", ZERO)
+        sb = _sb(mix)
         if a.total <= 0:
             out[a.id] = _with_share(mix, sb * share)  # empty now: the household share
             continue

@@ -24,7 +24,7 @@ import HealthCostsFields, {
   NEAR_CLIFF_MARGIN_ID,
   OOP_MEDICAL_ID,
 } from "./HealthCosts";
-import { confirmRemoveSpouse, withoutSpouse, workingMedical } from "./medical";
+import { confirmRemoveSpouse, withoutSpouse, workingMedical, type Owner } from "./medical";
 import { ageInYearText, ageOnText, isAmount, money } from "./format";
 import { COVERAGE_LABELS, personName, personNames } from "./labels";
 import { LocationsSection, MortgageSection } from "./LocationPanel";
@@ -38,8 +38,6 @@ import RepeatingList, { AddDrawer, RecountContext } from "./RepeatingList";
 import Sidebar from "./Sidebar";
 import { TabPanel, useTabState, type TabDef } from "./Tabs";
 import { contributionSplits, type ContributionSplit } from "./YearTable";
-
-export type Owner = "taxpayer" | "spouse";
 
 const KIND_LABELS: Record<string, string> = {
   cash: "Cash",
@@ -92,7 +90,7 @@ const BALANCE_FIELDS: Record<string, [string, string, string][]> = {
 const AFTER_TAX_BALANCES = new Set(["after_tax_basis", "after_tax_earnings"]);
 
 /** A person's name as the inputs show it: the name entered, else "You" / "Your spouse". */
-export const personLabel = (owner: Owner, person: PersonPlan | null | undefined) =>
+const personLabel = (owner: Owner, person: PersonPlan | null | undefined) =>
   person?.name?.trim() || (owner === "spouse" ? "Your spouse" : "You");
 
 /** The year a person reaches an age, as "in 2060" (the hint beside an age box), or "". */
@@ -197,7 +195,7 @@ export function PersonFields({
 }
 
 /** "Alex: wages and Social Security", "You: wages and Social Security". */
-export const incomeTitle = (owner: Owner, person: PersonPlan | null | undefined) =>
+const incomeTitle = (owner: Owner, person: PersonPlan | null | undefined) =>
   `${personLabel(owner, person)}: wages and Social Security`;
 
 /** Wages and Social Security for one person (the Income and Social Security tab). */
@@ -294,7 +292,7 @@ function pensionStartYear(person: PersonPlan, startYear: number): number {
 
 /** Pensions and annuities (Income tab): one per person, a new input. A plan without one is
  * unchanged. The survivor share is the Estate setting, edited here too (same value). */
-export function PensionsCard({ scenario, set }: { scenario: Scenario; set: SetScenario }) {
+function PensionsCard({ scenario, set }: { scenario: Scenario; set: SetScenario }) {
   const names = personNames(scenario);
   const owners: Owner[] = scenario.spouse ? ["taxpayer", "spouse"] : ["taxpayer"];
   const setPension = (owner: Owner, pension: PensionPlan | null) =>
@@ -551,7 +549,7 @@ const FEATURE_LABELS: [keyof PlanFeatures, string, string][] = [
 ];
 
 /** The first projected year this account received a contribution, from the last run. */
-export function firstContribution(
+function firstContribution(
   result: ProjectionResult | null | undefined,
   accountId: string,
 ): { year: number; split: ContributionSplit; limit415c: string | null } | null {
@@ -570,7 +568,7 @@ export function firstContribution(
 }
 
 /** An HSA's contribution limit for a coverage tier, from the last run's trace (rules-driven). */
-export function hsaLimit(
+function hsaLimit(
   result: ProjectionResult | null | undefined,
   accountId: string,
   coverage: string,

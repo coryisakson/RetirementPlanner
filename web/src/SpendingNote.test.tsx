@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { EXPLAINERS, HELP, SPENDING_NOTE } from "./help";
 import ProjectionPage from "./ProjectionPage";
 import Wizard from "./Wizard";
@@ -11,7 +11,6 @@ beforeEach(() => {
   window.sessionStorage.clear();
   window.history.replaceState(null, "", "/#/plans/1");
 });
-afterEach(() => vi.restoreAllMocks());
 
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -26,6 +25,8 @@ test("the note says what the plan already calculates and what to enter", () => {
   // Premiums are now charged by the engine (schema 26), so the note says to leave them out.
   expect(SPENDING_NOTE).not.toMatch(/include what you pay in everyday spending/);
   expect(SPENDING_NOTE).toContain("Health costs");
+  expect(SPENDING_NOTE).toMatch(/Medicare Part B/);
+  expect(SPENDING_NOTE).not.toMatch(/by phase/);
 });
 
 test("the note shows in the Spending tab", async () => {

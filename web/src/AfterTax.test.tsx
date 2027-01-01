@@ -1,12 +1,17 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { AccountPlan, ProjectionResult, Scenario, YearRow } from "./api";
-import ScenarioForm from "./ScenarioForm";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { chooseAccountType, fakeServer, openTab, openDrawer, showHelp } from "./testServer";
+import {
+  chooseAccountType,
+  fakeServer,
+  openTab,
+  openDrawer,
+  showHelp,
+  renderWithClient,
+} from "./testServer";
 import YearTable from "./YearTable";
+import { FormHarness } from "./FormHarness";
 
 // Shaped like plan 4's "Empower 401(k)" (after-tax + in-plan conversion on, Roth employer off).
 const EMPOWER: AccountPlan = {
@@ -58,26 +63,14 @@ function withAccounts(...accounts: AccountPlan[]): Scenario {
 
 let latest: Scenario | null = null;
 
-function Harness({ initial, result }: { initial: Scenario; result?: ProjectionResult }) {
-  const [scenario, setScenario] = useState(initial);
-  const onChange = (s: Scenario) => {
-    latest = s;
-    setScenario(s);
-  };
-  return <ScenarioForm scenario={scenario} onChange={onChange} result={result} />;
-}
-
-afterEach(() => vi.restoreAllMocks());
+const Harness = (props: { initial: Scenario; result?: ProjectionResult }) => (
+  <FormHarness {...props} onChange={(s) => (latest = s)} />
+);
 
 function openCard(initial: Scenario, name: string, result?: ProjectionResult) {
   latest = null;
   fakeServer(); // the locations tab queries the location library
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} result={result} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} result={result} />);
   openTab("Savings and accounts");
   openDrawer(name);
   return screen.getByRole("group", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) });
@@ -324,12 +317,7 @@ test("the enable button ticks conversion on that plan only", () => {
 test("a new 401(k) defaults to conversion off and shows no warning", () => {
   latest = null;
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={withAccounts()} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={withAccounts()} />);
   openTab("Savings and accounts");
   chooseAccountType("employer_plan");
   const draft = screen.getByRole("dialog", { name: "New account" });

@@ -1,25 +1,18 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { beforeEach, expect, test } from "vitest";
 import ProjectionPage from "./ProjectionPage";
 import { STRATEGY_GLOSSARY } from "./strategyGlossaryData";
 import { GLOSSARY_PICKERS } from "./StrategyGlossary";
-import { expandStrategyBar, fakeServer } from "./testServer";
+import { expandStrategyBar, fakeServer, renderWithClient } from "./testServer";
 
 beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, "", "/#/plans/1");
 });
-afterEach(() => vi.restoreAllMocks());
 
 function openPage() {
   fakeServer().addPlan("Synthetic plan");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} />);
 }
 
 const PICKER_LABELS: Record<string, string> = {

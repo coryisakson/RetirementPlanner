@@ -1,19 +1,17 @@
 // UX I-S7: spending moved from the Budget and Market bar to its own Spending tab. The move must not
 // change any saved data: rendering writes nothing, an edit changes only the field edited, the
 // essentials strategy starts as the same 70/30 split, and the leftover sentence links to Accounts.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import ProjectionPage from "./ProjectionPage";
 import ScenarioForm from "./ScenarioForm";
 import SpendingTab, { withStrategy } from "./SpendingTab";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openTab } from "./testServer";
+import { fakeServer, legacyLanding, openTab, renderWithClient } from "./testServer";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 const SAVED: Scenario = {
   ...SAMPLE,
@@ -27,8 +25,7 @@ let calls: Scenario[] = [];
 
 function wrap(node: React.ReactNode) {
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 function FormHarness({ initial = SAVED }: { initial?: Scenario }) {
@@ -85,12 +82,7 @@ test("opening the Spending tab on the plan form and on the plan page writes noth
 
   const server = fakeServer();
   server.addPlan("Saved plan", SAVED);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
   openTab("Spending");
   expect(screen.getByLabelText("Yearly spending (today's $)")).toHaveValue(105000);
@@ -176,12 +168,7 @@ test("the link calls onOpenAccounts when the tab is used alone", () => {
 test("the page's Spending edit still persists as a draft with only that field changed", async () => {
   const server = fakeServer();
   server.addPlan("Saved plan", SAVED);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
   openTab("Spending");
   fireEvent.change(screen.getByLabelText("Yearly spending (today's $)"), {

@@ -511,7 +511,7 @@ export default function RepeatingList<T, D = never>({
 
 /** An existing item's footer: edits apply as typed; Delete on the left, Done on the right, and an
  * undo back to the item as it was when the drawer opened. */
-export function EditFoot({
+function EditFoot({
   noun,
   changed,
   onUndo,

@@ -17,29 +17,17 @@ from decimal import Decimal
 from planner_engine.accounts import CashAccount, RothIra, TraditionalIra
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     PersonPlan,
     Scenario,
     SpendingPlan,
 )
-from planner_engine.projection.models import CoveragePeriod, HealthPlan, YearRow
+from planner_engine.projection.models import YearRow
 from planner_engine.projection.run import project_fixed
 from planner_engine.rules import FilingStatus
 from planner_engine.strategies.models import StrategyPlan, WithdrawalStrategy
-from test_projection_properties import RULES
+from shared import ACA_2026, RULES, ZERO_RETURNS
 
 D = Decimal
-ZERO_RETURNS = Assumptions(
-    inflation=D("0.025"),
-    returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)},
-)
-ACA_2026 = HealthPlan(
-    coverage=(
-        CoveragePeriod(
-            person="taxpayer", kind="aca", start_year=2026, end_year=2026, slcsp_annual=D(8000)
-        ),
-    )
-)
 
 
 def build(w: WithdrawalStrategy, *, roth: int = 300_000, wages: int = 0) -> Scenario:

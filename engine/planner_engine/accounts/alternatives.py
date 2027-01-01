@@ -137,12 +137,6 @@ ALT_PRESETS: dict[str, AltPreset] = {
 }
 
 
-def default_form(preset: str) -> str | None:
-    """`physical` for metals (they can also be `etf`), None for presets without a form."""
-    spec = ALT_PRESETS[preset]
-    return "physical" if spec.forms else None
-
-
 def alt_rate(account: AlternativeAccount, inflation: Decimal) -> Decimal:
     """The assumed annual return: inflation + real return - holding cost."""
     return inflation + account.real_return - account.holding_cost

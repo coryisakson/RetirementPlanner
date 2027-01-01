@@ -3,14 +3,12 @@ plan (note "Auto-saved after chat edit: ..."). Off by default. Stored in `app_se
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter
 from pydantic import BaseModel, StrictBool
 from sqlalchemy.orm import Session
 
-from planner_api.db.models import AppSetting
+from planner_api.db.models import get_flag, set_flag
+from planner_api.plans import Db
 
 KEY = "chat_autosave"
 
@@ -18,16 +16,7 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 
 def autosave_enabled(db: Session) -> bool:
-    row = db.get(AppSetting, KEY)
-    return row is not None and row.value == "1"
-
-
-def _get_db(request: Request) -> Iterator[Session]:
-    with request.app.state.sessions() as session:
-        yield session
-
-
-Db = Annotated[Session, Depends(_get_db)]
+    return get_flag(db, KEY) is True
 
 
 class ChatAutosave(BaseModel):
@@ -41,11 +30,6 @@ def get_chat_autosave(db: Db) -> dict[str, bool]:
 
 @router.put("/chat-autosave")
 def put_chat_autosave(body: ChatAutosave, db: Db) -> dict[str, bool]:
-    row = db.get(AppSetting, KEY)
-    value = "1" if body.enabled else "0"
-    if row is None:
-        db.add(AppSetting(key=KEY, value=value))
-    else:
-        row.value = value
+    set_flag(db, KEY, body.enabled)
     db.commit()
     return {"enabled": autosave_enabled(db)}

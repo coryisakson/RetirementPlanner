@@ -29,16 +29,12 @@ from planner_engine.projection import (
 )
 from planner_engine.projection.models import CoveragePeriod, HealthPlan, LawScenario
 from planner_engine.projection.run import medicare_start
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
+from shared import ACA_2026
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
 ZERO_RETURNS = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def _single(
@@ -127,15 +123,6 @@ def test_prior_year_magi_input_and_missing_lookback(rules: list[TaxRules]) -> No
 def test_prior_magi_must_be_before_start() -> None:
     with pytest.raises(ValueError, match="before start_year"):
         _single(date(1960, 5, 10), 2027, health=HealthPlan(prior_magi={2026: D(1)}))
-
-
-ACA_2026 = HealthPlan(
-    coverage=(
-        CoveragePeriod(
-            person="taxpayer", kind="aca", start_year=2026, end_year=2026, slcsp_annual=D(8000)
-        ),
-    )
-)
 
 
 def test_aca_cliff_cost_in_projection(rules: list[TaxRules]) -> None:

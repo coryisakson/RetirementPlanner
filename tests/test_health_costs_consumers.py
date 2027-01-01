@@ -25,14 +25,14 @@ from planner_engine.projection import (
     project,
 )
 from planner_engine.recommend.search import candidate
-from planner_engine.rules import FilingStatus, load_rules_file
+from planner_engine.rules import FilingStatus
 from planner_engine.simulate import SimulationRequest, simulate
 from planner_engine.strategies.models import StrategyPlan
 from premium_off import premiums_excluded
+from shared import RULES
 
 D = Decimal
 ROOT = Path(__file__).resolve().parents[1]
-RULES = [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def saver(years: int = 6, **update: object) -> Scenario:

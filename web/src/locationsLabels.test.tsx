@@ -2,9 +2,8 @@
 // editor; "move", "place" and "where you live" instead of segment, profile and timeline (help
 // bodies excepted); place cards named by place and country; the last move runs "onward".
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { Scenario } from "./api";
 import { locationsSummary, LocationsSection, TimelineComparePanel } from "./LocationPanel";
 import { placeUses } from "./PlaceCard";
@@ -12,16 +11,13 @@ import LocationsPage from "./LocationsPage";
 import { blockedLabel, countryName, placeTitle, valueLabel } from "./placeLabels";
 import PlanSummary from "./PlanSummary";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
-import { fakeServer } from "./testServer";
-
-afterEach(() => vi.restoreAllMocks());
+import { fakeServer, renderWithClient } from "./testServer";
 
 const CODE = /[a-z_]+(\.[a-z_]+|\[\d+\])+/;
 const OLD_WORDS = /\b(segments?|profiles?|timelines?)\b/i;
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 const PLAN: Scenario = {

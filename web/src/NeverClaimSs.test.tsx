@@ -1,10 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { expect, test } from "vitest";
 import type { Scenario } from "./api";
 import { StrategyHarness } from "./StrategyHarness";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, openTab, showHelp } from "./testServer";
+import { fakeServer, openTab, showHelp, renderWithClient } from "./testServer";
 
 let latest: Scenario | null = null;
 
@@ -12,17 +11,10 @@ function Harness({ initial }: { initial: Scenario }) {
   return <StrategyHarness initial={initial} onChange={(s) => (latest = s)} />;
 }
 
-afterEach(() => vi.restoreAllMocks());
-
 function open(initial: Scenario = SAMPLE) {
   latest = null;
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} />);
 }
 
 const LABEL = "Never claim Social Security (model retirement without it)";

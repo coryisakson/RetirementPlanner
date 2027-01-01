@@ -11,14 +11,8 @@ import {
 } from "recharts";
 import type { Band } from "./api";
 import { SERIES_COLORS } from "./BalanceChart";
-import { money } from "./format";
-
-const compact = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
+import { compactMoney, money } from "./format";
+import { AXIS_STROKE, AXIS_TICK, GRID_STROKE } from "./chartStyle";
 
 // One hue (magnitude, not identity): the 10-90 band lightest, 25-75 darker, the median a 2px line.
 const HUE = SERIES_COLORS[0];
@@ -44,14 +38,9 @@ export default function FanChart({
       <figcaption>{title}</figcaption>
       <ResponsiveContainer width="100%" height={300}>
         <ComposedChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
-          <CartesianGrid stroke="#e6e6e3" vertical={false} />
-          <XAxis dataKey="year" tick={{ fill: "#52514e", fontSize: 12 }} stroke="#c3c2b7" />
-          <YAxis
-            tickFormatter={(v: number) => compact.format(v)}
-            tick={{ fill: "#52514e", fontSize: 12 }}
-            stroke="#c3c2b7"
-            width={72}
-          />
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis dataKey="year" tick={AXIS_TICK} stroke={AXIS_STROKE} />
+          <YAxis tickFormatter={compactMoney} tick={AXIS_TICK} stroke={AXIS_STROKE} width={72} />
           <Tooltip
             formatter={(v: unknown) =>
               Array.isArray(v)

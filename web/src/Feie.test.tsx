@@ -1,18 +1,14 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { FeieYear, ProjectionResult, Scenario } from "./api";
 import { FeieResults } from "./FeiePanel";
 import { LocationPanel } from "./LocationPanel";
 import { MCCALL, RESULT, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer } from "./testServer";
-
-afterEach(() => vi.restoreAllMocks());
+import { fakeServer, renderWithClient } from "./testServer";
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 const PLAN: Scenario = {

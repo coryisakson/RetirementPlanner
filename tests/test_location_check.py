@@ -4,16 +4,13 @@ written to the database."""
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from planner_api.location_check import check_reply
-from planner_api.main import create_app
 
 AI = "Provided by AI chat (unverified): Springfield Revenue Dept tax rates page"
 TODAY = date(2026, 12, 8)
@@ -197,12 +194,6 @@ def test_garbage_and_truncated_text_never_raise(text: str, message: str) -> None
     r = check_reply(text, set(), TODAY)
     assert not r.ok and r.profile is None
     assert message in r.errors[0].message
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def test_endpoint_writes_nothing_and_knows_seed_and_saved_ids(client: TestClient) -> None:

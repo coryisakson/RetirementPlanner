@@ -5,22 +5,12 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.sample import sample_scenario
-from planner_api.scenario_schema import upgrade_scenario
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
+from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
 
 
 def test_migration_from_24_leaves_existing_plans_byte_identical() -> None:
@@ -43,7 +33,7 @@ def test_a_plan_with_both_saves_reopens_and_runs(client: TestClient) -> None:
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
     stored = client.get(f"/api/plans/{pid}/versions/1").json()
-    assert stored["schema_version"] == 27
+    assert stored["schema_version"] == SCHEMA_VERSION
     extra = stored["scenario"]["accounts"][0]["contributions"]["extra"]
     assert extra[0]["after_tax"] == "100.00" and extra[0]["indexed"] is False
     assert stored["scenario"]["accounts"][3]["return_override"] == "0.05"

@@ -1,20 +1,17 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { LocationProfile, Scenario, YearRow } from "./api";
 import { LocationPanel, TimelineComparePanel } from "./LocationPanel";
-import LocationsPage, { sourcedLeaves } from "./LocationsPage";
+import LocationsPage from "./LocationsPage";
+import { sourcedLeaves } from "./sourcedLeaves";
 import { MCCALL, RESULT, SAMPLE, STUTTGART, SULMONA, TIMELINES } from "./testFixtures";
 import ScenarioForm from "./ScenarioForm";
-import { fakeServer, openTab, showHelp } from "./testServer";
+import { fakeServer, openTab, showHelp, renderWithClient } from "./testServer";
 import YearTable from "./YearTable";
 
-afterEach(() => vi.restoreAllMocks());
-
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 /** Compare where to live: one more option, a move to `placeId` in the suggested year. */
@@ -233,19 +230,7 @@ test("plan profile copy edits the Messbetrag", () => {
   fakeServer();
   let last: Scenario = PLAN;
   const plan: Scenario = { ...PLAN, locations: [...PLAN.locations!, STUTTGART] };
-  function H() {
-    const [s, setS] = useState(plan);
-    return (
-      <LocationPanel
-        scenario={s}
-        onChange={(n) => {
-          setS(n);
-          last = n;
-        }}
-      />
-    );
-  }
-  wrap(<H />);
+  wrap(<Harness start={plan} onScenario={(n) => (last = n)} />);
   fireEvent.change(screen.getByLabelText("Stuttgart (copy): Grundsteuermessbetrag"), {
     target: { value: "400" },
   });
@@ -302,19 +287,7 @@ test("SOFA exemption checkbox shows only for German segments and sets that segme
     ],
   };
   let last: Scenario = plan;
-  function Own() {
-    const [s, setS] = useState(plan);
-    return (
-      <LocationPanel
-        scenario={s}
-        onChange={(next) => {
-          setS(next);
-          last = next;
-        }}
-      />
-    );
-  }
-  wrap(<Own />);
+  wrap(<Harness start={plan} onScenario={(n) => (last = n)} />);
   // The move's fields are in its sheet: open each row in turn.
   const open = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
   open(/^Now: McCall/);

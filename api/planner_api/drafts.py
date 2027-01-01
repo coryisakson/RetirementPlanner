@@ -14,7 +14,7 @@ from typing import Any, Literal
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from planner_api.db.models import DraftChange, Plan, utcnow
+from planner_api.db.models import DraftChange, Plan, PlanVersion, utcnow
 from planner_api.diff import diff_json
 from planner_api.scenario_schema import upgrade_scenario
 
@@ -32,21 +32,24 @@ def dump(data: Any) -> str:
     return json.dumps(data, sort_keys=True, separators=(",", ":"))
 
 
+def _upgraded(v: PlanVersion) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(v.scenario_json)
+    return upgrade_scenario(data, v.schema_version)
+
+
 def version_scenario(plan: Plan) -> tuple[dict[str, Any], int | None]:
     """The latest saved version's scenario (upgraded to the current schema) and its number."""
     if not plan.versions:
         return {}, None
     v = plan.versions[-1]
-    data: dict[str, Any] = json.loads(v.scenario_json)
-    return upgrade_scenario(data, v.schema_version), v.number
+    return _upgraded(v), v.number
 
 
 def _saved_scenario(plan: Plan, number: int | None) -> dict[str, Any] | None:
     """Version `number`'s scenario (upgraded to the current schema), or None if there is none."""
     for v in plan.versions:
         if v.number == number:
-            data: dict[str, Any] = json.loads(v.scenario_json)
-            return upgrade_scenario(data, v.schema_version)
+            return _upgraded(v)
     return None
 
 
@@ -148,10 +151,6 @@ def list_changes(db: Session, plan_id: int, limit: int = 50) -> list[DraftChange
     return list(db.scalars(q))
 
 
-def latest_change(db: Session, plan_id: int) -> DraftChange | None:
-    return next(iter(list_changes(db, plan_id, 1)), None)
-
-
 def drop_draft(db: Session, plan: Plan, source: Source) -> DraftChange | None:
     """Drop the draft and bump its revision. A draft that existed is logged with the version it
     was based on, so undo brings it back; with no draft nothing is logged (UX I-S5, I8)."""
@@ -170,7 +169,7 @@ def drop_draft(db: Session, plan: Plan, source: Source) -> DraftChange | None:
 def undo_draft(db: Session, plan: Plan, source: Source) -> DraftChange:
     """Restore the scenario from before the newest change and log the undo as its own change (so
     undoing again redoes it). Only valid while the draft is still the one that change produced."""
-    last = latest_change(db, plan.id)
+    last = next(iter(list_changes(db, plan.id, 1)), None)
     if last is None or last.rev != plan.draft_rev:
         raise NothingToUndo
     current, _ = effective_scenario(plan)

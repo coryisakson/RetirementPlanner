@@ -1,13 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test } from "vitest";
 import type { Scenario, StrategyPlan, StrategyPreset } from "./api";
 import { DEFAULT_STRATEGY } from "./api";
 import { CapStrategyCompare } from "./ComparePage";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer } from "./testServer";
-
-afterEach(() => vi.restoreAllMocks());
+import { fakeServer, renderWithClient } from "./testServer";
 
 const cap = (pct: number): StrategyPlan => ({
   ...DEFAULT_STRATEGY,
@@ -34,12 +31,7 @@ const PRESETS: StrategyPreset[] = [
 
 function renderCompare() {
   const server = fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <CapStrategyCompare scenario={SAMPLE} presets={PRESETS} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<CapStrategyCompare scenario={SAMPLE} presets={PRESETS} />);
   return server;
 }
 

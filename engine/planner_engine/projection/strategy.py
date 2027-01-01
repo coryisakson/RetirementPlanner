@@ -230,7 +230,7 @@ def year_conversion(
         return None
     status = status or scenario.filing_status
     label = plan.kind.replace("_", " ")
-    index = (Decimal(1) + scenario.assumptions.inflation) ** (year - scenario.start_year)
+    index = scenario.inflation_factor(year)
     lim = plan.limits
     limits: list[Ceiling] = []
     if lim.bracket is not None:
@@ -317,7 +317,7 @@ def year_qcds(scenario: Scenario, year: int, rules: TaxRules) -> dict[str, Decim
     s = scenario.strategy
     if not (s.use_qcd and s.charitable_giving):
         return {}
-    index = (Decimal(1) + scenario.assumptions.inflation) ** (year - scenario.start_year)
+    index = scenario.inflation_factor(year)
     left = cents(s.charitable_giving * index)
     limit = rules.distributions.qcd.annual_limit.value or ZERO
     out: dict[str, Decimal] = {}

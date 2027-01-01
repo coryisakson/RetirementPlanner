@@ -26,17 +26,12 @@ from planner_engine.projection import (
     YearRow,
     project,
 )
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
 RETIRE = date(2028, 7, 1)
 ZERO, AMOUNT, MEDICAL = D(0), D(1000), D(6000)
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def _hsa(

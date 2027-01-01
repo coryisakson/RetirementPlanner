@@ -5,24 +5,14 @@ Synthetic scenarios only."""
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.projection_cache import cache_key
 from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
 from planner_engine.projection import Scenario
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def _scenario(cap: str | None = None, medical: str = "6000.00") -> dict[str, Any]:

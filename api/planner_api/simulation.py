@@ -67,8 +67,8 @@ def historical_dir() -> Path:
 
 
 @cache
-def history(directory: Path | None = None) -> HistoricalSeries:
-    path = (directory or historical_dir()) / DATASET_FILE
+def history() -> HistoricalSeries:
+    path = historical_dir() / DATASET_FILE
     text = path.read_text()
     series = parse_history_csv(text, name="JST Macrohistory R6 (USA)", source="")
     source = (
@@ -288,7 +288,7 @@ def start_simulation(
         v = _version(db, plan_id, number)
         scenario = Scenario.model_validate(_stored_scenario(v))
         market = body.market or scenario.market
-        if (body.market or scenario.market).model == "fixed":
+        if market.model == "fixed":
             raise HTTPException(
                 status_code=422,
                 detail=[

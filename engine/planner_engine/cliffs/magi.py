@@ -48,10 +48,6 @@ class MagiInputs(Frozen):
     social_security_benefits: Decimal = ZERO  # line 6a
     taxable_social_security: Decimal = ZERO  # line 6b
 
-    @property
-    def untaxed_social_security(self) -> Decimal:
-        return positive(self.social_security_benefits - self.taxable_social_security)
-
 
 class Magi(Frozen):
     definition: str  # "aca", "medicaid", "irmaa"
@@ -74,7 +70,7 @@ def magi_inputs(tax_input: TaxInput, tax: TaxResult) -> MagiInputs:
 
 def aca_magi(m: MagiInputs) -> Magi:
     """Household income for the premium tax credit (Form 8962 Worksheet 1-1, IRC 36B(d)(2)(B))."""
-    untaxed_ss = m.untaxed_social_security
+    untaxed_ss = positive(m.social_security_benefits - m.taxable_social_security)
     amount = m.agi + m.tax_exempt_interest + m.foreign_exclusion + m.housing_deduction + untaxed_ss
     return Magi(
         definition="aca",

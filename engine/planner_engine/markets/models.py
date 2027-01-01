@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import Field, model_validator
 
@@ -24,14 +24,7 @@ MarketModel = Literal["fixed", "lognormal", "bootstrap", "historical", "stress"]
 StressName = Literal[
     "crash_early", "great_depression", "stagflation", "lost_decade", "high_inflation", "weak_dollar"
 ]
-STRESS_NAMES: tuple[StressName, ...] = (
-    "crash_early",
-    "great_depression",
-    "stagflation",
-    "lost_decade",
-    "high_inflation",
-    "weak_dollar",
-)
+STRESS_NAMES: tuple[StressName, ...] = get_args(StressName)
 
 MAX_PATHS = 10_000
 

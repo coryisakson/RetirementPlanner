@@ -22,6 +22,7 @@ from planner_engine.markets.models import MarketSettings
 from planner_engine.markets.paths import model_paths
 from planner_engine.projection import Scenario, project
 from planner_engine.simulate.run import evaluate_serial
+from shared import make_plan
 from test_api_strategies import small
 
 
@@ -30,12 +31,6 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     monkeypatch.setenv("SIMULATION_WORKERS", "1")
     with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
         yield c
-
-
-def _plan(client: TestClient, scenario: dict[str, Any], name: str = "Small") -> int:
-    r = client.post("/api/plans", json={"name": name, "scenario": scenario})
-    assert r.status_code == 201, r.text
-    return int(r.json()["id"])
 
 
 def _mc(scenario: dict[str, Any], **market: Any) -> dict[str, Any]:
@@ -69,7 +64,7 @@ def test_defaults_name_the_dataset_and_its_licence(client: TestClient) -> None:
 
 
 def test_simulation_job_runs_stores_seed_and_lists(client: TestClient) -> None:
-    pid = _plan(client, _mc(small()))
+    pid = make_plan(client, _mc(small()))
     job = _run(client, pid, {"stress": False})
     res = job["result"]
     assert job["seed"] == 5 and res["seed"] == 5 and res["market"]["seed"] == 5
@@ -87,7 +82,7 @@ def test_simulation_job_runs_stores_seed_and_lists(client: TestClient) -> None:
 
 
 def test_request_overrides_and_compare_strategy(client: TestClient) -> None:
-    pid = _plan(client, _mc(small()))
+    pid = make_plan(client, _mc(small()))
     body = {
         "stress": False,
         "paths": 6,
@@ -102,7 +97,7 @@ def test_request_overrides_and_compare_strategy(client: TestClient) -> None:
 
 
 def test_fixed_market_model_is_rejected(client: TestClient) -> None:
-    pid = _plan(client, small())
+    pid = make_plan(client, small())
     r = client.post(f"/api/plans/{pid}/versions/1/simulate", json={})
     assert r.status_code == 422
     assert "market model" in r.json()["detail"][0]["msg"]
@@ -112,7 +107,7 @@ def test_fixed_plan_runs_with_a_one_off_market_override(client: TestClient) -> N
     """The Market risk run button: a plan with no market model runs random paths through the
     request's market, which is stored with the job; the saved version keeps "fixed"."""
     scenario = small()
-    pid = _plan(client, scenario)
+    pid = make_plan(client, scenario)
     job = _run(client, pid, {"stress": False, "market": {"model": "lognormal", "paths": 4}})
     assert job["model"] == "lognormal" and job["paths_total"] == 4
     stored = client.get(f"/api/plans/{pid}/versions/1").json()
@@ -128,7 +123,7 @@ def test_paths_centred_on_the_plan_returns(client: TestClient) -> None:
     a = {"inflation": "0.025", "returns": returns}
     scenario["assumptions"] = a
     mean = {**defaults["mean"], **a["returns"], "inflation": a["inflation"]}
-    pid = _plan(client, _mc(scenario, parameters={**defaults, "mean": mean}))
+    pid = make_plan(client, _mc(scenario, parameters={**defaults, "mean": mean}))
     res = _run(client, pid, {"stress": False})["result"]
     assert {k: float(v) for k, v in res["parameters"]["mean"].items()} == {
         k: float(v) for k, v in mean.items()
@@ -137,8 +132,8 @@ def test_paths_centred_on_the_plan_returns(client: TestClient) -> None:
 
 
 def test_comparison_shows_the_latest_success_rate(client: TestClient) -> None:
-    a = _plan(client, _mc(small()), "A")
-    b = _plan(client, small(), "B")
+    a = make_plan(client, _mc(small()), "A")
+    b = make_plan(client, small(), "B")
     job = _run(client, a, {"stress": False})
     r = client.post(
         "/api/compare",

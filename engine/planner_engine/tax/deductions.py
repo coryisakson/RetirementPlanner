@@ -13,7 +13,6 @@ MARRIED_STATUSES = frozenset({FilingStatus.MFJ, FilingStatus.MFS, FilingStatus.Q
 
 class StandardDeductionResult(Frozen):
     base: Decimal
-    additional_each: Decimal
     additional_count: int  # one per person per condition (65 or older, blind)
     amount: Decimal
     rules: dict[str, str]
@@ -44,7 +43,6 @@ def standard_deduction(
     count = sum(int(x.age >= min_age) + int(x.blind) for x in persons)
     return StandardDeductionResult(
         base=base,
-        additional_each=each,
         additional_count=count,
         amount=base + each * count,
         rules={

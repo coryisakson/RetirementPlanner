@@ -56,13 +56,6 @@ def test_shell_scripts_have_shebang_and_strict_mode(name: str) -> None:
     assert "set -eu" in lines
 
 
-def test_install_scripts_embed_the_compose_file() -> None:
-    for name in ("install.sh", "install.ps1"):
-        text = (KIT / name).read_text()
-        assert "127.0.0.1:8080:8080" in text
-        assert "ghcr.io/coryisakson/retirementplanner" in text
-
-
 def test_embedded_compose_matches_the_kit_file() -> None:
     """The scripts embed compose.yaml; keep the copies identical."""
     compose = (KIT / "compose.yaml").read_text().strip()

@@ -1,13 +1,19 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { OneOffSpending, Scenario, YearRow } from "./api";
 import { mergeRepeat, repeatItems } from "./OneOffSpending";
 import ProjectionPage from "./ProjectionPage";
 import { spendingSplit } from "./SpendingSplit";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { SAVE_BUTTON, fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
+import {
+  SAVE_BUTTON,
+  fakeServer,
+  legacyLanding,
+  openDrawer,
+  openTab,
+  renderWithClient,
+} from "./testServer";
 import SpendingTab from "./SpendingTab";
 import YearTable from "./YearTable";
 
@@ -37,17 +43,11 @@ function Harness({ initial }: { initial: Scenario }) {
 }
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 function openSpending(initial: Scenario) {
   latest = null;
   fakeServer(); // the locations tab queries the location library
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} />);
   return screen.getByRole("group", { name: "One-time spending items" });
 }
 
@@ -185,12 +185,7 @@ test("save round-trip: an edited amount is the only change in the new version", 
   const server = fakeServer();
   const initial = withItems(PLAN8_ITEMS);
   server.addPlan("Plan 8", initial);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} />);
   await screen.findByRole("form", { name: "Scenario" });
   openTab("Spending");
   const group = screen.getByRole("group", { name: "One-time spending items" });

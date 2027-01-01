@@ -1,32 +1,21 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import Wizard from "./Wizard";
 import { RESULT } from "./testFixtures";
-import { addAccount, fakeServer } from "./testServer";
+import { addAccount, fakeServer, renderWithClient, callsTo, type FakeServer } from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
 
 // Synthetic scenarios only.
-beforeEach(() => window.sessionStorage.clear());
-afterEach(() => vi.restoreAllMocks());
 
 function setup() {
   const server = fakeServer();
   const onCreated = vi.fn();
   const onCancel = vi.fn();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Wizard onCancel={onCancel} onCreated={onCreated} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Wizard onCancel={onCancel} onCreated={onCreated} />);
   return { server, onCreated };
 }
 
-const posts = (server: ReturnType<typeof fakeServer>) =>
-  server.fetchMock.mock.calls.filter(
-    ([url, init]) => String(url) === "/api/plans" && init?.method === "POST",
-  );
+const posts = (server: FakeServer) => callsTo(server, "/api/plans", "POST");
 
 /** I-S2: the birth date starts empty and Create waits for it. */
 function typeBirthDate() {
@@ -139,5 +128,6 @@ test("Projection so far is hidden until accounts exist, then follows the draft",
   const strip = await screen.findByRole("region", { name: "Projection so far" }, { timeout: 3000 });
   await waitFor(() => expect(strip).toHaveTextContent("Funded through 2027"), { timeout: 3000 });
   expect(strip).toHaveTextContent("Left at the end");
+  expect(strip).not.toHaveTextContent(/heirs/i);
   expect(strip).toHaveTextContent("$395,000");
 });

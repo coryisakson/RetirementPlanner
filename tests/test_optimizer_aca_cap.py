@@ -19,7 +19,6 @@ from planner_engine.optimize import OptimizerRequest, OptimizerResult, optimize_
 from planner_engine.optimize.verify import breaches
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     PersonPlan,
     RuleBook,
     Scenario,
@@ -30,13 +29,9 @@ from planner_engine.projection.run import project_fixed
 from planner_engine.rules import FilingStatus
 from planner_engine.strategies.models import ConversionLimits, RothConversionPlan, StrategyPlan
 from planner_engine.tax.common import whole_dollars
-from test_projection_properties import RULES
+from shared import RULES, ZERO_RETURNS
 
 D = Decimal
-ZERO_RETURNS = Assumptions(
-    inflation=D("0.025"),
-    returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)},
-)
 FAST: dict[str, Any] = {
     "levels": ("deduction", "bracket_12", "max"),
     "max_passes": 1,

@@ -4,21 +4,19 @@
 // removed with undo. Library updates are shown for review and change the plan only on Apply
 // (D-L7). Opening a saved plan writes nothing (the engine is untouched;
 // tests/test_locations_ls5.py pins the sample's projection).
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { LocationProfile, Scenario } from "./api";
-import { LocationPanel } from "./LocationPanel";
 import { applyChanges, libraryChanges } from "./PlaceCard";
 import { MCCALL, SAMPLE, STUTTGART, SULMONA } from "./testFixtures";
-import { fakeServer } from "./testServer";
+import { fakeServer, renderWithClient } from "./testServer";
+import { LocationHarness as Harness } from "./FormHarness";
 
 afterEach(() => vi.useRealTimers());
 
 function wrap(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  return renderWithClient(node);
 }
 
 const SULMONA_GAPS: LocationProfile = {
@@ -65,21 +63,7 @@ const PLAN: Scenario = {
   home: { value: "500000.00", location_id: MCCALL.id },
 };
 
-function Harness({ start, calls }: { start: Scenario; calls: Scenario[] }) {
-  const [s, setS] = useState(start);
-  return (
-    <LocationPanel
-      scenario={s}
-      onChange={(next) => {
-        calls.push(next);
-        setS(next);
-      }}
-    />
-  );
-}
-
 const status = (id: string) => screen.getByTestId(`place-status-${id}`);
-const today = new Date().toISOString().slice(0, 10);
 
 test("each card says Ready or N to fill in, what it covers and what uses it; opening writes nothing", async () => {
   fakeServer();
@@ -97,27 +81,34 @@ test("each card says Ready or N to fill in, what it covers and what uses it; ope
 });
 
 test("a value filled in is stored as provided by you and leaves the count", async () => {
-  fakeServer();
-  const calls: Scenario[] = [];
-  wrap(<Harness start={PLAN} calls={calls} />);
-  await vi.waitFor(() => expect(status(SULMONA.id)).toHaveTextContent(/^2 to fill in/));
-  const box = screen.getByLabelText("Sulmona, Italy: Inheritance allowance (1) (EUR)");
-  expect(screen.getByText("franchigia (expected 1,000,000 EUR).")).toBeTruthy();
-  fireEvent.change(box, { target: { value: "1000000" } });
-  fireEvent.blur(box);
-  const last = calls[calls.length - 1];
-  const p = last.locations!.find((x) => x.id === SULMONA.id)!;
-  const inh = p.inheritance as { exemptions: { exemption: unknown }[] };
-  expect(inh.exemptions[0].exemption).toEqual({
-    value: "1000000",
-    source: `Provided by you, ${today}`,
-    verified: today,
-    todo: null,
-  });
-  await vi.waitFor(() => expect(status(SULMONA.id)).toHaveTextContent(/^1 to fill in/));
-  // The filled box stays while you are on it; the table points to the library.
-  expect(screen.getByLabelText("Sulmona, Italy: Inheritance allowance (1) (EUR)")).toBeTruthy();
-  expect(screen.getByText(/A table of values: fill it in on your copy/)).toBeTruthy();
+  // PlaceCard.provided() stamps the real clock; pin it so the assertion is exact.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T12:00:00Z") });
+  const today = "2026-12-31";
+  try {
+    fakeServer();
+    const calls: Scenario[] = [];
+    wrap(<Harness start={PLAN} calls={calls} />);
+    await vi.waitFor(() => expect(status(SULMONA.id)).toHaveTextContent(/^2 to fill in/));
+    const box = screen.getByLabelText("Sulmona, Italy: Inheritance allowance (1) (EUR)");
+    expect(screen.getByText("franchigia (expected 1,000,000 EUR).")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "1000000" } });
+    fireEvent.blur(box);
+    const last = calls[calls.length - 1];
+    const p = last.locations!.find((x) => x.id === SULMONA.id)!;
+    const inh = p.inheritance as { exemptions: { exemption: unknown }[] };
+    expect(inh.exemptions[0].exemption).toEqual({
+      value: "1000000",
+      source: `Provided by you, ${today}`,
+      verified: today,
+      todo: null,
+    });
+    await vi.waitFor(() => expect(status(SULMONA.id)).toHaveTextContent(/^1 to fill in/));
+    // The filled box stays while you are on it; the table points to the library.
+    expect(screen.getByLabelText("Sulmona, Italy: Inheritance allowance (1) (EUR)")).toBeTruthy();
+    expect(screen.getByText(/A table of values: fill it in on your copy/)).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a place in use can't be removed; an unused one is removed with undo", async () => {

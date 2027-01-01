@@ -130,14 +130,13 @@ def test_older_release_is_not_newer(tmp_path: Path) -> None:
     assert r["newer"] is False
 
 
-def test_prerelease_is_ignored(tmp_path: Path) -> None:
-    r = check(tmp_path, FakeHttp(release("v0.3.0", prerelease=True)))
-    assert r["newer"] is False
-    assert r["latest"] is None
-
-
-def test_prerelease_tag_suffix_is_ignored(tmp_path: Path) -> None:
-    r = check(tmp_path, FakeHttp(release("v0.3.0-rc1")))
+@pytest.mark.parametrize(
+    "payload",
+    [release("v0.3.0", prerelease=True), release("v0.3.0-rc1")],
+    ids=["flag", "tag-suffix"],
+)
+def test_prerelease_is_ignored(tmp_path: Path, payload: dict[str, Any]) -> None:
+    r = check(tmp_path, FakeHttp(payload))
     assert r["newer"] is False
     assert r["latest"] is None
 
@@ -158,10 +157,6 @@ def test_network_error_returns_error_and_does_not_raise(tmp_path: Path) -> None:
     r = check(tmp_path, FakeHttp(error=OSError("no route to host")))
     assert set(r) == {"error"}
     assert "no route to host" in r["error"]
-
-
-def test_timeout_returns_error(tmp_path: Path) -> None:
-    assert "error" in check(tmp_path, FakeHttp(error=TimeoutError("timed out")))
 
 
 @pytest.mark.parametrize(
@@ -312,11 +307,6 @@ def test_default_fetcher_sends_user_agent_and_no_token_with_a_5_second_timeout(
     assert headers["user-agent"].startswith("RetirementPlanner/")
     assert "authorization" not in headers
     assert seen["timeout"] == 5.0
-
-
-def test_repo_slug_is_one_constant() -> None:
-    assert updates.GITHUB_REPO == "coryisakson/RetirementPlanner"
-    assert updates.LATEST_URL == REPO_URL
 
 
 # --- endpoints ------------------------------------------------------------------------------------

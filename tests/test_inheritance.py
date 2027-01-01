@@ -27,14 +27,13 @@ from planner_engine.inheritance import DeathEvent, EstateContext, EstatePlan, He
 from planner_engine.inheritance.estate_tax import federal_estate_tax, tentative_tax
 from planner_engine.inheritance.local import local_inheritance_tax
 from planner_engine.inheritance.schedule import HeirTax, inherited_schedule, payout_plan
-from planner_engine.locations import load_location_dir
 from planner_engine.projection.run import RuleBook
 from planner_engine.projection.social_security import survivor_benefit_for_year
 from planner_engine.rules import RulesBlockedError, TaxRules, load_rules_file
+from shared import SEEDS
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
-SEEDS = {p.id: p for p in load_location_dir(ROOT / "rules" / "locations")}
 
 
 @pytest.fixture(scope="module")

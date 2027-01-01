@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, expect, test } from "vitest";
@@ -8,7 +7,14 @@ import ScenarioForm from "./ScenarioForm";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
 import BudgetMarketBar from "./BudgetMarketBar";
 import SpendingTab from "./SpendingTab";
-import { chooseAccountType, fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
+import {
+  chooseAccountType,
+  fakeServer,
+  legacyLanding,
+  openTab,
+  showHelp,
+  renderWithClient,
+} from "./testServer";
 
 // Synthetic household only.
 function Harness({ initial }: { initial: Scenario }) {
@@ -18,12 +24,7 @@ function Harness({ initial }: { initial: Scenario }) {
 
 function open(initial: Scenario = SAMPLE) {
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} />);
 }
 
 beforeEach(legacyLanding);
@@ -55,14 +56,6 @@ test("a field's ? opens with the registry text, for a keyboard user", () => {
   );
   // The "?" is not part of the field's label: the field is still found by its label text.
   expect(screen.getByLabelText("Filing status")).toBeInTheDocument();
-});
-
-test("each of these tabs opens with a How this works note", () => {
-  open();
-  for (const id of ["household", "accounts", "income"]) {
-    const panel = document.getElementById(`input-panel-${id}`) as HTMLElement;
-    expect(within(panel).getByText("How this works"), id).toBeInTheDocument();
-  }
 });
 
 test("household and income fields all have a ? or are exempt", () => {

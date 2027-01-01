@@ -55,7 +55,6 @@ from planner_engine.inheritance.models import (
 )
 from planner_engine.inheritance.schedule import (
     HeirTax,
-    heir_income_now,
     inherited_schedule,
     payout_plan,
     schedule_trace,
@@ -207,6 +206,41 @@ def _blocked(err: RulesBlockedError) -> list[str]:
     return [f"{b.path} ({b.needed_by}): {b.todo}" for b in err.blocked]
 
 
+def _untaxed(
+    account_id: str,
+    account_name: str,
+    kind: str,
+    heir_id: str,
+    value: Decimal,
+    rule_text: str,
+    growth_rate: Decimal,
+    basis_step_up: Decimal = Decimal(0),
+) -> InheritedAccount:
+    """An inherited account with no income tax on inheriting (stepped-up basis): the heir gets its
+    whole `value`."""
+    return InheritedAccount(
+        account_id=account_id,
+        account_name=account_name,
+        kind=kind,
+        heir_id=heir_id,
+        share=value,
+        value=value,
+        rule="none",
+        rule_text=rule_text,
+        policy="",
+        growth_rate=growth_rate,
+        income_tax=ZERO,
+        income_tax_nominal=ZERO,
+        after_tax=value,
+        basis_step_up=basis_step_up,
+    )
+
+
+def _add_blocked(blocked: list[str], err: RulesBlockedError) -> None:
+    """Append `err`'s blocked values to `blocked`, each once."""
+    blocked += [b for b in _blocked(err) if b not in blocked]
+
+
 def death_event(
     ctx: EstateContext,
     *,
@@ -355,7 +389,7 @@ def death_event(
             try:
                 line = local_inheritance_tax(profile, year, rid, rel, amount, usd_per_unit)
             except RulesBlockedError as err:
-                blocked += [b for b in _blocked(err) if b not in blocked]
+                _add_blocked(blocked, err)
                 continue
             except ValueError as err:  # e.g. an old profile copy without tax classes
                 blocked.append(str(err))
@@ -391,7 +425,7 @@ def death_event(
                 try:
                     after = _after_rbd(ctx, next(a for a in accounts if a.id == p.account_id), year)
                 except RulesBlockedError as err:
-                    blocked += [b for b in _blocked(err) if b not in blocked]
+                    _add_blocked(blocked, err)
             pools.setdefault((h, p.kind, p.owner, after), []).append(p)
     for (h, kind, owner, after), group in pools.items():
         heir = heirs[h]
@@ -405,32 +439,27 @@ def death_event(
         if kind in ("taxable", "cash"):
             gain = sum((cents(p.gain * p.shares[h] / p.value) for p in group if p.value), ZERO)
             by_heir[h].append(
-                InheritedAccount(
-                    account_id=ids,
-                    account_name=name,
-                    kind=kind,
-                    heir_id=h,
-                    share=value,
-                    value=value,
-                    rule="none",
-                    rule_text="Taxable account: basis stepped up to the value at death (IRC "
+                _untaxed(
+                    ids,
+                    name,
+                    kind,
+                    h,
+                    value,
+                    "Taxable account: basis stepped up to the value at death (IRC "
                     "1014(a)(1)); no income tax on inheriting"
                     if kind == "taxable"
                     else "Cash: no income tax on inheriting",
-                    policy="",
-                    growth_rate=growth,
-                    income_tax=ZERO,
-                    income_tax_nominal=ZERO,
-                    after_tax=value,
-                    basis_step_up=max(gain, ZERO),
+                    growth,
+                    max(gain, ZERO),
                 )
             )
             continue
         if kind == "hsa":
             try:
-                tax, _ = heir_income_now(heir_taxers[h], year, value)
+                # An HSA to a non-spouse is income the heir includes at once (IRC 223(f)(8)(B)).
+                tax, _ = heir_taxers[h].extra(year, value)
             except RulesBlockedError as err:
-                blocked += [b for b in _blocked(err) if b not in blocked]
+                _add_blocked(blocked, err)
                 continue
             by_heir[h].append(
                 InheritedAccount(
@@ -467,7 +496,7 @@ def death_event(
                 policy=estate.heir_policy,
             )
         except RulesBlockedError as err:
-            blocked += [b for b in _blocked(err) if b not in blocked]
+            _add_blocked(blocked, err)
             continue
         trace.append(schedule_trace(ids, heir, plan.text, run, growth))
         by_heir[h].append(
@@ -501,21 +530,15 @@ def death_event(
         for name, rid, share in real_estate_by_heir[h]:
             if share > 0:
                 by_heir[h].append(
-                    InheritedAccount(
-                        account_id=rid,
-                        account_name=name,
-                        kind="home" if rid == "home" else "property",
-                        heir_id=h,
-                        share=share,
-                        value=share,
-                        rule="none",
-                        rule_text=f"{'Home' if rid == 'home' else 'Property'}: basis stepped up "
+                    _untaxed(
+                        rid,
+                        name,
+                        "home" if rid == "home" else "property",
+                        h,
+                        share,
+                        f"{'Home' if rid == 'home' else 'Property'}: basis stepped up "
                         "to the value at death (IRC 1014)",
-                        policy="",
-                        growth_rate=ZERO,
-                        income_tax=ZERO,
-                        income_tax_nominal=ZERO,
-                        after_tax=share,
+                        ZERO,
                     )
                 )
         heir_results.append(

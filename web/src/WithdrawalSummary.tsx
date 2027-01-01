@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { ProjectionResult } from "./api";
-import { KIND_LABELS } from "./BalanceChart";
+import { KIND_LABELS } from "./labels";
 import { money, percent } from "./format";
 
 export interface AccountMeta {

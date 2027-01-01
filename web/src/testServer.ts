@@ -1,5 +1,7 @@
 // Test-only: an in-memory stand-in for the /api routes, installed as the fetch mock.
-import { fireEvent, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { vi, type MockInstance } from "vitest";
 import type {
   AcaMetrics,
@@ -30,7 +32,7 @@ import { valueLabel } from "./placeLabels";
 
 /** The server's place check, simplified: every empty value (Medicaid only for a US place), an
  * amount unless it is the Medicaid yes/no or a list of bands (a table). */
-export function inspectPlace(p: LocationProfile): LocationEntry {
+function inspectPlace(p: LocationProfile): LocationEntry {
   const unverified: LocationEntry["unverified"] = [];
   const walk = (node: unknown, path: string) => {
     if (node === null || typeof node !== "object") return;
@@ -53,7 +55,7 @@ export function inspectPlace(p: LocationProfile): LocationEntry {
 }
 
 /** Synthetic ACA metrics for the two sides of the fake strategy comparison. */
-export const ACA_A: AcaMetrics = {
+const ACA_A: AcaMetrics = {
   lifetime_aca_credit: "10000",
   lifetime_aca_cliff_loss: "12036",
   over_aca_cliff_years: [2027],
@@ -64,7 +66,7 @@ export const ACA_A: AcaMetrics = {
   working_year_conversions: "0",
   retired_year_conversions: "0",
 };
-export const ACA_B: AcaMetrics = {
+const ACA_B: AcaMetrics = {
   lifetime_aca_credit: "25000",
   lifetime_aca_cliff_loss: "0",
   over_aca_cliff_years: [],
@@ -668,4 +670,62 @@ export function openHistory() {
 export async function expandStrategyBar() {
   const toggle = await screen.findByRole("button", { name: "Change strategy", hidden: true });
   if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+}
+
+/** Render `ui` inside a fresh QueryClient that does not retry. (A .ts file: source scans skip test*.ts.) */
+export function renderWithClient(ui: ReactNode, client?: QueryClient) {
+  const c = client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(createElement(QueryClientProvider, { client: c }, ui));
+}
+
+/** jsdom has no matchMedia: stub every query as matching (phone width) or not. setupTests removes it. */
+export function setPhone(matches: boolean) {
+  window.matchMedia = ((query: string) => ({
+    matches,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+}
+
+/** A stand-in for EventSource (install with vi.stubGlobal): records the last one and lets a test emit events. */
+export class FakeEventSource {
+  static last: FakeEventSource | null = null;
+  listeners = new Map<string, ((m: MessageEvent<string>) => void)[]>();
+  closed = false;
+  constructor(public url: string) {
+    FakeEventSource.last = this;
+  }
+  addEventListener(type: string, fn: (m: MessageEvent<string>) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
+  }
+  close() {
+    this.closed = true;
+  }
+  emit(type: string, data: unknown) {
+    const m = { data: JSON.stringify(data) } as MessageEvent<string>;
+    this.listeners.get(type)?.forEach((fn) => fn(m));
+  }
+}
+
+/** Recorded fetch calls to `url` (exact path) with `method`; a call with no method counts as GET. */
+export function callsTo(server: FakeServer, url: string, method = "GET") {
+  return server.fetchMock.mock.calls.filter(
+    ([u, init]) =>
+      String(u) === url && ((init as RequestInit | undefined)?.method ?? "GET") === method,
+  );
+}
+
+/** Answer some requests yourself: `handler` returns a Response, or undefined to fall through to the fake server. */
+export function intercept(
+  server: FakeServer,
+  handler: (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => Response | Promise<Response> | undefined,
+) {
+  const real = server.fetchMock.getMockImplementation()!;
+  server.fetchMock.mockImplementation(
+    async (input, init) => (await handler(input, init)) ?? real(input, init),
+  );
 }

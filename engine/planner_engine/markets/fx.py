@@ -1,8 +1,8 @@
 """Exchange-rate paths: US dollars per unit of a local currency, per year.
 
 Same shape as `ReturnPath`: a fixed path, and (step 12) `PathFxPath`, which moves the fixed
-rates by a Monte Carlo, historical or stress path's yearly exchange-rate changes and records it
-in `label`. Rates are user assumptions, not rule values.
+rates by a Monte Carlo, historical or stress path's yearly exchange-rate changes. Rates are
+user assumptions, not rule values.
 """
 
 from __future__ import annotations
@@ -23,9 +23,6 @@ class MissingFxRate(ValueError):
 
 
 class FxPath(Protocol):
-    @property
-    def label(self) -> str: ...
-
     def usd_per_unit(self, year: int, currency: str) -> Decimal: ...
 
 
@@ -39,11 +36,6 @@ class FixedFxPath:
         if any(r <= 0 for r in self.rates.values()):
             raise ValueError("exchange rates must be positive")
 
-    @property
-    def label(self) -> str:
-        parts = ", ".join(f"{c} {r} USD" for c, r in sorted(self.rates.items()))
-        return f"fixed FX ({parts})" if parts else "fixed FX (USD only)"
-
     def usd_per_unit(self, year: int, currency: str) -> Decimal:
         if currency == "USD":
             return Decimal(1)
@@ -53,9 +45,6 @@ class FixedFxPath:
 
 
 class FxChanges(Protocol):
-    @property
-    def label(self) -> str: ...
-
     def fx_rate_change(self, year: int) -> Decimal | None: ...
 
 
@@ -68,10 +57,6 @@ class PathFxPath:
         self.changes = changes
         self.start_year = start_year
         self._factor: list[Decimal] = [Decimal(1)]
-
-    @property
-    def label(self) -> str:
-        return f"{self.base.label} moved by {self.changes.label}"
 
     def factor(self, year: int) -> Decimal:
         k = year - self.start_year

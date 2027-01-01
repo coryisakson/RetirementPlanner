@@ -1,17 +1,21 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { RecommendRequest } from "./api";
 import ProjectionPage from "./ProjectionPage";
 import { PRESETS } from "./testRecommend";
-import { SAVE_BUTTON, fakeServer, legacyLanding, openTab, showHelp } from "./testServer";
+import {
+  SAVE_BUTTON,
+  fakeServer,
+  legacyLanding,
+  openTab,
+  showHelp,
+  renderWithClient,
+} from "./testServer";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 function wrap(ui: React.ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return renderWithClient(ui);
 }
 
 test("recommendations: weights saved with the plan, run, cards, history diff and apply", async () => {

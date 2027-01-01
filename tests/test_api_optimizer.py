@@ -8,32 +8,16 @@ import csv
 import io
 import json
 import time
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from planner_api.main import create_app
 from planner_api.projection import rules_dir, verified_rules
 from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
 from planner_engine.projection import Scenario, project
+from shared import make_plan
 from test_api_strategies import small
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
-
-
-def _plan(client: TestClient, scenario: dict[str, Any], name: str = "Small") -> int:
-    r = client.post("/api/plans", json={"name": name, "scenario": scenario})
-    assert r.status_code == 201, r.text
-    return int(r.json()["id"])
-
 
 REQ = {"limits": {"irmaa_tier": 1}, "max_evaluations": 25, "max_passes": 1}
 
@@ -52,7 +36,7 @@ def _run(client: TestClient, pid: int, body: dict[str, Any] = REQ) -> dict[str, 
 
 
 def test_optimizer_job_runs_and_apply_saves_a_new_version(client: TestClient) -> None:
-    pid = _plan(client, small())
+    pid = make_plan(client, small())
     v1_before = client.get(f"/api/plans/{pid}/versions/1").json()
     job = _run(client, pid)
     res = job["result"]
@@ -93,7 +77,7 @@ def test_apply_needs_a_finished_job(client: TestClient) -> None:
 def test_interrupted_job_reads_as_failed(client: TestClient) -> None:
     from planner_api.db.models import OptimizerJob
 
-    pid = _plan(client, small())
+    pid = make_plan(client, small())
     job = _run(client, pid, {**REQ, "max_evaluations": 3})
     sessions = client.app.state.sessions  # type: ignore[attr-defined]
     with sessions() as db, db.begin():
@@ -104,20 +88,20 @@ def test_interrupted_job_reads_as_failed(client: TestClient) -> None:
 
 
 def test_truncated_by_budget(client: TestClient) -> None:
-    pid = _plan(client, small())
+    pid = make_plan(client, small())
     res = _run(client, pid, {**REQ, "max_evaluations": 3})["result"]
     assert res["truncated"] and "budget" in res["truncated_reason"]
 
 
 def test_optimizer_request_validation(client: TestClient) -> None:
-    pid = _plan(client, small())
+    pid = make_plan(client, small())
     bad = {"limits": {"irmaa_tier": 9}}
     assert client.post(f"/api/plans/{pid}/versions/1/optimize", json=bad).status_code == 422
     assert client.post("/api/plans/99/versions/1/optimize", json=REQ).status_code == 404
 
 
 def _three(client: TestClient) -> list[dict[str, int]]:
-    pid = _plan(client, small())
+    pid = make_plan(client, small())
     for conv in (
         {"kind": "fixed", "amount": "20000.00"},
         {"kind": "fill_to_bracket", "ceiling": "bracket_22"},

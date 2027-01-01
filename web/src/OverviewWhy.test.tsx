@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import type { ProjectionResult } from "./api";
 import OverviewPage, { type OverviewPageProps } from "./OverviewPage";
 import { RESULT, SAMPLE } from "./testFixtures";
+import { renderWithClient } from "./testServer";
 
 /** A synthetic funded plan with every KPI present; the last year carries one long trace line. */
 const PLAN: ProjectionResult = {
@@ -55,12 +55,7 @@ function view(result: ProjectionResult = PLAN) {
     onOpenTab: () => {},
     onOpenInput: () => {},
   };
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <OverviewPage {...p} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<OverviewPage {...p} />);
 }
 
 const PANEL = { name: "Why this number" };

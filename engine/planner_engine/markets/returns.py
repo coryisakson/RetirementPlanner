@@ -178,21 +178,18 @@ class MixReturns:
     # Account id -> a fixed return a year that replaces the mix (an account's `return_override`).
     fixed: Mapping[str, Decimal] = field(default_factory=dict)
 
-    def mix(self, year: int, account_id: str) -> Mapping[AssetClass, Decimal]:
-        return (
-            self.overrides.get(year)
-            or self.by_account.get(year, {}).get(account_id)
-            or self.mixes[account_id]
-        )
-
     def rate(self, year: int, account: Account) -> Decimal:
         if account.id in self.fixed:
             return self.fixed[account.id]
         if isinstance(account, AlternativeAccount):
             key = self.path.alt_noise_key if isinstance(self.path, YearlyPath) else None
-            return alt_return(account, self.alt_inflation, key, year, noisy=key is not None)
+            return alt_return(account, self.alt_inflation, key, year)
         by_class = self.path.returns(year)
-        mix = self.mix(year, account.id)
+        mix = (
+            self.overrides.get(year)
+            or self.by_account.get(year, {}).get(account.id)
+            or self.mixes[account.id]
+        )
         return sum((w * by_class[c] for c, w in mix.items()), Decimal(0))
 
 

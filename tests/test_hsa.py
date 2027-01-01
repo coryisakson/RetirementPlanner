@@ -18,7 +18,6 @@ import pytest
 from planner_engine.accounts import CashAccount, Hsa
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     ContributionPlan,
     PersonPlan,
     ProjectionResult,
@@ -28,21 +27,14 @@ from planner_engine.projection import (
     project,
 )
 from planner_engine.projection.models import CoveragePeriod, HealthPlan
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 from planner_engine.step import Household, PersonYear, YearInput
+from shared import ZERO_GROWTH
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
 ZERO, HSA_3000, SPEND_50000 = D(0), D(3000), D(50000)
 BORN_1970 = date(1970, 6, 1)  # 56 in 2026: past the age-55 catch-up
-ZERO_GROWTH = Assumptions(
-    inflation=D(0), returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-)
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def _scenario(

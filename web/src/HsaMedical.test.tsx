@@ -1,11 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { AccountPlan, Scenario } from "./api";
-import ScenarioForm from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
 import { fakeServer, openDrawer, openTab } from "./testServer";
+import { FormHarness } from "./FormHarness";
 
 const hsa = (id: string, name: string, cap?: string | null): AccountPlan => ({
   account: { kind: "hsa", id, name, owner: "taxpayer", balance: "5000" },
@@ -19,20 +18,9 @@ const hsa = (id: string, name: string, cap?: string | null): AccountPlan => ({
 const LABEL = "Yearly medical spend from this HSA while working";
 let latest: Scenario | null = null;
 
-function Harness({ initial }: { initial: Scenario }) {
-  const [scenario, setScenario] = useState(initial);
-  return (
-    <ScenarioForm
-      scenario={scenario}
-      onChange={(s) => {
-        latest = s;
-        setScenario(s);
-      }}
-    />
-  );
-}
-
-afterEach(() => vi.restoreAllMocks());
+const Harness = (props: { initial: Scenario }) => (
+  <FormHarness {...props} onChange={(s) => (latest = s)} />
+);
 
 function open(medical: string, accounts: AccountPlan[], name = "First HSA") {
   latest = null;

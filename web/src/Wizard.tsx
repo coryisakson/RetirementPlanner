@@ -17,7 +17,7 @@ import {
 } from "./api";
 import { Check, Field } from "./FormFields";
 import HealthCostsFields, { HEALTH_COSTS_ID } from "./HealthCosts";
-import { confirmRemoveSpouse, withoutSpouse } from "./medical";
+import { confirmRemoveSpouse, withoutSpouse, type Owner } from "./medical";
 import { ageInYearText, ageOn, ageOnText, money, toPercent } from "./format";
 import NumberInput, { BlockedNote, StaleResultsNote, useNumberBlocked } from "./NumberInput";
 import { placeTitle } from "./placeLabels";
@@ -50,8 +50,6 @@ import { PHONE_QUERY, useMediaQuery } from "./useMediaQuery";
 export { WIZARD_STEPS } from "./wizardDraft";
 
 const LAST = WIZARD_STEPS.length - 1;
-
-type Owner = "taxpayer" | "spouse";
 
 /** A person with nothing entered yet, for "Me and my spouse/partner" (D1: no date copied). */
 function newSpouse(s: Scenario): PersonPlan {
@@ -125,7 +123,7 @@ function middleMarket(s: Scenario, blank: Scenario | null): boolean {
 
 /** What a wizard draft still lacks: `needed` stops Create (the server needs it), `check` are
  * warnings, including every value still at the sample's starting value (criterion 1). */
-export function draftChecks(
+function draftChecks(
   scenario: Scenario,
   blank: Scenario | null,
 ): { needed: { text: string; step: number }[]; check: { text: string; step: number }[] } {

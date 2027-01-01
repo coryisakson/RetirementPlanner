@@ -41,8 +41,6 @@ import WhereYouLive, {
 import { cell, colHead, row, rowgroup, rowHead, stackTable } from "./stackTable";
 import { Collapsible } from "./Tabs";
 
-export { planPlaces };
-
 const UNDO_MS = 5000;
 
 const POLICIES: [MortgagePolicy, string][] = [

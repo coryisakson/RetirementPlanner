@@ -5,7 +5,6 @@ Synthetic plan (the app's sample) throughout."""
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
 import sys
@@ -459,7 +458,3 @@ def test_the_shim_refuses_to_start_without_a_token(monkeypatch: pytest.MonkeyPat
     monkeypatch.delenv("RP_MCP_TOKEN", raising=False)
     with pytest.raises(SystemExit):
         stdio_shim.main(["--url", "http://127.0.0.1:1/mcp"])
-
-
-async def _unused() -> None:  # keeps asyncio imported for the type-checker's sake
-    await asyncio.sleep(0)

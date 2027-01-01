@@ -1,39 +1,32 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
 import { saveChip } from "./SaveMenu";
 import { suggestNote } from "./scenarioDiff";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding, openHistory, saveMenuButton } from "./testServer";
+import {
+  fakeServer,
+  legacyLanding,
+  openHistory,
+  saveMenuButton,
+  renderWithClient,
+  setPhone,
+} from "./testServer";
+import { SOURCES } from "./testSources";
 
 // UX input-screens slice I-S5: one save-state line, "Save as version N" with a menu (note, copy,
 // undo, discard, export), editable version notes, Undo through the server's change log, one
 // "Make a copy" name, `beforeunload` only while a change is not kept. Synthetic scenarios only.
 
-const SOURCES = import.meta.glob(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./test*.ts"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
-
 const SPENDING = "Yearly spending (today's $)";
 
-beforeEach(() => window.sessionStorage.clear());
 afterEach(() => {
   vi.restoreAllMocks();
-  // @ts-expect-error -- remove a phone stub again
-  delete window.matchMedia;
 });
 
 function renderPage(onOpenPlan = vi.fn()) {
   legacyLanding();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} onOpenPlan={onOpenPlan} />
-    </QueryClientProvider>,
-  );
+  return renderWithClient(<ProjectionPage planId={1} onOpenPlan={onOpenPlan} />);
 }
 
 const chip = () => screen.getByTestId("save-chip");
@@ -288,12 +281,7 @@ test("History: a note can be added or edited later; the viewed row has no Open",
 });
 
 test("phone: a bar at the bottom keeps the save state and Save in reach", async () => {
-  window.matchMedia = ((query: string) => ({
-    matches: true,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  })) as unknown as typeof window.matchMedia;
+  setPhone(true);
   const server = fakeServer();
   server.addPlan("Our plan");
   renderPage();

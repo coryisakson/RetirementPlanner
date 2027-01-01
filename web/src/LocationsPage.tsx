@@ -13,24 +13,13 @@ import AddPlacePanel from "./AddPlacePanel";
 import Drawer from "./Drawer";
 import { coversText } from "./PlaceCard";
 import { placeTitle, valueLabel } from "./placeLabels";
+import { show, sourcedLeaves, type SourcedLeaf } from "./sourcedLeaves";
 import { addToPlanHref, placesHref, setLeaveGuard, type PlacesRoute } from "./placesRoute";
 import { homeMultiplier, ProfileFacts } from "./ProfileFacts";
 import { cell, colHead, row, rowgroup, stackTable } from "./stackTable";
 
-interface SourcedLeaf {
-  path: string;
-  value: unknown;
-  source?: string | null;
-  verified?: string | null;
-  todo?: string | null;
-  note?: string | null;
-  estimate?: boolean;
-  cross_check?: string | null;
-  cross_check_url?: string | null;
-}
-
 /** A value the user supplied ("Provided by …") rather than one read from an official page. */
-export function isUserProvided(l: { source?: string | null }): boolean {
+function isUserProvided(l: { source?: string | null }): boolean {
   return Boolean(l.source && !l.source.startsWith("https://"));
 }
 
@@ -65,23 +54,6 @@ function Provenance({ l }: { l: SourcedLeaf }) {
       )}
     </>
   );
-}
-
-/** Every sourced value in a profile (objects with `value` and `source` or `todo`). */
-export function sourcedLeaves(node: unknown, path = ""): SourcedLeaf[] {
-  if (Array.isArray(node)) return node.flatMap((x, i) => sourcedLeaves(x, `${path}[${i}]`));
-  if (node && typeof node === "object") {
-    const o = node as Record<string, unknown>;
-    if ("value" in o && ("source" in o || "todo" in o))
-      return [{ path, ...(o as Omit<SourcedLeaf, "path">) }];
-    return Object.entries(o).flatMap(([k, v]) => sourcedLeaves(v, path ? `${path}.${k}` : k));
-  }
-  return [];
-}
-
-export function show(v: unknown): string {
-  if (v === null || v === undefined) return "null";
-  return typeof v === "object" ? JSON.stringify(v) : String(v);
 }
 
 /** Label / value / source rows; on a phone each row is a card (no table scrolls sideways). */

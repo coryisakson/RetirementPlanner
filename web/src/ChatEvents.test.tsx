@@ -1,31 +1,18 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import { setChatNotice, type DraftChanged } from "./chatNoticeStore";
 import { navigateHash, onDraftChanged, startEventStream } from "./events";
 import { CHANGED_CLASS, markChanged, snapshotFields } from "./highlightChanged";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, legacyLanding } from "./testServer";
-
-class FakeEventSource {
-  static last: FakeEventSource | null = null;
-  listeners = new Map<string, ((m: MessageEvent<string>) => void)[]>();
-  closed = false;
-  constructor(public url: string) {
-    FakeEventSource.last = this;
-  }
-  addEventListener(type: string, fn: (m: MessageEvent<string>) => void) {
-    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
-  }
-  close() {
-    this.closed = true;
-  }
-  emit(type: string, data: unknown) {
-    const m = { data: JSON.stringify(data) } as MessageEvent<string>;
-    this.listeners.get(type)?.forEach((fn) => fn(m));
-  }
-}
+import {
+  FakeEventSource,
+  fakeServer,
+  legacyLanding,
+  renderWithClient,
+  intercept,
+} from "./testServer";
 
 beforeEach(() => {
   legacyLanding();
@@ -87,23 +74,15 @@ test("the stream applies draft.changed and ui.navigate and closes on cleanup", (
 test("the notice says what chat changed with the headline deltas, and Undo calls the server", async () => {
   const server = fakeServer();
   server.addPlan("Our plan");
-  const undo = server.fetchMock.getMockImplementation()!;
-  server.fetchMock.mockImplementation(async (input, init) => {
-    if (String(input) === "/api/plans/1/undo") {
-      const plan = server.plans.get(1)!.detail;
-      return new Response(
-        JSON.stringify({ change: { rev: 4, source: "ui", summary: "Undid: x" }, plan }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
-    }
-    return undo(input, init);
+  intercept(server, (input) => {
+    if (String(input) !== "/api/plans/1/undo") return undefined;
+    const plan = server.plans.get(1)!.detail;
+    return new Response(
+      JSON.stringify({ change: { rev: 4, source: "ui", summary: "Undid: x" }, plan }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
   });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<App />);
   act(() => setChatNotice(change()));
   expect(await screen.findByText("From chat: added a Roth IRA, $40,000")).toBeInTheDocument();
   expect(screen.getByText(/Net to heirs \$100,000 → \$140,000/)).toBeInTheDocument();
@@ -138,12 +117,7 @@ test("a chat edit that arrives while the plan is open updates the form and highl
   const server = fakeServer();
   server.addPlan("Our plan");
   window.location.hash = "#/plans/1?in=household";
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<App />);
   await screen.findByRole("form", { name: "Scenario", hidden: true });
   const d = server.plans.get(1)!.detail;
   d.draft = {

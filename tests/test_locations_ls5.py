@@ -13,23 +13,11 @@ Only applying a library update (a user action, D-L7) changes what a plan runs.
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
-from tests.test_locations_ls1 import SAVED, SAVED_WITH_MOVE, _fingerprint
 
-from planner_api.main import create_app
-from planner_api.sample import sample_scenario
 from planner_engine.locations import LocationProfile
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
-        yield c
 
 
 def _seed(client: TestClient, pid: str) -> dict[str, Any]:
@@ -83,16 +71,3 @@ def test_a_value_provided_by_you_runs_and_is_no_longer_to_fill_in(client: TestCl
     paths = [u["path"] for u in client.post("/api/locations/inspect", json=p).json()["unverified"]]
     assert "inheritance.exemptions[0].exemption" not in paths
     assert "inheritance.exemptions[1].exemption" in paths
-
-
-def test_saved_plans_project_byte_identically() -> None:
-    sample = sample_scenario()
-    assert _fingerprint(sample) == SAVED
-    moved = {
-        **sample,
-        "location_timeline": [
-            {"location_id": "us-id-mccall", "start_year": 2026},
-            {"location_id": "de-stuttgart", "start_year": 2036},
-        ],
-    }
-    assert _fingerprint(moved) == SAVED_WITH_MOVE

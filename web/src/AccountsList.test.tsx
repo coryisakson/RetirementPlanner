@@ -1,12 +1,18 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { DEFAULT_ESTATE, type Scenario } from "./api";
 import type { FieldIssue } from "./issues";
 import ScenarioForm from "./ScenarioForm";
 import { SAMPLE } from "./testFixtures";
-import { chooseAccountType, fakeServer, legacyLanding, openDrawer, openTab } from "./testServer";
+import {
+  chooseAccountType,
+  fakeServer,
+  legacyLanding,
+  openDrawer,
+  openTab,
+  renderWithClient,
+} from "./testServer";
 
 // Synthetic accounts only.
 let latest: Scenario | null = null;
@@ -30,17 +36,11 @@ function open(initial: Scenario = SAMPLE) {
   latest = null;
   reported = [];
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Harness initial={initial} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Harness initial={initial} />);
   openTab("Savings and accounts");
 }
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 test("accounts are summary rows: name, type, owner, balance, and a total", () => {
   open();

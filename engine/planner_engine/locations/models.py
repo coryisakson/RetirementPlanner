@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -76,26 +76,7 @@ IncomeType = Literal[
     "interest_dividends",
     "capital_gains",
 ]
-INCOME_TYPES: tuple[IncomeType, ...] = (
-    "wages",
-    "pensions",
-    "pretax_distributions",
-    "roth_distributions",
-    "roth_conversions",
-    "social_security",
-    "interest_dividends",
-    "capital_gains",
-)
-INCOME_LABELS: dict[IncomeType, str] = {
-    "wages": "Wages",
-    "pensions": "Pensions",
-    "pretax_distributions": "401(k)/IRA pre-tax distributions",
-    "roth_distributions": "Roth distributions",
-    "roth_conversions": "Roth conversions",
-    "social_security": "Social Security",
-    "interest_dividends": "Interest and dividends",
-    "capital_gains": "Capital gains",
-}
+INCOME_TYPES: tuple[IncomeType, ...] = get_args(IncomeType)
 
 Money = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 RateValue = Annotated[Decimal, Field(ge=0, le=1, allow_inf_nan=False)]
@@ -419,15 +400,6 @@ class LivingCost(Frozen):
 Relationship = Literal[
     "spouse", "child", "grandchild", "parent", "sibling", "niece_nephew", "other"
 ]
-RELATIONSHIPS: tuple[Relationship, ...] = (
-    "spouse",
-    "child",
-    "grandchild",
-    "parent",
-    "sibling",
-    "niece_nephew",
-    "other",
-)
 
 
 class InheritanceClass(Frozen):
@@ -436,7 +408,7 @@ class InheritanceClass(Frozen):
     `extra_exemption` is a second allowance on top (e.g. the German Versorgungsfreibetrag for a
     surviving spouse, 17(1) ErbStG)."""
 
-    relationship: str  # one of RELATIONSHIPS (older copies may hold free text)
+    relationship: str  # one of `Relationship` (older copies may hold free text)
     exemption: ProfileLeaf[Money]
     tax_class: str | None = None  # key into each band's `rates`
     extra_exemption: ProfileLeaf[Money] | None = None
@@ -489,9 +461,7 @@ class LocationProfile(Frozen):
 
 
 __all__ = [
-    "INCOME_LABELS",
     "INCOME_TYPES",
-    "RELATIONSHIPS",
     "USER_SOURCE_PREFIX",
     "AgePremium",
     "AssetTaxes",

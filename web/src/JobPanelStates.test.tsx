@@ -1,12 +1,12 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { screen, fireEvent } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "./api";
 import type { OptimizerJob, Scenario, SimulationJob } from "./api";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { optimizerJob } from "./testServer";
+import { optimizerJob, renderWithClient } from "./testServer";
 import { SIMULATION_DEFAULTS, simulationJob } from "./testSimulation";
 
 // Running, failed and request-error states of the two job panels. The done states are covered in
@@ -17,11 +17,9 @@ const scenario: Scenario = { ...SAMPLE, market: { model: "lognormal" } };
 beforeEach(() => {
   vi.spyOn(api, "fetchSimulationDefaults").mockResolvedValue(SIMULATION_DEFAULTS);
 });
-afterEach(() => vi.restoreAllMocks());
 
 function wrap(ui: React.ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return renderWithClient(ui);
 }
 
 const mcJob = (patch: Partial<SimulationJob>): SimulationJob => ({

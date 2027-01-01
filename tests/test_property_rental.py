@@ -196,6 +196,9 @@ def test_rented_with_zero_rent_is_the_old_behaviour() -> None:
     assert [r.end_balances for r in rented.rows] == [r.end_balances for r in plain.rows]
     assert [r.federal_tax for r in rented.rows] == [r.federal_tax for r in plain.rows]
     assert not [x for x in rented.rows[0].trace if x.step.startswith("rental")]
+    for row in rented.rows:
+        assert row.income.rental_income == 0 and row.income.depreciation_recapture == 0
+        assert not [t for t in row.trace if t.step.startswith("property_sale")]
 
 
 def test_not_rented_property_with_rent_set_is_ignored() -> None:

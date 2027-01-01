@@ -20,14 +20,13 @@ from planner_engine.accounts import (
 )
 from planner_engine.accounts.models import PlanFeatures
 from planner_engine.inheritance import EstateContext, EstatePlan, Heir, death_event, summarize
-from planner_engine.locations import load_location_dir
 from planner_engine.projection.run import RuleBook
 from planner_engine.rules import load_rules_file
+from shared import SEEDS
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
 BOOK = RuleBook([load_rules_file(ROOT / "rules" / "2026.yaml")], D("0.02"))
-SEEDS = {p.id: p for p in load_location_dir(ROOT / "rules" / "locations")}
 
 money = st.integers(min_value=0, max_value=3_000_000).map(lambda x: D(x))
 heir_st = st.builds(

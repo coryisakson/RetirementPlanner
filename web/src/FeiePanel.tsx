@@ -9,9 +9,8 @@ import {
 import { Check, Field } from "./FormFields";
 import { money } from "./format";
 import { personNames } from "./labels";
+import type { Owner } from "./medical";
 import NumberInput from "./NumberInput";
-
-type Owner = "taxpayer" | "spouse";
 
 const TESTS: [FeieTest, string][] = [
   ["auto", "Automatic (bona fide residence with a whole calendar year abroad)"],

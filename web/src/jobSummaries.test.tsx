@@ -1,13 +1,12 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "./api";
 import type { OptimizerResult, SimulationResult } from "./api";
 import { monteCarloLead, optimizerTrade } from "./jobSummaries";
 import MonteCarloPanel from "./MonteCarloPanel";
 import OptimizerPanel from "./OptimizerPanel";
 import { RESULT, SAMPLE } from "./testFixtures";
-import { optimizerJob } from "./testServer";
+import { optimizerJob, renderWithClient } from "./testServer";
 import { SIMULATION_DEFAULTS, simulationJob } from "./testSimulation";
 
 const base = optimizerJob(1, 1, {}).result!;
@@ -108,11 +107,9 @@ const saved = { planId: 1, version: 1 };
 beforeEach(() => {
   vi.spyOn(api, "fetchSimulationDefaults").mockResolvedValue(SIMULATION_DEFAULTS);
 });
-afterEach(() => vi.restoreAllMocks());
 
 function wrap(ui: React.ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return renderWithClient(ui);
 }
 
 function optimizer(real = false) {

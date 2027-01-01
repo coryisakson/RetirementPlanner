@@ -1,13 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import PlanSummary, { type PlanSummaryProps } from "./PlanSummary";
 import ProjectionPage from "./ProjectionPage";
 import { MCCALL, SAMPLE, STUTTGART } from "./testFixtures";
-import { fakeServer } from "./testServer";
-
-afterEach(() => vi.restoreAllMocks());
+import { fakeServer, renderWithClient } from "./testServer";
 
 /** A synthetic household with every section filled in. */
 const FULL: Scenario = {
@@ -248,12 +245,7 @@ test("the Plan summary tab shows the current scenario and a section link opens i
   server.addPlan("Our plan", FULL);
   window.history.replaceState(null, "", "/#/plans/1?out=summary");
   window.localStorage.setItem("rp.navInputs", "0");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} />);
   const summary = await screen.findByRole("region", { name: "Plan summary" });
   expect(within(summary).getByRole("table", { name: "Accounts" })).toBeInTheDocument();
   fireEvent.click(within(summary).getByRole("button", { name: "Accounts" }));
@@ -270,12 +262,7 @@ test("the Spending section link opens the Spending tab and the Assumptions link 
   window.history.replaceState(null, "", "/#/plans/1?out=summary");
   window.localStorage.setItem("rp.navInputs", "0");
   window.localStorage.setItem("rp.budgetMarketOpen.1", "0");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} />);
   const summary = await screen.findByRole("region", { name: "Plan summary" });
   const toggle = within(screen.getByRole("region", { name: "Assumptions" })).getByRole("button");
   expect(toggle).toHaveAttribute("aria-expanded", "false");

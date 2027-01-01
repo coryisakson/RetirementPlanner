@@ -5,7 +5,7 @@ import { plainError } from "./errors";
 import { useNumberBlocked } from "./NumberInput";
 
 /** The one name for copying a plan or a version, wherever it is offered (input-screens.md §16). */
-export const COPY_LABEL = "Make a copy";
+const COPY_LABEL = "Make a copy";
 
 /**
  * "Make a copy": asks for the new plan's name (inline, labelled, default "Copy of <name>") and

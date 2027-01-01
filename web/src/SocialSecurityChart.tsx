@@ -10,14 +10,8 @@ import {
 } from "recharts";
 import type { CumulativeBenefits, CumulativeSeries } from "./api";
 import { SERIES_COLORS } from "./BalanceChart";
-import { money } from "./format";
-
-const compact = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
+import { compactMoney, money } from "./format";
+import { AXIS_STROKE, AXIS_TICK, GRID_STROKE } from "./chartStyle";
 
 // Three reference ages keep fixed hues; the plan's own age is drawn thick; the other ages are
 // neutral thin lines so nine series never cycle colors.
@@ -55,14 +49,9 @@ function PersonChart({ series, real }: { series: CumulativeSeries[]; real: boole
       </figcaption>
       <ResponsiveContainer width="100%" height={280}>
         <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
-          <CartesianGrid stroke="#e6e6e3" vertical={false} />
-          <XAxis dataKey="year" tick={{ fill: "#52514e", fontSize: 12 }} stroke="#c3c2b7" />
-          <YAxis
-            tickFormatter={(v: number) => compact.format(v)}
-            tick={{ fill: "#52514e", fontSize: 12 }}
-            stroke="#c3c2b7"
-            width={72}
-          />
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis dataKey="year" tick={AXIS_TICK} stroke={AXIS_STROKE} />
+          <YAxis tickFormatter={compactMoney} tick={AXIS_TICK} stroke={AXIS_STROKE} width={72} />
           <Tooltip
             formatter={(value, name) => [money(Number(value)), names[String(name)] ?? name]}
             labelFormatter={(label) => `Year ${label}`}

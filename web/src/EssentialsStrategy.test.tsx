@@ -1,26 +1,19 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, test } from "vitest";
 import type { Scenario } from "./api";
 import ProjectionPage from "./ProjectionPage";
 import { SAMPLE } from "./testFixtures";
-import { fakeServer, openTab } from "./testServer";
+import { fakeServer, openTab, renderWithClient } from "./testServer";
 
 beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, "", "/#/plans/1");
 });
-afterEach(() => vi.restoreAllMocks());
 
 function openPage(scenario: Scenario = SAMPLE) {
   const server = fakeServer();
   server.addPlan("Synthetic plan", scenario);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} />);
   return server;
 }
 

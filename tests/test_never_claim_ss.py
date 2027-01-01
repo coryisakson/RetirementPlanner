@@ -10,21 +10,14 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-import pytest
-
 from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
 from planner_engine.projection import PersonPlan, Scenario, SocialSecurityPlan, project
 from planner_engine.recommend.levers import LeverRow
-from planner_engine.rules import TaxRules, load_rules_file
+from planner_engine.rules import TaxRules
 from test_survivor_years import couple
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def with_ss(never: bool | None = None, death: int | None = 2032) -> Scenario:

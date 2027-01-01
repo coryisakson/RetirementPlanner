@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 
 // Vitest globals are off, so Testing Library does not unmount between tests by itself.
 afterEach(cleanup);
@@ -10,6 +10,14 @@ afterEach(cleanup);
 afterEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, "", "/");
+  window.sessionStorage.clear();
+  // @ts-expect-error -- remove a setPhone() stub again
+  delete window.matchMedia;
+});
+
+// Spies and stubs never leak into the next test.
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 // jsdom has no ResizeObserver; Recharts' ResponsiveContainer needs one to mount.

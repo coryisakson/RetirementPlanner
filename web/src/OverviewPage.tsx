@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { AccountPlan, ProjectionResult, Scenario } from "./api";
 import { distinctBalances } from "./balanceFigures";
 import BalanceChart from "./BalanceChart";
-import { money } from "./format";
+import { money, yearList as years } from "./format";
 import { sourceUrl, WHY } from "./help";
 import { overAcaText } from "./incomeCliff";
 import { INCOME_TAX_LABEL, incomeTaxParts, lifetimeIncomeTax } from "./incomeTax";
@@ -45,8 +45,6 @@ interface Issue {
   open: () => void;
 }
 
-const years = (list: number[]) =>
-  list.length > 3 ? `${list.slice(0, 3).join(", ")}…` : list.join(", ");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The change of a number versus the saved version: the arrow is the direction of the change, the

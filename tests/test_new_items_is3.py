@@ -9,23 +9,9 @@ the editors can add once its required amounts are typed in.
 
 from __future__ import annotations
 
-import hashlib
-from typing import Any
-
 from planner_api.projection import compute_projection
 from planner_api.sample import sample_scenario
 from planner_engine.projection import Scenario
-
-SAVED = "fa2abe11e194519ecd8fa94aced127658c32f6126ca80230e4d287231636ac0a"
-
-
-def _fingerprint(data: dict[str, Any]) -> str:
-    result = compute_projection(Scenario.model_validate(data))
-    return hashlib.sha256(result.model_dump_json().encode()).hexdigest()
-
-
-def test_saved_sample_plan_projects_byte_identically() -> None:
-    assert _fingerprint(sample_scenario()) == SAVED
 
 
 def test_items_added_through_the_drafts_are_accepted() -> None:

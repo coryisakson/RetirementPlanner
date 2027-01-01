@@ -26,7 +26,7 @@ import urllib.request
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 from planner_api.updates import GITHUB_REPO, UpdateBusy
 
@@ -103,7 +103,7 @@ def installer_command(installer: Path) -> list[str]:
     ]
 
 
-def _release_download(url: Any) -> bool:
+def _release_download(url: Any) -> TypeGuard[str]:
     if not isinstance(url, str):
         return False
     parts = urllib.parse.urlsplit(url)
@@ -122,9 +122,9 @@ def validate_asset(check: dict[str, Any]) -> tuple[str, str, str]:
     name, url, sums = check.get("asset_name"), check.get("asset_url"), check.get("sha256_url")
     if not isinstance(name, str) or not _SETUP_NAME.match(name):
         raise UpdateError("This release has no Windows installer to download.")
-    if not _release_download(url) or not isinstance(url, str):
+    if not _release_download(url):
         raise UpdateError("The installer address is not a release download of this project.")
-    if not _release_download(sums) or not isinstance(sums, str):
+    if not _release_download(sums):
         raise UpdateError(
             "The release has no SHA256SUMS file, so the installer cannot be verified."
         )

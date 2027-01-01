@@ -5,25 +5,14 @@ import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
 import RepeatingList from "./RepeatingList";
 import css from "./styles.css?raw";
+import { setPhone } from "./testServer";
 
 interface Item {
   name: string;
   amount: number;
 }
 
-function phone(matches: boolean) {
-  window.matchMedia = ((query: string) => ({
-    matches,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  })) as unknown as typeof window.matchMedia;
-}
-
-afterEach(() => {
-  // @ts-expect-error -- remove the stub again
-  delete window.matchMedia;
-});
+afterEach(() => {});
 
 function Harness() {
   const [items, setItems] = useState<Item[]>([
@@ -56,7 +45,7 @@ function Harness() {
 }
 
 test("on a phone the list is cards, the whole card opens a modal sheet, Duplicate sits in it", () => {
-  phone(true);
+  setPhone(true);
   render(<Harness />);
   expect(screen.queryByRole("table")).toBeNull();
   const list = () => within(screen.getByRole("list", { name: "Things" }));
@@ -75,7 +64,7 @@ test("on a phone the list is cards, the whole card opens a modal sheet, Duplicat
 });
 
 test("on a desktop the list stays a table and the panel is not modal", () => {
-  phone(false);
+  setPhone(false);
   render(<Harness />);
   expect(screen.getByRole("table", { name: "Things" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Edit Bank" }));

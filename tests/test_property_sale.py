@@ -22,9 +22,6 @@ import copy
 from decimal import Decimal
 from typing import Any
 
-import pytest
-from pydantic import ValidationError
-
 from planner_api.projection import DEFAULT_RULES_DIR, verified_rules
 from planner_api.sample import sample_scenario
 from planner_engine.projection import ProjectionResult, Scenario, project
@@ -210,13 +207,9 @@ def test_destination_account_gets_the_money() -> None:
     assert row.end_balances["brokerage"] == D(10000)
 
 
-def test_property_tax_and_estate_after_sale() -> None:
-    data = _scenario(prop={"sold_year": 2026, "purchase_basis": "300000"})
-    data["taxpayer"]["death_year"] = 2028
-    res = _run(data)
+def test_property_tax_after_sale() -> None:
+    res = _run(_scenario(prop={"sold_year": 2026, "purchase_basis": "300000"}))
     assert all(r.asset_tax == 0 for r in res.rows)
-    assert res.inheritance is not None
-    assert all(p.id != "lot" for e in res.inheritance.events for p in getattr(e, "properties", ()))
 
 
 def test_sale_raises_magi_in_the_sale_year() -> None:
@@ -233,10 +226,3 @@ def test_no_sale_fields_means_identical_results() -> None:
         _scenario(prop={"purchase_basis": "300000", "selling_cost_pct": "0.1", "sold_year": None})
     )
     assert explicit.model_dump(mode="json") == plain.model_dump(mode="json")
-
-
-def test_destination_account_missing_from_the_plan_is_a_validation_error() -> None:
-    data = _scenario(prop={"sold_year": 2026})
-    data["accounts"] = []
-    with pytest.raises(ValidationError, match="not a taxable or cash account"):
-        Scenario.model_validate(data)

@@ -272,14 +272,15 @@ class AlternativeAccount(_Account):
     def _fill_from_preset(cls, data: Any) -> Any:
         if not isinstance(data, dict):
             return data
-        from planner_engine.accounts.alternatives import ALT_PRESETS, default_form
+        from planner_engine.accounts.alternatives import ALT_PRESETS
 
         spec = ALT_PRESETS.get(data.get("preset", ""))
         if spec is None:  # the field validator reports the unknown preset
             return data
         out = dict(data)
         if out.get("form") is None:
-            out["form"] = default_form(out["preset"])
+            # `physical` for metals (they can also be `etf`), None for presets without a form
+            out["form"] = "physical" if spec.forms else None
         elif out["form"] not in spec.forms:
             raise ValueError(f"{data.get('id')}: {spec.label} has no {out['form']!r} form")
         for k, v in spec.defaults(out["form"]).items():

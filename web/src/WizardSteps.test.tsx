@@ -1,26 +1,18 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import type { Scenario } from "./api";
 import Wizard from "./Wizard";
 import { SAMPLE } from "./testFixtures";
-import { chooseAccountType, fakeServer } from "./testServer";
+import { chooseAccountType, fakeServer, renderWithClient } from "./testServer";
 import { DRAFT_KEY } from "./wizardDraft";
 
 // Synthetic scenarios only.
-beforeEach(() => window.sessionStorage.clear());
-afterEach(() => vi.restoreAllMocks());
 
 const stored = () => JSON.parse(window.sessionStorage.getItem(DRAFT_KEY)!) as Scenario;
 
 async function openStep(title: string) {
   fakeServer();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <Wizard onCancel={vi.fn()} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<Wizard onCancel={vi.fn()} />);
   await screen.findByRole("heading", { name: "About you" });
   const order = [
     "About you",
@@ -84,6 +76,8 @@ test("Income: wages and Social Security; the strategy switches are not asked her
   });
   expect(screen.queryByLabelText(/Never claim Social Security/)).not.toBeInTheDocument();
   expect(screen.queryByLabelText(/Claim as early as possible/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/never claim/i)).toBeNull();
+  expect(screen.queryByText(/claim as early as possible/i)).toBeNull();
   expect(
     screen.queryByLabelText("A state that still taxes you after you leave"),
   ).not.toBeInTheDocument();

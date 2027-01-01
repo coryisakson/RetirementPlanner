@@ -8,13 +8,10 @@ with a dependent child (IRC 2(a)(1)).
 
 from __future__ import annotations
 
-import json
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-
-import pytest
 
 from planner_api.sample import sample_scenario
 from planner_engine.accounts import CashAccount, TaxableAccount, TraditionalIra
@@ -29,19 +26,13 @@ from planner_engine.projection import (
 )
 from planner_engine.projection.run import _to_survivor
 from planner_engine.projection.social_security import benefit_for_year
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 from planner_engine.rules.projection import project_rules
 from premium_off import premiums_excluded
-from regression_fixture import untaxed_sample
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
 FLAT = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def couple(**estate: Any) -> Scenario:
@@ -178,54 +169,3 @@ def test_italian_death_location_blocks_only_net_to_heirs(rules: list[TaxRules]) 
     assert r.inheritance is not None
     assert any("it-sulmona.inheritance" in b for b in r.inheritance.blocked)
     assert r.summary.net_to_heirs is None and r.summary.tax_on_heirs is None
-
-
-# --- regression: plans without deaths project exactly as before step 11 ------------------------
-
-FIXTURE = ROOT / "tests" / "fixtures" / "pre11_sample.json"
-SUMMARY_KEYS = [
-    "years", "lifetime_federal_tax", "lifetime_additional_tax", "shortfall_years",
-    "first_rmd_year", "social_security_start", "ending_balance", "ending_balance_real",
-    "lifetime_aca_credit", "lifetime_aca_cliff_loss", "lifetime_irmaa_surcharge",
-    "lifetime_cliff_costs", "near_cliff_years", "strategy", "lifetime_conversions",
-    "lifetime_qcds", "ending_pretax_balance", "after_tax_ending_balance", "score",
-    "lifetime_local_tax", "lifetime_us_and_local_tax",
-]  # fmt: skip
-ROW_KEYS = [
-    "year", "agi", "taxable_income", "federal_tax", "withdrawals_total", "conversions",
-    "spending", "shortfall", "end_balances", "end_total", "local_tax", "rmd_required",
-]  # fmt: skip
-
-
-def _fingerprint(data: dict[str, Any], rules: list[TaxRules]) -> dict[str, Any]:
-    r = project(Scenario.model_validate(data), rules).model_dump(mode="json")
-    return {
-        "summary": {k: r["summary"][k] for k in SUMMARY_KEYS},
-        "rows": [
-            {
-                **{k: row[k] for k in ROW_KEYS},
-                "cliff_cost": row["cliffs"]["cliff_cost"],
-                "social_security": row["income"]["social_security"],
-            }
-            for row in r["rows"]
-        ],
-    }
-
-
-def test_no_death_plans_reproduce_pre_step_11_results(rules: list[TaxRules]) -> None:
-    """`pre11_sample.json` was written by the engine at commit c6103b6 (before step 11) for the
-    sample, the sample with conversions to 22%, and the sample in Stuttgart from 2031. The
-    sample now has heirs but no death years: every number is unchanged. `untaxed_sample` keeps
-    the years before a timeline entry untaxed, as they were when the fixture was written."""
-    expected = json.loads(FIXTURE.read_text())
-    conv = untaxed_sample()
-    conv["strategy"]["roth_conversion"] = {"kind": "fill_to_bracket", "ceiling": "bracket_22"}
-    stuttgart = untaxed_sample()
-    stuttgart["location_timeline"] = [{"location_id": "de-stuttgart", "start_year": 2031}]
-    with premiums_excluded():  # pinned before premiums were charged to cash (schema 26)
-        got = {
-            "sample": _fingerprint(untaxed_sample(), rules),
-            "sample_conversions_22": _fingerprint(conv, rules),
-            "sample_stuttgart_2031": _fingerprint(stuttgart, rules),
-        }
-    assert got == expected

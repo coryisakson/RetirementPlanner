@@ -11,32 +11,22 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
-import pytest
-
+from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
 from planner_engine.accounts import CashAccount, RothIra, TraditionalIra
 from planner_engine.projection import (
     AccountPlan,
-    Assumptions,
     PersonPlan,
     Scenario,
     SpendingPlan,
     project,
 )
 from planner_engine.projection.models import YearRow
-from planner_engine.rules import FilingStatus, TaxRules, load_rules_file
+from planner_engine.rules import FilingStatus, TaxRules
 from planner_engine.strategies.models import RothConversionPlan, StrategyPlan
+from shared import ZERO_GROWTH
 
 D = Decimal
-FLAT = Assumptions(
-    inflation=D(0), returns={"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
-)
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(Path(__file__).resolve().parents[1] / "rules" / "2026.yaml")]
 
 
 def _row(rules: list[TaxRules], *, convert: int, paid_from: str) -> YearRow:
@@ -58,7 +48,7 @@ def _row(rules: list[TaxRules], *, convert: int, paid_from: str) -> YearRow:
             ),
         ),
         spending=SpendingPlan(annual=D(50000)),
-        assumptions=FLAT,
+        assumptions=ZERO_GROWTH,
         strategy=StrategyPlan(
             roth_conversion=RothConversionPlan(
                 kind="fixed" if convert else "none", amount=D(convert), tax_paid_from=paid_from
@@ -95,3 +85,14 @@ def test_leftover_short_withdrawals_cover_the_rest(rules: list[TaxRules]) -> Non
     assert (
         scenario_row.withdrawals_total - scenario_row.conversions == extra_tax - base.leftover_spent
     )
+
+
+def test_default_is_leftover() -> None:
+    assert RothConversionPlan().tax_paid_from == "leftover"
+
+
+def test_v22_plans_flip_to_leftover() -> None:
+    data = {"strategy": {"roth_conversion": {"tax_paid_from": "withdrawals"}}}
+    out = upgrade_scenario(data, 22)
+    assert SCHEMA_VERSION >= 23
+    assert out["strategy"]["roth_conversion"]["tax_paid_from"] == "leftover"

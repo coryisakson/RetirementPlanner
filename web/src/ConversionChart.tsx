@@ -10,14 +10,8 @@ import {
   YAxis,
 } from "recharts";
 import { SERIES_COLORS } from "./BalanceChart";
-import { money } from "./format";
-
-const compact = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
+import { compactMoney, money } from "./format";
+import { AXIS_STROKE, AXIS_TICK, GRID_STROKE } from "./chartStyle";
 
 export interface ConversionPoint {
   year: number;
@@ -71,14 +65,9 @@ export default function ConversionChart({
       </figcaption>
       <ResponsiveContainer width="100%" height={260}>
         <ComposedChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
-          <CartesianGrid stroke="#e6e6e3" vertical={false} />
-          <XAxis dataKey="year" tick={{ fill: "#52514e", fontSize: 12 }} stroke="#c3c2b7" />
-          <YAxis
-            tickFormatter={(v: number) => compact.format(v)}
-            tick={{ fill: "#52514e", fontSize: 12 }}
-            stroke="#c3c2b7"
-            width={72}
-          />
+          <CartesianGrid stroke={GRID_STROKE} vertical={false} />
+          <XAxis dataKey="year" tick={AXIS_TICK} stroke={AXIS_STROKE} />
+          <YAxis tickFormatter={compactMoney} tick={AXIS_TICK} stroke={AXIS_STROKE} width={72} />
           <Tooltip
             formatter={(value, name) => [money(Number(value)), names[String(name)] ?? name]}
             labelFormatter={(label) => `Year ${label}`}

@@ -45,7 +45,7 @@ from __future__ import annotations
 
 import calendar
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -120,7 +120,6 @@ from planner_engine.projection.models import (
 from planner_engine.projection.outlook import (
     income_waterfall,
     rmd_outlook,
-    rmd_subject_balance,
     tax_outlook,
 )
 from planner_engine.projection.property_sale import home_sale_exclusion, sale_of
@@ -615,7 +614,7 @@ def _extras_hook(
         records: Sequence[WithdrawalRecord],
         growth: Sequence[GrowthRecord],
     ) -> LocalYearResult:
-        result = _with_property_taxes(none_result(None), property_taxes)
+        result = _with_property_taxes(none_result(), property_taxes)
         if domicile is not None:
             income = income_by_type(
                 tax_input, tax, records, growth, pensions=pensions, social_security=social_security
@@ -733,7 +732,7 @@ def _row(
     tax = res.tax
     ti = res.tax_input
     if deflator is None:
-        deflator = _index(scenario.assumptions.inflation, year - scenario.start_year)
+        deflator = scenario.inflation_factor(year)
     effective = (
         (tax.total_tax / tax.total_income).quantize(Decimal("0.0001"))
         if (tax.total_income > 0)
@@ -990,54 +989,46 @@ def _base_year_hook(
     home_away: bool,
 ) -> LocalHook | None:
     """The local-tax hook before the home's tax away from it and the escrow rule."""
-    if profile is not None:
-        home = scenario.home
-        home_value = _home_value(scenario, year, years_in, infl)
-        return _local_hook(
-            scenario,
-            profile,
-            year,
-            fx,
-            tuple(
-                PersonFacts(
-                    owner=o,
-                    age=year - py.birth_date.year,
-                    social_security=py.social_security_benefits,
-                    social_security_start=ss_start[o],
-                )
-                for o, py in pys.items()
-            ),
-            sum((py.pension for py in pys.values()), ZERO),
-            sum((py.social_security_benefits for py in pys.values()), ZERO),
-            sum((x.total for x in accounts), ZERO),
-            home_value,
-            home is not None and home.location_id == profile.id,
-            len(alive) == 2,
-            _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
-            _domicile_profile(scenario),
+    if profile is None and not (
+        scenario.properties or scenario.domicile_state_id is not None or home_away
+    ):
+        return None
+    persons = tuple(
+        PersonFacts(
+            owner=o,
+            age=year - py.birth_date.year,
+            social_security=py.social_security_benefits,
+            social_security_start=ss_start[o],
         )
-    if scenario.properties or scenario.domicile_state_id is not None or home_away:
+        for o, py in pys.items()
+    )
+    pension = sum((py.pension for py in pys.values()), ZERO)
+    social_security = sum((py.social_security_benefits for py in pys.values()), ZERO)
+    joint = len(alive) == 2
+    property_tax = _property_tax(scenario, year, _property_values(scenario, year, years_in, infl))
+    domicile = _domicile_profile(scenario)
+    if profile is None:
         # No timeline segment in force: no local tax is run, but the home, owned properties and
         # the domicile state still owe theirs.
         return _extras_hook(
-            scenario,
-            year,
-            tuple(
-                PersonFacts(
-                    owner=o,
-                    age=year - py.birth_date.year,
-                    social_security=py.social_security_benefits,
-                    social_security_start=ss_start[o],
-                )
-                for o, py in pys.items()
-            ),
-            sum((py.pension for py in pys.values()), ZERO),
-            sum((py.social_security_benefits for py in pys.values()), ZERO),
-            len(alive) == 2,
-            _property_tax(scenario, year, _property_values(scenario, year, years_in, infl)),
-            _domicile_profile(scenario),
+            scenario, year, persons, pension, social_security, joint, property_tax, domicile
         )
-    return None
+    home = scenario.home
+    return _local_hook(
+        scenario,
+        profile,
+        year,
+        fx,
+        persons,
+        pension,
+        social_security,
+        sum((x.total for x in accounts), ZERO),
+        _home_value(scenario, year, years_in, infl),
+        home is not None and home.location_id == profile.id,
+        joint,
+        property_tax,
+        domicile,
+    )
 
 
 def _reinvest_account(scenario: Scenario) -> tuple[TaxableAccount, dict[AssetClass, Decimal]]:
@@ -1062,45 +1053,32 @@ def _reinvest_account(scenario: Scenario) -> tuple[TaxableAccount, dict[AssetCla
     return account, dict(mix)
 
 
-def _owners_for_step(accounts: Sequence[Account], survivor: str | None) -> list[Account]:
+def _relabel(accounts: Sequence[Account], survivor: str | None, owner: str) -> list[Account]:
     """The step keys its one person "taxpayer": a surviving spouse's accounts are relabelled
-    for the step and back afterwards (`_owners_back`)."""
+    "taxpayer" for the step and "spouse" again afterwards."""
     if survivor != "spouse":
         return list(accounts)
-    return [a.model_copy(update={"owner": "taxpayer"}) for a in accounts]
-
-
-def _owners_back(accounts: Sequence[Account], survivor: str | None) -> list[Account]:
-    if survivor != "spouse":
-        return list(accounts)
-    return [a.model_copy(update={"owner": "spouse"}) for a in accounts]
+    return [a.model_copy(update={"owner": owner}) for a in accounts]
 
 
 def _indexed_value(
-    scenario: Scenario,
-    value: Decimal,
-    growth: Decimal | None,
-    years_in: int,
-    infl: InflationIndex | None,
+    value: Decimal, growth: Decimal | None, years_in: int, infl: InflationIndex
 ) -> Decimal:
     """A start-year market value indexed to `years_in` years on (inflation unless `growth`)."""
-    if growth is None and infl is not None:
+    if growth is None:
         return cents(value * infl(years_in))
-    g = growth if growth is not None else scenario.assumptions.inflation
-    return cents(value * _index(g, years_in))
+    return cents(value * _index(growth, years_in))
 
 
-def _home_value(
-    scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None = None
-) -> Decimal:
+def _home_value(scenario: Scenario, year: int, years_in: int, infl: InflationIndex) -> Decimal:
     home = scenario.home
-    if home is None or (home.sold_year is not None and year >= home.sold_year):
+    if home is None or not _home_owned(scenario, year):
         return ZERO
-    return _indexed_value(scenario, home.value, home.growth, years_in, infl)
+    return _indexed_value(home.value, home.growth, years_in, infl)
 
 
 def _property_values(
-    scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None
+    scenario: Scenario, year: int, years_in: int, infl: InflationIndex
 ) -> tuple[tuple[PropertyPlan, Decimal], ...]:
     """Each owned property with its indexed value this year (zero from `sold_year`); same growth
     pattern as `_home_value`."""
@@ -1109,7 +1087,7 @@ def _property_values(
         if prop.sold_year is not None and year >= prop.sold_year:
             value = ZERO
         else:
-            value = _indexed_value(scenario, prop.value, prop.growth, years_in, infl)
+            value = _indexed_value(prop.value, prop.growth, years_in, infl)
         out.append((prop, value))
     return tuple(out)
 
@@ -1128,7 +1106,7 @@ def _property_sales(
     scenario: Scenario,
     year: int,
     years_in: int,
-    infl: InflationIndex | None,
+    infl: InflationIndex,
     rules: TaxRules,
     status: FilingStatus,
     accounts: Sequence[Account],
@@ -1152,7 +1130,7 @@ def _property_sales(
                 label="the home",
                 account_id=dest,
                 reinvest_pct=home.sale_reinvest_pct,
-                price=_indexed_value(scenario, home.value, home.growth, years_in, infl),
+                price=_indexed_value(home.value, home.growth, years_in, infl),
                 selling_cost_pct=home.selling_cost_pct,
                 basis=home.purchase_basis if home.purchase_basis is not None else home.value,
                 exclusion_cap=home_sale_exclusion(rules, status)
@@ -1175,7 +1153,7 @@ def _property_sales(
                 label=prop.label,
                 account_id=dest,
                 reinvest_pct=prop.sale_reinvest_pct,
-                price=_indexed_value(scenario, prop.value, prop.growth, years_in, infl),
+                price=_indexed_value(prop.value, prop.growth, years_in, infl),
                 selling_cost_pct=prop.selling_cost_pct,
                 basis=prop.purchase_basis if prop.purchase_basis is not None else prop.value,
                 exclusion_cap=ZERO,
@@ -1287,7 +1265,7 @@ def _rental_year(
 
 
 def _estate_properties(
-    scenario: Scenario, year: int, years_in: int, infl: InflationIndex | None, half: bool = False
+    scenario: Scenario, year: int, years_in: int, infl: InflationIndex, half: bool = False
 ) -> tuple[tuple[str, str, Decimal], ...]:
     """Properties in the estate at a death (id, label, indexed MARKET value; the decedents' half
     at a first death). Sold properties have zero value and are left out; rented ones count."""
@@ -1301,26 +1279,20 @@ def _estate_properties(
 def _domicile_profile(scenario: Scenario) -> LocationProfile | None:
     if scenario.domicile_state_id is None:
         return None
-    profiles = {p.id: p for p in scenario.locations}
-    if scenario.location is not None:
-        profiles.setdefault(scenario.location.id, scenario.location)
-    return profiles[scenario.domicile_state_id]
+    return _profile_by_id(scenario, scenario.domicile_state_id)
 
 
 def _property_tax(
     scenario: Scenario, year: int, values: tuple[tuple[PropertyPlan, Decimal], ...]
 ) -> list[PropertyTaxResult]:
-    profiles = {p.id: p for p in scenario.locations}
-    if scenario.location is not None:
-        profiles.setdefault(scenario.location.id, scenario.location)
     home = scenario.home
-    home_here = home is not None and (home.sold_year is None or year < home.sold_year)
+    home_here = _home_owned(scenario, year)
     out: list[PropertyTaxResult] = []
     for prop, value in values:
         if value <= 0:
             continue
         r = property_tax_year(
-            profiles[prop.location_id],
+            _profile_by_id(scenario, prop.location_id),
             prop.id,
             prop.label,
             value,
@@ -1755,7 +1727,7 @@ def project_fixed(
         person_years: dict[str, PersonYear] = {}
         ss_withheld = ZERO
         # Form 2555: the FEIE boxes of the timeline segment in force, for years abroad.
-        here = scenario.location_for(year) if scenario.segment_index(year) is not None else None
+        here = scenario.timeline_location(year)
         abroad = here if here is not None and not here.us_resident else None
         feie_notes: list[str] = []
         wages_total = ZERO
@@ -2199,7 +2171,7 @@ def project_fixed(
             status=status,
             alive=set(alive),
         )
-        if survivor == "spouse":  # the step's one person is "taxpayer" (`_owners_for_step`)
+        if survivor == "spouse":  # the step's one person is "taxpayer" (`_relabel`)
             if conversion is not None and "spouse" in conversion.target_ids:
                 target = {"taxpayer": conversion.target_ids["spouse"]}
                 conversion = conversion.model_copy(update={"target_ids": target})
@@ -2232,7 +2204,7 @@ def project_fixed(
         year_input = YearInput(
             year=year,
             household=household,
-            accounts=tuple(_owners_for_step(accounts, survivor)),
+            accounts=tuple(_relabel(accounts, survivor, "taxpayer")),
             spending=spending,
             medical_expenses=medical,
             hsa_medical_caps=_hsa_medical_caps(
@@ -2367,7 +2339,7 @@ def project_fixed(
             if start_total > 0
             else None
         )
-        accounts = _owners_back(result.accounts, survivor)
+        accounts = _relabel(result.accounts, survivor, "spouse")
         # A death this year with a spouse living on: the decedent's accounts pass by designation
         # (to the spouse, or out of the household to other heirs) at the end of the year.
         for o in alive:
@@ -2560,15 +2532,7 @@ def replace_ctx(
 ) -> EstateContext:
     """The estate context with each account's return in `year` (growth and discount rate)."""
     rates = {x.id: returns.rate(year, x) for x in accounts}
-    return EstateContext(
-        estate=ctx.estate,
-        births=ctx.births,
-        names=ctx.names,
-        rates=rates,
-        rules_for=ctx.rules_for,
-        inflation=ctx.inflation,
-        start_year=ctx.start_year,
-    )
+    return replace(ctx, rates=rates)
 
 
 def _fx_rate(fx: FxPath, year: int, profile: LocationProfile | None) -> Decimal:
@@ -2582,4 +2546,4 @@ def real(amount: Decimal, row: YearRow) -> Decimal:
     return cents(amount / row.deflator)
 
 
-__all__ = ["RuleBook", "project", "project_fixed", "real", "rmd_subject_balance"]
+__all__ = ["RuleBook", "project", "project_fixed", "real"]

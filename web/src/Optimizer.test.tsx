@@ -1,19 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { OptimizerRequest } from "./api";
 import ComparePage from "./ComparePage";
 import ConversionChart from "./ConversionChart";
 import ProjectionPage from "./ProjectionPage";
 import SocialSecurityChart from "./SocialSecurityChart";
-import { fakeServer, legacyLanding, openTab, CUMULATIVE } from "./testServer";
+import { fakeServer, legacyLanding, openTab, CUMULATIVE, renderWithClient } from "./testServer";
 
 beforeEach(legacyLanding);
-afterEach(() => vi.restoreAllMocks());
 
 function wrap(ui: React.ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return renderWithClient(ui);
 }
 
 test("optimizer: constraints go into the request, the schedule shows, apply saves a version", async () => {

@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import type { UpdateAvailable } from "./api";
 import UpdateBanner from "./UpdateBanner";
+import { renderWithClient } from "./testServer";
 
 // Synthetic release data only. Built at run time: the "no external origins" test scans web/src.
 const HOST = ["https", "releases.invalid"].join("://");
@@ -43,16 +43,9 @@ function mockApi(check: UpdateAvailable, statuses: Status[], applyStatus = 202) 
 }
 
 function open() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <UpdateBanner pollMs={10} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<UpdateBanner pollMs={10} />);
   return screen.findByRole("button", { name: "Version 0.2.0 is available" });
 }
-
-afterEach(() => vi.restoreAllMocks());
 
 test("the desktop drawer offers Update now; other installs do not", async () => {
   mockApi({ ...DESKTOP, environment: "other" }, []);

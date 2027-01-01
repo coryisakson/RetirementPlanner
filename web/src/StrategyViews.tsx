@@ -130,7 +130,7 @@ export function WaterfallView({ rows }: { rows: YearRow[] }) {
                   {m(t.threshold)}
                 </td>
                 <td role="cell" data-label="Room">
-                  {roomText(Number(t.distance), money)}
+                  {roomText(Number(t.distance))}
                 </td>
               </tr>
             ))}

@@ -19,6 +19,7 @@ from planner_api.projection import rules_dir, verified_rules
 from planner_api.sample import sample_scenario
 from planner_api.scenario_schema import SCHEMA_VERSION, upgrade_scenario
 from planner_engine.projection import Scenario, project
+from shared import make_plan
 from test_recommend import worker
 
 
@@ -27,12 +28,6 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     monkeypatch.setenv("SIMULATION_WORKERS", "1")
     with TestClient(create_app(static_dir=tmp_path, db_path=tmp_path / "planner.db")) as c:
         yield c
-
-
-def _plan(client: TestClient, scenario: dict[str, Any]) -> int:
-    r = client.post("/api/plans", json={"name": "Rec", "scenario": scenario})
-    assert r.status_code == 201, r.text
-    return int(r.json()["id"])
 
 
 def _run(client: TestClient, pid: int, version: int, body: dict[str, Any]) -> dict[str, Any]:
@@ -71,7 +66,7 @@ def _check_decision(d: dict[str, Any]) -> None:
 
 
 def test_acceptance_20_working_and_per_location_recommendations(client: TestClient) -> None:
-    pid = _plan(client, _moving())
+    pid = make_plan(client, _moving(), "Rec")
     run = _run(client, pid, 1, {"paths": 2, "seed": 4})
     res = run["result"]
     assert res["disclaimer"].startswith("Planning estimates, not personalised")
@@ -98,7 +93,7 @@ def test_acceptance_20_working_and_per_location_recommendations(client: TestClie
 
 
 def test_acceptance_21_history_snapshot_diff_and_apply(client: TestClient) -> None:
-    pid = _plan(client, worker())
+    pid = make_plan(client, worker(), "Rec")
     first = _run(client, pid, 1, {"paths": 2, "seed": 4})
     presets = client.get("/api/recommend/presets").json()["presets"]
     second = _run(client, pid, 1, {"paths": 2, "seed": 4, "weights": presets["safety_first"]})
@@ -151,7 +146,7 @@ def test_acceptance_21_history_snapshot_diff_and_apply(client: TestClient) -> No
 def test_unknown_and_unfinished_runs(client: TestClient) -> None:
     assert client.get("/api/recommend/jobs/999").status_code == 404
     assert client.get("/api/plans/999/recommendations").status_code == 404
-    pid = _plan(client, worker())
+    pid = make_plan(client, worker(), "Rec")
     assert client.get(f"/api/plans/{pid}/recommendations/latest").status_code == 404
     bad = client.post(f"/api/plans/{pid}/versions/1/recommend", json={"paths": 0})
     assert bad.status_code == 422

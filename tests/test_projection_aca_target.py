@@ -13,8 +13,8 @@ from decimal import Decimal
 from planner_engine.cliffs import Headroom
 from planner_engine.projection.run import project_fixed
 from planner_engine.strategies.models import ConversionLimits
+from shared import RULES
 from test_conversion_aca_cap import scenario
-from test_projection_properties import RULES
 
 D = Decimal
 

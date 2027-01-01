@@ -1,30 +1,17 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import ProjectionPage from "./ProjectionPage";
-import { fakeServer, legacyLanding } from "./testServer";
+import { fakeServer, legacyLanding, renderWithClient, setPhone } from "./testServer";
 
 beforeEach(legacyLanding);
 afterEach(() => {
   vi.restoreAllMocks();
-  // @ts-expect-error -- remove the stub again
-  delete window.matchMedia;
 });
 
 function open(phone: boolean) {
-  window.matchMedia = ((query: string) => ({
-    matches: phone,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  })) as unknown as typeof window.matchMedia;
+  setPhone(phone);
   fakeServer().addPlan("Synthetic plan");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <ProjectionPage planId={1} onOpenPlan={vi.fn()} />
-    </QueryClientProvider>,
-  );
+  renderWithClient(<ProjectionPage planId={1} onOpenPlan={vi.fn()} />);
 }
 
 // UX I-S5: at every width the note, copy, undo, discard and export controls sit in one closed

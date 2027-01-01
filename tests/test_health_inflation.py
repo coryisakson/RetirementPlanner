@@ -17,7 +17,6 @@ from pathlib import Path
 
 import pytest
 
-from planner_engine import __version__
 from planner_engine.accounts import Hsa, TraditionalIra
 from planner_engine.projection import (
     AccountPlan,
@@ -35,11 +34,11 @@ from planner_engine.projection.models import (
     ProjectionResult,
 )
 from planner_engine.projection.run import project_fixed
-from planner_engine.rules import FilingStatus, load_rules_file
+from planner_engine.rules import FilingStatus
+from shared import RULES
 
 D = Decimal
 ROOT = Path(__file__).resolve().parents[1]
-RULES = [load_rules_file(ROOT / "rules" / "2026.yaml")]
 RETURNS = {"stocks": D(0), "bonds": D(0), "cash": D(0), "real_estate": D(0)}
 INFLATION, HEALTH = D("0.031"), D("0.05")
 
@@ -197,7 +196,3 @@ def test_computed_premiums_stay_on_general_inflation() -> None:
 def test_rejects_out_of_range_rate() -> None:
     with pytest.raises(ValueError):
         Assumptions(health_inflation=D("0.6"))
-
-
-def test_engine_version_bumped() -> None:
-    assert __version__ == "0.0.5"

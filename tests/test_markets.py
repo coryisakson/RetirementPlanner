@@ -28,7 +28,7 @@ from planner_engine.markets.paths import (
 )
 from planner_engine.markets.returns import ASSET_CLASSES, InflationIndex, YearlyPath
 from planner_engine.projection import Scenario, project
-from planner_engine.rules import TaxRules, load_rules_file
+from planner_engine.rules import TaxRules
 
 ROOT = Path(__file__).resolve().parents[1]
 D = Decimal
@@ -38,11 +38,6 @@ CSV = ROOT / "data" / "historical" / "jst_usa_annual.csv"
 @pytest.fixture(scope="module")
 def history() -> HistoricalSeries:
     return parse_history_csv(CSV.read_text(), name="JST R6 USA", source="data/historical")
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def _params(**over: object) -> MonteCarloParameters:

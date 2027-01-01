@@ -1,5 +1,6 @@
-import { ApiError, type CoveragePeriod, type Scenario } from "./api";
+import { ApiError, pathOf, type CoveragePeriod, type Scenario, type ValidationItem } from "./api";
 import { parseServerErrors, plainMessage } from "./issues";
+import { words } from "./labels";
 
 /** One server validation error as the user reads it: the visible label ("Alex › Birth date")
  * and a plain message ("Enter a date."). Never a dotted path or Pydantic's own words. */
@@ -45,10 +46,6 @@ const FIELDS: Record<string, string> = {
   annual: "Yearly spending",
 };
 
-const words = (s: string) => {
-  const t = s.replace(/_/g, " ");
-  return t.charAt(0).toUpperCase() + t.slice(1);
-};
 const fieldWords = (seg: string) => FIELDS[seg] ?? words(seg);
 
 /** The person's entered name, else "You" / "Your spouse" (never the role id). */
@@ -62,12 +59,11 @@ export function personLabel(scenario: Scenario | undefined, owner: string): stri
 
 /** The path without the request's own prefixes ("body.", "scenario."). */
 export const barePath = (path: string) => path.replace(/^(body\.)?(scenario\.)?/, "");
-const bare = barePath;
 
 /** "taxpayer.birth_date" -> "Alex › Birth date"; "accounts.1.balance" -> "Savings › Balance". */
 export function serverLabel(path: string, scenario?: Scenario): string {
   // A rule path's row index ("by_birth_date[3]") is not something the user can look up.
-  const segs = bare(path)
+  const segs = barePath(path)
     .replace(/\[\d+\]/g, "")
     .split(".")
     .filter((s) => s !== "");
@@ -103,7 +99,7 @@ export function coverageOverlaps(coverage: CoveragePeriod[]): (number | null)[] 
 }
 
 /** The first overlap of one person's coverages (any person when not given); null when none. */
-export function coverageOverlap(
+function coverageOverlap(
   scenario: Scenario | undefined,
   person?: string,
 ): { person: string; year: number; index: number } | null {
@@ -142,17 +138,12 @@ export function serverIssue(path: string, message: string, scenario?: Scenario):
   return { label: serverLabel(path, scenario), message: serverMessage(message, scenario) };
 }
 
-interface ValidationItem {
-  loc: (string | number)[];
-  msg: string;
-}
-
 /** The path/message pairs of a 422 (from the structured detail when the error kept it). */
 export function validationErrors(error: unknown): { path: string; message: string }[] {
   if (!(error instanceof ApiError) || error.status !== 422) return [];
   if (Array.isArray(error.detail))
     return (error.detail as ValidationItem[]).map((d) => ({
-      path: d.loc.filter((p) => p !== "body").join("."),
+      path: pathOf(d.loc),
       message: d.msg,
     }));
   return parseServerErrors(error.message);

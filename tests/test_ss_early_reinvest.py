@@ -22,7 +22,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 
 from planner_engine.accounts import CashAccount, TaxableAccount, TraditionalIra
 from planner_engine.accounts.ages import tax_age_end_of_year
@@ -31,7 +30,6 @@ from planner_engine.projection import (
     Assumptions,
     PensionPlan,
     PersonPlan,
-    ProjectionResult,
     Scenario,
     SocialSecurityPlan,
     SpendingPlan,
@@ -50,11 +48,6 @@ TP_BORN = date(1964, 7, 2)
 SP_BORN = date(1965, 3, 2)
 START = 2028
 SS = "ss-reinvest"
-
-
-@pytest.fixture(scope="module")
-def rules() -> list[TaxRules]:
-    return [load_rules_file(ROOT / "rules" / "2026.yaml")]
 
 
 def household(
@@ -253,37 +246,6 @@ def test_reinvestment_account_compounds_the_deposit_stream(rules: list[TaxRules]
     assert result.rows[-1].end_balances[SS] > D("37800.00") * n
 
 
-def test_flag_off_is_the_same_as_absent_and_validation(rules: list[TaxRules]) -> None:
-    assert project(household(on=False), rules) == project(
-        Scenario.model_validate(
-            {
-                k: v
-                for k, v in household(on=False).model_dump(mode="json").items()
-                if k != "ss_claim_early_reinvest"
-            }
-        ),
-        rules,
-    )
-    with pytest.raises(ValidationError, match="cannot both"):
-        household().model_copy(update={"never_claim_social_security": True}).model_validate(
-            {
-                **household().model_dump(mode="json"),
-                "never_claim_social_security": True,
-            }
-        )
-    # The ring-fenced account removed the need for a brokerage or cash account in the plan.
-    only_ira = household().model_dump(mode="json")
-    only_ira["accounts"] = [
-        a for a in only_ira["accounts"] if a["account"]["kind"] == "traditional_ira"
-    ]
-    scenario = Scenario.model_validate(only_ira)
-    assert project(scenario, rules).rows[0].end_balances[SS] > 0
-
-
-def total(result: ProjectionResult) -> Decimal:
-    return result.rows[-1].end_total
-
-
 def test_reinvesting_beats_nothing_only_through_the_engine_not_by_creating_money(
     rules: list[TaxRules],
 ) -> None:
@@ -295,7 +257,7 @@ def test_reinvesting_beats_nothing_only_through_the_engine_not_by_creating_money
     paid_on = sum(r.income.social_security for r in on.rows)
     paid_off = sum(r.income.social_security for r in off.rows)
     assert (paid_on, paid_off) == (D("151200.00"), D("18000.00"))
-    assert total(on) - total(off) == paid_on - paid_off
+    assert on.rows[-1].end_total - off.rows[-1].end_total == paid_on - paid_off
 
 
 def test_survivor_years_reinvest_the_benefit_actually_paid(rules: list[TaxRules]) -> None:

@@ -21,7 +21,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.engine import Dialect
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 NAMING = {
     "ix": "ix_%(column_0_label)s",
@@ -264,6 +264,22 @@ class AppSetting(Base):
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     value: Mapped[str] = mapped_column(Text)
+
+
+def get_flag(db: Session, key: str) -> bool | None:
+    """An on/off `AppSetting`: None when it was never set."""
+    row = db.get(AppSetting, key)
+    return None if row is None else row.value == "1"
+
+
+def set_flag(db: Session, key: str, enabled: bool) -> None:
+    """Write an on/off `AppSetting` (the caller commits)."""
+    value = "1" if enabled else "0"
+    row = db.get(AppSetting, key)
+    if row is None:
+        db.add(AppSetting(key=key, value=value))
+    else:
+        row.value = value
 
 
 class ProjectionCacheRow(Base):
