@@ -64,7 +64,6 @@ const PLAN: Scenario = {
 };
 
 const status = (id: string) => screen.getByTestId(`place-status-${id}`);
-const today = "2026-12-31"; // the date setupTests pins
 
 test("each card says Ready or N to fill in, what it covers and what uses it; opening writes nothing", async () => {
   fakeServer();
@@ -82,27 +81,34 @@ test("each card says Ready or N to fill in, what it covers and what uses it; ope
 });
 
 test("a value filled in is stored as provided by you and leaves the count", async () => {
-  fakeServer();
-  const calls: Scenario[] = [];
-  wrap(<Harness start={PLAN} calls={calls} />);
-  await vi.waitFor(() => expect(status(SULMONA.id)).toHaveTextContent(/^2 to fill in/));
-  const box = screen.getByLabelText("Sulmona, Italy: Inheritance allowance (1) (EUR)");
-  expect(screen.getByText("franchigia (expected 1,000,000 EUR).")).toBeTruthy();
-  fireEvent.change(box, { target: { value: "1000000" } });
-  fireEvent.blur(box);
-  const last = calls[calls.length - 1];
-  const p = last.locations!.find((x) => x.id === SULMONA.id)!;
-  const inh = p.inheritance as { exemptions: { exemption: unknown }[] };
-  expect(inh.exemptions[0].exemption).toEqual({
-    value: "1000000",
-    source: `Provided by you, ${today}`,
-    verified: today,
-    todo: null,
-  });
-  await vi.waitFor(() => expect(status(SULMONA.id)).toHaveTextContent(/^1 to fill in/));
-  // The filled box stays while you are on it; the table points to the library.
-  expect(screen.getByLabelText("Sulmona, Italy: Inheritance allowance (1) (EUR)")).toBeTruthy();
-  expect(screen.getByText(/A table of values: fill it in on your copy/)).toBeTruthy();
+  // PlaceCard.provided() stamps the real clock; pin it so the assertion is exact.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T12:00:00Z") });
+  const today = "2026-12-31";
+  try {
+    fakeServer();
+    const calls: Scenario[] = [];
+    wrap(<Harness start={PLAN} calls={calls} />);
+    await vi.waitFor(() => expect(status(SULMONA.id)).toHaveTextContent(/^2 to fill in/));
+    const box = screen.getByLabelText("Sulmona, Italy: Inheritance allowance (1) (EUR)");
+    expect(screen.getByText("franchigia (expected 1,000,000 EUR).")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "1000000" } });
+    fireEvent.blur(box);
+    const last = calls[calls.length - 1];
+    const p = last.locations!.find((x) => x.id === SULMONA.id)!;
+    const inh = p.inheritance as { exemptions: { exemption: unknown }[] };
+    expect(inh.exemptions[0].exemption).toEqual({
+      value: "1000000",
+      source: `Provided by you, ${today}`,
+      verified: today,
+      todo: null,
+    });
+    await vi.waitFor(() => expect(status(SULMONA.id)).toHaveTextContent(/^1 to fill in/));
+    // The filled box stays while you are on it; the table points to the library.
+    expect(screen.getByLabelText("Sulmona, Italy: Inheritance allowance (1) (EUR)")).toBeTruthy();
+    expect(screen.getByText(/A table of values: fill it in on your copy/)).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a place in use can't be removed; an unused one is removed with undo", async () => {
